@@ -1,5 +1,5 @@
 // ============================================================================
-// LumaLife — Reactive Global State Store, Live Sync & Permission Helpers
+// LumaLife — Reactive Global State Store, Live Sync, Spatial Prefs & Permissions
 // ============================================================================
 
 import {
@@ -13,12 +13,16 @@ import {
 } from "./firebase.js";
 import { DASHBOARD_PRESETS } from "./data-catalog.js";
 
-// --- Default User Preferences ---
+// --- Default User Preferences (Including visionOS Spatial Settings) ---
 const DEFAULT_PREFS = {
-    mode: "light", // 'light' | 'dark'
-    theme: "lavender", // 'lavender' | 'mint' | 'peach' | 'sky' | 'berry'
+    mode: "light",               // 'light' (Daylight Glass) | 'dark' (Luminous Smoked Glass)
+    theme: "lavender",           // 'lavender' | 'mint' | 'peach' | 'sky' | 'berry'
+    environment: "living-room",  // 'living-room' | 'evening-loft' | 'yosemite-dawn' | 'coastal-mist' | 'aurora-night' | 'custom'
+    glassIntensity: "balanced",  // 'clear' | 'balanced' | 'frosted'
+    customBgUrl: "",             // Optional real-world room photo URL
     sidebarCollapsed: false,
     hiddenNavModules: [],
+    hiddenExtraModules: [],
     dashboardPreset: "personal",
     dashboardWidgets: JSON.parse(JSON.stringify(DASHBOARD_PRESETS.personal.widgets)),
     weatherCity: "",
@@ -85,19 +89,11 @@ let activeUnsubscribers = [];
 // EVENT BUS
 // ============================================================================
 
-/**
- * Subscribe to reactive state changes.
- * Callback receives (changedKey, state).
- * Returns an unsubscribe function.
- */
 export function subscribeState(callback) {
     stateListeners.add(callback);
     return () => stateListeners.delete(callback);
 }
 
-/**
- * Broadcasts a state change to all subscribers.
- */
 export function emitStateChange(changedKey = "all") {
     stateListeners.forEach((cb) => {
         try {
@@ -109,7 +105,7 @@ export function emitStateChange(changedKey = "all") {
 }
 
 // ============================================================================
-// NAVIGATION, PROFILE & PREFERENCE MUTATORS
+// NAVIGATION, PROFILE & SPATIAL APPEARANCE MUTATORS
 // ============================================================================
 
 export function setActiveView(viewId) {
@@ -124,25 +120,45 @@ export function setActiveProfile(profileId) {
 }
 
 /**
- * Applies theme/mode to the DOM immediately and persists user preferences.
+ * Applies visionOS mode, accent theme, live environment, glass clarity, and
+ * optional custom room background to the document root immediately.
  */
 export function applyAppearancePrefs(prefs = state.userPrefs) {
     const html = document.documentElement;
-    html.setAttribute("data-mode", prefs.mode === "dark" ? "dark" : "light");
-    html.setAttribute("data-theme", prefs.theme || "lavender");
+    const mode = prefs.mode === "dark" ? "dark" : "light";
+    const theme = prefs.theme || "lavender";
+    const environment = prefs.environment || "living-room";
+    const glassIntensity = prefs.glassIntensity || "balanced";
+    const customBgUrl = (prefs.customBgUrl || "").trim();
+
+    html.setAttribute("data-mode", mode);
+    html.setAttribute("data-theme", theme);
+    html.setAttribute("data-env", environment);
+    html.setAttribute("data-glass", glassIntensity);
+
+    if (environment === "custom" && customBgUrl) {
+        const safeUrl = customBgUrl.replace(/["\\]/g, "\\$&");
+        html.style.setProperty("--custom-env-url", `url("${safeUrl}")`);
+    } else {
+        html.style.setProperty("--custom-env-url", "none");
+    }
+
     try {
         localStorage.setItem("lumalife_appearance", JSON.stringify({
-            mode: prefs.mode,
-            theme: prefs.theme,
+            mode,
+            theme,
+            environment,
+            glassIntensity,
+            customBgUrl,
             sidebarCollapsed: !!prefs.sidebarCollapsed
         }));
     } catch (_) {
-        // Ignore storage quota / privacy mode issues
+        // Ignore storage quota or private browsing restrictions
     }
 }
 
 /**
- * Restores theme/mode from localStorage immediately on page boot (prevents flash).
+ * Restores saved spatial environment, glass clarity, and mode immediately on page boot.
  */
 export function hydrateLocalAppearance() {
     try {
@@ -152,7 +168,7 @@ export function hydrateLocalAppearance() {
             state.userPrefs = { ...state.userPrefs, ...parsed };
         }
     } catch (_) {
-        // Ignore parse errors
+        // Ignore malformed local storage
     }
     applyAppearancePrefs(state.userPrefs);
 }
@@ -186,17 +202,10 @@ export function getProfileById(profileId) {
     return state.profiles.find((p) => p.id === profileId) || null;
 }
 
-/**
- * Returns the currently selected profile if not viewing 'all'.
- */
 export function getActiveProfile() {
     return getProfileById(state.activeProfileId);
 }
 
-/**
- * Returns the active profile, or falls back to the signed-in user's own profile,
- * or the first available profile in the household.
- */
 export function getPrimaryProfile() {
     const active = getActiveProfile();
     if (active) return active;
@@ -207,11 +216,6 @@ export function getPrimaryProfile() {
     return state.profiles[0] || null;
 }
 
-/**
- * Filters a collection array by the currently selected global profile.
- * Items with `profileId === 'all'`, `'household'`, or empty are shown in household view
- * and optionally included when `includeShared` is true.
- */
 export function filterByActiveProfile(items = [], { field = "profileId", includeShared = true } = {}) {
     if (state.activeProfileId === "all") return items;
     return items.filter((item) => {
@@ -326,10 +330,6 @@ function normalizeDoc(docSnap, storage = "household") {
     };
 }
 
-/**
- * Helper to register a safe onSnapshot listener that won't break the app
- * if a restricted role (e.g., child) receives permission-denied on a protected subcollection.
- */
 function safeListen(ref, onData, label) {
     const unsub = onSnapshot(
         ref,
@@ -345,9 +345,6 @@ function safeListen(ref, onData, label) {
     activeUnsubscribers.push(unsub);
 }
 
-/**
- * Starts all real-time Firestore listeners for the authenticated user and household.
- */
 export function startHouseholdListeners(uid, householdId) {
     stopAllListeners();
 
@@ -370,7 +367,7 @@ export function startHouseholdListeners(uid, householdId) {
         }
     }, "userDoc");
 
-    // 2. Household root document (roles, permissions, invite code, name)
+    // 2. Household root document
     safeListen(householdRootRef(householdId), (docSnap) => {
         if (docSnap.exists()) {
             state.household = { id: docSnap.id, ...docSnap.data() };
@@ -517,7 +514,7 @@ export function startHouseholdListeners(uid, householdId) {
         emitStateChange("rules");
     }, "rules");
 
-    // 16. Extra Modules (Travel, Pets, Vehicles, Events, Gifts, Contacts, Wishlist, Bucket List, Time, Volunteer)
+    // 16. Extra Modules
     safeListen(householdCol(householdId, "extras"), (snap) => {
         state.extras = snap.docs.map((d) => normalizeDoc(d, "household"));
         emitStateChange("extras");
@@ -527,9 +524,6 @@ export function startHouseholdListeners(uid, householdId) {
     emitStateChange("listenersReady");
 }
 
-/**
- * Unsubscribes all live Firestore listeners and resets data buckets on sign-out.
- */
 export function stopAllListeners() {
     activeUnsubscribers.forEach((unsub) => {
         try {
@@ -577,9 +571,6 @@ export function stopAllListeners() {
 // SHARED FORMATTING, DATE & SAFETY UTILITIES
 // ============================================================================
 
-/**
- * Returns today's date in local timezone as YYYY-MM-DD.
- */
 export function getTodayISO(baseDate = new Date()) {
     const d = new Date(baseDate);
     const y = d.getFullYear();
@@ -588,9 +579,6 @@ export function getTodayISO(baseDate = new Date()) {
     return `${y}-${m}-${day}`;
 }
 
-/**
- * Returns the Monday date (YYYY-MM-DD) for the week containing `date` in local timezone.
- */
 export function getWeekId(date = new Date()) {
     const d = new Date(date);
     d.setHours(0, 0, 0, 0);
@@ -600,17 +588,11 @@ export function getWeekId(date = new Date()) {
     return getTodayISO(d);
 }
 
-/**
- * Returns the lowercase day key ('monday'...'sunday') for a given Date.
- */
 export function getDayKey(date = new Date()) {
     const days = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
     return days[new Date(date).getDay()];
 }
 
-/**
- * Returns a human-readable week range like "Dec 7 – Dec 13".
- */
 export function formatWeekRange(date = new Date()) {
     const mondayStr = getWeekId(date);
     const monday = new Date(mondayStr + "T00:00:00");
@@ -620,9 +602,6 @@ export function formatWeekRange(date = new Date()) {
     return `${monday.toLocaleDateString(undefined, opts)} – ${sunday.toLocaleDateString(undefined, opts)}`;
 }
 
-/**
- * Formats YYYY-MM-DD into e.g. "Dec 10, 2026".
- */
 export function formatDateShort(isoStr) {
     if (!isoStr) return "";
     const d = new Date(isoStr.length === 10 ? isoStr + "T00:00:00" : isoStr);
@@ -630,9 +609,6 @@ export function formatDateShort(isoStr) {
     return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-/**
- * Formats HH:MM (24h) into e.g. "2:30 PM".
- */
 export function formatTime12h(timeStr) {
     if (!timeStr || !timeStr.includes(":")) return "";
     const [h, m] = timeStr.split(":").map(Number);
@@ -642,9 +618,6 @@ export function formatTime12h(timeStr) {
     return `${hr}:${String(m).padStart(2, "0")} ${ampm}`;
 }
 
-/**
- * Computes whole-day difference from today (negative = overdue/past, 0 = today, positive = upcoming).
- */
 export function getDaysFromToday(isoStr) {
     if (!isoStr) return null;
     const today = new Date(getTodayISO() + "T00:00:00").getTime();
@@ -653,22 +626,16 @@ export function getDaysFromToday(isoStr) {
     return Math.round((target - today) / (1000 * 60 * 60 * 24));
 }
 
-/**
- * Computes next occurrence (YYYY-MM-DD) for an annual date (e.g., birthday or anniversary).
- */
 export function getNextAnnualDate(isoStr) {
     if (!isoStr || isoStr.length < 10) return null;
     const todayStr = getTodayISO();
     const now = new Date(todayStr + "T00:00:00");
-    const monthDay = isoStr.slice(5, 10); // MM-DD
+    const monthDay = isoStr.slice(5, 10);
     const thisYear = `${now.getFullYear()}-${monthDay}`;
     if (thisYear >= todayStr) return thisYear;
     return `${now.getFullYear() + 1}-${monthDay}`;
 }
 
-/**
- * Formats a number as USD currency string.
- */
 export function formatCurrency(amount) {
     const num = Number(amount) || 0;
     return new Intl.NumberFormat(undefined, {
@@ -678,9 +645,6 @@ export function formatCurrency(amount) {
     }).format(num);
 }
 
-/**
- * Escapes HTML special characters to safely render user input in templates.
- */
 export function escapeHtml(str) {
     if (str === null || str === undefined) return "";
     return String(str)

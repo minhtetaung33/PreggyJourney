@@ -1,5 +1,5 @@
 // ============================================================================
-// LumaLife — Core UI Shell, Modals, Drawers, Search, Quick Add & Life Inbox
+// LumaLife — Spatial Core UI Shell, Gaze Glow Engine, Luma Mascot & Modals
 // ============================================================================
 
 import {
@@ -14,6 +14,9 @@ import {
 import {
     NAV_MODULES,
     THEMES,
+    SPATIAL_ENVIRONMENTS,
+    GLASS_CLARITY_LEVELS,
+    LUMA_QUIPS,
     TASK_CATEGORIES,
     REMINDER_TYPES,
     FINANCE_CATEGORIES,
@@ -29,7 +32,6 @@ import {
     isAdmin,
     getTodayISO,
     escapeHtml,
-    formatDateShort,
     getProfileById
 } from "./state.js";
 
@@ -49,6 +51,8 @@ import {
 let navigateHandler = null;
 let clockInterval = null;
 let currentDrawerMode = null; // 'inbox' | 'notifications' | null
+let lumaQuipIndex = 0;
+let spatialPointerInitialized = false;
 
 // ============================================================================
 // 1. INITIALIZATION & GLOBAL EVENT BINDINGS
@@ -61,6 +65,8 @@ export function initUICore(onNavigate) {
     setupTopbarControls();
     setupUniversalSearch();
     setupModalsAndDrawer();
+    setupSpatialInteractions();
+    setupLumaMascot();
     startLiveClock();
 
     // Keep shell badges, profile dropdown, household name, and open drawers live-synced
@@ -102,7 +108,102 @@ function goToView(viewId) {
 }
 
 // ============================================================================
-// 2. SIDEBAR, MOBILE NAV & NAVIGATION CUSTOMIZATION
+// 2. visionOS GAZE GLOW, DEPTH PARALLAX & INTERACTIVE LUMA MASCOT ENGINE
+// ============================================================================
+
+function setupSpatialInteractions() {
+    if (spatialPointerInitialized) return;
+    spatialPointerInitialized = true;
+
+    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    let rafPending = false;
+    let lastClientX = window.innerWidth / 2;
+    let lastClientY = window.innerHeight / 2;
+    let lastTargetEl = null;
+
+    document.addEventListener("pointermove", (e) => {
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+        lastTargetEl = e.target;
+
+        if (rafPending) return;
+        rafPending = true;
+
+        requestAnimationFrame(() => {
+            rafPending = false;
+
+            // 1. Gaze Back-Glow: track pointer locally on glass cards & orb buttons
+            if (lastTargetEl && typeof lastTargetEl.closest === "function") {
+                const gazeEl = lastTargetEl.closest(".gaze-target, .surface-card");
+                if (gazeEl) {
+                    const rect = gazeEl.getBoundingClientRect();
+                    gazeEl.style.setProperty("--mx", `${Math.round(lastClientX - rect.left)}px`);
+                    gazeEl.style.setProperty("--my", `${Math.round(lastClientY - rect.top)}px`);
+                }
+            }
+
+            if (prefersReducedMotion) return;
+
+            // 2. Subtle Live Environment Depth Parallax
+            const normX = (lastClientX / Math.max(1, window.innerWidth)) - 0.5;
+            const normY = (lastClientY / Math.max(1, window.innerHeight)) - 0.5;
+            document.documentElement.style.setProperty("--env-x", `${(-normX * 22).toFixed(1)}px`);
+            document.documentElement.style.setProperty("--env-y", `${(-normY * 16).toFixed(1)}px`);
+
+            // 3. Luma Mascot Live Eye-Tracking (follows pointer smoothly)
+            document.querySelectorAll(".luma-mascot").forEach((mascot) => {
+                if (mascot.offsetParent === null) return;
+                const rect = mascot.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                const dx = lastClientX - cx;
+                const dy = lastClientY - cy;
+                const angle = Math.atan2(dy, dx);
+                const dist = Math.min(3.2, Math.hypot(dx, dy) / 55);
+                const eyeX = (Math.cos(angle) * dist).toFixed(2);
+                const eyeY = (Math.sin(angle) * dist).toFixed(2);
+                mascot.style.setProperty("--eye-x", `${eyeX}px`);
+                mascot.style.setProperty("--eye-y", `${eyeY}px`);
+            });
+        });
+    }, { passive: true });
+}
+
+function triggerLumaCelebration(el, showSpeech = false) {
+    if (!el) return;
+    el.classList.remove("luma-happy-jump", "luma-wink");
+    void el.offsetWidth; // Force reflow for repeat taps
+    el.classList.add("luma-happy-jump", "luma-wink");
+
+    const rect = el.getBoundingClientRect();
+    createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+
+    const quip = LUMA_QUIPS[lumaQuipIndex % LUMA_QUIPS.length];
+    lumaQuipIndex++;
+
+    if (showSpeech) {
+        const bubble = document.getElementById("luma-hero-greeting");
+        if (bubble) bubble.textContent = quip;
+    } else {
+        showToast(quip, "info");
+    }
+
+    setTimeout(() => {
+        el.classList.remove("luma-happy-jump", "luma-wink");
+    }, 750);
+}
+
+function setupLumaMascot() {
+    const heroLogo = document.getElementById("luma-hero-logo");
+    heroLogo?.addEventListener("click", () => triggerLumaCelebration(heroLogo, true));
+
+    // Clicking the mini mascot inside the orb rail celebrates while going Home
+    const brandLogo = document.getElementById("luma-brand-logo");
+    brandLogo?.addEventListener("click", () => triggerLumaCelebration(brandLogo, false));
+}
+
+// ============================================================================
+// 3. DETACHED LEFT ORB RAIL, MOBILE DOCK & NAVIGATION CUSTOMIZATION
 // ============================================================================
 
 function setupSidebarAndNav() {
@@ -124,12 +225,12 @@ function setupSidebarAndNav() {
     document.getElementById("mobile-sidebar-close-btn")?.addEventListener("click", closeMobileSidebar);
     backdrop?.addEventListener("click", closeMobileSidebar);
 
-    // Sidebar navigation buttons
+    // Spatial Orb Rail buttons
     document.querySelectorAll("#sidebar-nav .nav-item").forEach((btn) => {
         btn.addEventListener("click", () => goToView(btn.dataset.view));
     });
 
-    // Mobile bottom navigation buttons
+    // Mobile bottom dock buttons
     document.querySelectorAll("#mobile-bottom-nav .mobile-nav-item").forEach((btn) => {
         btn.addEventListener("click", () => goToView(btn.dataset.view));
     });
@@ -142,6 +243,11 @@ function setupSidebarAndNav() {
     document.getElementById("household-settings-btn")?.addEventListener("click", () => {
         closeMobileSidebar();
         openHouseholdSettingsModal();
+    });
+
+    // Signature bottom window grab-bar: gentle bounce & scroll-to-top convenience
+    document.getElementById("window-grab-pill")?.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
     });
 }
 
@@ -204,28 +310,21 @@ export function renderProfileSelectOptions(selectedId = "all", includeAll = true
 }
 
 // ============================================================================
-// 3. TOPBAR CONTROLS, LIVE CLOCK & APPEARANCE
+// 4. TOPBAR CONTROLS, LIVE CLOCK & ENVIRONMENT ICON
 // ============================================================================
 
 function setupTopbarControls() {
-    // Global profile switcher
     document.getElementById("global-profile-select")?.addEventListener("change", (e) => {
         setActiveProfile(e.target.value);
         const prof = getProfileById(e.target.value);
         showToast(prof ? `Viewing workspace for ${prof.name}` : "Viewing full household", "info");
     });
 
-    // Inbox & Notifications
     document.getElementById("inbox-btn")?.addEventListener("click", openLifeInboxDrawer);
     document.getElementById("notification-bell-btn")?.addEventListener("click", openNotificationsDrawer);
-
-    // Appearance modal
     document.getElementById("theme-picker-btn")?.addEventListener("click", openAppearanceModal);
-
-    // Quick Add Floating Button
     document.getElementById("quick-add-fab")?.addEventListener("click", () => openQuickAddModal("task"));
 
-    // User Menu Dropdown
     const menuBtn = document.getElementById("user-menu-btn");
     const dropdown = document.getElementById("user-menu-dropdown");
 
@@ -280,13 +379,13 @@ function startLiveClock() {
 
 function syncAppearanceIcon() {
     const iconEl = document.getElementById("theme-mode-icon");
-    if (iconEl) {
-        iconEl.textContent = state.userPrefs.mode === "dark" ? "🌙" : "🎨";
-    }
+    if (!iconEl) return;
+    const env = SPATIAL_ENVIRONMENTS.find((e) => e.id === state.userPrefs.environment);
+    iconEl.textContent = env?.icon || "🌄";
 }
 
 // ============================================================================
-// 4. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL)
+// 5. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL)
 // ============================================================================
 
 function setupUniversalSearch() {
@@ -296,7 +395,7 @@ function setupUniversalSearch() {
     const renderResultsInto = (container, queryText, onPick) => {
         const results = runUniversalSearch(queryText);
         if (!queryText || queryText.trim().length < 2) {
-            container.innerHTML = `<p class="text-xs muted-text text-center py-4">Type at least 2 characters to search across your entire platform.</p>`;
+            container.innerHTML = `<p class="text-xs muted-text text-center py-4">Type at least 2 characters to search across your entire spatial hub.</p>`;
             return;
         }
         if (results.length === 0) {
@@ -304,13 +403,13 @@ function setupUniversalSearch() {
             return;
         }
         container.innerHTML = results.map((r, idx) => `
-            <button type="button" data-search-idx="${idx}" class="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition-colors">
+            <button type="button" data-search-idx="${idx}" class="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/20 transition-colors">
                 <span class="text-lg flex-shrink-0">${escapeHtml(r.icon)}</span>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-semibold truncate">${escapeHtml(r.title)}</p>
                     <p class="text-xs muted-text truncate">${escapeHtml(r.subtitle || "")}</p>
                 </div>
-                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(r.badge)}</span>
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(r.badge)}</span>
             </button>
         `).join("");
 
@@ -344,7 +443,6 @@ function setupUniversalSearch() {
         });
     }
 
-    // Keyboard shortcut: Ctrl+K / Cmd+K
     document.addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
             e.preventDefault();
@@ -369,7 +467,7 @@ function setupUniversalSearch() {
 function openMobileSearchModal(renderResultsInto) {
     openModal("🔍 Universal Search", `
         <div class="space-y-3">
-            <input type="search" id="mobile-search-input" class="app-input w-full px-4 py-2.5 rounded-xl text-sm" placeholder="Search tasks, people, recipes, bills, notes..." autofocus>
+            <input type="search" id="mobile-search-input" class="app-input w-full px-4 py-2.5 rounded-full text-sm" placeholder="Search tasks, people, recipes, bills, notes..." autofocus>
             <div id="mobile-search-list" class="max-h-80 overflow-y-auto custom-scroll space-y-1">
                 <p class="text-xs muted-text text-center py-4">Type at least 2 characters to search across all modules.</p>
             </div>
@@ -390,7 +488,7 @@ function openMobileSearchModal(renderResultsInto) {
 }
 
 // ============================================================================
-// 5. REUSABLE MODAL, DRAWER, TOAST & SPARKLE APIs
+// 6. REUSABLE SPATIAL MODAL, DRAWER, TOAST & SPARKLE APIs
 // ============================================================================
 
 function setupModalsAndDrawer() {
@@ -410,7 +508,7 @@ export function openModal(title, bodyHtml, { maxWidth = "max-w-lg", onMount = nu
     const bodyEl = document.getElementById("dynamic-modal-body");
     if (!modal || !panel || !titleEl || !bodyEl) return;
 
-    panel.className = `modal-panel surface-card rounded-3xl w-full ${maxWidth} max-h-[88vh] flex flex-col shadow-2xl border app-border overflow-hidden`;
+    panel.className = `modal-panel spatial-modal-glass rounded-[30px] w-full ${maxWidth} max-h-[88vh] flex flex-col overflow-hidden`;
     titleEl.textContent = title;
     bodyEl.innerHTML = bodyHtml;
 
@@ -426,7 +524,7 @@ export function closeModal() {
     const modal = document.getElementById("dynamic-modal");
     if (!modal || modal.classList.contains("hidden")) return;
     modal.classList.remove("active");
-    setTimeout(() => modal.classList.add("hidden"), 230);
+    setTimeout(() => modal.classList.add("hidden"), 250);
 }
 
 export function openDrawer(title, bodyHtml, { actionsHtml = "", mode = null, onMount = null } = {}) {
@@ -455,7 +553,7 @@ export function closeDrawer() {
     const backdrop = document.getElementById("side-drawer-backdrop");
     currentDrawerMode = null;
     drawer?.classList.remove("open");
-    setTimeout(() => backdrop?.classList.add("hidden"), 260);
+    setTimeout(() => backdrop?.classList.add("hidden"), 270);
 }
 
 export function showToast(message, type = "info") {
@@ -470,7 +568,7 @@ export function showToast(message, type = "info") {
 
     setTimeout(() => {
         toast.style.opacity = "0";
-        toast.style.transform = "translateY(8px)";
+        toast.style.transform = "translateY(8px) scale(0.95)";
         toast.style.transition = "all 0.25s ease";
         setTimeout(() => toast.remove(), 260);
     }, 3200);
@@ -479,20 +577,20 @@ export function showToast(message, type = "info") {
 export function createSparkleAnimation(x, y) {
     const container = document.getElementById("sparkle-container");
     if (!container) return;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
         const sp = document.createElement("div");
         sp.className = "sparkle";
-        const offsetX = (Math.random() - 0.5) * 44;
-        const offsetY = (Math.random() - 0.5) * 44;
-        sp.style.left = `${x + offsetX}px`;
-        sp.style.top = `${y + offsetY}px`;
+        const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.4;
+        const radius = 14 + Math.random() * 28;
+        sp.style.left = `${x + Math.cos(angle) * radius}px`;
+        sp.style.top = `${y + Math.sin(angle) * radius}px`;
         container.appendChild(sp);
         setTimeout(() => sp.remove(), 900);
     }
 }
 
 // ============================================================================
-// 6. UNIVERSAL QUICK ADD MODAL (+ BUTTON)
+// 7. UNIVERSAL QUICK ADD MODAL (+ ORB BUTTON)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
@@ -515,7 +613,7 @@ export function openQuickAddModal(initialType = "task") {
         const profileSelect = `
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">For Person</label>
-                <select name="profileId" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     ${renderProfileSelectOptions(state.activeProfileId, true)}
                 </select>
             </div>
@@ -525,35 +623,35 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">${type === "appointment" ? "Appointment Title" : "Task Title"}</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="${type === "appointment" ? "e.g., Pediatric Checkup with Dr. Lee" : "e.g., Pay electricity bill"}">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${type === "appointment" ? "e.g., Pediatric Checkup with Dr. Lee" : "e.g., Pay electricity bill"}">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Date</label>
-                        <input type="date" name="date" value="${today}" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <input type="date" name="date" value="${today}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Time</label>
-                        <input type="time" name="time" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <input type="time" name="time" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
-                        <select name="category" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                             ${TASK_CATEGORIES.map((c) => `<option value="${c.id}" ${(type === "appointment" && c.id === "Appointment") ? "selected" : ""}>${c.icon} ${c.id}</option>`).join("")}
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Priority</label>
-                        <select name="priority" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <select name="priority" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                             <option value="low">Low</option>
                             <option value="medium" selected>Medium</option>
                             <option value="high">High</option>
                         </select>
                     </div>
                 </div>
-                ${type === "appointment" ? `<input name="location" class="app-input w-full px-3.5 py-2 rounded-xl text-sm" placeholder="Clinic / Location / Contact (optional)">` : ""}
+                ${type === "appointment" ? `<input name="location" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="Clinic / Location / Contact (optional)">` : ""}
                 ${profileSelect}
             `;
         }
@@ -562,24 +660,24 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Reminder Title</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Passport Renewal or Mom's Birthday">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Passport Renewal or Mom's Birthday">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Type</label>
-                        <select name="remType" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <select name="remType" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                             ${REMINDER_TYPES.map((r) => `<option value="${r.id}">${r.icon} ${r.label}</option>`).join("")}
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Date</label>
-                        <input type="date" name="date" value="${today}" required class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <input type="date" name="date" value="${today}" required class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Repeat</label>
-                        <select name="recurring" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <select name="recurring" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                             <option value="once">One-Time</option>
                             <option value="monthly">Monthly</option>
                             <option value="yearly">Yearly</option>
@@ -594,28 +692,28 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Description</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Weekly Groceries">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Weekly Groceries">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Amount ($)</label>
-                        <input type="number" step="0.01" min="0.01" name="amount" required class="app-input w-full px-3 py-2 rounded-xl text-sm" placeholder="45.00">
+                        <input type="number" step="0.01" min="0.01" name="amount" required class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="45.00">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Date</label>
-                        <input type="date" name="date" value="${today}" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <input type="date" name="date" value="${today}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
-                        <select name="category" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                             ${FINANCE_CATEGORIES.filter((c) => c !== "Income / Salary").map((c) => `<option value="${c}">${c}</option>`).join("")}
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Scope</label>
-                        <select name="scope" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <select name="scope" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                             <option value="household">Shared Household</option>
                             <option value="personal">Strictly Private (Only Me)</option>
                         </select>
@@ -628,12 +726,12 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Shopping / Grocery Item</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Organic Milk, Diapers, Dish Soap">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Organic Milk, Diapers, Dish Soap">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
-                        <select name="category" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                             <option value="Produce">🥦 Produce</option>
                             <option value="Dairy & Eggs">🥛 Dairy &amp; Eggs</option>
                             <option value="Protein">🍗 Meat &amp; Protein</option>
@@ -644,7 +742,7 @@ export function openQuickAddModal(initialType = "task") {
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Quantity</label>
-                        <input type="number" name="quantity" value="1" min="1" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <input type="number" name="quantity" value="1" min="1" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
                 </div>
             `;
@@ -654,16 +752,16 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Assignment / Exam Title</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Chapter 4 Math Worksheet">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Chapter 4 Math Worksheet">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Subject / Course</label>
-                        <input name="subject" class="app-input w-full px-3 py-2 rounded-xl text-sm" placeholder="e.g., Math, Biology">
+                        <input name="subject" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., Math, Biology">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Due Date</label>
-                        <input type="date" name="dueDate" value="${today}" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <input type="date" name="dueDate" value="${today}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
                 </div>
                 ${profileSelect}
@@ -674,11 +772,11 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Title</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="Note or Document Title">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Note or Document Title">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Content / Reference Link</label>
-                    <textarea name="content" rows="3" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="Write details or paste a document link..."></textarea>
+                    <textarea name="content" rows="3" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Write details or paste a document link..."></textarea>
                 </div>
                 <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                     <input type="checkbox" name="isPrivate" class="app-checkbox">
@@ -691,31 +789,30 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Event Name</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Saturday Family Picnic">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Saturday Family Picnic">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Date</label>
-                        <input type="date" name="dueDate" value="${today}" class="app-input w-full px-3 py-2 rounded-xl text-sm">
+                        <input type="date" name="dueDate" value="${today}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Location</label>
-                        <input name="location" class="app-input w-full px-3 py-2 rounded-xl text-sm" placeholder="Park / Home">
+                        <input name="location" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="Park / Home">
                     </div>
                 </div>
                 ${profileSelect}
             `;
         }
 
-        // Default: Life Inbox capture
         return `
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Quick Capture (Organize Later in Life Inbox)</label>
-                <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Call dentist next week, buy printer ink...">
+                <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Call dentist next week, buy printer ink...">
             </div>
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Notes (Optional)</label>
-                <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-xl text-sm" placeholder="Extra details..."></textarea>
+                <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Extra details..."></textarea>
             </div>
         `;
     };
@@ -724,7 +821,7 @@ export function openQuickAddModal(initialType = "task") {
         <div class="space-y-4">
             <div id="qa-type-pills" class="flex flex-wrap gap-1.5">
                 ${QUICK_ADD_TYPES.map((t) => `
-                    <button type="button" data-qa-type="${t.id}" class="qa-pill px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${t.id === selectedType ? "app-pill" : "btn-secondary"}">
+                    <button type="button" data-qa-type="${t.id}" class="qa-pill px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${t.id === selectedType ? "btn-primary" : "btn-secondary"}">
                         ${t.icon} ${t.label}
                     </button>
                 `).join("")}
@@ -732,8 +829,8 @@ export function openQuickAddModal(initialType = "task") {
             <form id="quick-add-form" class="space-y-3.5">
                 <div id="qa-fields" class="space-y-3">${buildFormFields(selectedType)}</div>
                 <div class="flex gap-2.5 pt-2">
-                    <button type="button" id="qa-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-xl text-sm font-semibold">Cancel</button>
-                    <button type="submit" class="btn-primary flex-1 py-2.5 rounded-xl text-sm">Save Item</button>
+                    <button type="button" id="qa-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                    <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Item</button>
                 </div>
             </form>
         </div>
@@ -744,7 +841,7 @@ export function openQuickAddModal(initialType = "task") {
                 pill.addEventListener("click", () => {
                     selectedType = pill.dataset.qaType;
                     bodyEl.querySelectorAll(".qa-pill").forEach((p) => {
-                        p.className = `qa-pill px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${p.dataset.qaType === selectedType ? "app-pill" : "btn-secondary"}`;
+                        p.className = `qa-pill px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${p.dataset.qaType === selectedType ? "btn-primary" : "btn-secondary"}`;
                     });
                     fieldsEl.innerHTML = buildFormFields(selectedType);
                 });
@@ -879,7 +976,7 @@ export function openQuickAddModal(initialType = "task") {
 }
 
 // ============================================================================
-// 7. LIFE INBOX DRAWER (CAPTURE NOW, ORGANIZE LATER)
+// 8. LIFE INBOX DRAWER (CAPTURE NOW, ORGANIZE LATER)
 // ============================================================================
 
 function syncInboxBadge() {
@@ -902,8 +999,8 @@ function renderLifeInboxBody() {
     bodyEl.innerHTML = `
         <div class="space-y-4">
             <form id="inbox-quick-capture" class="flex gap-2">
-                <input id="inbox-new-input" required class="app-input flex-1 px-3.5 py-2.5 rounded-xl text-sm" placeholder="Capture a thought, task, item, or link...">
-                <button type="submit" class="btn-primary px-4 rounded-xl text-sm">Add</button>
+                <input id="inbox-new-input" required class="app-input flex-1 px-4 py-2.5 rounded-full text-sm" placeholder="Capture a thought, task, item, or link...">
+                <button type="submit" class="btn-primary px-4 rounded-full text-sm">Add</button>
             </form>
 
             <p class="text-xs muted-text">Drop anything here quickly, then file each item into the right module when you're ready.</p>
@@ -922,13 +1019,13 @@ function renderLifeInboxBody() {
                                 <p class="text-sm font-bold break-words">${escapeHtml(item.title)}</p>
                                 ${item.notes ? `<p class="text-xs muted-text mt-0.5 break-words">${escapeHtml(item.notes)}</p>` : ""}
                             </div>
-                            <button class="inbox-del-btn icon-btn p-1 rounded-lg text-rose-500" title="Delete">✕</button>
+                            <button class="inbox-del-btn icon-btn w-7 h-7 rounded-full text-rose-500 text-xs flex items-center justify-center" title="Delete">✕</button>
                         </div>
                         <div class="flex flex-wrap gap-1.5 pt-1 border-t app-border">
-                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-lg" data-dest="task">→ Today's Task</button>
-                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-lg" data-dest="grocery">→ Grocery</button>
-                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-lg" data-dest="note">→ Note</button>
-                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-lg" data-dest="reminder">→ Reminder</button>
+                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="task">→ Today's Task</button>
+                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="grocery">→ Grocery</button>
+                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="note">→ Note</button>
+                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="reminder">→ Reminder</button>
                         </div>
                     </div>
                 `).join("")}
@@ -1023,7 +1120,7 @@ function renderLifeInboxBody() {
 }
 
 // ============================================================================
-// 8. NOTIFICATION CENTER DRAWER
+// 9. NOTIFICATION CENTER DRAWER
 // ============================================================================
 
 function syncNotificationBadge() {
@@ -1038,7 +1135,7 @@ export function openNotificationsDrawer() {
     openDrawer("🔔 Notifications & Alerts", "", {
         mode: "notifications",
         actionsHtml: state.notifications.length > 0
-            ? `<button id="drawer-clear-alerts" class="text-xs font-semibold text-rose-500 hover:underline">Dismiss All</button>`
+            ? `<button id="drawer-clear-alerts" class="text-xs font-semibold text-rose-400 hover:underline">Dismiss All</button>`
             : ""
     });
     renderNotificationsBody();
@@ -1051,7 +1148,7 @@ function renderNotificationsBody() {
 
     if (actionsEl) {
         actionsEl.innerHTML = state.notifications.length > 0
-            ? `<button id="drawer-clear-alerts" class="text-xs font-semibold text-rose-500 hover:underline">Dismiss All</button>`
+            ? `<button id="drawer-clear-alerts" class="text-xs font-semibold text-rose-400 hover:underline">Dismiss All</button>`
             : "";
         actionsEl.querySelector("#drawer-clear-alerts")?.addEventListener("click", () => {
             state.notifications.forEach((n) => state.dismissedNotificationIds.add(n.id));
@@ -1076,15 +1173,15 @@ function renderNotificationsBody() {
         <div class="space-y-2.5">
             ${state.notifications.map((alert) => {
                 const badgeClass = alert.severity === "urgent"
-                    ? "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30"
-                    : "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30";
+                    ? "bg-rose-500/20 text-rose-500 dark:text-rose-300 border-rose-500/35"
+                    : "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/35";
                 return `
-                    <div class="subtle-card p-3.5 flex items-start gap-3 cursor-pointer hover:border-indigo-400 transition-all" data-alert-view="${escapeHtml(alert.targetView)}" data-alert-id="${escapeHtml(alert.id)}">
+                    <div class="subtle-card gaze-target p-3.5 flex items-start gap-3 cursor-pointer" data-alert-view="${escapeHtml(alert.targetView)}" data-alert-id="${escapeHtml(alert.id)}">
                         <span class="text-xl flex-shrink-0 mt-0.5">${escapeHtml(alert.icon)}</span>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(alert.category)}</span>
-                                <button type="button" class="dismiss-single-alert text-xs muted-text hover:text-rose-500 px-1" title="Dismiss">✕</button>
+                                <button type="button" class="dismiss-single-alert text-xs muted-text hover:text-rose-400 px-1" title="Dismiss">✕</button>
                             </div>
                             <p class="text-sm font-bold mt-1.5 break-words">${escapeHtml(alert.title)}</p>
                             <p class="text-xs muted-text mt-0.5">${escapeHtml(alert.message)}</p>
@@ -1111,54 +1208,142 @@ function renderNotificationsBody() {
 }
 
 // ============================================================================
-// 9. APPEARANCE (LIGHT/DARK + 5 THEMES) & CUSTOMIZE MENU MODALS
+// 10. ENVIRONMENTS, SPATIAL GLASS CLARITY & ACCENT THEMES MODAL
 // ============================================================================
 
 export function openAppearanceModal() {
     const currentMode = state.userPrefs.mode || "light";
     const currentTheme = state.userPrefs.theme || "lavender";
+    const currentEnv = state.userPrefs.environment || "living-room";
+    const currentGlass = state.userPrefs.glassIntensity || "balanced";
+    const customUrl = state.userPrefs.customBgUrl || "";
 
-    openModal("🎨 Appearance & Themes", `
+    openModal("🌄 Spatial Environments & Glass", `
         <div class="space-y-6">
+
+            <!-- 1. Live Physical & Nature Environments -->
             <div>
-                <p class="text-xs font-bold uppercase tracking-wider muted-text mb-2.5">Display Mode</p>
+                <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Live Room &amp; Nature Backdrop</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    ${SPATIAL_ENVIRONMENTS.map((env) => {
+                        const active = currentEnv === env.id;
+                        return `
+                            <button
+                                type="button"
+                                data-env-pick="${env.id}"
+                                class="group relative rounded-2xl overflow-hidden text-left border transition-all h-24 p-2.5 flex flex-col justify-end ${active ? "ring-2 ring-white border-white scale-[1.02]" : "border-white/25 hover:scale-[1.02]"}"
+                                style="${env.preview ? `background-image: linear-gradient(to top, rgba(10,14,26,0.78), rgba(10,14,26,0.15)), url('${env.preview}'); background-size: cover; background-position: center;` : "background: var(--glass-subtle-bg);"}"
+                            >
+                                <span class="text-base leading-none">${env.icon}</span>
+                                <span class="text-xs font-extrabold ${env.preview ? "text-white" : ""} mt-1 leading-tight">${escapeHtml(env.name)}</span>
+                                <span class="text-[10px] ${env.preview ? "text-white/75" : "muted-text"} truncate">${escapeHtml(env.desc)}</span>
+                            </button>
+                        `;
+                    }).join("")}
+                </div>
+
+                <!-- Optional Custom Real-World Room Photo URL -->
+                <form id="custom-env-form" class="mt-3 flex gap-2 ${currentEnv === "custom" ? "" : "opacity-85"}">
+                    <input
+                        type="url"
+                        id="custom-env-url-input"
+                        value="${escapeHtml(customUrl)}"
+                        class="app-input flex-1 px-3.5 py-2 rounded-full text-xs"
+                        placeholder="Paste your own room / panorama photo URL (https://...)"
+                    >
+                    <button type="submit" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold">Apply Photo</button>
+                </form>
+            </div>
+
+            <!-- 2. Spatial Glass Material Tone (Daylight vs Luminous Smoked Glass) -->
+            <div>
+                <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Spatial Glass Material</p>
                 <div class="grid grid-cols-2 gap-3">
-                    <button type="button" data-mode-pick="light" class="p-3.5 rounded-2xl border text-left transition-all ${currentMode === "light" ? "app-pill" : "subtle-card"}">
+                    <button type="button" data-mode-pick="light" class="p-3.5 rounded-2xl border text-left transition-all ${currentMode === "light" ? "app-pill ring-1 ring-white/80" : "subtle-card"}">
                         <span class="text-xl block mb-1">☀️</span>
-                        <span class="font-bold text-sm block">Light Mode</span>
-                        <span class="text-xs muted-text">Bright, clean &amp; airy</span>
+                        <span class="font-bold text-sm block">Daylight Frosted Glass</span>
+                        <span class="text-xs muted-text">Bright translucent ceramic glass</span>
                     </button>
-                    <button type="button" data-mode-pick="dark" class="p-3.5 rounded-2xl border text-left transition-all ${currentMode === "dark" ? "app-pill" : "subtle-card"}">
-                        <span class="text-xl block mb-1">🌙</span>
-                        <span class="font-bold text-sm block">Dark Mode</span>
-                        <span class="text-xs muted-text">Calm &amp; easy on eyes</span>
+                    <button type="button" data-mode-pick="dark" class="p-3.5 rounded-2xl border text-left transition-all ${currentMode === "dark" ? "app-pill ring-1 ring-white/80" : "subtle-card"}">
+                        <span class="text-xl block mb-1">🌌</span>
+                        <span class="font-bold text-sm block">Luminous Smoked Glass</span>
+                        <span class="text-xs muted-text">Native visionOS dark glass</span>
                     </button>
                 </div>
             </div>
 
+            <!-- 3. Glass Frost Clarity -->
             <div>
-                <p class="text-xs font-bold uppercase tracking-wider muted-text mb-2.5">Color Theme</p>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Glass Frost Depth</p>
+                <div class="grid grid-cols-3 gap-2">
+                    ${GLASS_CLARITY_LEVELS.map((g) => `
+                        <button type="button" data-glass-pick="${g.id}" class="p-2.5 rounded-2xl border text-center transition-all ${currentGlass === g.id ? "app-pill ring-1 ring-white/80" : "subtle-card"}">
+                            <span class="font-bold text-xs block">${escapeHtml(g.label)}</span>
+                            <span class="text-[10px] muted-text block mt-0.5">${escapeHtml(g.desc)}</span>
+                        </button>
+                    `).join("")}
+                </div>
+            </div>
+
+            <!-- 4. Orb & Highlight Accent Glow -->
+            <div>
+                <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Orb Accent Glow</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     ${THEMES.map((t) => `
-                        <button type="button" data-theme-pick="${t.id}" class="flex items-center gap-3 p-3 rounded-2xl border transition-all ${currentTheme === t.id ? "app-pill" : "subtle-card"}">
-                            <span class="w-8 h-8 rounded-xl flex-shrink-0 shadow-sm" style="background: ${t.swatch};"></span>
-                            <span class="font-bold text-sm">${escapeHtml(t.name)}</span>
+                        <button type="button" data-theme-pick="${t.id}" class="flex items-center gap-2.5 p-2.5 rounded-2xl border transition-all ${currentTheme === t.id ? "app-pill ring-1 ring-white/80" : "subtle-card"}">
+                            <span class="w-7 h-7 rounded-full flex-shrink-0 shadow-sm border border-white/50" style="background: ${t.swatch};"></span>
+                            <span class="font-bold text-xs truncate">${escapeHtml(t.name)}</span>
                         </button>
                     `).join("")}
                 </div>
             </div>
         </div>
     `, {
+        maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
-            bodyEl.querySelectorAll("[data-mode-pick]").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                    saveUserPrefs({ mode: btn.dataset.modePick });
+            bodyEl.querySelectorAll("[data-env-pick]").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    const envId = btn.dataset.envPick;
+                    const envMeta = SPATIAL_ENVIRONMENTS.find((e) => e.id === envId);
+                    if (envId === "custom" && !(state.userPrefs.customBgUrl || "").trim()) {
+                        bodyEl.querySelector("#custom-env-url-input")?.focus();
+                        showToast("Paste an image URL below and click Apply Photo.", "info");
+                        return;
+                    }
+                    await saveUserPrefs({
+                        environment: envId,
+                        mode: envMeta?.suggestedMode || state.userPrefs.mode
+                    });
                     openAppearanceModal();
                 });
             });
+
+            bodyEl.querySelector("#custom-env-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const url = bodyEl.querySelector("#custom-env-url-input")?.value.trim();
+                if (!url) return;
+                await saveUserPrefs({ environment: "custom", customBgUrl: url });
+                showToast("Custom room backdrop applied! 🪟", "success");
+                openAppearanceModal();
+            });
+
+            bodyEl.querySelectorAll("[data-mode-pick]").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    await saveUserPrefs({ mode: btn.dataset.modePick });
+                    openAppearanceModal();
+                });
+            });
+
+            bodyEl.querySelectorAll("[data-glass-pick]").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    await saveUserPrefs({ glassIntensity: btn.dataset.glassPick });
+                    openAppearanceModal();
+                });
+            });
+
             bodyEl.querySelectorAll("[data-theme-pick]").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                    saveUserPrefs({ theme: btn.dataset.themePick });
+                btn.addEventListener("click", async () => {
+                    await saveUserPrefs({ theme: btn.dataset.themePick });
                     openAppearanceModal();
                 });
             });
@@ -1166,12 +1351,16 @@ export function openAppearanceModal() {
     });
 }
 
+// ============================================================================
+// 11. CUSTOMIZE ORB RAIL MENU MODAL
+// ============================================================================
+
 export function openCustomizeNavModal() {
     const hiddenSet = new Set(state.userPrefs.hiddenNavModules || []);
 
-    openModal("⚙️ Customize Navigation Menu", `
+    openModal("⚙️ Customize Spatial Orb Rail", `
         <div class="space-y-4">
-            <p class="text-xs muted-text">Choose which modules appear in your sidebar. Hidden modules are never deleted—you can turn them back on anytime.</p>
+            <p class="text-xs muted-text">Choose which module orbs appear in your floating left rail. Hidden modules keep all saved data safe.</p>
             <div class="space-y-2">
                 ${NAV_MODULES.map((m) => `
                     <label class="subtle-card px-3.5 py-2.5 flex items-center justify-between cursor-pointer">
@@ -1188,7 +1377,7 @@ export function openCustomizeNavModal() {
                     </label>
                 `).join("")}
             </div>
-            <button id="save-nav-prefs-btn" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Navigation</button>
+            <button id="save-nav-prefs-btn" class="btn-primary w-full py-2.5 rounded-full text-sm">Save Orb Rail</button>
         </div>
     `, {
         onMount: (bodyEl) => {
@@ -1201,14 +1390,14 @@ export function openCustomizeNavModal() {
                 });
                 await saveUserPrefs({ hiddenNavModules: nextHidden });
                 closeModal();
-                showToast("Navigation menu updated!", "success");
+                showToast("Spatial orb rail updated!", "success");
             });
         }
     });
 }
 
 // ============================================================================
-// 10. HOUSEHOLD SHARING, INVITE CODES & ROLE PERMISSIONS MODAL
+// 12. HOUSEHOLD SHARING, INVITE CODES & ROLE PERMISSIONS MODAL
 // ============================================================================
 
 export function openHouseholdSettingsModal() {
@@ -1220,15 +1409,14 @@ export function openHouseholdSettingsModal() {
 
     openModal("🤝 Household Sharing & Permissions", `
         <div class="space-y-5">
-            <!-- Household Name & Invite Code -->
             <div class="subtle-card p-4 space-y-3">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-bold uppercase tracking-wider muted-text">Active Household</span>
                     <span class="text-xs font-bold px-2.5 py-0.5 rounded-full app-pill capitalize">${escapeHtml(state.currentRole)}</span>
                 </div>
                 <div class="flex gap-2">
-                    <input id="hh-name-input" class="app-input flex-1 px-3 py-2 rounded-xl text-sm font-semibold" value="${escapeHtml(hh?.name || "My Household")}" ${canAdmin ? "" : "disabled"}>
-                    ${canAdmin ? `<button id="hh-save-name-btn" class="btn-primary px-4 rounded-xl text-xs">Save</button>` : ""}
+                    <input id="hh-name-input" class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-semibold" value="${escapeHtml(hh?.name || "My Household")}" ${canAdmin ? "" : "disabled"}>
+                    ${canAdmin ? `<button id="hh-save-name-btn" class="btn-primary px-4 rounded-full text-xs">Save</button>` : ""}
                 </div>
                 <div class="pt-2 border-t app-border flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -1236,23 +1424,21 @@ export function openHouseholdSettingsModal() {
                         <p id="hh-invite-code-display" class="font-mono text-lg font-extrabold tracking-widest">${escapeHtml(hh?.inviteCode || "--------")}</p>
                     </div>
                     <div class="flex gap-2">
-                        <button id="hh-copy-code-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-semibold">📋 Copy</button>
-                        ${canAdmin ? `<button id="hh-regen-code-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-semibold">🔄 New Code</button>` : ""}
+                        <button id="hh-copy-code-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">📋 Copy</button>
+                        ${canAdmin ? `<button id="hh-regen-code-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">🔄 New Code</button>` : ""}
                     </div>
                 </div>
             </div>
 
-            <!-- Join Another Household -->
             <div class="subtle-card p-4 space-y-2.5">
                 <p class="text-xs font-bold uppercase tracking-wider muted-text">Join a Family Household</p>
                 <p class="text-xs muted-text">Have an invite code from your partner, parent, or roommate? Enter it below.</p>
                 <form id="hh-join-form" class="flex gap-2">
-                    <input id="hh-join-code-input" required class="app-input flex-1 px-3 py-2 rounded-xl text-sm font-mono uppercase" placeholder="Enter 8-char code">
-                    <button type="submit" class="btn-primary px-4 rounded-xl text-xs">Join</button>
+                    <input id="hh-join-code-input" required class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-mono uppercase" placeholder="Enter 8-char code">
+                    <button type="submit" class="btn-primary px-4 rounded-full text-xs">Join</button>
                 </form>
             </div>
 
-            <!-- Member Roles & Privacy Enforcement -->
             <div class="space-y-2.5">
                 <p class="text-xs font-bold uppercase tracking-wider muted-text">Members &amp; Backend Permissions (${Object.keys(memberRoles).length})</p>
                 ${Object.entries(memberRoles).map(([uid, role]) => {
@@ -1270,20 +1456,20 @@ export function openHouseholdSettingsModal() {
                                     <p class="text-[11px] muted-text">${isOwnerRow ? "Household Owner" : `Role: ${role}`}</p>
                                 </div>
                                 ${canAdmin && !isOwnerRow ? `
-                                    <button type="button" class="hh-remove-member-btn btn-danger px-2.5 py-1 rounded-lg text-xs font-semibold">Remove</button>
+                                    <button type="button" class="hh-remove-member-btn btn-danger px-3 py-1 rounded-full text-xs font-semibold">Remove</button>
                                 ` : ""}
                             </div>
                             ${canAdmin && !isOwnerRow ? `
                                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t app-border">
                                     <div>
                                         <label class="block text-[10px] font-bold muted-text mb-1">Role</label>
-                                        <select class="hh-role-select app-input w-full px-2 py-1.5 rounded-lg text-xs">
+                                        <select class="hh-role-select app-input w-full px-2 py-1.5 rounded-xl text-xs">
                                             ${HOUSEHOLD_ROLES.filter((r) => r.id !== "owner").map((r) => `<option value="${r.id}" ${role === r.id ? "selected" : ""}>${r.label}</option>`).join("")}
                                         </select>
                                     </div>
                                     <div>
                                         <label class="block text-[10px] font-bold muted-text mb-1">Health Access</label>
-                                        <select class="hh-health-perm app-input w-full px-2 py-1.5 rounded-lg text-xs">
+                                        <select class="hh-health-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
                                             <option value="default" ${(perms.health || "default") === "default" ? "selected" : ""}>Role Default</option>
                                             <option value="view" ${perms.health === "view" ? "selected" : ""}>View Shared</option>
                                             <option value="edit" ${perms.health === "edit" ? "selected" : ""}>View &amp; Edit</option>
@@ -1292,7 +1478,7 @@ export function openHouseholdSettingsModal() {
                                     </div>
                                     <div>
                                         <label class="block text-[10px] font-bold muted-text mb-1">Finance Access</label>
-                                        <select class="hh-finance-perm app-input w-full px-2 py-1.5 rounded-lg text-xs">
+                                        <select class="hh-finance-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
                                             <option value="default" ${(perms.finance || "default") === "default" ? "selected" : ""}>Role Default</option>
                                             <option value="view" ${perms.finance === "view" ? "selected" : ""}>View Shared</option>
                                             <option value="edit" ${perms.finance === "edit" ? "selected" : ""}>View &amp; Edit</option>
@@ -1300,7 +1486,7 @@ export function openHouseholdSettingsModal() {
                                         </select>
                                     </div>
                                 </div>
-                                <button type="button" class="hh-save-member-btn btn-secondary w-full py-1.5 rounded-lg text-xs font-semibold">Save Member Permissions</button>
+                                <button type="button" class="hh-save-member-btn btn-secondary w-full py-1.5 rounded-full text-xs font-semibold">Save Member Permissions</button>
                             ` : ""}
                         </div>
                     `;

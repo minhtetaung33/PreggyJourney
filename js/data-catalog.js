@@ -1,8 +1,9 @@
 // ============================================================================
-// LumaLife — Predefined Knowledge Catalog & Rule Lookup Tables (Zero AI)
+// LumaLife — Predefined Knowledge Catalog, Spatial Environments & Rule Tables
+// Zero AI: 100% deterministic lookup tables and user-customizable presets.
 // ============================================================================
 
-// --- 1. NAVIGATION & THEME METADATA ---
+// --- 1. NAVIGATION, SPATIAL ENVIRONMENTS, GLASS CLARITY & ACCENT THEMES ---
 
 export const NAV_MODULES = [
     { id: "home",        label: "Home",             icon: "🏠", color: "indigo",  alwaysVisible: true },
@@ -20,11 +21,89 @@ export const NAV_MODULES = [
 ];
 
 export const THEMES = [
-    { id: "lavender", name: "Lavender Bloom", swatch: "linear-gradient(135deg, #7c3aed, #ec4899)" },
+    { id: "lavender", name: "Lavender Bloom", swatch: "linear-gradient(135deg, #8b5cf6, #ec4899)" },
     { id: "mint",     name: "Mint Breeze",    swatch: "linear-gradient(135deg, #10b981, #06b6d4)" },
-    { id: "peach",    name: "Peach Sunset",   swatch: "linear-gradient(135deg, #f97316, #fb7185)" },
-    { id: "sky",      name: "Sky Harbor",     swatch: "linear-gradient(135deg, #0ea5e9, #6366f1)" },
-    { id: "berry",    name: "Berry Pop",      swatch: "linear-gradient(135deg, #ec4899, #8b5cf6)" }
+    { id: "peach",    name: "Peach Sunset",   swatch: "linear-gradient(135deg, #fb923c, #fb7185)" },
+    { id: "sky",      name: "Sky Harbor",     swatch: "linear-gradient(135deg, #38bdf8, #6366f1)" },
+    { id: "berry",    name: "Berry Pop",      swatch: "linear-gradient(135deg, #f472b6, #8b5cf6)" }
+];
+
+/**
+ * Live Physical & Nature Environments (visionOS Passthrough Backdrops)
+ * IDs map directly to `html[data-env="..."]` in css/style.css.
+ */
+export const SPATIAL_ENVIRONMENTS = [
+    {
+        id: "living-room",
+        name: "Sunlit Living Room",
+        icon: "🛋️",
+        desc: "Warm daylight interior",
+        suggestedMode: "light",
+        preview: "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=420&q=70"
+    },
+    {
+        id: "evening-loft",
+        name: "Cozy Evening Loft",
+        icon: "🕯️",
+        desc: "Soft golden-hour room",
+        suggestedMode: "dark",
+        preview: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=420&q=70"
+    },
+    {
+        id: "yosemite-dawn",
+        name: "Yosemite Dawn",
+        icon: "🏔️",
+        desc: "Alpine sunrise vista",
+        suggestedMode: "dark",
+        preview: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=420&q=70"
+    },
+    {
+        id: "coastal-mist",
+        name: "Coastal Horizon",
+        icon: "🌊",
+        desc: "Breezy ocean sunlight",
+        suggestedMode: "light",
+        preview: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=420&q=70"
+    },
+    {
+        id: "aurora-night",
+        name: "Aurora Night",
+        icon: "🌌",
+        desc: "Starlit northern sky",
+        suggestedMode: "dark",
+        preview: "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=420&q=70"
+    },
+    {
+        id: "custom",
+        name: "My Room Photo",
+        icon: "📷",
+        desc: "Use your own backdrop URL",
+        suggestedMode: "dark",
+        preview: ""
+    }
+];
+
+/**
+ * Spatial Glass Frost Intensity Presets (`html[data-glass="..."]`)
+ */
+export const GLASS_CLARITY_LEVELS = [
+    { id: "clear",    label: "Crystal Clear", desc: "Light blur, strong room passthrough" },
+    { id: "balanced", label: "Spatial Glass", desc: "Authentic visionOS frosted depth" },
+    { id: "frosted",  label: "Deep Frost",    desc: "Extra blur for maximum contrast" }
+];
+
+/**
+ * Playful non-AI quips shown when users tap the live animated Luma mascot logo.
+ */
+export const LUMA_QUIPS = [
+    "Boop! Ready for a great day ✨",
+    "One calm step at a time 🫧",
+    "Hydration check! 💧",
+    "You've got this! 🌟",
+    "Floating right beside you 🪟",
+    "High five! 🙌",
+    "Sparkle mode activated ✨",
+    "Take a deep breath 🌬️"
 ];
 
 // --- 2. PEOPLE, RELATIONSHIPS, AVATARS & LIFE STAGES ---
@@ -53,16 +132,15 @@ export const PROFILE_COLORS = [
 ];
 
 export const HOUSEHOLD_ROLES = [
-    { id: "owner",     label: "Owner",     desc: "Full access to all household modules, settings, and roles." },
-    { id: "parent",    label: "Parent",    desc: "Manage family profiles, school, health, finances, and chores." },
-    { id: "caregiver", label: "Caregiver", desc: "Manage health, schedules, meals, and care logs." },
-    { id: "member",    label: "Member",    desc: "Manage shared daily tasks, meals, chores, and own private items." },
+    { id: "owner",     label: "Owner",        desc: "Full access to all household modules, settings, and roles." },
+    { id: "parent",    label: "Parent",       desc: "Manage family profiles, school, health, finances, and chores." },
+    { id: "caregiver", label: "Caregiver",    desc: "Manage health, schedules, meals, and care logs." },
+    { id: "member",    label: "Member",       desc: "Manage shared daily tasks, meals, chores, and own private items." },
     { id: "child",     label: "Child / Teen", desc: "Access own schedule, schoolwork, habits, chores, and allowance." }
 ];
 
 /**
  * Life Stages & Multi-Role Matrix (Zero-AI Rule Map)
- * A person can hold multiple stages simultaneously (e.g., adult + parent + student + caregiver).
  */
 export const LIFE_STAGES = {
     newborn_baby: {
@@ -213,10 +291,6 @@ export const DIETARY_RESTRICTIONS = [
     "High-Protein", "Nut-Free", "Pregnancy-Safe", "Soft / Pureed"
 ];
 
-/**
- * Deterministic Daily Nutrition & Hydration Targets by Life Stage
- * Nutrient scores follow a 0-10 / 0-12 daily point scale matching the meal nutrient table.
- */
 export const NUTRITION_TARGETS_BY_STAGE = {
     newborn_baby: { waterGoal: 4,  calories: 650,  iron: 4,  calcium: 6,  folate: 4,  fiber: 2,  protein: 5,  carbs: 6 },
     toddler:      { waterGoal: 5,  calories: 1100, iron: 6,  calcium: 8,  folate: 6,  fiber: 5,  protein: 6,  carbs: 8 },
@@ -236,7 +310,6 @@ export const NUTRITION_TARGETS_BY_STAGE = {
 // --- 4. PREDEFINED MEAL CATALOG & STARTER RECIPES (NO AI) ---
 
 export const MEAL_CATALOG = [
-    // Breakfast
     {
         name: "Oatmeal with banana and honey",
         category: "breakfast",
@@ -293,8 +366,6 @@ export const MEAL_CATALOG = [
         allergens: [],
         dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Soft / Pureed"]
     },
-
-    // Lunch
     {
         name: "Steamed rice, grilled chicken & broccoli",
         category: "lunch",
@@ -343,8 +414,6 @@ export const MEAL_CATALOG = [
         allergens: [],
         dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Low-Sodium", "Soft / Pureed", "Pregnancy-Safe"]
     },
-
-    // Snacks
     {
         name: "Apple slices with almond butter",
         category: "snack",
@@ -393,8 +462,6 @@ export const MEAL_CATALOG = [
         allergens: ["Gluten / Wheat"],
         dietTags: ["Vegetarian", "Vegan", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"]
     },
-
-    // Dinner
     {
         name: "Baked salmon, roasted sweet potato & asparagus",
         category: "dinner",
@@ -652,14 +719,14 @@ export const STRETCH_ROUTINES = {
 };
 
 export const MOVEMENT_ACTIVITIES = {
-    walking:        { label: "Walking",         icon: "🚶", calPerMin: 4.0 },
-    running:        { label: "Jog / Run",       icon: "🏃", calPerMin: 9.0 },
-    cycling:        { label: "Cycling",         icon: "🚴", calPerMin: 7.0 },
-    yoga:           { label: "Yoga / Mobility", icon: "🧘", calPerMin: 3.0 },
-    stretching:     { label: "Stretching",      icon: "🤸", calPerMin: 2.5 },
-    strength:       { label: "Strength Training",icon: "💪", calPerMin: 5.5 },
-    swimming:       { label: "Swimming",        icon: "🏊", calPerMin: 7.5 },
-    play_sports:    { label: "Family Play / Sports", icon: "⚽", calPerMin: 6.0 },
+    walking:        { label: "Walking",                   icon: "🚶", calPerMin: 4.0 },
+    running:        { label: "Jog / Run",                 icon: "🏃", calPerMin: 9.0 },
+    cycling:        { label: "Cycling",                   icon: "🚴", calPerMin: 7.0 },
+    yoga:           { label: "Yoga / Mobility",           icon: "🧘", calPerMin: 3.0 },
+    stretching:     { label: "Stretching",                icon: "🤸", calPerMin: 2.5 },
+    strength:       { label: "Strength Training",         icon: "💪", calPerMin: 5.5 },
+    swimming:       { label: "Swimming",                  icon: "🏊", calPerMin: 7.5 },
+    play_sports:    { label: "Family Play / Sports",      icon: "⚽", calPerMin: 6.0 },
     light_exercise: { label: "Light / Prenatal Exercise", icon: "✨", calPerMin: 3.5 }
 };
 
@@ -673,27 +740,27 @@ export const CALM_AFFIRMATIONS = [
     "Progress over perfection—celebrate what you completed."
 ];
 
-// --- 6. OPTIONAL PREGNANCY GUIDE (PRESERVED FROM ORIGINAL APP) ---
+// --- 6. OPTIONAL PREGNANCY GUIDE ---
 
 export const PREGNANCY_BABY_SIZES = {
-    4:  { fruit: "poppy seed", emoji: "🌱" },      5:  { fruit: "peppercorn", emoji: "🌶️" },
-    6:  { fruit: "sweet pea", emoji: "🟢" },       7:  { fruit: "blueberry", emoji: "🫐" },
-    8:  { fruit: "raspberry", emoji: "🍓" },       9:  { fruit: "cherry", emoji: "🍒" },
-    10: { fruit: "strawberry", emoji: "🍓" },      11: { fruit: "lime", emoji: "🍈" },
-    12: { fruit: "plum", emoji: "🍑" },            13: { fruit: "peach", emoji: "🍑" },
-    14: { fruit: "lemon", emoji: "🍋" },           15: { fruit: "apple", emoji: "🍎" },
-    16: { fruit: "avocado", emoji: "🥑" },         17: { fruit: "pear", emoji: "🍐" },
-    18: { fruit: "bell pepper", emoji: "🫑" },     19: { fruit: "mango", emoji: "🥭" },
-    20: { fruit: "banana", emoji: "🍌" },          21: { fruit: "carrot", emoji: "🥕" },
-    22: { fruit: "spaghetti squash", emoji: "🎃" },23: { fruit: "large mango", emoji: "🥭" },
-    24: { fruit: "ear of corn", emoji: "🌽" },     25: { fruit: "turnip", emoji: "🥗" },
-    26: { fruit: "head of lettuce", emoji: "🥬" }, 27: { fruit: "cauliflower", emoji: "🥦" },
-    28: { fruit: "eggplant", emoji: "🍆" },        29: { fruit: "butternut squash", emoji: "🎃" },
-    30: { fruit: "cabbage", emoji: "🥬" },         31: { fruit: "coconut", emoji: "🥥" },
-    32: { fruit: "jicama", emoji: "🥔" },          33: { fruit: "pineapple", emoji: "🍍" },
-    34: { fruit: "cantaloupe", emoji: "🍈" },      35: { fruit: "honeydew melon", emoji: "🍈" },
-    36: { fruit: "romaine lettuce", emoji: "🥬" }, 37: { fruit: "swiss chard", emoji: "🥬" },
-    38: { fruit: "pumpkin", emoji: "🎃" },         39: { fruit: "watermelon", emoji: "🍉" },
+    4:  { fruit: "poppy seed", emoji: "🌱" },       5:  { fruit: "peppercorn", emoji: "🌶️" },
+    6:  { fruit: "sweet pea", emoji: "🟢" },        7:  { fruit: "blueberry", emoji: "🫐" },
+    8:  { fruit: "raspberry", emoji: "🍓" },        9:  { fruit: "cherry", emoji: "🍒" },
+    10: { fruit: "strawberry", emoji: "🍓" },       11: { fruit: "lime", emoji: "🍈" },
+    12: { fruit: "plum", emoji: "🍑" },             13: { fruit: "peach", emoji: "🍑" },
+    14: { fruit: "lemon", emoji: "🍋" },            15: { fruit: "apple", emoji: "🍎" },
+    16: { fruit: "avocado", emoji: "🥑" },          17: { fruit: "pear", emoji: "🍐" },
+    18: { fruit: "bell pepper", emoji: "🫑" },      19: { fruit: "mango", emoji: "🥭" },
+    20: { fruit: "banana", emoji: "🍌" },           21: { fruit: "carrot", emoji: "🥕" },
+    22: { fruit: "spaghetti squash", emoji: "🎃" }, 23: { fruit: "large mango", emoji: "🥭" },
+    24: { fruit: "ear of corn", emoji: "🌽" },      25: { fruit: "turnip", emoji: "🥗" },
+    26: { fruit: "head of lettuce", emoji: "🥬" },  27: { fruit: "cauliflower", emoji: "🥦" },
+    28: { fruit: "eggplant", emoji: "🍆" },         29: { fruit: "butternut squash", emoji: "🎃" },
+    30: { fruit: "cabbage", emoji: "🥬" },          31: { fruit: "coconut", emoji: "🥥" },
+    32: { fruit: "jicama", emoji: "🥔" },           33: { fruit: "pineapple", emoji: "🍍" },
+    34: { fruit: "cantaloupe", emoji: "🍈" },       35: { fruit: "honeydew melon", emoji: "🍈" },
+    36: { fruit: "romaine lettuce", emoji: "🥬" },  37: { fruit: "swiss chard", emoji: "🥬" },
+    38: { fruit: "pumpkin", emoji: "🎃" },          39: { fruit: "watermelon", emoji: "🍉" },
     40: { fruit: "small pumpkin", emoji: "🎃" }
 };
 
@@ -892,9 +959,6 @@ export function getWeatherMeta(code, isDay = 1) {
 
 // --- 11. DETERMINISTIC HELPER FUNCTIONS ---
 
-/**
- * Given an array of life stage IDs, returns the deduplicated list of recommended module IDs.
- */
 export function getRecommendedModulesForStages(stageIds = []) {
     const set = new Set();
     stageIds.forEach((stageId) => {
@@ -906,9 +970,6 @@ export function getRecommendedModulesForStages(stageIds = []) {
     return Array.from(set);
 }
 
-/**
- * Computes age string and numeric years/months from a YYYY-MM-DD date of birth.
- */
 export function calculateAgeInfo(dobStr) {
     if (!dobStr) return { years: null, months: null, label: "" };
     const dob = new Date(dobStr + "T00:00:00");
@@ -931,13 +992,9 @@ export function calculateAgeInfo(dobStr) {
     return { years, months: totalMonths, label: `${years} yrs` };
 }
 
-/**
- * Selects appropriate daily nutrition & hydration targets for a profile using deterministic rules.
- */
 export function getNutritionTargetsForProfile(profile) {
     if (!profile) return NUTRITION_TARGETS_BY_STAGE.default;
     const stages = profile.lifeStages || [];
-    // Prioritize pregnancy targets if active, otherwise highest-specificity stage
     if (stages.includes("pregnant")) return NUTRITION_TARGETS_BY_STAGE.pregnant;
     const priorityOrder = [
         "newborn_baby", "toddler", "preschool", "school_age",
@@ -949,9 +1006,6 @@ export function getNutritionTargetsForProfile(profile) {
     return NUTRITION_TARGETS_BY_STAGE.default;
 }
 
-/**
- * Calculates pregnancy week, trimester, baby size, and weekly tip from startDate (YYYY-MM-DD).
- */
 export function getPregnancyWeekInfo(startDateStr) {
     if (!startDateStr) return null;
     const start = new Date(startDateStr + "T00:00:00");
@@ -961,7 +1015,6 @@ export function getPregnancyWeekInfo(startDateStr) {
     const week = Math.min(40, Math.max(1, rawWeek));
     const trimester = week <= 13 ? 1 : week <= 27 ? 2 : 3;
     const size = PREGNANCY_BABY_SIZES[week] || { fruit: "a tiny miracle", emoji: "✨" };
-    // Find nearest tip <= current week
     const tipWeeks = Object.keys(PREGNANCY_WEEKLY_TIPS).map(Number).sort((a, b) => b - a);
     const matchedWeek = tipWeeks.find((w) => w <= week) || 1;
     return {
