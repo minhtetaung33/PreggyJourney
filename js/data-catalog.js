@@ -6,18 +6,18 @@
 // --- 1. NAVIGATION, SPATIAL ENVIRONMENTS, GLASS CLARITY & ACCENT THEMES ---
 
 export const NAV_MODULES = [
-    { id: "home",        label: "Home",             icon: "🏠", color: "indigo",  alwaysVisible: true },
-    { id: "my-day",      label: "My Day",           icon: "☀️", color: "coral" },
-    { id: "calendar",    label: "Calendar",         icon: "🗓️", color: "sky" },
-    { id: "people",      label: "People",           icon: "👨‍👩‍👧‍👦", color: "rose" },
-    { id: "health",      label: "Health",           icon: "💚", color: "emerald" },
-    { id: "meals",       label: "Meals",            icon: "🥗", color: "amber" },
-    { id: "school-work", label: "School & Work",    icon: "🎓", color: "blue" },
-    { id: "money",       label: "Money",            icon: "💰", color: "teal" },
-    { id: "household",   label: "Home & Chores",    icon: "🏡", color: "orange" },
-    { id: "notes",       label: "Notes & Timeline", icon: "📓", color: "violet" },
-    { id: "goals",       label: "Goals & Habits",   icon: "🎯", color: "yellow" },
-    { id: "more",        label: "More Modules",     icon: "🧩", color: "slate" }
+    { id: "home",        label: "Home",             icon: "🏡", color: "indigo",  alwaysVisible: true },
+    { id: "my-day",      label: "My Day",           icon: "🌤️", color: "coral" },
+    { id: "calendar",    label: "Calendar",         icon: "📅", color: "sky" },
+    { id: "people",      label: "People",           icon: "🧸", color: "rose" },
+    { id: "health",      label: "Health",           icon: "💖", color: "emerald" },
+    { id: "meals",       label: "Meals",            icon: "🍓", color: "amber" },
+    { id: "school-work", label: "School & Work",    icon: "🎒", color: "blue" },
+    { id: "money",       label: "Money",            icon: "🐷", color: "teal" },
+    { id: "household",   label: "Home & Chores",    icon: "🪴", color: "orange" },
+    { id: "notes",       label: "Notes & Timeline", icon: "💌", color: "violet" },
+    { id: "goals",       label: "Goals & Habits",   icon: "🌟", color: "yellow" },
+    { id: "more",        label: "More Modules",     icon: "🧁", color: "slate" }
 ];
 
 export const THEMES = [
@@ -100,30 +100,31 @@ export const LUMA_QUIPS = [
     "One calm step at a time 🫧",
     "Hydration check! 💧",
     "You've got this! 🌟",
-    "Floating right beside you 🪟",
+    "Floating right beside you ☁️",
     "High five! 🙌",
-    "Sparkle mode activated ✨",
-    "Take a deep breath 🌬️"
+    "Sparkle mode activated 🪄",
+    "Take a deep breath 🌸"
 ];
 
-// --- 2. PEOPLE, RELATIONSHIPS, AVATARS & LIFE STAGES ---
+// --- 2. PEOPLE, RELATIONSHIPS, ADORABLE AVATARS & LIFE STAGES ---
 
 export const RELATIONSHIPS = [
-    { id: "me",            label: "Me (Account Owner)", icon: "⭐" },
-    { id: "spouse",        label: "Spouse / Partner",   icon: "💞" },
-    { id: "child",         label: "Child",              icon: "🧒" },
-    { id: "baby",          label: "Baby / Infant",      icon: "👶" },
+    { id: "me",            label: "Me (Account Owner)", icon: "🌟" },
+    { id: "spouse",        label: "Spouse / Partner",   icon: "💕" },
+    { id: "child",         label: "Child",              icon: "🐣" },
+    { id: "baby",          label: "Baby / Infant",      icon: "🍼" },
     { id: "parent",        label: "Parent",             icon: "🏡" },
-    { id: "grandparent",   label: "Grandparent",        icon: "💛" },
-    { id: "sibling",       label: "Sibling / Relative", icon: "🤝" },
-    { id: "roommate",      label: "Roommate",           icon: "🔑" },
-    { id: "care_recipient",label: "Care Recipient",     icon: "🩺" },
+    { id: "grandparent",   label: "Grandparent",        icon: "🌻" },
+    { id: "sibling",       label: "Sibling / Relative", icon: "🎀" },
+    { id: "roommate",      label: "Roommate",           icon: "🪴" },
+    { id: "care_recipient",label: "Care Recipient",     icon: "💖" },
     { id: "pet",           label: "Pet",                icon: "🐾" }
 ];
 
 export const PROFILE_AVATARS = [
-    "😊", "👩", "👨", "🧑", "👧", "👦", "👶", "🤰", "👵", "👴",
-    "👩‍🎓", "👨‍💻", "🧑‍🍳", "🧘", "🏃", "🐶", "🐱", "🐰", "🐦", "🐢"
+    "🐻", "🐰", "🦊", "🐼", "🐨", "🐱", "🐶", "🐣", "🦄", "🐹",
+    "🐸", "🦁", "🐙", "🦋", "🐝", "🧸", "🌸", "🍓", "🌈", "☁️",
+    "🥰", "👶", "👧", "👦", "👩", "👨", "👵", "👴"
 ];
 
 export const PROFILE_COLORS = [
@@ -146,7 +147,7 @@ export const LIFE_STAGES = {
     newborn_baby: {
         id: "newborn_baby",
         label: "Newborn / Baby",
-        icon: "👶",
+        icon: "🍼",
         recommendedModules: ["baby_feeding", "baby_diapers", "baby_sleep", "baby_milestones", "baby_vaccines", "health_appointments"],
         trackers: ["Feeding & Milk Log", "Diaper Tracker", "Nap & Sleep Schedule", "Growth Milestones", "Vaccination Records", "Pediatric Visits"]
     },
@@ -202,7 +203,7 @@ export const LIFE_STAGES = {
     new_parent: {
         id: "new_parent",
         label: "New Parent / Parent",
-        icon: "👨‍👩‍👧",
+        icon: "🏡",
         recommendedModules: ["family_coordination", "household_chores", "finance_budget", "meal_planning", "health_wellness"],
         trackers: ["Family Schedule", "Meal & Grocery Sync", "Household Budget", "School Monitoring", "Self-Care"]
     },
@@ -216,7 +217,7 @@ export const LIFE_STAGES = {
     retired: {
         id: "retired",
         label: "Retired",
-        icon: "☕",
+        icon: "🍵",
         recommendedModules: ["health_wellness", "medications", "finance_budget", "travel_hobbies", "personal_goals"],
         trackers: ["Wellness & Walking", "Medications", "Retirement Budget", "Travel & Hobbies", "Community & Volunteering"]
     },
@@ -246,29 +247,29 @@ export const TRACKABLE_MODULES = [
     { id: "toddler_potty",       label: "Potty Training Log",          icon: "⭐", group: "Early Childhood" },
     { id: "toddler_learning",    label: "Play & Learning Activities",  icon: "🧩", group: "Early Childhood" },
     { id: "pregnancy_tracker",   label: "Pregnancy Week & Trimester",  icon: "🤰", group: "Health & Care" },
-    { id: "health_wellness",     label: "Daily Health & Hydration",    icon: "💚", group: "Health & Care" },
+    { id: "health_wellness",     label: "Daily Health & Hydration",    icon: "💖", group: "Health & Care" },
     { id: "health_fitness",      label: "Exercise & Activity",         icon: "🏃", group: "Health & Care" },
     { id: "medications",         label: "Medications & Supplements",   icon: "💊", group: "Health & Care" },
     { id: "health_appointments", label: "Medical Appointments",        icon: "🩺", group: "Health & Care" },
     { id: "health_records",      label: "Health Records & Notes",      icon: "📋", group: "Health & Care" },
-    { id: "calm_space",          label: "Breathing & Mindfulness",     icon: "🧘", group: "Health & Care" },
+    { id: "calm_space",          label: "Breathing & Mindfulness",     icon: "🪷", group: "Health & Care" },
     { id: "elder_mobility",      label: "Mobility & Daily Activity",   icon: "🚶", group: "Care & Senior" },
-    { id: "care_routines",       label: "Daily Care Routines",         icon: "☀️", group: "Care & Senior" },
+    { id: "care_routines",       label: "Daily Care Routines",         icon: "🌤️", group: "Care & Senior" },
     { id: "care_coordination",   label: "Caregiver Coordination",      icon: "🫶", group: "Care & Senior" },
     { id: "school_homework",     label: "Homework & Assignments",      icon: "📚", group: "School & Work" },
     { id: "school_exams",        label: "Exams & Study Planner",       icon: "📝", group: "School & Work" },
     { id: "school_grades",       label: "Grades & GPA Tracker",        icon: "🎓", group: "School & Work" },
-    { id: "school_calendar",     label: "School Calendar",             icon: "🗓️", group: "School & Work" },
+    { id: "school_calendar",     label: "School Calendar",             icon: "📅", group: "School & Work" },
     { id: "extracurriculars",    label: "Extracurricular Activities",  icon: "⚽", group: "School & Work" },
     { id: "reading",             label: "Reading Progress",            icon: "📖", group: "School & Work" },
     { id: "work_schedule",       label: "Work Schedule & Deadlines",   icon: "💼", group: "School & Work" },
-    { id: "finance_budget",      label: "Budget & Finance",            icon: "💰", group: "Money & Home" },
+    { id: "finance_budget",      label: "Budget & Finance",            icon: "🐷", group: "Money & Home" },
     { id: "allowance_budget",    label: "Allowance & Teen Spending",   icon: "🪙", group: "Money & Home" },
-    { id: "chores",              label: "Chores & Responsibilities",   icon: "🧹", group: "Money & Home" },
-    { id: "household_chores",    label: "Household Management",        icon: "🏡", group: "Money & Home" },
-    { id: "meal_planning",       label: "Meal & Grocery Planning",     icon: "🥗", group: "Money & Home" },
-    { id: "family_coordination", label: "Family Dashboard & Sync",     icon: "👨‍👩‍👧", group: "Money & Home" },
-    { id: "personal_goals",      label: "Personal Goals",              icon: "🎯", group: "Growth" },
+    { id: "chores",              label: "Chores & Responsibilities",   icon: "🫧", group: "Money & Home" },
+    { id: "household_chores",    label: "Household Management",        icon: "🪴", group: "Money & Home" },
+    { id: "meal_planning",       label: "Meal & Grocery Planning",     icon: "🍓", group: "Money & Home" },
+    { id: "family_coordination", label: "Family Dashboard & Sync",     icon: "🧸", group: "Money & Home" },
+    { id: "personal_goals",      label: "Personal Goals",              icon: "🌟", group: "Growth" },
     { id: "habits",              label: "Daily Habits",                icon: "🔥", group: "Growth" },
     { id: "travel_hobbies",      label: "Travel & Hobbies",            icon: "✈️", group: "Growth" },
     { id: "reminders",           label: "Important Dates & Renewals",  icon: "🔔", group: "Growth" },
@@ -633,7 +634,7 @@ export const MINDFULNESS_SESSIONS = {
     },
     "family-gratitude": {
         name: "Daily Gratitude",
-        emoji: "☀️",
+        emoji: "🌻",
         color: "#f59e0b",
         instructions: [
             "Close your eyes or soften your gaze, and rest your hands comfortably.",
@@ -645,7 +646,7 @@ export const MINDFULNESS_SESSIONS = {
     },
     "study-focus": {
         name: "Study & Work Reset",
-        emoji: "🎯",
+        emoji: "🌟",
         color: "#3b82f6",
         instructions: [
             "Step back from the screen for a moment and unclench your jaw.",
@@ -669,7 +670,7 @@ export const MINDFULNESS_SESSIONS = {
     },
     "prenatal-bond": {
         name: "Prenatal Baby Bond (Optional)",
-        emoji: "💞",
+        emoji: "💕",
         color: "#ec4899",
         instructions: [
             "Find a cozy seat or lie on your side and rest your hands gently on your belly.",
@@ -722,7 +723,7 @@ export const MOVEMENT_ACTIVITIES = {
     walking:        { label: "Walking",                   icon: "🚶", calPerMin: 4.0 },
     running:        { label: "Jog / Run",                 icon: "🏃", calPerMin: 9.0 },
     cycling:        { label: "Cycling",                   icon: "🚴", calPerMin: 7.0 },
-    yoga:           { label: "Yoga / Mobility",           icon: "🧘", calPerMin: 3.0 },
+    yoga:           { label: "Yoga / Mobility",           icon: "🪷", calPerMin: 3.0 },
     stretching:     { label: "Stretching",                icon: "🤸", calPerMin: 2.5 },
     strength:       { label: "Strength Training",         icon: "💪", calPerMin: 5.5 },
     swimming:       { label: "Swimming",                  icon: "🏊", calPerMin: 7.5 },
@@ -797,15 +798,15 @@ export const BABY_MILESTONES_TEMPLATE = [
 // --- 8. DASHBOARD PRESETS & WIDGET DEFINITIONS ---
 
 export const DASHBOARD_WIDGETS = [
-    { id: "schedule",   title: "Today's Schedule & Timeline",  icon: "☀️", defaultSize: "standard" },
-    { id: "tasks",      title: "Priority & Overdue Tasks",     icon: "✅", defaultSize: "standard" },
+    { id: "schedule",   title: "Today's Schedule & Timeline",  icon: "🌤️", defaultSize: "standard" },
+    { id: "tasks",      title: "Priority & Overdue Tasks",     icon: "🌸", defaultSize: "standard" },
     { id: "reminders",  title: "Reminders & Expirations",      icon: "🔔", defaultSize: "compact" },
-    { id: "goals",      title: "Daily Goals & Habit Rings",    icon: "🎯", defaultSize: "compact" },
-    { id: "budget",     title: "Budget & Spending Overview",   icon: "💰", defaultSize: "compact" },
-    { id: "meals",      title: "Today's Meals & Nutrition",    icon: "🥗", defaultSize: "standard" },
-    { id: "family",     title: "Family Activity & School",     icon: "👨‍👩‍👧‍👦", defaultSize: "standard" },
+    { id: "goals",      title: "Daily Goals & Habit Rings",    icon: "🌟", defaultSize: "compact" },
+    { id: "budget",     title: "Budget & Spending Overview",   icon: "🐷", defaultSize: "compact" },
+    { id: "meals",      title: "Today's Meals & Nutrition",    icon: "🍓", defaultSize: "standard" },
+    { id: "family",     title: "Family Activity & School",     icon: "🧸", defaultSize: "standard" },
     { id: "events",     title: "Birthdays & Special Dates",    icon: "🎂", defaultSize: "compact" },
-    { id: "inbox",      title: "Life Inbox Quick Triage",      icon: "📥", defaultSize: "compact" }
+    { id: "inbox",      title: "Life Inbox Quick Triage",      icon: "💌", defaultSize: "compact" }
 ];
 
 export const DASHBOARD_PRESETS = {
@@ -826,7 +827,7 @@ export const DASHBOARD_PRESETS = {
     },
     family: {
         label: "Family",
-        icon: "👨‍👩‍👧‍👦",
+        icon: "🧸",
         widgets: [
             { id: "family",    visible: true, size: "wide" },
             { id: "schedule",  visible: true, size: "standard" },
@@ -841,7 +842,7 @@ export const DASHBOARD_PRESETS = {
     },
     student: {
         label: "Student",
-        icon: "🎓",
+        icon: "🎒",
         widgets: [
             { id: "schedule",  visible: true, size: "standard" },
             { id: "tasks",     visible: true, size: "standard" },
@@ -871,7 +872,7 @@ export const DASHBOARD_PRESETS = {
     },
     household: {
         label: "Household",
-        icon: "🏡",
+        icon: "🪴",
         widgets: [
             { id: "meals",     visible: true, size: "standard" },
             { id: "budget",    visible: true, size: "standard" },
@@ -890,15 +891,15 @@ export const DASHBOARD_PRESETS = {
 
 export const TASK_CATEGORIES = [
     { id: "Personal",    icon: "✨", color: "#8b5cf6" },
-    { id: "Family",      icon: "👨‍👩‍👧", color: "#ec4899" },
+    { id: "Family",      icon: "🧸", color: "#ec4899" },
     { id: "Work",        icon: "💼", color: "#3b82f6" },
-    { id: "School",      icon: "🎓", color: "#0284c7" },
-    { id: "Health",      icon: "💚", color: "#10b981" },
+    { id: "School",      icon: "🎒", color: "#0284c7" },
+    { id: "Health",      icon: "💖", color: "#10b981" },
     { id: "Medication",  icon: "💊", color: "#14b8a6" },
     { id: "Appointment", icon: "🩺", color: "#ef4444" },
-    { id: "Home",        icon: "🏡", color: "#f97316" },
-    { id: "Finance",     icon: "💰", color: "#0d9488" },
-    { id: "Meal",        icon: "🥗", color: "#f59e0b" },
+    { id: "Home",        icon: "🪴", color: "#f97316" },
+    { id: "Finance",     icon: "🐷", color: "#0d9488" },
+    { id: "Meal",        icon: "🍓", color: "#f59e0b" },
     { id: "Pet",         icon: "🐾", color: "#84cc16" }
 ];
 
@@ -907,7 +908,7 @@ export const REMINDER_TYPES = [
     { id: "anniversary",    label: "Anniversary",             icon: "💍", leadDays: 14 },
     { id: "medical",        label: "Medical Appointment",     icon: "🩺", leadDays: 7 },
     { id: "medication",     label: "Medication / Refill",     icon: "💊", leadDays: 3 },
-    { id: "school",         label: "School / Exam Deadline",  icon: "🎓", leadDays: 7 },
+    { id: "school",         label: "School / Exam Deadline",  icon: "🎒", leadDays: 7 },
     { id: "bill",           label: "Bill / Rent / Mortgage",  icon: "💳", leadDays: 7 },
     { id: "insurance",      label: "Insurance Renewal",       icon: "🛡️", leadDays: 30 },
     { id: "vehicle",        label: "Vehicle Registration",    icon: "🚗", leadDays: 30 },
@@ -928,14 +929,14 @@ export const FINANCE_CATEGORIES = [
 
 export const TIMELINE_CATEGORIES = [
     { id: "birthday",     label: "Birthday",            icon: "🎂" },
-    { id: "school",       label: "School Milestone",    icon: "🎓" },
+    { id: "school",       label: "School Milestone",    icon: "🎒" },
     { id: "medical",      label: "Medical / Health",    icon: "🩺" },
-    { id: "pregnancy",    label: "Pregnancy / Baby",    icon: "👶" },
+    { id: "pregnancy",    label: "Pregnancy / Baby",    icon: "🍼" },
     { id: "achievement",  label: "Achievement",         icon: "🏆" },
-    { id: "family",       label: "Family Event",        icon: "👨‍👩‍👧‍👦" },
+    { id: "family",       label: "Family Event",        icon: "🧸" },
     { id: "work",         label: "Work Milestone",      icon: "💼" },
     { id: "document",     label: "Important Document",  icon: "📄" },
-    { id: "goal",         label: "Completed Goal",      icon: "🎯" },
+    { id: "goal",         label: "Completed Goal",      icon: "🌟" },
     { id: "travel",       label: "Travel Memory",       icon: "✈️" },
     { id: "memory",       label: "Personal Memory",     icon: "💛" }
 ];

@@ -133,7 +133,7 @@
             </div>
 
             <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full spatial-pill mb-5 text-xs sm:text-sm font-semibold">
-                <span>🪟</span>
+                <span>🫧</span>
                 <span>Spatial Personal &amp; Family Life Hub • 100% Rule-Based &amp; Private</span>
             </div>
 
@@ -159,22 +159,22 @@
             <!-- Spatial Bento Feature Preview -->
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 text-left">
                 <div class="surface-card gaze-target p-4 rounded-3xl">
-                    <div class="text-2xl mb-2">👨‍👩‍👧‍👦</div>
+                    <div class="text-2xl mb-2">🧸</div>
                     <h3 class="font-display font-bold text-sm mb-1">Every Life Stage</h3>
                     <p class="text-xs muted-text">Babies, students, adults, older adults, pets &amp; optional pregnancy tracking.</p>
                 </div>
                 <div class="surface-card gaze-target p-4 rounded-3xl">
-                    <div class="text-2xl mb-2">🗓️</div>
+                    <div class="text-2xl mb-2">🎀</div>
                     <h3 class="font-display font-bold text-sm mb-1">Spatial Bento &amp; Rules</h3>
                     <p class="text-xs muted-text">Drag-and-drop timeline, allergy guards, expiry alerts &amp; custom automations.</p>
                 </div>
                 <div class="surface-card gaze-target p-4 rounded-3xl">
-                    <div class="text-2xl mb-2">💚</div>
+                    <div class="text-2xl mb-2">🍓</div>
                     <h3 class="font-display font-bold text-sm mb-1">Health, Meals &amp; Money</h3>
                     <p class="text-xs muted-text">Nutrition rings, pantry-to-grocery sync, budgets, bills &amp; savings.</p>
                 </div>
                 <div class="surface-card gaze-target p-4 rounded-3xl">
-                    <div class="text-2xl mb-2">🔒</div>
+                    <div class="text-2xl mb-2">🔐</div>
                     <h3 class="font-display font-bold text-sm mb-1">Private &amp; Role-Safe</h3>
                     <p class="text-xs muted-text">Backend-enforced family roles and strictly private personal vaults.</p>
                 </div>
@@ -183,7 +183,7 @@
     </section>
 
     <!-- =======================================================================
-         MAIN SPATIAL APPLICATION STAGE (visionOS Floating Window + Left Orb Rail)
+         MAIN SPATIAL APPLICATION STAGE (visionOS Floating Window + Hover Orb Rail)
     ======================================================================== -->
     <div id="main-app" class="hidden min-h-screen spatial-stage relative z-10">
 
@@ -191,9 +191,9 @@
         <div id="sidebar-backdrop" class="fixed inset-0 bg-black/45 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
         <!-- ===================================================================
-             DETACHED FLOATING LEFT "TAB BAR" ORB RAIL (visionOS Side-Dock)
+             DETACHED FLOATING LEFT "TAB BAR" ORB RAIL (Auto-Expands on Hover)
         ==================================================================== -->
-        <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed lg:sticky top-0 lg:top-6 left-0 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col transition-all duration-300 -translate-x-full lg:translate-x-0">
+        <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed lg:sticky top-0 lg:top-6 left-0 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
 
             <!-- Brand Header with Live Animated Luma Mascot -->
             <div class="px-3 pt-3.5 pb-3 flex items-center justify-between gap-2 border-b app-border flex-shrink-0">
@@ -237,11 +237,6 @@
                     </div>
                 </button>
 
-                <button id="sidebar-collapse-btn" class="hidden lg:flex icon-btn w-8 h-8 items-center justify-center rounded-full flex-shrink-0" title="Expand / Compact Orb Rail" aria-label="Toggle Orb Rail Width">
-                    <svg class="w-4 h-4 transition-transform duration-300" id="sidebar-collapse-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"></path>
-                    </svg>
-                </button>
                 <button id="mobile-sidebar-close-btn" class="lg:hidden icon-btn w-8 h-8 flex items-center justify-center rounded-full" aria-label="Close Navigation">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
@@ -249,54 +244,54 @@
                 </button>
             </div>
 
-            <!-- 12 Eye-Targeted Spatial Orbs -->
+            <!-- 12 Eye-Targeted Adorable Spatial Orbs -->
             <nav id="sidebar-nav" class="flex-1 overflow-y-auto custom-scroll py-3 px-2.5 space-y-1.5" aria-label="Main Spatial Navigation">
                 <button class="nav-item orb-btn gaze-target active" data-view="home" data-module-color="indigo" title="Home">
-                    <span class="nav-icon orb-bubble">🏠</span>
+                    <span class="nav-icon orb-bubble">🏡</span>
                     <span class="sidebar-label nav-text">Home</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="my-day" data-module-color="coral" title="My Day">
-                    <span class="nav-icon orb-bubble">☀️</span>
+                    <span class="nav-icon orb-bubble">🌤️</span>
                     <span class="sidebar-label nav-text">My Day</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="calendar" data-module-color="sky" title="Calendar">
-                    <span class="nav-icon orb-bubble">🗓️</span>
+                    <span class="nav-icon orb-bubble">📅</span>
                     <span class="sidebar-label nav-text">Calendar</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="people" data-module-color="rose" title="People">
-                    <span class="nav-icon orb-bubble">👨‍👩‍👧‍👦</span>
+                    <span class="nav-icon orb-bubble">🧸</span>
                     <span class="sidebar-label nav-text">People</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="health" data-module-color="emerald" title="Health">
-                    <span class="nav-icon orb-bubble">💚</span>
+                    <span class="nav-icon orb-bubble">💖</span>
                     <span class="sidebar-label nav-text">Health</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="meals" data-module-color="amber" title="Meals">
-                    <span class="nav-icon orb-bubble">🥗</span>
+                    <span class="nav-icon orb-bubble">🍓</span>
                     <span class="sidebar-label nav-text">Meals</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="school-work" data-module-color="blue" title="School & Work">
-                    <span class="nav-icon orb-bubble">🎓</span>
+                    <span class="nav-icon orb-bubble">🎒</span>
                     <span class="sidebar-label nav-text">School &amp; Work</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="money" data-module-color="teal" title="Money">
-                    <span class="nav-icon orb-bubble">💰</span>
+                    <span class="nav-icon orb-bubble">🐷</span>
                     <span class="sidebar-label nav-text">Money</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="household" data-module-color="orange" title="Home & Chores">
-                    <span class="nav-icon orb-bubble">🏡</span>
+                    <span class="nav-icon orb-bubble">🪴</span>
                     <span class="sidebar-label nav-text">Home &amp; Chores</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="notes" data-module-color="violet" title="Notes & Timeline">
-                    <span class="nav-icon orb-bubble">📓</span>
+                    <span class="nav-icon orb-bubble">💌</span>
                     <span class="sidebar-label nav-text">Notes &amp; Timeline</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="goals" data-module-color="yellow" title="Goals & Habits">
-                    <span class="nav-icon orb-bubble">🎯</span>
+                    <span class="nav-icon orb-bubble">🌟</span>
                     <span class="sidebar-label nav-text">Goals &amp; Habits</span>
                 </button>
                 <button class="nav-item orb-btn gaze-target" data-view="more" data-module-color="slate" title="More Modules">
-                    <span class="nav-icon orb-bubble">🧩</span>
+                    <span class="nav-icon orb-bubble">🧁</span>
                     <span class="sidebar-label nav-text">More Modules</span>
                 </button>
             </nav>
@@ -304,11 +299,11 @@
             <!-- Rail Utility Orbs -->
             <div class="p-2.5 border-t app-border space-y-1 flex-shrink-0">
                 <button id="customize-nav-btn" class="nav-utility-btn orb-utility gaze-target w-full flex items-center gap-2.5 px-2.5 py-2 rounded-full text-xs font-semibold" title="Customize Menu">
-                    <span class="text-base w-8 h-8 rounded-full flex items-center justify-center orb-utility-circle">⚙️</span>
+                    <span class="text-base w-8 h-8 rounded-full flex items-center justify-center orb-utility-circle flex-shrink-0">🪄</span>
                     <span class="sidebar-label">Customize Orbs</span>
                 </button>
                 <button id="household-settings-btn" class="nav-utility-btn orb-utility gaze-target w-full flex items-center gap-2.5 px-2.5 py-2 rounded-full text-xs font-semibold" title="Family & Sharing">
-                    <span class="text-base w-8 h-8 rounded-full flex items-center justify-center orb-utility-circle">🤝</span>
+                    <span class="text-base w-8 h-8 rounded-full flex items-center justify-center orb-utility-circle flex-shrink-0">🎀</span>
                     <span class="sidebar-label">Family &amp; Roles</span>
                 </button>
             </div>
@@ -356,7 +351,7 @@
                         <div id="universal-search-results" class="hidden absolute top-full left-0 right-0 mt-2.5 spatial-popover rounded-3xl p-2 z-50 max-h-96 overflow-y-auto custom-scroll"></div>
                     </div>
 
-                    <!-- Right: Spatial Clock Pill, Action Orbs & Account -->
+                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Cute User Chip -->
                     <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
                         <div id="topbar-clock" class="hidden xl:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full spatial-pill text-xs font-mono font-bold" title="Local Time">
                             <span>🕒</span>
@@ -367,6 +362,11 @@
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                             </svg>
+                        </button>
+
+                        <!-- Quick Add Orb (Placed right next to Life Inbox) -->
+                        <button id="quick-add-fab" class="btn-primary gaze-target w-10 h-10 rounded-full flex items-center justify-center text-white text-xl font-bold flex-shrink-0" title="Quick Add Anything" aria-label="Quick Add">
+                            <span>+</span>
                         </button>
 
                         <button id="inbox-btn" class="icon-btn gaze-target relative w-10 h-10 flex items-center justify-center rounded-full" title="Life Inbox" aria-label="Open Life Inbox">
@@ -385,7 +385,7 @@
 
                         <div class="relative">
                             <button id="user-menu-btn" class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full user-chip gaze-target transition-all" aria-label="Account Menu">
-                                <span id="user-avatar-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold brand-logo-badge">👤</span>
+                                <span id="user-avatar-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-extrabold brand-logo-badge">🐻</span>
                                 <span id="user-name" class="hidden md:inline text-xs font-bold max-w-[90px] truncate">Guest</span>
                             </button>
                             <div id="user-menu-dropdown" class="hidden absolute right-0 mt-2.5 w-64 spatial-popover rounded-3xl p-2.5 z-50">
@@ -397,7 +397,7 @@
                                     <span>🔐</span><span>Sign In with Google</span>
                                 </button>
                                 <button id="menu-household-btn" class="w-full text-left px-3 py-2 rounded-2xl text-sm font-medium hover:bg-white/15 flex items-center gap-2">
-                                    <span>🏡</span><span>Household &amp; Invite Code</span>
+                                    <span>🎀</span><span>Household &amp; Invite Code</span>
                                 </button>
                                 <button id="menu-appearance-btn" class="w-full text-left px-3 py-2 rounded-2xl text-sm font-medium hover:bg-white/15 flex items-center gap-2">
                                     <span>🌄</span><span>Environments &amp; Glass</span>
@@ -426,31 +426,26 @@
         <!-- Mobile Floating Glass Bottom Orb Dock -->
         <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-3 inset-x-3 z-30 h-16 px-2 flex items-center justify-around spatial-mobile-dock rounded-full" aria-label="Quick Mobile Navigation">
             <button class="mobile-nav-item active" data-view="home">
-                <span class="text-lg">🏠</span>
+                <span class="text-lg">🏡</span>
                 <span class="text-[10px] font-semibold">Home</span>
             </button>
             <button class="mobile-nav-item" data-view="my-day">
-                <span class="text-lg">☀️</span>
+                <span class="text-lg">🌤️</span>
                 <span class="text-[10px] font-semibold">My Day</span>
             </button>
             <button class="mobile-nav-item" data-view="people">
-                <span class="text-lg">👨‍👩‍👧‍👦</span>
+                <span class="text-lg">🧸</span>
                 <span class="text-[10px] font-semibold">People</span>
             </button>
             <button class="mobile-nav-item" data-view="health">
-                <span class="text-lg">💚</span>
+                <span class="text-lg">💖</span>
                 <span class="text-[10px] font-semibold">Health</span>
             </button>
             <button class="mobile-nav-item" data-view="more">
-                <span class="text-lg">🧩</span>
+                <span class="text-lg">🧁</span>
                 <span class="text-[10px] font-semibold">More</span>
             </button>
         </nav>
-
-        <!-- Floating Spatial Quick Add Orb (+) -->
-        <button id="quick-add-fab" class="quick-add-fab gaze-target fixed bottom-24 lg:bottom-9 right-5 lg:right-9 z-30 w-14 h-14 rounded-full flex items-center justify-center text-white text-2xl font-bold" title="Quick Add Anything" aria-label="Quick Add">
-            <span>+</span>
-        </button>
     </div>
 
     <!-- =======================================================================

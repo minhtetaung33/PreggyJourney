@@ -1,6 +1,6 @@
 // ============================================================================
 // LumaLife — Spatial Home Dashboard Module (visionOS Hierarchical Bento)
-// Greeting, Live Clock, Weather Stage, Vitals Rings, Presets & Custom Widgets
+// Clean Greeting Stage, Real City Weather, Vitals Rings, Presets & Widgets
 // ============================================================================
 
 import {
@@ -15,7 +15,6 @@ import {
     DASHBOARD_WIDGETS,
     DASHBOARD_PRESETS,
     MEAL_CATALOG,
-    SPATIAL_ENVIRONMENTS,
     getWeatherMeta,
     getNutritionTargetsForProfile
 } from "../data-catalog.js";
@@ -49,7 +48,6 @@ import {
     openQuickAddModal,
     openLifeInboxDrawer,
     openNotificationsDrawer,
-    openAppearanceModal,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
@@ -61,7 +59,7 @@ let lastWeatherFetchKey = "";
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
 
-export function renderDashboard(container, navigate) {
+export function renderDashboard(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
     const now = new Date();
@@ -82,7 +80,7 @@ export function renderDashboard(container, navigate) {
     });
     const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    // Refresh local weather in background if coordinates are saved
+    // Refresh local weather silently in background (updates weather capsule in-place)
     maybeFetchWeather(container, navigate);
 
     const weatherThemeClass = state.weather
@@ -90,11 +88,10 @@ export function renderDashboard(container, navigate) {
         : (hr >= 20 || hr < 6 ? "weather-night" : "weather-sunny");
 
     const activePreset = state.userPrefs.dashboardPreset || "personal";
-    const activeEnvMeta = SPATIAL_ENVIRONMENTS.find((e) => e.id === state.userPrefs.environment) || SPATIAL_ENVIRONMENTS[0];
     const widgetsConfig = getNormalizedWidgetsConfig();
     const visibleWidgets = widgetsConfig.filter((w) => w.visible);
 
-    // Compute Spatial Vitals Strip Metrics (visionOS Health-App Bento Inspiration)
+    // Compute Spatial Vitals Strip Metrics
     const todayTasksAll = filterByActiveProfile(state.tasks).filter((t) => t.date === todayISO);
     const todayTasksDone = todayTasksAll.filter((t) => t.completed).length;
     const todayTasksOpen = todayTasksAll.length - todayTasksDone;
@@ -117,7 +114,7 @@ export function renderDashboard(container, navigate) {
     const waterPct = Math.min(100, Math.round((waterToday / waterGoal) * 100));
     const moodToday = (healthDoc.weeklyLog || {})[dayKey]?.mood || "🙂";
 
-    // Month spending for 4th vital orb (falls back to Inbox count for Child role)
+    // Month spending for 4th vital orb (falls back to School count for Child role)
     const canSeeFinance = canViewModule("finance");
     const monthPrefix = todayISO.slice(0, 7);
     let monthSpent = 0;
@@ -131,24 +128,13 @@ export function renderDashboard(container, navigate) {
     const budgetPct = monthBudget > 0 ? Math.min(100, Math.round((monthSpent / monthBudget) * 100)) : 0;
 
     container.innerHTML = `
-        <div class="space-y-6 view-enter">
+        <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- 1. SPATIAL GREETING, LIVE CLOCK & WEATHER HERO STAGE -->
-            <section class="weather-hero gaze-target ${weatherThemeClass}">
+            <!-- 1. CLEAN SPATIAL GREETING, LIVE CLOCK & WEATHER HERO STAGE -->
+            <section id="dash-weather-hero" class="weather-hero gaze-target ${weatherThemeClass}">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10">
-                    <!-- Left: Greeting, Date, Clock & Spatial Action Pills -->
+                    <!-- Left: Greeting, Date, Clock & Quick Status Pills -->
                     <div class="space-y-2.5">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs font-semibold">
-                                <span>${activeProfile ? escapeHtml(activeProfile.avatar || "👤") : "🏡"}</span>
-                                <span>${activeProfile ? escapeHtml(activeProfile.name) : escapeHtml(state.household?.name || "My Household")}</span>
-                            </span>
-                            <button type="button" id="hero-env-btn" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/20 hover:bg-black/30 border border-white/20 text-xs font-semibold transition-all">
-                                <span>${activeEnvMeta.icon}</span>
-                                <span>${escapeHtml(activeEnvMeta.name)}</span>
-                            </button>
-                        </div>
-
                         <h1 id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}" class="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight drop-shadow-sm">
                             ${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}
                         </h1>
@@ -162,7 +148,7 @@ export function renderDashboard(container, navigate) {
 
                         <div class="flex flex-wrap gap-2 pt-1.5">
                             <button type="button" data-dash-nav="my-day" class="px-3.5 py-1.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-bold transition-all">
-                                ☀️ ${todayTasksOpen} Open Today
+                                🌤️ ${todayTasksOpen} Open Today
                             </button>
                             ${overdueCount > 0 ? `
                                 <button type="button" data-dash-nav="my-day" class="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 border border-white/30 text-white text-xs font-bold transition-all">
@@ -179,7 +165,7 @@ export function renderDashboard(container, navigate) {
                     </div>
 
                     <!-- Right: Floating Frosted Weather & 3-Day Forecast Capsule -->
-                    <div class="bg-black/20 backdrop-blur-xl rounded-[24px] p-4 min-w-[260px] lg:max-w-sm border border-white/25 shadow-lg">
+                    <div id="dash-weather-card" class="bg-black/20 backdrop-blur-xl rounded-[24px] p-4 min-w-[260px] lg:max-w-sm border border-white/25 shadow-lg">
                         ${renderWeatherCardContent()}
                     </div>
                 </div>
@@ -203,7 +189,7 @@ export function renderDashboard(container, navigate) {
                     subtitle: todayTasksAll.length > 0 ? `${tasksPct}% tasks done` : "Open day ahead",
                     pct: tasksPct,
                     ringColor: "#fb923c",
-                    icon: "☀️"
+                    icon: "🌤️"
                 })}
                 ${renderVitalOrbCard({
                     nav: "goals",
@@ -212,7 +198,7 @@ export function renderDashboard(container, navigate) {
                     subtitle: habits.length > 0 ? `${habitsPct}% streak progress` : "Add daily habits",
                     pct: habitsPct,
                     ringColor: "#a855f7",
-                    icon: "🔥"
+                    icon: "🌟"
                 })}
                 ${canSeeFinance
                     ? renderVitalOrbCard({
@@ -222,7 +208,7 @@ export function renderDashboard(container, navigate) {
                         subtitle: monthBudget > 0 ? `${budgetPct}% of ${formatCurrency(monthBudget)}` : "Tap to view budgets",
                         pct: budgetPct,
                         ringColor: budgetPct > 90 ? "#f43f5e" : "#14b8a6",
-                        icon: "💰"
+                        icon: "🐷"
                     })
                     : renderVitalOrbCard({
                         nav: "school-work",
@@ -231,7 +217,7 @@ export function renderDashboard(container, navigate) {
                         subtitle: "Due this week",
                         pct: Math.min(100, getHomeworkDueSoon(7).length * 20),
                         ringColor: "#3b82f6",
-                        icon: "🎓"
+                        icon: "🎒"
                     })
                 }
             </section>
@@ -251,7 +237,7 @@ export function renderDashboard(container, navigate) {
                 </div>
 
                 <button type="button" id="customize-dashboard-btn" class="btn-secondary gaze-target px-4 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
-                    <span>🎛️</span>
+                    <span>🪄</span>
                     <span>Customize Bento</span>
                 </button>
             </section>
@@ -259,7 +245,7 @@ export function renderDashboard(container, navigate) {
             <!-- 4. CUSTOMIZABLE SPATIAL BENTO WIDGET GRID -->
             ${visibleWidgets.length === 0 ? `
                 <div class="surface-card rounded-[30px] p-10 text-center">
-                    <div class="text-4xl mb-2">🎛️</div>
+                    <div class="text-4xl mb-2">🪄</div>
                     <h2 class="font-display text-lg font-bold">All dashboard cards are hidden</h2>
                     <p class="text-sm muted-text mt-1 mb-4">Turn cards back on or pick a preset layout above.</p>
                     <button type="button" id="empty-customize-btn" class="btn-primary px-5 py-2.5 rounded-full text-sm">Customize Bento</button>
@@ -276,7 +262,7 @@ export function renderDashboard(container, navigate) {
 }
 
 // ============================================================================
-// SPATIAL BENTO VITAL ORB CARD (INSPIRED BY visionOS HEALTH METRIC CARDS)
+// SPATIAL BENTO VITAL ORB CARD
 // ============================================================================
 
 function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon }) {
@@ -286,7 +272,7 @@ function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon 
 
     return `
         <button type="button" data-dash-nav="${escapeHtml(nav)}" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
-            <div class="relative w-13 h-13 flex-shrink-0 flex items-center justify-center">
+            <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
                 <svg class="w-14 h-14" viewBox="0 0 52 52">
                     <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
                     <circle cx="26" cy="26" r="${r}" fill="none" stroke="${ringColor}" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"></circle>
@@ -303,7 +289,7 @@ function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon 
 }
 
 // ============================================================================
-// WEATHER WIDGET & OPEN-METEO FETCH (NO API KEY)
+// WEATHER WIDGET, REVERSE-GEOCODING (REAL CITY NAME) & OPEN-METEO FETCH
 // ============================================================================
 
 function renderWeatherCardContent() {
@@ -311,16 +297,16 @@ function renderWeatherCardContent() {
         const w = state.weather;
         return `
             <div class="flex items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-semibold opacity-90 flex items-center gap-1">
+                <div class="min-w-0">
+                    <p class="text-xs font-semibold opacity-95 flex items-center gap-1 truncate">
                         <span>📍 ${escapeHtml(w.city || "Local Weather")}</span>
                     </p>
                     <div class="flex items-baseline gap-2 mt-0.5">
                         <span class="font-display text-3xl font-extrabold">${Math.round(w.temp)}°F</span>
-                        <span class="text-xs font-semibold opacity-90">${escapeHtml(w.label)}</span>
+                        <span class="text-xs font-semibold opacity-90 truncate">${escapeHtml(w.label)}</span>
                     </div>
                 </div>
-                <div class="text-4xl weather-float-icon">${escapeHtml(w.icon)}</div>
+                <div class="text-4xl weather-float-icon flex-shrink-0">${escapeHtml(w.icon)}</div>
             </div>
             ${Array.isArray(w.forecast) && w.forecast.length > 0 ? `
                 <div class="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-white/20 text-center">
@@ -355,19 +341,90 @@ function renderWeatherCardContent() {
     `;
 }
 
+/**
+ * Resolves a human-readable city name (e.g., "Los Angeles, CA") from GPS coordinates
+ * using free no-key reverse geocoding so it never displays generic "My Location".
+ */
+async function resolveCityNameFromCoords(lat, lon) {
+    try {
+        const res = await fetch(
+            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`
+        );
+        if (res.ok) {
+            const data = await res.json();
+            const city = data.city || data.locality || data.principalSubdivision || "";
+            const regionCode = (data.principalSubdivisionCode || "").split("-")[1] || "";
+            if (city && regionCode && city !== data.principalSubdivision) {
+                return `${city}, ${regionCode}`;
+            }
+            if (city) return city;
+        }
+    } catch (_) {
+        // Fall through to secondary reverse geocoder
+    }
+
+    try {
+        const res2 = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`
+        );
+        if (res2.ok) {
+            const data2 = await res2.json();
+            const addr = data2.address || {};
+            const city = addr.city || addr.town || addr.village || addr.municipality || addr.county || "";
+            if (city) return city;
+        }
+    } catch (_) {
+        // Ignore fallback failure
+    }
+
+    return "Local Area";
+}
+
+function updateWeatherDOMInPlace(container, navigate) {
+    if (state.activeView !== "home") return;
+    const card = container.querySelector("#dash-weather-card");
+    const hero = container.querySelector("#dash-weather-hero");
+    if (card) {
+        card.innerHTML = renderWeatherCardContent();
+        bindWeatherCardButtons(container, navigate);
+    }
+    if (hero && state.weather?.themeClass) {
+        hero.classList.remove("weather-sunny", "weather-cloudy", "weather-rainy", "weather-snowy", "weather-night");
+        hero.classList.add(state.weather.themeClass);
+    }
+}
+
 async function maybeFetchWeather(container, navigate) {
     const lat = state.userPrefs.weatherLat;
     const lon = state.userPrefs.weatherLon;
     if (lat === null || lat === undefined || lon === null || lon === undefined) return;
 
     const key = `${lat}_${lon}`;
-    const isFresh = state.weather && state.weather.fetchedAt && (Date.now() - state.weather.fetchedAt < 15 * 60 * 1000) && lastWeatherFetchKey === key;
+    const savedCity = (state.userPrefs.weatherCity || "").trim();
+    const needsCityUpgrade = !savedCity || savedCity === "My Location" || savedCity === "Local Area";
+
+    const isFresh = !needsCityUpgrade
+        && state.weather
+        && state.weather.fetchedAt
+        && (Date.now() - state.weather.fetchedAt < 15 * 60 * 1000)
+        && lastWeatherFetchKey === key;
+
     if (isFresh || isFetchingWeather) return;
 
     isFetchingWeather = true;
     lastWeatherFetchKey = key;
 
     try {
+        // Automatically upgrade legacy "My Location" to the real city name
+        let resolvedCity = savedCity;
+        if (needsCityUpgrade) {
+            resolvedCity = await resolveCityNameFromCoords(lat, lon);
+            if (resolvedCity && resolvedCity !== savedCity) {
+                state.userPrefs.weatherCity = resolvedCity;
+                saveUserPrefs({ weatherCity: resolvedCity });
+            }
+        }
+
         const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&forecast_days=4`;
         const res = await fetch(url);
         if (!res.ok) throw new Error("Weather service unavailable");
@@ -392,7 +449,7 @@ async function maybeFetchWeather(container, navigate) {
         }
 
         state.weather = {
-            city: state.userPrefs.weatherCity || "Local Area",
+            city: resolvedCity || "Local Area",
             temp: cur.temperature_2m ?? 70,
             label: meta.label,
             icon: meta.icon,
@@ -401,9 +458,8 @@ async function maybeFetchWeather(container, navigate) {
             fetchedAt: Date.now()
         };
 
-        if (state.activeView === "home") {
-            renderDashboard(container, navigate);
-        }
+        // Update only the weather capsule in-place so the rest of the dashboard never flickers
+        updateWeatherDOMInPlace(container, navigate);
     } catch (err) {
         console.warn("Weather fetch skipped:", err.message);
     } finally {
@@ -412,10 +468,14 @@ async function maybeFetchWeather(container, navigate) {
 }
 
 function openWeatherCityModal(container, navigate) {
+    const currentCityInput = state.userPrefs.weatherCity && state.userPrefs.weatherCity !== "My Location"
+        ? state.userPrefs.weatherCity
+        : "";
+
     openModal("📍 Set Weather Location", `
         <div class="space-y-4">
             <button type="button" id="modal-gps-btn" class="btn-secondary w-full py-2.5 rounded-full text-sm font-bold flex items-center justify-center gap-2">
-                <span>📡</span><span>Use My Current Browser Location</span>
+                <span>📡</span><span>Detect My City Automatically</span>
             </button>
 
             <div class="relative flex items-center py-1">
@@ -425,7 +485,7 @@ function openWeatherCityModal(container, navigate) {
             </div>
 
             <form id="city-search-form" class="flex gap-2">
-                <input id="city-search-input" required class="app-input flex-1 px-4 py-2.5 rounded-full text-sm" placeholder="e.g., Los Angeles, Tokyo, London" value="${escapeHtml(state.userPrefs.weatherCity || "")}">
+                <input id="city-search-input" required class="app-input flex-1 px-4 py-2.5 rounded-full text-sm" placeholder="e.g., Los Angeles, Tokyo, London" value="${escapeHtml(currentCityInput)}">
                 <button type="submit" class="btn-primary px-5 rounded-full text-sm">Find</button>
             </form>
 
@@ -464,15 +524,18 @@ function openWeatherCityModal(container, navigate) {
                         btn.addEventListener("click", async () => {
                             const picked = list[Number(btn.dataset.cityIdx)];
                             if (!picked) return;
+                            const label = picked.admin1 && picked.country_code === "US"
+                                ? `${picked.name}, ${picked.admin1}`
+                                : picked.name;
                             state.weather = null;
                             lastWeatherFetchKey = "";
                             await saveUserPrefs({
-                                weatherCity: picked.name,
+                                weatherCity: label,
                                 weatherLat: picked.latitude,
                                 weatherLon: picked.longitude
                             });
                             closeModal();
-                            showToast(`Weather set to ${picked.name}`, "success");
+                            showToast(`Weather set to ${label}`, "success");
                             maybeFetchWeather(container, navigate);
                         });
                     });
@@ -490,16 +553,20 @@ function detectBrowserWeather(container, navigate) {
         openWeatherCityModal(container, navigate);
         return;
     }
-    showToast("Detecting your location...", "info");
+    showToast("Detecting your city...", "info");
     navigator.geolocation.getCurrentPosition(
         async (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(4));
+            const lon = Number(pos.coords.longitude.toFixed(4));
+            const realCityName = await resolveCityNameFromCoords(lat, lon);
             state.weather = null;
             lastWeatherFetchKey = "";
             await saveUserPrefs({
-                weatherCity: "My Location",
-                weatherLat: Number(pos.coords.latitude.toFixed(4)),
-                weatherLon: Number(pos.coords.longitude.toFixed(4))
+                weatherCity: realCityName,
+                weatherLat: lat,
+                weatherLon: lon
             });
+            showToast(`Weather updated for ${realCityName}`, "success");
             maybeFetchWeather(container, navigate);
         },
         () => {
@@ -628,7 +695,7 @@ function renderScheduleWidget(todayISO) {
                         <div class="flex-1 min-w-0">
                             <p class="text-sm font-semibold truncate ${t.completed ? "line-through" : ""}">${escapeHtml(t.title || t.text)}</p>
                             <p class="text-[11px] muted-text truncate">
-                                ${escapeHtml(t.category || "Personal")} ${person ? `• ${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}` : ""}
+                                ${escapeHtml(t.category || "Personal")} ${person ? `• ${escapeHtml(person.avatar || "🐻")} ${escapeHtml(person.name)}` : ""}
                             </p>
                         </div>
                     </div>
@@ -649,7 +716,7 @@ function renderTasksWidget(todayISO) {
         });
 
     if (overdue.length === 0 && upcoming.length === 0) {
-        return `<div class="subtle-card p-5 text-center text-sm muted-text">🎉 All tasks completed! Enjoy the calm space.</div>`;
+        return `<div class="subtle-card p-5 text-center text-sm muted-text">🌸 All tasks completed! Enjoy the calm space.</div>`;
     }
 
     return `
@@ -828,7 +895,7 @@ function renderMealsWidget() {
     const slots = [
         { key: "breakfast", label: "Breakfast", icon: "🌅" },
         { key: "lunch",     label: "Lunch",     icon: "☀️" },
-        { key: "snackAM",   label: "Snack",     icon: "🍎" },
+        { key: "snackAM",   label: "Snack",     icon: "🍓" },
         { key: "dinner",    label: "Dinner",    icon: "🌙" }
     ];
 
@@ -873,7 +940,7 @@ function renderFamilyWidget(todayISO) {
                     ? `<p class="text-xs muted-text">Add family members in People.</p>`
                     : state.profiles.map((p) => `
                         <button type="button" data-dash-profile="${escapeHtml(p.id)}" class="subtle-card gaze-target px-3 py-1.5 rounded-full flex items-center gap-2 transition-all">
-                            <span>${escapeHtml(p.avatar || "👤")}</span>
+                            <span>${escapeHtml(p.avatar || "🐻")}</span>
                             <span class="text-xs font-bold">${escapeHtml(p.name)}</span>
                         </button>
                     `).join("")
@@ -882,7 +949,7 @@ function renderFamilyWidget(todayISO) {
 
             ${hwSoon.length > 0 ? `
                 <div class="p-3.5 rounded-2xl bg-blue-500/15 border border-blue-400/30 space-y-1.5">
-                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">📚 Homework &amp; Exams Due Soon</p>
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">🎒 Homework &amp; Exams Due Soon</p>
                     ${hwSoon.slice(0, 3).map((item) => {
                         const prof = getProfileById(item.profileId);
                         return `
@@ -897,13 +964,13 @@ function renderFamilyWidget(todayISO) {
 
             ${choresToday.length > 0 ? `
                 <div class="space-y-1.5">
-                    <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">🏡 Household Chores (${choresToday.length})</p>
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">🪴 Household Chores (${choresToday.length})</p>
                     ${choresToday.slice(0, 3).map((c) => {
                         const assignee = getProfileById(c.assignedTo);
                         return `
                             <div class="subtle-card px-3.5 py-2 flex items-center justify-between text-xs">
                                 <span class="font-semibold truncate">${escapeHtml(c.title || c.name)}</span>
-                                <span class="muted-text">${assignee ? `${escapeHtml(assignee.avatar || "")} ${escapeHtml(assignee.name)}` : "Anyone"}</span>
+                                <span class="muted-text">${assignee ? `${escapeHtml(assignee.avatar || "🐻")} ${escapeHtml(assignee.name)}` : "Anyone"}</span>
                             </div>
                         `;
                     }).join("")}
@@ -952,7 +1019,7 @@ function renderInboxWidget() {
                 : `
                     <div class="space-y-1.5">
                         ${state.inbox.slice(0, 3).map((item) => `
-                            <div class="subtle-card px-3.5 py-2 text-xs font-semibold truncate">📥 ${escapeHtml(item.title)}</div>
+                            <div class="subtle-card px-3.5 py-2 text-xs font-semibold truncate">💌 ${escapeHtml(item.title)}</div>
                         `).join("")}
                         ${state.inbox.length > 3 ? `<p class="text-[11px] muted-text text-right">+${state.inbox.length - 3} more in Life Inbox</p>` : ""}
                     </div>
@@ -978,7 +1045,7 @@ function openCustomizeDashboardModal(container, navigate) {
                 <div class="subtle-card p-3 flex items-center justify-between gap-2" data-w-idx="${idx}">
                     <label class="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
                         <input type="checkbox" class="app-checkbox w-vis-cb" ${w.visible ? "checked" : ""}>
-                        <span class="text-base">${def?.icon || "🧩"}</span>
+                        <span class="text-base">${def?.icon || "🧁"}</span>
                         <span class="text-xs sm:text-sm font-bold truncate">${escapeHtml(def?.title || w.id)}</span>
                     </label>
                     <div class="flex items-center gap-1.5 flex-shrink-0">
@@ -1015,7 +1082,7 @@ function openCustomizeDashboardModal(container, navigate) {
         });
     };
 
-    openModal("🎛️ Customize Spatial Bento Grid", `
+    openModal("🪄 Customize Spatial Bento Grid", `
         <div class="space-y-4">
             <p class="text-xs muted-text">Show or hide bento cards, adjust card spans, or reorder your layout.</p>
             <div id="custom-widgets-list" class="space-y-2 max-h-[55vh] overflow-y-auto custom-scroll pr-1"></div>
@@ -1039,7 +1106,7 @@ function openCustomizeDashboardModal(container, navigate) {
                 await saveUserPrefs({ dashboardWidgets: working });
                 closeModal();
                 showToast("Spatial Bento layout saved!", "success");
-                renderDashboard(container, navigate);
+                renderDashboard(container, navigate, { animate: false });
             });
         }
     });
@@ -1048,6 +1115,11 @@ function openCustomizeDashboardModal(container, navigate) {
 // ============================================================================
 // EVENT BINDINGS
 // ============================================================================
+
+function bindWeatherCardButtons(container, navigate) {
+    container.querySelector("#weather-detect-btn")?.addEventListener("click", () => detectBrowserWeather(container, navigate));
+    container.querySelector("#weather-change-loc-btn")?.addEventListener("click", () => openWeatherCityModal(container, navigate));
+}
 
 function bindDashboardEvents(container, navigate, todayISO) {
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
@@ -1060,13 +1132,11 @@ function bindDashboardEvents(container, navigate, todayISO) {
         });
     });
 
-    container.querySelector("#hero-env-btn")?.addEventListener("click", openAppearanceModal);
     container.querySelector("#hero-alerts-btn")?.addEventListener("click", openNotificationsDrawer);
     container.querySelector("#hero-quick-add-btn")?.addEventListener("click", () => openQuickAddModal("task"));
     container.querySelector("#dash-quick-expense-btn")?.addEventListener("click", () => openQuickAddModal("expense"));
 
-    container.querySelector("#weather-detect-btn")?.addEventListener("click", () => detectBrowserWeather(container, navigate));
-    container.querySelector("#weather-change-loc-btn")?.addEventListener("click", () => openWeatherCityModal(container, navigate));
+    bindWeatherCardButtons(container, navigate);
 
     container.querySelectorAll("[data-preset-key]").forEach((btn) => {
         btn.addEventListener("click", async () => {

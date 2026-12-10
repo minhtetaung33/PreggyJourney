@@ -1,7 +1,7 @@
 /* ============================================================================
    LumaLife — Native visionOS Spatial Glassmorphic Design System
    True Dynamic Glass • Specular Rim Highlights • Z-Axis Bento Depth
-   Detached Orb Rail • Live Environments • Gaze Glow • Finger-Tap Compression
+   Hover-Expand Orb Rail • Hidden Scrollbars • Glitch-Free Animations
    ============================================================================ */
 
 /* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
@@ -14,18 +14,19 @@
     --env-y: 0px;
     --custom-env-url: none;
 
-    /* Adjustable Glass Depth (controlled via Appearance modal: subtle | balanced | frosted) */
+    /* Adjustable Glass Depth (controlled via Appearance modal: clear | balanced | frosted) */
     --glass-blur: 32px;
     --glass-saturate: 190%;
 
     /* Z-Axis Layered Glass Materials (Daylight Spatial Glass) */
     --glass-window-bg: rgba(250, 252, 255, 0.56);
-    --glass-rail-bg: rgba(255, 255, 255, 0.52);
+    --glass-rail-bg: rgba(255, 255, 255, 0.54);
+    --glass-rail-hover-bg: rgba(255, 255, 255, 0.78);
     --glass-topbar-bg: rgba(255, 255, 255, 0.42);
     --glass-card-bg: rgba(255, 255, 255, 0.62);
     --glass-subtle-bg: rgba(255, 255, 255, 0.44);
-    --glass-modal-bg: rgba(252, 253, 255, 0.78);
-    --glass-popover-bg: rgba(255, 255, 255, 0.84);
+    --glass-modal-bg: rgba(252, 253, 255, 0.80);
+    --glass-popover-bg: rgba(255, 255, 255, 0.86);
     --glass-input-bg: rgba(255, 255, 255, 0.54);
     --glass-input-focus: rgba(255, 255, 255, 0.86);
 
@@ -38,7 +39,7 @@
 
     /* Gaze Back-Glow Light */
     --gaze-light: rgba(255, 255, 255, 0.55);
-    --gaze-orb-light: rgba(255, 255, 255, 0.72);
+    --gaze-orb-light: rgba(255, 255, 255, 0.74);
 
     /* Crisp Typography over Frosted Daylight Glass */
     --text-primary: #0f172a;
@@ -51,7 +52,7 @@
     --shadow-lg: 0 24px 56px rgba(15, 23, 42, 0.18);
     --shadow-window: 0 32px 80px rgba(15, 23, 42, 0.24), inset 0 1px 0 var(--specular-top), inset 1px 0 0 var(--specular-edge);
 
-    /* Orb Rail Dimensions */
+    /* Hover-Expand Orb Rail Dimensions */
     --rail-width: 236px;
     --rail-collapsed-width: 78px;
 
@@ -72,12 +73,13 @@
 /* --- 2. NATIVE visionOS LUMINOUS SMOKED GLASS (DARK MODE) --- */
 html[data-mode="dark"] {
     --glass-window-bg: rgba(22, 26, 38, 0.48);
-    --glass-rail-bg: rgba(26, 30, 44, 0.50);
+    --glass-rail-bg: rgba(26, 30, 44, 0.54);
+    --glass-rail-hover-bg: rgba(22, 26, 40, 0.84);
     --glass-topbar-bg: rgba(255, 255, 255, 0.06);
     --glass-card-bg: rgba(255, 255, 255, 0.11);
     --glass-subtle-bg: rgba(255, 255, 255, 0.075);
-    --glass-modal-bg: rgba(22, 26, 40, 0.72);
-    --glass-popover-bg: rgba(24, 29, 44, 0.84);
+    --glass-modal-bg: rgba(22, 26, 40, 0.74);
+    --glass-popover-bg: rgba(24, 29, 44, 0.86);
     --glass-input-bg: rgba(12, 16, 28, 0.42);
     --glass-input-focus: rgba(15, 20, 34, 0.68);
 
@@ -150,13 +152,26 @@ html[data-theme="berry"] {
     --accent-gradient: linear-gradient(135deg, #f472b6 0%, #8b5cf6 100%);
 }
 
-/* --- 4. BASE & TYPOGRAPHY --- */
+/* --- 4. BASE, TYPOGRAPHY & GLOBALLY HIDDEN SCROLLBARS --- */
 * {
     box-sizing: border-box;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar,
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.custom-scroll::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
 }
 
 html {
     scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
 }
 
 body.spatial-body {
@@ -165,6 +180,8 @@ body.spatial-body {
     color: var(--text-primary);
     min-height: 100vh;
     overflow-x: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     transition: color 0.25s ease;
 }
 
@@ -184,7 +201,7 @@ body.spatial-body {
     border-color: var(--border-color);
 }
 
-/* Ensure inner Tailwind light-surface overrides inside modules harmonize with dark visionOS glass */
+/* Harmonize inner light-surface utilities inside modules with dark visionOS glass */
 html[data-mode="dark"] .bg-white\/60,
 html[data-mode="dark"] .bg-white\/70,
 html[data-mode="dark"] .bg-white\/80 {
@@ -208,6 +225,7 @@ html[data-mode="dark"] .bg-white\/80 {
     transform: translate3d(var(--env-x), var(--env-y), 0) scale(1.06);
     transition: transform 0.65s var(--smooth), background-image 0.6s ease;
     filter: saturate(1.12);
+    will-change: transform;
 }
 
 /* Living light caustics drifting softly across the room/horizon */
@@ -228,11 +246,11 @@ html[data-mode="dark"] .bg-white\/80 {
 }
 
 @keyframes envLightDrift {
-    0%   { transform: translate(0, 0) scale(1); opacity: 0.75; }
-    100% { transform: translate(26px, -18px) scale(1.07); opacity: 1; }
+    0%   { transform: translate3d(0, 0, 0) scale(1); opacity: 0.75; }
+    100% { transform: translate3d(26px, -18px, 0) scale(1.07); opacity: 1; }
 }
 
-/* Environment 1: Sunlit Modern Living Room (visionOS Passthrough Feel) */
+/* Environment 1: Sunlit Modern Living Room */
 html[data-env="living-room"] .env-photo-layer {
     background-image:
         linear-gradient(135deg, rgba(255, 244, 232, 0.20), rgba(148, 163, 184, 0.16)),
@@ -286,7 +304,7 @@ html[data-env="custom"] .env-photo-layer {
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
     opacity: 1;
-    transition: opacity 0.55s var(--smooth), visibility 0.55s ease;
+    transition: opacity 0.45s var(--smooth), visibility 0.45s ease;
 }
 
 body.loaded #page-load-overlay {
@@ -313,11 +331,11 @@ body.loaded #page-load-overlay {
     justify-content: center;
     position: relative;
     cursor: pointer;
-    transition: transform 0.45s var(--spring);
+    transition: transform 0.42s var(--spring);
 }
 
 .luma-mascot:hover {
-    transform: scale(1.08) translateY(-3px);
+    transform: scale(1.08) translateY(-2px);
 }
 
 .luma-mascot:active {
@@ -416,7 +434,6 @@ body.loaded #page-load-overlay {
 /* --- 8. SPATIAL STAGE, FLOATING WINDOW & Z-AXIS HIERARCHY --- */
 .spatial-stage {
     display: flex;
-    gap: 1.1rem;
     padding: 0;
     perspective: 1600px;
 }
@@ -424,6 +441,11 @@ body.loaded #page-load-overlay {
 @media (min-width: 1024px) {
     .spatial-stage {
         padding: 1.5rem 1.75rem 1.25rem 1.5rem;
+    }
+
+    /* Reserve steady space for the compact orb rail so hover-expand never reflows or glitches cards */
+    .spatial-window-wrapper {
+        margin-left: calc(var(--rail-collapsed-width) + 1.15rem);
     }
 }
 
@@ -476,6 +498,7 @@ body.loaded #page-load-overlay {
     border: 1px solid rgba(255, 255, 255, 0.78);
     backdrop-filter: blur(12px);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    cursor: pointer;
     transition: width 0.35s var(--spring), background-color 0.2s ease;
 }
 
@@ -484,7 +507,7 @@ body.loaded #page-load-overlay {
     background: rgba(255, 255, 255, 0.84);
 }
 
-/* --- 9. DETACHED FLOATING LEFT "TAB BAR" ORB RAIL --- */
+/* --- 9. DETACHED FLOATING LEFT ORB RAIL (AUTO-EXPANDS ON HOVER) --- */
 .spatial-orb-rail {
     width: var(--rail-width);
     background: var(--glass-rail-bg);
@@ -493,36 +516,72 @@ body.loaded #page-load-overlay {
     border-right: 1px solid var(--specular-edge);
     box-shadow: var(--shadow-window);
     flex-shrink: 0;
-}
-
-@media (min-width: 1024px) {
-    .spatial-orb-rail {
-        border-radius: 36px;
-        border: 1px solid var(--specular-edge);
-    }
-}
-
-.spatial-orb-rail.collapsed {
-    width: var(--rail-collapsed-width);
-}
-
-.spatial-orb-rail.collapsed .sidebar-label {
-    display: none;
-}
-
-.spatial-orb-rail.collapsed .nav-item,
-.spatial-orb-rail.collapsed .nav-utility-btn {
-    justify-content: center;
-    padding-left: 0;
-    padding-right: 0;
-}
-
-.spatial-orb-rail.collapsed #sidebar-collapse-icon {
-    transform: rotate(180deg);
+    overflow: hidden;
+    transition:
+        width 0.36s var(--smooth),
+        transform 0.32s var(--smooth),
+        background-color 0.28s ease,
+        box-shadow 0.32s ease;
 }
 
 .spatial-orb-rail.mobile-open {
-    transform: translateX(0);
+    transform: translateX(0) !important;
+}
+
+.spatial-orb-rail .sidebar-label {
+    white-space: nowrap;
+}
+
+/* Desktop: Compact 78px floating pill rail that expands gracefully on hover/focus */
+@media (min-width: 1024px) {
+    .spatial-orb-rail {
+        position: fixed !important;
+        top: 1.5rem !important;
+        left: 1.5rem !important;
+        height: calc(100vh - 3rem) !important;
+        width: var(--rail-collapsed-width);
+        border-radius: 36px;
+        border: 1px solid var(--specular-edge);
+        z-index: 50;
+        will-change: width;
+    }
+
+    .spatial-orb-rail:hover,
+    .spatial-orb-rail:focus-within {
+        width: var(--rail-width);
+        background: var(--glass-rail-hover-bg);
+        border-color: var(--specular-top);
+        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.36), inset 0 1px 0 var(--specular-top);
+    }
+
+    .spatial-orb-rail .sidebar-label {
+        opacity: 0;
+        max-width: 0;
+        overflow: hidden;
+        transform: translateX(-6px);
+        pointer-events: none;
+        transition:
+            opacity 0.2s ease,
+            transform 0.28s var(--smooth),
+            max-width 0.32s var(--smooth);
+    }
+
+    .spatial-orb-rail:hover .sidebar-label,
+    .spatial-orb-rail:focus-within .sidebar-label {
+        opacity: 1;
+        max-width: 165px;
+        transform: translateX(0);
+        pointer-events: auto;
+    }
+
+    /* Keep icons centered in the 78px rail with zero horizontal jump on expand */
+    .spatial-orb-rail #brand-home-btn {
+        padding-left: 3px;
+    }
+
+    .spatial-orb-rail .nav-utility-btn {
+        padding-left: 12px;
+    }
 }
 
 /* Eye-Targeted Navigation Orbs */
@@ -531,7 +590,7 @@ body.loaded #page-load-overlay {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.42rem 0.55rem;
+    padding: 0.42rem 0.5rem;
     border-radius: 9999px;
     font-size: 0.85rem;
     font-weight: 600;
@@ -551,7 +610,7 @@ body.loaded #page-load-overlay {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.15rem;
+    font-size: 1.2rem;
     flex-shrink: 0;
     background: var(--glass-subtle-bg);
     border: 1px solid var(--border-color);
@@ -567,12 +626,12 @@ body.loaded #page-load-overlay {
 }
 
 .nav-item.orb-btn:hover .orb-bubble {
-    transform: scale(1.08);
+    transform: scale(1.1);
     background: var(--gaze-orb-light);
 }
 
 .nav-item.orb-btn:active {
-    transform: scale(0.95);
+    transform: scale(0.94);
 }
 
 .nav-item.orb-btn.active {
@@ -619,7 +678,7 @@ body.loaded #page-load-overlay {
 }
 
 .nav-utility-btn:active {
-    transform: scale(0.96);
+    transform: scale(0.95);
 }
 
 /* Mobile Floating Glass Bottom Dock */
@@ -658,6 +717,17 @@ body.loaded #page-load-overlay {
     background: var(--glass-topbar-bg);
     backdrop-filter: blur(24px) saturate(180%);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+/* Top-bar Quick Add (+) Orb subtle spin on hover */
+#quick-add-fab span {
+    display: inline-block;
+    line-height: 1;
+    transition: transform 0.34s var(--spring);
+}
+
+#quick-add-fab:hover span {
+    transform: rotate(90deg) scale(1.1);
 }
 
 /* Spatial Bento Card (Raised Z-Axis Glass Material) */
@@ -785,9 +855,8 @@ body.loaded #page-load-overlay {
     box-shadow: 0 12px 28px var(--accent-ring), inset 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
-/* Finger-Tap Compression */
 .btn-primary:active {
-    transform: scale(0.94);
+    transform: scale(0.93);
     box-shadow: 0 3px 10px var(--accent-ring);
 }
 
@@ -864,21 +933,6 @@ html[data-mode="dark"] .btn-danger {
 
 .user-chip:active {
     transform: scale(0.95);
-}
-
-.quick-add-fab {
-    background: var(--accent-gradient);
-    border: 1.5px solid rgba(255, 255, 255, 0.68);
-    box-shadow: 0 14px 34px var(--accent-ring), inset 0 1.5px 0 rgba(255, 255, 255, 0.78);
-    transition: transform 0.36s var(--spring), box-shadow 0.25s ease;
-}
-
-.quick-add-fab:hover {
-    transform: scale(1.09) translateY(-2px);
-}
-
-.quick-add-fab:active {
-    transform: scale(0.91);
 }
 
 /* Badges */
@@ -1016,14 +1070,23 @@ html[data-mode="dark"] .topbar-select option {
     to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* --- 14. MODULE BANNERS, SUBTABS & VIEW TRANSITIONS --- */
+/* --- 14. MODULE BANNERS, SUBTABS & GLITCH-FREE VIEW TRANSITIONS --- */
 .view-enter {
-    animation: spatialViewEnter 0.38s var(--smooth) both;
+    animation: spatialViewEnter 0.4s var(--smooth) both;
+    will-change: transform, opacity;
+}
+
+/* Applied automatically during silent live-data syncs so cards never blink or replay animation */
+.no-view-anim,
+.no-view-anim .view-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
 }
 
 @keyframes spatialViewEnter {
-    from { opacity: 0; transform: translateY(10px) scale(0.992); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
+    0%   { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.988); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 .module-banner {
@@ -1386,25 +1449,7 @@ html[data-mode="dark"] .allergy-banner {
     pointer-events: none;
 }
 
-/* --- 18. CUSTOM SCROLLBARS & RESPONSIVE --- */
-.custom-scroll::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-}
-
-.custom-scroll::-webkit-scrollbar-track {
-    background: transparent;
-}
-
-.custom-scroll::-webkit-scrollbar-thumb {
-    background: var(--border-strong);
-    border-radius: 9999px;
-}
-
-.custom-scroll::-webkit-scrollbar-thumb:hover {
-    background: var(--specular-top);
-}
-
+/* --- 18. RESPONSIVE ADJUSTMENTS --- */
 @media (max-width: 640px) {
     .calendar-cell {
         min-height: 64px;

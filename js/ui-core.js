@@ -1,5 +1,6 @@
 // ============================================================================
 // LumaLife — Spatial Core UI Shell, Gaze Glow Engine, Luma Mascot & Modals
+// Hover-Expand Orb Rail • Cute Avatars & Icons • Smooth Spatial Interactions
 // ============================================================================
 
 import {
@@ -32,7 +33,8 @@ import {
     isAdmin,
     getTodayISO,
     escapeHtml,
-    getProfileById
+    getProfileById,
+    getPrimaryProfile
 } from "./state.js";
 
 import {
@@ -69,10 +71,11 @@ export function initUICore(onNavigate) {
     setupLumaMascot();
     startLiveClock();
 
-    // Keep shell badges, profile dropdown, household name, and open drawers live-synced
+    // Keep shell badges, cute avatar, profile dropdown, household name & open drawers live-synced
     subscribeState((changedKey) => {
         if (["profiles", "activeProfileId", "reset"].includes(changedKey)) {
             syncProfileDropdown();
+            syncUserAvatarBadge();
         }
         if (["household", "reset"].includes(changedKey)) {
             syncHouseholdHeader();
@@ -94,6 +97,7 @@ export function initUICore(onNavigate) {
     syncNavigationUI();
     syncAppearanceIcon();
     syncProfileDropdown();
+    syncUserAvatarBadge();
     syncInboxBadge();
     syncNotificationBadge();
 }
@@ -147,10 +151,10 @@ function setupSpatialInteractions() {
             // 2. Subtle Live Environment Depth Parallax
             const normX = (lastClientX / Math.max(1, window.innerWidth)) - 0.5;
             const normY = (lastClientY / Math.max(1, window.innerHeight)) - 0.5;
-            document.documentElement.style.setProperty("--env-x", `${(-normX * 22).toFixed(1)}px`);
-            document.documentElement.style.setProperty("--env-y", `${(-normY * 16).toFixed(1)}px`);
+            document.documentElement.style.setProperty("--env-x", `${(-normX * 20).toFixed(1)}px`);
+            document.documentElement.style.setProperty("--env-y", `${(-normY * 14).toFixed(1)}px`);
 
-            // 3. Luma Mascot Live Eye-Tracking (follows pointer smoothly)
+            // 3. Luma Mascot Live Eye-Tracking
             document.querySelectorAll(".luma-mascot").forEach((mascot) => {
                 if (mascot.offsetParent === null) return;
                 const rect = mascot.getBoundingClientRect();
@@ -160,10 +164,8 @@ function setupSpatialInteractions() {
                 const dy = lastClientY - cy;
                 const angle = Math.atan2(dy, dx);
                 const dist = Math.min(3.2, Math.hypot(dx, dy) / 55);
-                const eyeX = (Math.cos(angle) * dist).toFixed(2);
-                const eyeY = (Math.sin(angle) * dist).toFixed(2);
-                mascot.style.setProperty("--eye-x", `${eyeX}px`);
-                mascot.style.setProperty("--eye-y", `${eyeY}px`);
+                mascot.style.setProperty("--eye-x", `${(Math.cos(angle) * dist).toFixed(2)}px`);
+                mascot.style.setProperty("--eye-y", `${(Math.sin(angle) * dist).toFixed(2)}px`);
             });
         });
     }, { passive: true });
@@ -172,7 +174,7 @@ function setupSpatialInteractions() {
 function triggerLumaCelebration(el, showSpeech = false) {
     if (!el) return;
     el.classList.remove("luma-happy-jump", "luma-wink");
-    void el.offsetWidth; // Force reflow for repeat taps
+    void el.offsetWidth; // Force reflow for clean repeat taps
     el.classList.add("luma-happy-jump", "luma-wink");
 
     const rect = el.getBoundingClientRect();
@@ -197,13 +199,12 @@ function setupLumaMascot() {
     const heroLogo = document.getElementById("luma-hero-logo");
     heroLogo?.addEventListener("click", () => triggerLumaCelebration(heroLogo, true));
 
-    // Clicking the mini mascot inside the orb rail celebrates while going Home
     const brandLogo = document.getElementById("luma-brand-logo");
     brandLogo?.addEventListener("click", () => triggerLumaCelebration(brandLogo, false));
 }
 
 // ============================================================================
-// 3. DETACHED LEFT ORB RAIL, MOBILE DOCK & NAVIGATION CUSTOMIZATION
+// 3. HOVER-EXPAND LEFT ORB RAIL, MOBILE DOCK & NAVIGATION CUSTOMIZATION
 // ============================================================================
 
 function setupSidebarAndNav() {
@@ -211,11 +212,6 @@ function setupSidebarAndNav() {
     const backdrop = document.getElementById("sidebar-backdrop");
 
     document.getElementById("brand-home-btn")?.addEventListener("click", () => goToView("home"));
-
-    document.getElementById("sidebar-collapse-btn")?.addEventListener("click", () => {
-        const nextCollapsed = !state.userPrefs.sidebarCollapsed;
-        saveUserPrefs({ sidebarCollapsed: nextCollapsed });
-    });
 
     document.getElementById("mobile-menu-btn")?.addEventListener("click", () => {
         sidebar?.classList.add("mobile-open");
@@ -225,9 +221,12 @@ function setupSidebarAndNav() {
     document.getElementById("mobile-sidebar-close-btn")?.addEventListener("click", closeMobileSidebar);
     backdrop?.addEventListener("click", closeMobileSidebar);
 
-    // Spatial Orb Rail buttons
+    // Spatial Orb Rail buttons (blur on click so hover-expand cleanly closes when mouse leaves)
     document.querySelectorAll("#sidebar-nav .nav-item").forEach((btn) => {
-        btn.addEventListener("click", () => goToView(btn.dataset.view));
+        btn.addEventListener("click", () => {
+            btn.blur();
+            goToView(btn.dataset.view);
+        });
     });
 
     // Mobile bottom dock buttons
@@ -235,17 +234,19 @@ function setupSidebarAndNav() {
         btn.addEventListener("click", () => goToView(btn.dataset.view));
     });
 
-    document.getElementById("customize-nav-btn")?.addEventListener("click", () => {
+    document.getElementById("customize-nav-btn")?.addEventListener("click", (e) => {
+        e.currentTarget.blur();
         closeMobileSidebar();
         openCustomizeNavModal();
     });
 
-    document.getElementById("household-settings-btn")?.addEventListener("click", () => {
+    document.getElementById("household-settings-btn")?.addEventListener("click", (e) => {
+        e.currentTarget.blur();
         closeMobileSidebar();
         openHouseholdSettingsModal();
     });
 
-    // Signature bottom window grab-bar: gentle bounce & scroll-to-top convenience
+    // Bottom window grab-bar pill scrolls smoothly back to top
     document.getElementById("window-grab-pill")?.addEventListener("click", () => {
         window.scrollTo({ top: 0, behavior: "smooth" });
     });
@@ -257,11 +258,6 @@ function closeMobileSidebar() {
 }
 
 export function syncNavigationUI() {
-    const sidebar = document.getElementById("app-sidebar");
-    if (sidebar) {
-        sidebar.classList.toggle("collapsed", !!state.userPrefs.sidebarCollapsed);
-    }
-
     const hiddenSet = new Set(state.userPrefs.hiddenNavModules || []);
     document.querySelectorAll("#sidebar-nav .nav-item").forEach((btn) => {
         const view = btn.dataset.view;
@@ -286,13 +282,24 @@ function syncHouseholdHeader() {
     }
 }
 
+function syncUserAvatarBadge() {
+    const badge = document.getElementById("user-avatar-badge");
+    if (!badge) return;
+    const active = getProfileById(state.activeProfileId) || getPrimaryProfile();
+    if (active?.photoUrl) {
+        badge.innerHTML = `<img src="${escapeHtml(active.photoUrl)}" alt="${escapeHtml(active.name || "User")}" class="w-full h-full object-cover rounded-full">`;
+    } else {
+        badge.textContent = active?.avatar || "🐻";
+    }
+}
+
 export function syncProfileDropdown() {
     const select = document.getElementById("global-profile-select");
     if (!select) return;
 
     const options = [`<option value="all">🏡 All Household</option>`];
     state.profiles.forEach((p) => {
-        options.push(`<option value="${escapeHtml(p.id)}">${escapeHtml(p.avatar || "👤")} ${escapeHtml(p.name)}</option>`);
+        options.push(`<option value="${escapeHtml(p.id)}">${escapeHtml(p.avatar || "🐻")} ${escapeHtml(p.name)}</option>`);
     });
     select.innerHTML = options.join("");
     select.value = state.activeProfileId || "all";
@@ -304,7 +311,7 @@ export function renderProfileSelectOptions(selectedId = "all", includeAll = true
         opts.push(`<option value="all" ${selectedId === "all" ? "selected" : ""}>🏡 All Household / Shared</option>`);
     }
     state.profiles.forEach((p) => {
-        opts.push(`<option value="${escapeHtml(p.id)}" ${selectedId === p.id ? "selected" : ""}>${escapeHtml(p.avatar || "👤")} ${escapeHtml(p.name)}</option>`);
+        opts.push(`<option value="${escapeHtml(p.id)}" ${selectedId === p.id ? "selected" : ""}>${escapeHtml(p.avatar || "🐻")} ${escapeHtml(p.name)}</option>`);
     });
     return opts.join("");
 }
@@ -320,10 +327,10 @@ function setupTopbarControls() {
         showToast(prof ? `Viewing workspace for ${prof.name}` : "Viewing full household", "info");
     });
 
+    document.getElementById("quick-add-fab")?.addEventListener("click", () => openQuickAddModal("task"));
     document.getElementById("inbox-btn")?.addEventListener("click", openLifeInboxDrawer);
     document.getElementById("notification-bell-btn")?.addEventListener("click", openNotificationsDrawer);
     document.getElementById("theme-picker-btn")?.addEventListener("click", openAppearanceModal);
-    document.getElementById("quick-add-fab")?.addEventListener("click", () => openQuickAddModal("task"));
 
     const menuBtn = document.getElementById("user-menu-btn");
     const dropdown = document.getElementById("user-menu-dropdown");
@@ -560,7 +567,7 @@ export function showToast(message, type = "info") {
     const container = document.getElementById("toast-container");
     if (!container) return;
 
-    const iconMap = { success: "✅", error: "⚠️", warning: "🔔", info: "✨" };
+    const iconMap = { success: "🌸", error: "⚠️", warning: "🔔", info: "✨" };
     const toast = document.createElement("div");
     toast.className = "toast-item";
     toast.innerHTML = `<span>${iconMap[type] || "✨"}</span><span>${escapeHtml(message)}</span>`;
@@ -590,18 +597,18 @@ export function createSparkleAnimation(x, y) {
 }
 
 // ============================================================================
-// 7. UNIVERSAL QUICK ADD MODAL (+ ORB BUTTON)
+// 7. UNIVERSAL QUICK ADD MODAL (TOP-BAR + ORB)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
-    { id: "task",        label: "Task",        icon: "✅" },
+    { id: "task",        label: "Task",        icon: "🌸" },
     { id: "appointment", label: "Appointment", icon: "🩺" },
     { id: "reminder",    label: "Reminder",    icon: "🔔" },
-    { id: "inbox",       label: "Life Inbox",  icon: "📥" },
-    { id: "expense",     label: "Expense",     icon: "💰" },
-    { id: "grocery",     label: "Shopping",    icon: "🛒" },
-    { id: "homework",    label: "Homework",    icon: "📚" },
-    { id: "note",        label: "Note / Doc",  icon: "📓" },
+    { id: "inbox",       label: "Life Inbox",  icon: "💌" },
+    { id: "expense",     label: "Expense",     icon: "🐷" },
+    { id: "grocery",     label: "Shopping",    icon: "🍓" },
+    { id: "homework",    label: "Homework",    icon: "🎒" },
+    { id: "note",        label: "Note / Doc",  icon: "📝" },
     { id: "event",       label: "Event",       icon: "🎉" }
 ];
 
@@ -726,17 +733,17 @@ export function openQuickAddModal(initialType = "task") {
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Shopping / Grocery Item</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Organic Milk, Diapers, Dish Soap">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Organic Milk, Strawberries, Dish Soap">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
                         <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                            <option value="Produce">🥦 Produce</option>
+                            <option value="Produce">🍓 Produce</option>
                             <option value="Dairy & Eggs">🥛 Dairy &amp; Eggs</option>
                             <option value="Protein">🍗 Meat &amp; Protein</option>
                             <option value="Pantry">🥫 Pantry &amp; Grains</option>
-                            <option value="Household">🧻 Household</option>
+                            <option value="Household">🫧 Household</option>
                             <option value="Baby & Kids">🍼 Baby &amp; Kids</option>
                         </select>
                     </div>
@@ -817,7 +824,7 @@ export function openQuickAddModal(initialType = "task") {
         `;
     };
 
-    openModal("⚡ Quick Add", `
+    openModal("✨ Quick Add", `
         <div class="space-y-4">
             <div id="qa-type-pills" class="flex flex-wrap gap-1.5">
                 ${QUICK_ADD_TYPES.map((t) => `
@@ -1008,7 +1015,7 @@ function renderLifeInboxBody() {
             <div class="space-y-2.5">
                 ${state.inbox.length === 0 ? `
                     <div class="subtle-card p-6 text-center">
-                        <div class="text-3xl mb-2">✨</div>
+                        <div class="text-3xl mb-2">🌸</div>
                         <p class="text-sm font-semibold">Inbox Zero!</p>
                         <p class="text-xs muted-text mt-1">All captured notes and items are organized.</p>
                     </div>
@@ -1161,7 +1168,7 @@ function renderNotificationsBody() {
     if (state.notifications.length === 0) {
         bodyEl.innerHTML = `
             <div class="subtle-card p-8 text-center">
-                <div class="text-4xl mb-2">🎉</div>
+                <div class="text-4xl mb-2">🌈</div>
                 <p class="font-display font-bold text-base">All caught up!</p>
                 <p class="text-xs muted-text mt-1">No overdue tasks, upcoming expirations, or urgent alerts right now.</p>
             </div>
@@ -1255,12 +1262,12 @@ export function openAppearanceModal() {
                 </form>
             </div>
 
-            <!-- 2. Spatial Glass Material Tone (Daylight vs Luminous Smoked Glass) -->
+            <!-- 2. Spatial Glass Material Tone -->
             <div>
                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Spatial Glass Material</p>
                 <div class="grid grid-cols-2 gap-3">
                     <button type="button" data-mode-pick="light" class="p-3.5 rounded-2xl border text-left transition-all ${currentMode === "light" ? "app-pill ring-1 ring-white/80" : "subtle-card"}">
-                        <span class="text-xl block mb-1">☀️</span>
+                        <span class="text-xl block mb-1">🌤️</span>
                         <span class="font-bold text-sm block">Daylight Frosted Glass</span>
                         <span class="text-xs muted-text">Bright translucent ceramic glass</span>
                     </button>
@@ -1358,7 +1365,7 @@ export function openAppearanceModal() {
 export function openCustomizeNavModal() {
     const hiddenSet = new Set(state.userPrefs.hiddenNavModules || []);
 
-    openModal("⚙️ Customize Spatial Orb Rail", `
+    openModal("🪄 Customize Spatial Orb Rail", `
         <div class="space-y-4">
             <p class="text-xs muted-text">Choose which module orbs appear in your floating left rail. Hidden modules keep all saved data safe.</p>
             <div class="space-y-2">
@@ -1407,7 +1414,7 @@ export function openHouseholdSettingsModal() {
     const memberNames = hh?.memberNames || {};
     const memberPerms = hh?.memberPermissions || {};
 
-    openModal("🤝 Household Sharing & Permissions", `
+    openModal("🎀 Household Sharing & Permissions", `
         <div class="space-y-5">
             <div class="subtle-card p-4 space-y-3">
                 <div class="flex items-center justify-between">
