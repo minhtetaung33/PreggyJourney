@@ -1,0 +1,973 @@
+// ============================================================================
+// LumaLife — Predefined Knowledge Catalog & Rule Lookup Tables (Zero AI)
+// ============================================================================
+
+// --- 1. NAVIGATION & THEME METADATA ---
+
+export const NAV_MODULES = [
+    { id: "home",        label: "Home",             icon: "🏠", color: "indigo",  alwaysVisible: true },
+    { id: "my-day",      label: "My Day",           icon: "☀️", color: "coral" },
+    { id: "calendar",    label: "Calendar",         icon: "🗓️", color: "sky" },
+    { id: "people",      label: "People",           icon: "👨‍👩‍👧‍👦", color: "rose" },
+    { id: "health",      label: "Health",           icon: "💚", color: "emerald" },
+    { id: "meals",       label: "Meals",            icon: "🥗", color: "amber" },
+    { id: "school-work", label: "School & Work",    icon: "🎓", color: "blue" },
+    { id: "money",       label: "Money",            icon: "💰", color: "teal" },
+    { id: "household",   label: "Home & Chores",    icon: "🏡", color: "orange" },
+    { id: "notes",       label: "Notes & Timeline", icon: "📓", color: "violet" },
+    { id: "goals",       label: "Goals & Habits",   icon: "🎯", color: "yellow" },
+    { id: "more",        label: "More Modules",     icon: "🧩", color: "slate" }
+];
+
+export const THEMES = [
+    { id: "lavender", name: "Lavender Bloom", swatch: "linear-gradient(135deg, #7c3aed, #ec4899)" },
+    { id: "mint",     name: "Mint Breeze",    swatch: "linear-gradient(135deg, #10b981, #06b6d4)" },
+    { id: "peach",    name: "Peach Sunset",   swatch: "linear-gradient(135deg, #f97316, #fb7185)" },
+    { id: "sky",      name: "Sky Harbor",     swatch: "linear-gradient(135deg, #0ea5e9, #6366f1)" },
+    { id: "berry",    name: "Berry Pop",      swatch: "linear-gradient(135deg, #ec4899, #8b5cf6)" }
+];
+
+// --- 2. PEOPLE, RELATIONSHIPS, AVATARS & LIFE STAGES ---
+
+export const RELATIONSHIPS = [
+    { id: "me",            label: "Me (Account Owner)", icon: "⭐" },
+    { id: "spouse",        label: "Spouse / Partner",   icon: "💞" },
+    { id: "child",         label: "Child",              icon: "🧒" },
+    { id: "baby",          label: "Baby / Infant",      icon: "👶" },
+    { id: "parent",        label: "Parent",             icon: "🏡" },
+    { id: "grandparent",   label: "Grandparent",        icon: "💛" },
+    { id: "sibling",       label: "Sibling / Relative", icon: "🤝" },
+    { id: "roommate",      label: "Roommate",           icon: "🔑" },
+    { id: "care_recipient",label: "Care Recipient",     icon: "🩺" },
+    { id: "pet",           label: "Pet",                icon: "🐾" }
+];
+
+export const PROFILE_AVATARS = [
+    "😊", "👩", "👨", "🧑", "👧", "👦", "👶", "🤰", "👵", "👴",
+    "👩‍🎓", "👨‍💻", "🧑‍🍳", "🧘", "🏃", "🐶", "🐱", "🐰", "🐦", "🐢"
+];
+
+export const PROFILE_COLORS = [
+    "#7c3aed", "#ec4899", "#0ea5e9", "#10b981", "#f59e0b",
+    "#ef4444", "#14b8a6", "#6366f1", "#f97316", "#84cc16"
+];
+
+export const HOUSEHOLD_ROLES = [
+    { id: "owner",     label: "Owner",     desc: "Full access to all household modules, settings, and roles." },
+    { id: "parent",    label: "Parent",    desc: "Manage family profiles, school, health, finances, and chores." },
+    { id: "caregiver", label: "Caregiver", desc: "Manage health, schedules, meals, and care logs." },
+    { id: "member",    label: "Member",    desc: "Manage shared daily tasks, meals, chores, and own private items." },
+    { id: "child",     label: "Child / Teen", desc: "Access own schedule, schoolwork, habits, chores, and allowance." }
+];
+
+/**
+ * Life Stages & Multi-Role Matrix (Zero-AI Rule Map)
+ * A person can hold multiple stages simultaneously (e.g., adult + parent + student + caregiver).
+ */
+export const LIFE_STAGES = {
+    newborn_baby: {
+        id: "newborn_baby",
+        label: "Newborn / Baby",
+        icon: "👶",
+        recommendedModules: ["baby_feeding", "baby_diapers", "baby_sleep", "baby_milestones", "baby_vaccines", "health_appointments"],
+        trackers: ["Feeding & Milk Log", "Diaper Tracker", "Nap & Sleep Schedule", "Growth Milestones", "Vaccination Records", "Pediatric Visits"]
+    },
+    toddler: {
+        id: "toddler",
+        label: "Infant / Toddler",
+        icon: "🧸",
+        recommendedModules: ["toddler_meals", "toddler_potty", "baby_sleep", "baby_milestones", "toddler_learning", "baby_vaccines"],
+        trackers: ["Meal & Snack Log", "Nap Routines", "Potty Training", "Development Milestones", "Play & Learning", "Daily Routines"]
+    },
+    preschool: {
+        id: "preschool",
+        label: "Preschool Child",
+        icon: "🎨",
+        recommendedModules: ["toddler_meals", "toddler_learning", "chores", "health_wellness", "reading"],
+        trackers: ["Preschool Routines", "Early Reading", "Learning Activities", "Simple Chores", "Nutrition & Sleep"]
+    },
+    school_age: {
+        id: "school_age",
+        label: "School-Age Child",
+        icon: "🎒",
+        recommendedModules: ["school_homework", "school_grades", "school_calendar", "extracurriculars", "reading", "chores"],
+        trackers: ["Homework & Assignments", "Grades", "School Calendar", "Extracurriculars", "Reading Log", "Chores"]
+    },
+    teenager: {
+        id: "teenager",
+        label: "Teenager",
+        icon: "🎧",
+        recommendedModules: ["school_homework", "school_exams", "school_grades", "personal_goals", "allowance_budget", "health_fitness", "chores"],
+        trackers: ["Exams & Projects", "Homework & GPA", "Allowance & Spending", "Fitness & Sports", "Personal Goals", "Deadlines"]
+    },
+    young_adult: {
+        id: "young_adult",
+        label: "Young Adult / Student",
+        icon: "🎓",
+        recommendedModules: ["school_homework", "work_schedule", "finance_budget", "health_wellness", "personal_goals", "habits"],
+        trackers: ["Classes & Work", "Personal Budget", "Fitness & Meals", "Habits & Goals", "Important Documents"]
+    },
+    adult: {
+        id: "adult",
+        label: "Adult / Professional",
+        icon: "💼",
+        recommendedModules: ["work_schedule", "finance_budget", "health_wellness", "household_chores", "personal_goals", "habits"],
+        trackers: ["Work Schedule", "Budgets & Bills", "Health & Fitness", "Household Tasks", "Habits & Goals"]
+    },
+    pregnant: {
+        id: "pregnant",
+        label: "Pregnant (Optional)",
+        icon: "🤰",
+        recommendedModules: ["pregnancy_tracker", "health_wellness", "medications", "health_appointments", "calm_space"],
+        trackers: ["Week & Trimester Tracker", "Prenatal Visits", "Prenatal Nutrition", "Supplements", "Calm Space"]
+    },
+    new_parent: {
+        id: "new_parent",
+        label: "New Parent / Parent",
+        icon: "👨‍👩‍👧",
+        recommendedModules: ["family_coordination", "household_chores", "finance_budget", "meal_planning", "health_wellness"],
+        trackers: ["Family Schedule", "Meal & Grocery Sync", "Household Budget", "School Monitoring", "Self-Care"]
+    },
+    older_adult: {
+        id: "older_adult",
+        label: "Older Adult",
+        icon: "🌻",
+        recommendedModules: ["medications", "health_appointments", "elder_mobility", "care_routines", "health_records"],
+        trackers: ["Medication Schedule", "Medical Appointments", "Daily Care Routines", "Mobility & Activity", "Health Records"]
+    },
+    retired: {
+        id: "retired",
+        label: "Retired",
+        icon: "☕",
+        recommendedModules: ["health_wellness", "medications", "finance_budget", "travel_hobbies", "personal_goals"],
+        trackers: ["Wellness & Walking", "Medications", "Retirement Budget", "Travel & Hobbies", "Community & Volunteering"]
+    },
+    caregiver: {
+        id: "caregiver",
+        label: "Caregiver",
+        icon: "🫶",
+        recommendedModules: ["care_coordination", "medications", "health_appointments", "calm_space", "reminders"],
+        trackers: ["Caregiver Handoff Log", "Medication Tracking", "Appointments", "Respite & Stress Recovery"]
+    },
+    pet: {
+        id: "pet",
+        label: "Pet",
+        icon: "🐾",
+        recommendedModules: ["pet_feeding", "pet_vet", "pet_meds", "pet_grooming"],
+        trackers: ["Feeding Schedule", "Vet & Vaccines", "Medications", "Grooming & Walks"]
+    }
+};
+
+export const TRACKABLE_MODULES = [
+    { id: "baby_feeding",        label: "Baby Feeding & Milk Log",     icon: "🍼", group: "Early Childhood" },
+    { id: "baby_diapers",        label: "Diaper Tracking",             icon: "🧷", group: "Early Childhood" },
+    { id: "baby_sleep",          label: "Nap & Sleep Routine",         icon: "🌙", group: "Early Childhood" },
+    { id: "baby_milestones",     label: "Growth & Milestones",         icon: "📏", group: "Early Childhood" },
+    { id: "baby_vaccines",       label: "Vaccination Records",         icon: "💉", group: "Early Childhood" },
+    { id: "toddler_meals",       label: "Toddler Meals & Snacks",      icon: "🍓", group: "Early Childhood" },
+    { id: "toddler_potty",       label: "Potty Training Log",          icon: "⭐", group: "Early Childhood" },
+    { id: "toddler_learning",    label: "Play & Learning Activities",  icon: "🧩", group: "Early Childhood" },
+    { id: "pregnancy_tracker",   label: "Pregnancy Week & Trimester",  icon: "🤰", group: "Health & Care" },
+    { id: "health_wellness",     label: "Daily Health & Hydration",    icon: "💚", group: "Health & Care" },
+    { id: "health_fitness",      label: "Exercise & Activity",         icon: "🏃", group: "Health & Care" },
+    { id: "medications",         label: "Medications & Supplements",   icon: "💊", group: "Health & Care" },
+    { id: "health_appointments", label: "Medical Appointments",        icon: "🩺", group: "Health & Care" },
+    { id: "health_records",      label: "Health Records & Notes",      icon: "📋", group: "Health & Care" },
+    { id: "calm_space",          label: "Breathing & Mindfulness",     icon: "🧘", group: "Health & Care" },
+    { id: "elder_mobility",      label: "Mobility & Daily Activity",   icon: "🚶", group: "Care & Senior" },
+    { id: "care_routines",       label: "Daily Care Routines",         icon: "☀️", group: "Care & Senior" },
+    { id: "care_coordination",   label: "Caregiver Coordination",      icon: "🫶", group: "Care & Senior" },
+    { id: "school_homework",     label: "Homework & Assignments",      icon: "📚", group: "School & Work" },
+    { id: "school_exams",        label: "Exams & Study Planner",       icon: "📝", group: "School & Work" },
+    { id: "school_grades",       label: "Grades & GPA Tracker",        icon: "🎓", group: "School & Work" },
+    { id: "school_calendar",     label: "School Calendar",             icon: "🗓️", group: "School & Work" },
+    { id: "extracurriculars",    label: "Extracurricular Activities",  icon: "⚽", group: "School & Work" },
+    { id: "reading",             label: "Reading Progress",            icon: "📖", group: "School & Work" },
+    { id: "work_schedule",       label: "Work Schedule & Deadlines",   icon: "💼", group: "School & Work" },
+    { id: "finance_budget",      label: "Budget & Finance",            icon: "💰", group: "Money & Home" },
+    { id: "allowance_budget",    label: "Allowance & Teen Spending",   icon: "🪙", group: "Money & Home" },
+    { id: "chores",              label: "Chores & Responsibilities",   icon: "🧹", group: "Money & Home" },
+    { id: "household_chores",    label: "Household Management",        icon: "🏡", group: "Money & Home" },
+    { id: "meal_planning",       label: "Meal & Grocery Planning",     icon: "🥗", group: "Money & Home" },
+    { id: "family_coordination", label: "Family Dashboard & Sync",     icon: "👨‍👩‍👧", group: "Money & Home" },
+    { id: "personal_goals",      label: "Personal Goals",              icon: "🎯", group: "Growth" },
+    { id: "habits",              label: "Daily Habits",                icon: "🔥", group: "Growth" },
+    { id: "travel_hobbies",      label: "Travel & Hobbies",            icon: "✈️", group: "Growth" },
+    { id: "reminders",           label: "Important Dates & Renewals",  icon: "🔔", group: "Growth" },
+    { id: "pet_feeding",         label: "Pet Feeding Schedule",        icon: "🥣", group: "Pet Care" },
+    { id: "pet_vet",             label: "Vet Visits & Vaccinations",   icon: "🩺", group: "Pet Care" },
+    { id: "pet_meds",            label: "Pet Medications",             icon: "💊", group: "Pet Care" },
+    { id: "pet_grooming",        label: "Pet Grooming & Walks",        icon: "🐾", group: "Pet Care" }
+];
+
+// --- 3. ALLERGENS, DIETARY RESTRICTIONS & NUTRITION TARGETS ---
+
+export const COMMON_ALLERGENS = [
+    "Peanuts", "Tree Nuts", "Dairy", "Eggs", "Gluten / Wheat",
+    "Soy", "Fish", "Shellfish", "Sesame", "Corn", "Strawberries", "Citrus"
+];
+
+export const DIETARY_RESTRICTIONS = [
+    "Vegetarian", "Vegan", "Pescatarian", "Halal", "Kosher",
+    "Gluten-Free", "Dairy-Free", "Low-Sodium", "Low-Sugar / Diabetic-Friendly",
+    "High-Protein", "Nut-Free", "Pregnancy-Safe", "Soft / Pureed"
+];
+
+/**
+ * Deterministic Daily Nutrition & Hydration Targets by Life Stage
+ * Nutrient scores follow a 0-10 / 0-12 daily point scale matching the meal nutrient table.
+ */
+export const NUTRITION_TARGETS_BY_STAGE = {
+    newborn_baby: { waterGoal: 4,  calories: 650,  iron: 4,  calcium: 6,  folate: 4,  fiber: 2,  protein: 5,  carbs: 6 },
+    toddler:      { waterGoal: 5,  calories: 1100, iron: 6,  calcium: 8,  folate: 6,  fiber: 5,  protein: 6,  carbs: 8 },
+    preschool:    { waterGoal: 5,  calories: 1300, iron: 6,  calcium: 8,  folate: 6,  fiber: 6,  protein: 7,  carbs: 8 },
+    school_age:   { waterGoal: 6,  calories: 1650, iron: 7,  calcium: 9,  folate: 7,  fiber: 7,  protein: 8,  carbs: 9 },
+    teenager:     { waterGoal: 8,  calories: 2200, iron: 9,  calcium: 11, folate: 8,  fiber: 8,  protein: 10, carbs: 11 },
+    young_adult:  { waterGoal: 8,  calories: 2100, iron: 8,  calcium: 9,  folate: 8,  fiber: 8,  protein: 10, carbs: 10 },
+    adult:        { waterGoal: 8,  calories: 2000, iron: 8,  calcium: 9,  folate: 8,  fiber: 8,  protein: 10, carbs: 10 },
+    pregnant:     { waterGoal: 10, calories: 2300, iron: 10, calcium: 11, folate: 12, fiber: 9,  protein: 11, carbs: 10 },
+    new_parent:   { waterGoal: 10, calories: 2200, iron: 9,  calcium: 10, folate: 9,  fiber: 8,  protein: 11, carbs: 10 },
+    older_adult:  { waterGoal: 8,  calories: 1800, iron: 7,  calcium: 11, folate: 8,  fiber: 9,  protein: 10, carbs: 8 },
+    retired:      { waterGoal: 8,  calories: 1850, iron: 7,  calcium: 10, folate: 8,  fiber: 9,  protein: 9,  carbs: 8 },
+    caregiver:    { waterGoal: 8,  calories: 2000, iron: 8,  calcium: 9,  folate: 8,  fiber: 8,  protein: 10, carbs: 10 },
+    default:      { waterGoal: 8,  calories: 2000, iron: 8,  calcium: 10, folate: 8,  fiber: 8,  protein: 10, carbs: 10 }
+};
+
+// --- 4. PREDEFINED MEAL CATALOG & STARTER RECIPES (NO AI) ---
+
+export const MEAL_CATALOG = [
+    // Breakfast
+    {
+        name: "Oatmeal with banana and honey",
+        category: "breakfast",
+        calories: 340,
+        nutrients: { iron: 1, calcium: 1, folate: 1, fiber: 3, protein: 1, carbs: 3 },
+        allergens: ["Gluten / Wheat"],
+        dietTags: ["Vegetarian", "Dairy-Free", "Nut-Free", "Pregnancy-Safe", "Halal", "Kosher"]
+    },
+    {
+        name: "Chicken rice porridge with ginger",
+        category: "breakfast",
+        calories: 360,
+        nutrients: { iron: 2, calcium: 1, folate: 1, fiber: 1, protein: 2, carbs: 2 },
+        allergens: [],
+        dietTags: ["Gluten-Free", "Dairy-Free", "Nut-Free", "Pregnancy-Safe", "Soft / Pureed", "Halal"]
+    },
+    {
+        name: "Toast with peanut butter & warm soy milk",
+        category: "breakfast",
+        calories: 410,
+        nutrients: { iron: 1, calcium: 2, folate: 2, fiber: 2, protein: 2, carbs: 2 },
+        allergens: ["Peanuts", "Gluten / Wheat", "Soy"],
+        dietTags: ["Vegetarian", "Vegan", "Dairy-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Boiled egg, whole-grain toast & orange slices",
+        category: "breakfast",
+        calories: 350,
+        nutrients: { iron: 2, calcium: 1, folate: 3, fiber: 2, protein: 2, carbs: 2 },
+        allergens: ["Eggs", "Gluten / Wheat", "Citrus"],
+        dietTags: ["Vegetarian", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Greek yogurt parfait with berries & chia",
+        category: "breakfast",
+        calories: 310,
+        nutrients: { iron: 1, calcium: 3, folate: 2, fiber: 3, protein: 3, carbs: 2 },
+        allergens: ["Dairy", "Strawberries"],
+        dietTags: ["Vegetarian", "Gluten-Free", "Nut-Free", "High-Protein", "Pregnancy-Safe"]
+    },
+    {
+        name: "Avocado toast with scrambled eggs",
+        category: "breakfast",
+        calories: 430,
+        nutrients: { iron: 2, calcium: 1, folate: 3, fiber: 3, protein: 3, carbs: 2 },
+        allergens: ["Eggs", "Gluten / Wheat"],
+        dietTags: ["Vegetarian", "Dairy-Free", "Nut-Free", "High-Protein", "Pregnancy-Safe"]
+    },
+    {
+        name: "Warm soft banana & oat puree (Baby/Toddler)",
+        category: "breakfast",
+        calories: 180,
+        nutrients: { iron: 2, calcium: 1, folate: 1, fiber: 2, protein: 1, carbs: 2 },
+        allergens: [],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Soft / Pureed"]
+    },
+
+    // Lunch
+    {
+        name: "Steamed rice, grilled chicken & broccoli",
+        category: "lunch",
+        calories: 520,
+        nutrients: { iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 3, carbs: 2 },
+        allergens: [],
+        dietTags: ["Gluten-Free", "Dairy-Free", "Nut-Free", "High-Protein", "Pregnancy-Safe", "Halal"]
+    },
+    {
+        name: "Rice noodle soup with tofu & spinach",
+        category: "lunch",
+        calories: 440,
+        nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 2, protein: 2, carbs: 2 },
+        allergens: ["Soy"],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Whole-wheat pasta with tomato & ground turkey",
+        category: "lunch",
+        calories: 540,
+        nutrients: { iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 3, carbs: 3 },
+        allergens: ["Gluten / Wheat"],
+        dietTags: ["Dairy-Free", "Nut-Free", "High-Protein", "Pregnancy-Safe"]
+    },
+    {
+        name: "Steamed ginger fish, rice & bok choy",
+        category: "lunch",
+        calories: 480,
+        nutrients: { iron: 2, calcium: 2, folate: 3, fiber: 2, protein: 3, carbs: 2 },
+        allergens: ["Fish"],
+        dietTags: ["Pescatarian", "Gluten-Free", "Dairy-Free", "Nut-Free", "High-Protein", "Pregnancy-Safe"]
+    },
+    {
+        name: "Mediterranean quinoa bowl with chickpeas & feta",
+        category: "lunch",
+        calories: 490,
+        nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 3, protein: 2, carbs: 2 },
+        allergens: ["Dairy"],
+        dietTags: ["Vegetarian", "Gluten-Free", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Lentil & sweet potato comfort soup",
+        category: "lunch",
+        calories: 390,
+        nutrients: { iron: 3, calcium: 1, folate: 3, fiber: 3, protein: 2, carbs: 2 },
+        allergens: [],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Low-Sodium", "Soft / Pureed", "Pregnancy-Safe"]
+    },
+
+    // Snacks
+    {
+        name: "Apple slices with almond butter",
+        category: "snack",
+        calories: 210,
+        nutrients: { iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 1, carbs: 2 },
+        allergens: ["Tree Nuts"],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Yogurt cup with honey",
+        category: "snack",
+        calories: 160,
+        nutrients: { iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 2, carbs: 1 },
+        allergens: ["Dairy"],
+        dietTags: ["Vegetarian", "Gluten-Free", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Mixed roasted nuts (almonds & walnuts)",
+        category: "snack",
+        calories: 200,
+        nutrients: { iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 1 },
+        allergens: ["Tree Nuts"],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Low-Sugar / Diabetic-Friendly", "Pregnancy-Safe"]
+    },
+    {
+        name: "Banana, oat & milk smoothie",
+        category: "snack",
+        calories: 250,
+        nutrients: { iron: 1, calcium: 2, folate: 1, fiber: 3, protein: 2, carbs: 2 },
+        allergens: ["Dairy", "Gluten / Wheat"],
+        dietTags: ["Vegetarian", "Nut-Free", "Pregnancy-Safe", "Soft / Pureed"]
+    },
+    {
+        name: "Hummus with cucumber & carrot sticks",
+        category: "snack",
+        calories: 170,
+        nutrients: { iron: 1, calcium: 1, folate: 2, fiber: 3, protein: 1, carbs: 1 },
+        allergens: ["Sesame"],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Low-Sugar / Diabetic-Friendly", "Pregnancy-Safe"]
+    },
+    {
+        name: "Whole-grain crackers & herbal tea",
+        category: "snack",
+        calories: 140,
+        nutrients: { iron: 0, calcium: 0, folate: 1, fiber: 2, protein: 1, carbs: 2 },
+        allergens: ["Gluten / Wheat"],
+        dietTags: ["Vegetarian", "Vegan", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"]
+    },
+
+    // Dinner
+    {
+        name: "Baked salmon, roasted sweet potato & asparagus",
+        category: "dinner",
+        calories: 580,
+        nutrients: { iron: 2, calcium: 1, folate: 3, fiber: 3, protein: 3, carbs: 2 },
+        allergens: ["Fish"],
+        dietTags: ["Pescatarian", "Gluten-Free", "Dairy-Free", "Nut-Free", "High-Protein", "Low-Sodium", "Pregnancy-Safe"]
+    },
+    {
+        name: "Chicken vegetable soup with steamed rice",
+        category: "dinner",
+        calories: 470,
+        nutrients: { iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 3, carbs: 2 },
+        allergens: [],
+        dietTags: ["Gluten-Free", "Dairy-Free", "Nut-Free", "Pregnancy-Safe", "Halal"]
+    },
+    {
+        name: "Tofu & mushroom miso soup with brown rice",
+        category: "dinner",
+        calories: 430,
+        nutrients: { iron: 2, calcium: 2, folate: 2, fiber: 2, protein: 2, carbs: 2 },
+        allergens: ["Soy"],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Mild beef & bean chili with cornbread",
+        category: "dinner",
+        calories: 610,
+        nutrients: { iron: 3, calcium: 1, folate: 2, fiber: 3, protein: 3, carbs: 3 },
+        allergens: ["Corn", "Gluten / Wheat", "Dairy", "Eggs"],
+        dietTags: ["Nut-Free", "High-Protein", "Pregnancy-Safe"]
+    },
+    {
+        name: "Clear veggie soup, rice & soft-boiled egg",
+        category: "dinner",
+        calories: 410,
+        nutrients: { iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 2, carbs: 2 },
+        allergens: ["Eggs"],
+        dietTags: ["Vegetarian", "Gluten-Free", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Creamy spinach & white bean pasta",
+        category: "dinner",
+        calories: 510,
+        nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 3, protein: 2, carbs: 3 },
+        allergens: ["Gluten / Wheat", "Dairy"],
+        dietTags: ["Vegetarian", "Nut-Free", "Pregnancy-Safe"]
+    }
+];
+
+export const STARTER_RECIPES = [
+    {
+        title: "One-Pot Chicken & Ginger Rice Porridge",
+        category: "breakfast",
+        prepTime: "30 mins",
+        servings: 4,
+        calories: 360,
+        allergens: [],
+        dietTags: ["Gluten-Free", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"],
+        ingredients: ["1 cup jasmine rice", "6 cups low-sodium chicken broth", "300g shredded chicken breast", "2 tbsp grated fresh ginger", "2 scallions, sliced", "Pinch of salt & white pepper"],
+        instructions: "Rinse rice well. Simmer rice, broth, and ginger over medium-low heat for 22 minutes, stirring occasionally until creamy. Stir in shredded chicken for 5 minutes. Top with scallions."
+    },
+    {
+        title: "Sheet-Pan Honey Garlic Salmon & Asparagus",
+        category: "dinner",
+        prepTime: "25 mins",
+        servings: 4,
+        calories: 580,
+        allergens: ["Fish"],
+        dietTags: ["Pescatarian", "Gluten-Free", "Dairy-Free", "High-Protein"],
+        ingredients: ["4 salmon fillets", "1 bunch asparagus, trimmed", "2 sweet potatoes, cubed", "2 tbsp olive oil", "1 tbsp honey", "2 cloves garlic, minced", "1 lemon, sliced"],
+        instructions: "Preheat oven to 400°F (200°C). Roast cubed sweet potatoes with half the oil for 12 minutes. Add salmon and asparagus to sheet pan, brush with honey, garlic, and remaining oil, and bake 12-14 minutes until salmon flakes easily."
+    },
+    {
+        title: "Golden Lentil & Sweet Potato Family Soup",
+        category: "lunch",
+        prepTime: "35 mins",
+        servings: 6,
+        calories: 390,
+        allergens: [],
+        dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free"],
+        ingredients: ["1.5 cups red lentils, rinsed", "2 medium sweet potatoes, diced", "1 onion, diced", "2 carrots, chopped", "5 cups vegetable broth", "1 tsp turmeric", "1 tbsp olive oil"],
+        instructions: "Sauté onion and carrots in olive oil for 5 minutes. Add turmeric, sweet potatoes, lentils, and broth. Bring to a boil, then simmer covered for 22 minutes until tender. Blend partially for a silky texture."
+    }
+];
+
+// --- 5. CALM SPACE (INCLUSIVE FOR ALL AGES + OPTIONAL PRENATAL BONDING) ---
+
+export const BREATHING_EXERCISES = {
+    "4-7-8": {
+        name: "4-7-8 Relaxation",
+        color: "#60a5fa",
+        visual: "orb",
+        steps: [
+            { instruction: "Inhale quietly through your nose (4s)", duration: 4000, type: "inhale" },
+            { instruction: "Hold your breath gently (7s)", duration: 7000, type: "hold" },
+            { instruction: "Exhale slowly through your mouth (8s)", duration: 8000, type: "exhale" }
+        ],
+        tips: "Calms the nervous system and helps ease stress or prepare for sleep."
+    },
+    "box": {
+        name: "Box Breathing (4-4-4-4)",
+        color: "#34d399",
+        visual: "orb",
+        steps: [
+            { instruction: "Inhale steadily (4s)", duration: 4000, type: "inhale" },
+            { instruction: "Hold calmly at the top (4s)", duration: 4000, type: "hold" },
+            { instruction: "Exhale smoothly (4s)", duration: 4000, type: "exhale" },
+            { instruction: "Pause empty and relaxed (4s)", duration: 4000, type: "hold" }
+        ],
+        tips: "Great for students before exams, busy parents, or mid-workday focus."
+    },
+    "wave": {
+        name: "Ocean Wave (5-5)",
+        color: "#22d3ee",
+        visual: "wave",
+        steps: [
+            { instruction: "Inhale as the ocean wave rises (5s)", duration: 5000, type: "inhale" },
+            { instruction: "Exhale as the wave softly recedes (5s)", duration: 5000, type: "exhale" }
+        ],
+        tips: "Continuous rhythmic breathing with no hold—ideal for kids and beginners."
+    },
+    "heartbeat": {
+        name: "Heartbeat Sync (4-6)",
+        color: "#f472b6",
+        visual: "heartbeat",
+        steps: [
+            { instruction: "Breathe in warmth and steadiness (4s)", duration: 4000, type: "inhale" },
+            { instruction: "Breathe out tension and soften shoulders (6s)", duration: 6000, type: "exhale" }
+        ],
+        tips: "A longer exhale naturally signals the heart rate to slow down."
+    },
+    "energizer": {
+        name: "Morning Energizer (3-3)",
+        color: "#facc15",
+        visual: "orb",
+        steps: [
+            { instruction: "Bright inhale, lift your chest (3s)", duration: 3000, type: "inhale" },
+            { instruction: "Crisp, refreshed exhale (3s)", duration: 3000, type: "exhale" }
+        ],
+        tips: "Quick uplifting breath to wake up your focus in the morning."
+    },
+    "sleep": {
+        name: "Sleep Wind-Down (5-2-7)",
+        color: "#818cf8",
+        visual: "orb",
+        steps: [
+            { instruction: "Slow deep inhale (5s)", duration: 5000, type: "inhale" },
+            { instruction: "Soft pause (2s)", duration: 2000, type: "hold" },
+            { instruction: "Long, heavy exhale into the pillow (7s)", duration: 7000, type: "exhale" }
+        ],
+        tips: "Gentle bedtime sequence to release the day."
+    }
+};
+
+export const MINDFULNESS_SESSIONS = {
+    "grounding": {
+        name: "5-Minute Grounding",
+        emoji: "🌿",
+        color: "#10b981",
+        instructions: [
+            "Sit comfortably with your feet resting on the floor and soften your shoulders.",
+            "Take a slow breath in through your nose, and let it out with a gentle sigh.",
+            "Notice five things you can see around you, letting your eyes rest softly.",
+            "Notice the weight of your body supported by your chair or cushion.",
+            "Breathe in steadiness. Breathe out hurry and tension.",
+            "Remind yourself: in this exact moment, you have enough time to breathe."
+        ]
+    },
+    "family-gratitude": {
+        name: "Daily Gratitude",
+        emoji: "☀️",
+        color: "#f59e0b",
+        instructions: [
+            "Close your eyes or soften your gaze, and rest your hands comfortably.",
+            "Bring to mind one small moment from today that made you smile.",
+            "Think of one person in your life you appreciate and silently send them warmth.",
+            "Take a deep breath in, welcoming gratitude into your chest.",
+            "Exhale slowly, carrying this calm appreciation into the rest of your day."
+        ]
+    },
+    "study-focus": {
+        name: "Study & Work Reset",
+        emoji: "🎯",
+        color: "#3b82f6",
+        instructions: [
+            "Step back from the screen for a moment and unclench your jaw.",
+            "Drop your shoulders away from your ears and straighten your spine.",
+            "Inhale clarity for four counts. Exhale scattered thoughts for six counts.",
+            "Picture finishing just one small task next—not everything at once.",
+            "Open your eyes feeling clear, calm, and ready."
+        ]
+    },
+    "peaceful-night": {
+        name: "Peaceful Night Rest",
+        emoji: "🌙",
+        color: "#6366f1",
+        instructions: [
+            "Lie down comfortably and let the mattress fully support your weight.",
+            "Relax the muscles around your forehead, eyes, and jaw.",
+            "Feel your arms and legs grow pleasantly heavy and warm.",
+            "With each slow exhale, set down any unfinished plans for tomorrow.",
+            "Rest peacefully—tonight is for recovery."
+        ]
+    },
+    "prenatal-bond": {
+        name: "Prenatal Baby Bond (Optional)",
+        emoji: "💞",
+        color: "#ec4899",
+        instructions: [
+            "Find a cozy seat or lie on your side and rest your hands gently on your belly.",
+            "Breathe in warmth and welcome, feeling the gentle rise beneath your hands.",
+            "Imagine wrapping yourself and your little one in a soft, glowing blanket of peace.",
+            "Silently whisper: You are safe, you are loved, we are taking this one day at a time.",
+            "Stay in this quiet connection for a few more gentle breaths."
+        ]
+    }
+};
+
+export const STRETCH_ROUTINES = {
+    "morning-flow": {
+        name: "Morning Wake-Up Flow",
+        poses: [
+            { name: "Stand Tall & Ground", emoji: "🧍", duration: 20000, instruction: "Stand with feet hip-width apart. Roll shoulders back and take two deep breaths." },
+            { name: "Overhead Sky Reach", emoji: "🙌", duration: 20000, instruction: "Inhale and sweep arms overhead, lengthening your spine gently." },
+            { name: "Gentle Side Stretch", emoji: "🌙", duration: 25000, instruction: "Lean gently to the right for 10 seconds, then to the left, breathing into your ribs." },
+            { name: "Shoulder Rolls", emoji: "🙆", duration: 25000, instruction: "Roll shoulders up, back, and down slowly five times to release tension." }
+        ]
+    },
+    "desk-relief": {
+        name: "Desk & Neck Relief",
+        poses: [
+            { name: "Seated Tall Posture", emoji: "🪑", duration: 15000, instruction: "Sit upright with both feet flat on the floor and relax your hands." },
+            { name: "Neck Side Tilts", emoji: "↪️", duration: 30000, instruction: "Tilt your right ear gently toward your right shoulder. Hold, then switch sides." },
+            { name: "Chest Opener", emoji: "💖", duration: 25000, instruction: "Clasp hands behind your back or hold the chair sides, lifting your chest softly." },
+            { name: "Wrist & Finger Stretch", emoji: "🖐️", duration: 20000, instruction: "Extend one arm forward and gently flex fingers back, then switch hands." }
+        ]
+    },
+    "back-hip": {
+        name: "Back & Hip Mobility",
+        poses: [
+            { name: "Tabletop Alignment", emoji: "🐾", duration: 15000, instruction: "Come onto hands and knees with wrists under shoulders and knees under hips." },
+            { name: "Cat-Cow Flow", emoji: "🔄", duration: 40000, instruction: "Inhale to gently arch your back (Cow), exhale to round your spine (Cat)." },
+            { name: "Child's Pose", emoji: "🙇", duration: 35000, instruction: "Take knees wide, sink hips back toward heels, and breathe deeply into your lower back." }
+        ]
+    },
+    "sleep-wind": {
+        name: "Evening Wind-Down",
+        poses: [
+            { name: "Seated Butterfly", emoji: "🦋", duration: 35000, instruction: "Bring soles of your feet together and let knees relax outward while breathing slowly." },
+            { name: "Ankle & Foot Circles", emoji: "🦶", duration: 25000, instruction: "Slowly circle both ankles five times in each direction to boost circulation." },
+            { name: "Relaxed Rest", emoji: "😴", duration: 35000, instruction: "Lie comfortably with pillows as needed and take five slow, unhurried breaths." }
+        ]
+    }
+};
+
+export const MOVEMENT_ACTIVITIES = {
+    walking:        { label: "Walking",         icon: "🚶", calPerMin: 4.0 },
+    running:        { label: "Jog / Run",       icon: "🏃", calPerMin: 9.0 },
+    cycling:        { label: "Cycling",         icon: "🚴", calPerMin: 7.0 },
+    yoga:           { label: "Yoga / Mobility", icon: "🧘", calPerMin: 3.0 },
+    stretching:     { label: "Stretching",      icon: "🤸", calPerMin: 2.5 },
+    strength:       { label: "Strength Training",icon: "💪", calPerMin: 5.5 },
+    swimming:       { label: "Swimming",        icon: "🏊", calPerMin: 7.5 },
+    play_sports:    { label: "Family Play / Sports", icon: "⚽", calPerMin: 6.0 },
+    light_exercise: { label: "Light / Prenatal Exercise", icon: "✨", calPerMin: 3.5 }
+};
+
+export const INTENSITY_MULTIPLIERS = { 1: 0.75, 2: 0.9, 3: 1.0, 4: 1.25, 5: 1.5 };
+
+export const CALM_AFFIRMATIONS = [
+    "Small steady steps build calm, joyful days.",
+    "Resting is productive—your body and mind deserve recovery.",
+    "One breath at a time is more than enough.",
+    "You listened to yourself today, and that matters.",
+    "Progress over perfection—celebrate what you completed."
+];
+
+// --- 6. OPTIONAL PREGNANCY GUIDE (PRESERVED FROM ORIGINAL APP) ---
+
+export const PREGNANCY_BABY_SIZES = {
+    4:  { fruit: "poppy seed", emoji: "🌱" },      5:  { fruit: "peppercorn", emoji: "🌶️" },
+    6:  { fruit: "sweet pea", emoji: "🟢" },       7:  { fruit: "blueberry", emoji: "🫐" },
+    8:  { fruit: "raspberry", emoji: "🍓" },       9:  { fruit: "cherry", emoji: "🍒" },
+    10: { fruit: "strawberry", emoji: "🍓" },      11: { fruit: "lime", emoji: "🍈" },
+    12: { fruit: "plum", emoji: "🍑" },            13: { fruit: "peach", emoji: "🍑" },
+    14: { fruit: "lemon", emoji: "🍋" },           15: { fruit: "apple", emoji: "🍎" },
+    16: { fruit: "avocado", emoji: "🥑" },         17: { fruit: "pear", emoji: "🍐" },
+    18: { fruit: "bell pepper", emoji: "🫑" },     19: { fruit: "mango", emoji: "🥭" },
+    20: { fruit: "banana", emoji: "🍌" },          21: { fruit: "carrot", emoji: "🥕" },
+    22: { fruit: "spaghetti squash", emoji: "🎃" },23: { fruit: "large mango", emoji: "🥭" },
+    24: { fruit: "ear of corn", emoji: "🌽" },     25: { fruit: "turnip", emoji: "🥗" },
+    26: { fruit: "head of lettuce", emoji: "🥬" }, 27: { fruit: "cauliflower", emoji: "🥦" },
+    28: { fruit: "eggplant", emoji: "🍆" },        29: { fruit: "butternut squash", emoji: "🎃" },
+    30: { fruit: "cabbage", emoji: "🥬" },         31: { fruit: "coconut", emoji: "🥥" },
+    32: { fruit: "jicama", emoji: "🥔" },          33: { fruit: "pineapple", emoji: "🍍" },
+    34: { fruit: "cantaloupe", emoji: "🍈" },      35: { fruit: "honeydew melon", emoji: "🍈" },
+    36: { fruit: "romaine lettuce", emoji: "🥬" }, 37: { fruit: "swiss chard", emoji: "🥬" },
+    38: { fruit: "pumpkin", emoji: "🎃" },         39: { fruit: "watermelon", emoji: "🍉" },
+    40: { fruit: "small pumpkin", emoji: "🎃" }
+};
+
+export const PREGNANCY_WEEKLY_TIPS = {
+    1: "Early beginnings—rest well, stay hydrated, and focus on balanced meals.",
+    4: "Consider starting prenatal vitamins with folate as recommended by your provider.",
+    6: "Feeling tired or queasy is common; keep light snacks and ginger tea nearby.",
+    10: "Light walks and gentle stretching can boost energy and circulation.",
+    12: "Approaching the end of the first trimester—celebrate every milestone.",
+    16: "You may soon notice gentle flutters; comfortable side-sleeping pillows help.",
+    20: "Halfway mark! Anatomy scan checkup time—keep logging appointments and questions.",
+    24: "Focus on calcium, iron, and steady hydration for healthy growth.",
+    28: "Third trimester begins! Track prenatal appointments and glucose screening reminders.",
+    32: "Move gently, rest your feet when swollen, and review your birth preferences.",
+    35: "Great time to start packing hospital bag essentials and testing the car seat.",
+    37: "Almost full term—keep emergency contacts and provider numbers handy.",
+    40: "Final countdown—rest, breathe deeply, and check your hospital bag checklist."
+};
+
+// --- 7. BABY & TODDLER MILESTONE TEMPLATES ---
+
+export const BABY_MILESTONES_TEMPLATE = [
+    { age: "0-3 mo",  title: "First social smile" },
+    { age: "0-3 mo",  title: "Lifts head during tummy time" },
+    { age: "4-6 mo",  title: "Rolls over both ways" },
+    { age: "6 mo",    title: "Sits with minimal support & starts solids" },
+    { age: "7-9 mo",  title: "Crawls & responds to own name" },
+    { age: "9-12 mo", title: "Pulls to stand & waves bye-bye" },
+    { age: "12-15 mo",title: "First independent steps & first words" },
+    { age: "18-24 mo",title: "Two-word phrases & kicks a ball" },
+    { age: "2-3 yr",  title: "Potty training readiness & dresses with help" }
+];
+
+// --- 8. DASHBOARD PRESETS & WIDGET DEFINITIONS ---
+
+export const DASHBOARD_WIDGETS = [
+    { id: "schedule",   title: "Today's Schedule & Timeline",  icon: "☀️", defaultSize: "standard" },
+    { id: "tasks",      title: "Priority & Overdue Tasks",     icon: "✅", defaultSize: "standard" },
+    { id: "reminders",  title: "Reminders & Expirations",      icon: "🔔", defaultSize: "compact" },
+    { id: "goals",      title: "Daily Goals & Habit Rings",    icon: "🎯", defaultSize: "compact" },
+    { id: "budget",     title: "Budget & Spending Overview",   icon: "💰", defaultSize: "compact" },
+    { id: "meals",      title: "Today's Meals & Nutrition",    icon: "🥗", defaultSize: "standard" },
+    { id: "family",     title: "Family Activity & School",     icon: "👨‍👩‍👧‍👦", defaultSize: "standard" },
+    { id: "events",     title: "Birthdays & Special Dates",    icon: "🎂", defaultSize: "compact" },
+    { id: "inbox",      title: "Life Inbox Quick Triage",      icon: "📥", defaultSize: "compact" }
+];
+
+export const DASHBOARD_PRESETS = {
+    personal: {
+        label: "Personal",
+        icon: "✨",
+        widgets: [
+            { id: "schedule",  visible: true, size: "standard" },
+            { id: "tasks",     visible: true, size: "standard" },
+            { id: "goals",     visible: true, size: "compact" },
+            { id: "meals",     visible: true, size: "compact" },
+            { id: "budget",    visible: true, size: "compact" },
+            { id: "reminders", visible: true, size: "compact" },
+            { id: "events",    visible: true, size: "compact" },
+            { id: "inbox",     visible: true, size: "compact" },
+            { id: "family",    visible: false, size: "standard" }
+        ]
+    },
+    family: {
+        label: "Family",
+        icon: "👨‍👩‍👧‍👦",
+        widgets: [
+            { id: "family",    visible: true, size: "wide" },
+            { id: "schedule",  visible: true, size: "standard" },
+            { id: "meals",     visible: true, size: "standard" },
+            { id: "tasks",     visible: true, size: "compact" },
+            { id: "reminders", visible: true, size: "compact" },
+            { id: "events",    visible: true, size: "compact" },
+            { id: "budget",    visible: true, size: "standard" },
+            { id: "goals",     visible: false, size: "compact" },
+            { id: "inbox",     visible: true, size: "standard" }
+        ]
+    },
+    student: {
+        label: "Student",
+        icon: "🎓",
+        widgets: [
+            { id: "schedule",  visible: true, size: "standard" },
+            { id: "tasks",     visible: true, size: "standard" },
+            { id: "family",    visible: true, size: "standard" },
+            { id: "goals",     visible: true, size: "standard" },
+            { id: "reminders", visible: true, size: "compact" },
+            { id: "budget",    visible: true, size: "compact" },
+            { id: "inbox",     visible: true, size: "compact" },
+            { id: "meals",     visible: false, size: "compact" },
+            { id: "events",    visible: false, size: "compact" }
+        ]
+    },
+    work: {
+        label: "Work",
+        icon: "💼",
+        widgets: [
+            { id: "schedule",  visible: true, size: "wide" },
+            { id: "tasks",     visible: true, size: "standard" },
+            { id: "inbox",     visible: true, size: "standard" },
+            { id: "reminders", visible: true, size: "compact" },
+            { id: "goals",     visible: true, size: "compact" },
+            { id: "budget",    visible: true, size: "compact" },
+            { id: "family",    visible: false, size: "compact" },
+            { id: "meals",     visible: false, size: "compact" },
+            { id: "events",    visible: false, size: "compact" }
+        ]
+    },
+    household: {
+        label: "Household",
+        icon: "🏡",
+        widgets: [
+            { id: "meals",     visible: true, size: "standard" },
+            { id: "budget",    visible: true, size: "standard" },
+            { id: "reminders", visible: true, size: "compact" },
+            { id: "tasks",     visible: true, size: "compact" },
+            { id: "events",    visible: true, size: "compact" },
+            { id: "family",    visible: true, size: "standard" },
+            { id: "inbox",     visible: true, size: "standard" },
+            { id: "schedule",  visible: false, size: "compact" },
+            { id: "goals",     visible: false, size: "compact" }
+        ]
+    }
+};
+
+// --- 9. SHARED CATEGORIES (PLANNER, REMINDERS, FINANCE, HOME, TIMELINE) ---
+
+export const TASK_CATEGORIES = [
+    { id: "Personal",    icon: "✨", color: "#8b5cf6" },
+    { id: "Family",      icon: "👨‍👩‍👧", color: "#ec4899" },
+    { id: "Work",        icon: "💼", color: "#3b82f6" },
+    { id: "School",      icon: "🎓", color: "#0284c7" },
+    { id: "Health",      icon: "💚", color: "#10b981" },
+    { id: "Medication",  icon: "💊", color: "#14b8a6" },
+    { id: "Appointment", icon: "🩺", color: "#ef4444" },
+    { id: "Home",        icon: "🏡", color: "#f97316" },
+    { id: "Finance",     icon: "💰", color: "#0d9488" },
+    { id: "Meal",        icon: "🥗", color: "#f59e0b" },
+    { id: "Pet",         icon: "🐾", color: "#84cc16" }
+];
+
+export const REMINDER_TYPES = [
+    { id: "birthday",       label: "Birthday",                icon: "🎂", leadDays: 14 },
+    { id: "anniversary",    label: "Anniversary",             icon: "💍", leadDays: 14 },
+    { id: "medical",        label: "Medical Appointment",     icon: "🩺", leadDays: 7 },
+    { id: "medication",     label: "Medication / Refill",     icon: "💊", leadDays: 3 },
+    { id: "school",         label: "School / Exam Deadline",  icon: "🎓", leadDays: 7 },
+    { id: "bill",           label: "Bill / Rent / Mortgage",  icon: "💳", leadDays: 7 },
+    { id: "insurance",      label: "Insurance Renewal",       icon: "🛡️", leadDays: 30 },
+    { id: "vehicle",        label: "Vehicle Registration",    icon: "🚗", leadDays: 30 },
+    { id: "license",        label: "Driver's License Expiry", icon: "🪪", leadDays: 45 },
+    { id: "passport",       label: "Passport / Visa Expiry",  icon: "🛂", leadDays: 90 },
+    { id: "subscription",   label: "Subscription Renewal",    icon: "🔁", leadDays: 7 },
+    { id: "warranty",       label: "Warranty Expiration",     icon: "📦", leadDays: 30 },
+    { id: "home_maint",     label: "Home Maintenance",        icon: "🔧", leadDays: 14 },
+    { id: "family_event",   label: "Family / Special Event",  icon: "🎉", leadDays: 14 }
+];
+
+export const FINANCE_CATEGORIES = [
+    "Housing & Rent", "Groceries", "Dining & Takeout", "Utilities & Internet",
+    "Transportation & Fuel", "Healthcare & Meds", "Childcare & School",
+    "Subscriptions", "Shopping & Clothes", "Entertainment & Travel",
+    "Pet Care", "Insurance", "Debt Payment", "Savings & Emergency", "Income / Salary", "Allowance", "Other"
+];
+
+export const TIMELINE_CATEGORIES = [
+    { id: "birthday",     label: "Birthday",            icon: "🎂" },
+    { id: "school",       label: "School Milestone",    icon: "🎓" },
+    { id: "medical",      label: "Medical / Health",    icon: "🩺" },
+    { id: "pregnancy",    label: "Pregnancy / Baby",    icon: "👶" },
+    { id: "achievement",  label: "Achievement",         icon: "🏆" },
+    { id: "family",       label: "Family Event",        icon: "👨‍👩‍👧‍👦" },
+    { id: "work",         label: "Work Milestone",      icon: "💼" },
+    { id: "document",     label: "Important Document",  icon: "📄" },
+    { id: "goal",         label: "Completed Goal",      icon: "🎯" },
+    { id: "travel",       label: "Travel Memory",       icon: "✈️" },
+    { id: "memory",       label: "Personal Memory",     icon: "💛" }
+];
+
+// --- 10. WEATHER CODE INTERPRETER (OPEN-METEO WMO CODES) ---
+
+export function getWeatherMeta(code, isDay = 1) {
+    if (!isDay) {
+        if (code >= 51 && code <= 82) return { label: "Rainy Night", icon: "🌧️", themeClass: "weather-rainy" };
+        if (code >= 71 && code <= 86) return { label: "Snowy Night", icon: "❄️", themeClass: "weather-snowy" };
+        return { label: code <= 1 ? "Clear Night" : "Cloudy Night", icon: code <= 1 ? "🌙" : "☁️", themeClass: "weather-night" };
+    }
+    if (code === 0) return { label: "Clear & Sunny", icon: "☀️", themeClass: "weather-sunny" };
+    if (code <= 2) return { label: "Partly Cloudy", icon: "⛅", themeClass: "weather-sunny" };
+    if (code === 3 || (code >= 45 && code <= 48)) return { label: "Cloudy", icon: "☁️", themeClass: "weather-cloudy" };
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { label: "Rain Showers", icon: "🌧️", themeClass: "weather-rainy" };
+    if (code >= 71 && code <= 86) return { label: "Snowfall", icon: "❄️", themeClass: "weather-snowy" };
+    if (code >= 95) return { label: "Thunderstorm", icon: "⛈️", themeClass: "weather-rainy" };
+    return { label: "Mild Weather", icon: "🌤️", themeClass: "weather-sunny" };
+}
+
+// --- 11. DETERMINISTIC HELPER FUNCTIONS ---
+
+/**
+ * Given an array of life stage IDs, returns the deduplicated list of recommended module IDs.
+ */
+export function getRecommendedModulesForStages(stageIds = []) {
+    const set = new Set();
+    stageIds.forEach((stageId) => {
+        const stage = LIFE_STAGES[stageId];
+        if (stage && Array.isArray(stage.recommendedModules)) {
+            stage.recommendedModules.forEach((m) => set.add(m));
+        }
+    });
+    return Array.from(set);
+}
+
+/**
+ * Computes age string and numeric years/months from a YYYY-MM-DD date of birth.
+ */
+export function calculateAgeInfo(dobStr) {
+    if (!dobStr) return { years: null, months: null, label: "" };
+    const dob = new Date(dobStr + "T00:00:00");
+    if (Number.isNaN(dob.getTime())) return { years: null, months: null, label: "" };
+    const now = new Date();
+    let years = now.getFullYear() - dob.getFullYear();
+    let months = now.getMonth() - dob.getMonth();
+    if (now.getDate() < dob.getDate()) months--;
+    if (months < 0) {
+        years--;
+        months += 12;
+    }
+    const totalMonths = Math.max(0, years * 12 + months);
+    if (years < 1) {
+        return { years: 0, months: totalMonths, label: `${totalMonths} mo` };
+    }
+    if (years < 3) {
+        return { years, months: totalMonths, label: `${years} yr ${months} mo` };
+    }
+    return { years, months: totalMonths, label: `${years} yrs` };
+}
+
+/**
+ * Selects appropriate daily nutrition & hydration targets for a profile using deterministic rules.
+ */
+export function getNutritionTargetsForProfile(profile) {
+    if (!profile) return NUTRITION_TARGETS_BY_STAGE.default;
+    const stages = profile.lifeStages || [];
+    // Prioritize pregnancy targets if active, otherwise highest-specificity stage
+    if (stages.includes("pregnant")) return NUTRITION_TARGETS_BY_STAGE.pregnant;
+    const priorityOrder = [
+        "newborn_baby", "toddler", "preschool", "school_age",
+        "teenager", "older_adult", "retired", "new_parent", "young_adult", "adult", "caregiver"
+    ];
+    for (const s of priorityOrder) {
+        if (stages.includes(s)) return NUTRITION_TARGETS_BY_STAGE[s];
+    }
+    return NUTRITION_TARGETS_BY_STAGE.default;
+}
+
+/**
+ * Calculates pregnancy week, trimester, baby size, and weekly tip from startDate (YYYY-MM-DD).
+ */
+export function getPregnancyWeekInfo(startDateStr) {
+    if (!startDateStr) return null;
+    const start = new Date(startDateStr + "T00:00:00");
+    if (Number.isNaN(start.getTime())) return null;
+    const diffMs = Math.max(0, Date.now() - start.getTime());
+    const rawWeek = Math.floor(diffMs / (1000 * 60 * 60 * 24 * 7)) + 1;
+    const week = Math.min(40, Math.max(1, rawWeek));
+    const trimester = week <= 13 ? 1 : week <= 27 ? 2 : 3;
+    const size = PREGNANCY_BABY_SIZES[week] || { fruit: "a tiny miracle", emoji: "✨" };
+    // Find nearest tip <= current week
+    const tipWeeks = Object.keys(PREGNANCY_WEEKLY_TIPS).map(Number).sort((a, b) => b - a);
+    const matchedWeek = tipWeeks.find((w) => w <= week) || 1;
+    return {
+        week,
+        trimester,
+        size,
+        tip: PREGNANCY_WEEKLY_TIPS[matchedWeek]
+    };
+}
