@@ -1,7 +1,7 @@
 // ============================================================================
-// LumaLife — Spatial Home Dashboard (Click-Safe 3D Heroes + Kawaii 3D Weather)
-// 10 Auto-Daily Full-View Heroes • Kawaii 3D Weather & 7-Day Live Forecast
-// Animated Chibi Avatars • Rich Appointment Cards & Post-Visit Wrap-Up
+// LumaLife — Spatial Home Dashboard (Auto-Daily 3D Heroes + Kawaii 3D Weather)
+// Pure Auto-Daily 21:9 Heroes • Kawaii Calendar & Heart Location Pin SVGs
+// Kawaii 3D Weather & 7-Day Forecast • Rich Appointment Cards & Wrap-Up
 // ============================================================================
 
 import {
@@ -16,7 +16,6 @@ import {
     DASHBOARD_WIDGETS,
     DASHBOARD_PRESETS,
     MEAL_CATALOG,
-    DAILY_HERO_THEMES,
     getDailyHeroTheme,
     getWeatherMeta,
     getNutritionTargetsForProfile
@@ -67,7 +66,6 @@ import {
 
 let isFetchingWeather = false;
 let lastWeatherFetchKey = "";
-let heroPreviewIndex = null; // null = Auto-Daily (dayOfYear % 10), 0–9 = temporary preview
 let isForecastExpanded = false;
 let weatherSvgCounter = 0;
 
@@ -96,8 +94,8 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     });
     const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    // Resolve today's automatic hero design (or active preview)
-    const { theme: heroTheme, isAuto: isHeroAuto } = getDailyHeroTheme(heroPreviewIndex, now);
+    // Pure Automatic Daily Hero Design (rotates automatically every day)
+    const { theme: heroTheme } = getDailyHeroTheme(null, now);
 
     // Refresh local 7-day weather silently in background (updates weather blocks in-place)
     maybeFetchWeather(container, navigate);
@@ -146,7 +144,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- 1. FLOATING 3D FULL-WIDTH DAILY HERO + EXPANDABLE 7-DAY LIVE WEATHER -->
+            <!-- 1. FLOATING 3D FULL-WIDTH AUTO-DAILY HERO + EXPANDABLE 7-DAY LIVE WEATHER -->
             <div class="hero-stage-perspective">
                 <section
                     id="dash-daily-hero"
@@ -177,28 +175,25 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     <!-- Arrival Specular Glass Sheen (non-blocking) -->
                     <div class="hero-sheen-sweep" aria-hidden="true"></div>
 
-                    <!-- Minimal ‹ ↺ › Theme Controls & Optional Alert Pill -->
-                    <div class="hero-top-controls">
-                        ${overdueCount > 0 ? `
-                            <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer whitespace-nowrap">
-                                ⚠️ ${overdueCount} Overdue
-                            </button>
-                        ` : ""}
-                        ${alertCount > 0 ? `
-                            <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap" title="View Alerts">
-                                <span>🔔 ${alertCount}</span>
-                            </button>
-                        ` : ""}
-                        <div class="hero-switcher-pill" title="${escapeHtml(heroTheme.name)} — Automatically rotates every day">
-                            <button type="button" id="hero-prev-theme-btn" class="hero-switcher-btn" aria-label="Previous Hero Design" title="Previous Design">‹</button>
-                            <button type="button" id="hero-auto-theme-btn" class="hero-switcher-btn" aria-label="Reset to Today's Auto Design" title="${isHeroAuto ? "Auto-Daily Active" : "Return to Today's Auto Design"}">↺</button>
-                            <button type="button" id="hero-next-theme-btn" class="hero-switcher-btn" aria-label="Next Hero Design" title="Next Design">›</button>
+                    <!-- Optional Alert & Overdue Pills (No Manual Theme Switcher — Pure Auto-Daily) -->
+                    ${(overdueCount > 0 || alertCount > 0) ? `
+                        <div class="hero-top-controls">
+                            ${overdueCount > 0 ? `
+                                <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer whitespace-nowrap">
+                                    ⚠️ ${overdueCount} Overdue
+                                </button>
+                            ` : ""}
+                            ${alertCount > 0 ? `
+                                <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap" title="View Alerts">
+                                    <span>🔔 ${alertCount}</span>
+                                </button>
+                            ` : ""}
                         </div>
-                    </div>
+                    ` : ""}
 
                     <!-- Click-Safe Hero Foreground: Balanced Greeting + Tagline + Dock aligned with Clock, Date & Weather -->
                     <div class="hero-foreground">
-                        <div class="my-auto w-full flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-7 sm:pt-6 lg:pt-5">
+                        <div class="my-auto w-full flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-5 sm:pt-4 lg:pt-2">
 
                             <!-- Center Column: Greeting, Tagline & 5 Dock Tiles grouped neatly and vertically balanced -->
                             <div class="flex-1 min-w-0 lg:pl-[31%] xl:pl-[33%] flex flex-col justify-center">
@@ -227,16 +222,21 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                                 </div>
                             </div>
 
-                            <!-- Right Column: Frameless Floating Clock, Date & Kawaii 3D Weather (Vertically Aligned) -->
+                            <!-- Right Column: Frameless Floating Clock, Kawaii Calendar Date & Kawaii 3D Weather -->
                             <div class="weather-float-panel ${animate ? "hero-capsule-pop" : ""} flex-shrink-0 self-center">
-                                <div class="space-y-1">
+                                <div class="space-y-1.5">
                                     <div id="hero-live-clock" class="clock-playful-time whitespace-nowrap">
                                         ${escapeHtml(timeStr)}
                                     </div>
-                                    <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/25 backdrop-blur-md text-[11px] font-bold shadow-sm whitespace-nowrap">
-                                        <span>🗓️</span>
+                                    <button
+                                        type="button"
+                                        data-dash-nav="calendar"
+                                        class="inline-flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full bg-white/25 hover:bg-white/38 backdrop-blur-md text-[11px] font-bold shadow-sm whitespace-nowrap transition-all cursor-pointer"
+                                        title="Open Calendar"
+                                    >
+                                        ${renderKawaiiCalendarIcon(now.getDate())}
                                         <span>${escapeHtml(shortDateStr)}</span>
-                                    </div>
+                                    </button>
                                 </div>
 
                                 <div id="dash-weather-card" class="w-full pt-1">
@@ -356,6 +356,78 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
 
     bindHeroImageLoader(container);
     bindDashboardEvents(container, navigate, todayISO);
+}
+
+// ============================================================================
+// PLAYFUL ANIMATED KAWAII CALENDAR & HEART LOCATION PIN SVG ICONS
+// ============================================================================
+
+function renderKawaiiCalendarIcon(dayNumber = new Date().getDate()) {
+    const uid = ++weatherSvgCounter;
+    return `
+        <span class="kw-mini-cal" aria-hidden="true">
+            <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                <defs>
+                    <linearGradient id="kwCalTop_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#fb7185"/>
+                        <stop offset="100%" stop-color="#ec4899"/>
+                    </linearGradient>
+                    <linearGradient id="kwCalBody_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#ffffff"/>
+                        <stop offset="100%" stop-color="#fce7f3"/>
+                    </linearGradient>
+                </defs>
+                <!-- Glossy Rounded Calendar Card -->
+                <rect x="11" y="18" width="78" height="72" rx="22" fill="url(#kwCalBody_${uid})" stroke="#ffffff" stroke-width="4"/>
+                <!-- Vibrant Pink Top Header -->
+                <path d="M11 38 C11 25 20 18 33 18 L67 18 C80 18 89 25 89 38 L89 45 L11 45 Z" fill="url(#kwCalTop_${uid})"/>
+                <!-- Cute Golden Binder Rings -->
+                <rect x="27" y="8" width="11" height="20" rx="5.5" fill="#fde047" stroke="#ffffff" stroke-width="2.5"/>
+                <rect x="62" y="8" width="11" height="20" rx="5.5" fill="#fde047" stroke="#ffffff" stroke-width="2.5"/>
+                <!-- Tiny Kawaii Eyes & Smile on Header -->
+                <circle cx="43" cy="33" r="3" fill="#ffffff"/>
+                <circle cx="57" cy="33" r="3" fill="#ffffff"/>
+                <path d="M46.5 37.5 Q50 41 53.5 37.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+                <!-- Rosy Blush Cheeks -->
+                <ellipse cx="26" cy="74" rx="6" ry="3.5" fill="#f9a8d4" opacity="0.72"/>
+                <ellipse cx="74" cy="74" rx="6" ry="3.5" fill="#f9a8d4" opacity="0.72"/>
+                <!-- Real Live Day Number -->
+                <text x="50" y="77" text-anchor="middle" font-size="34" font-weight="900" fill="#1e1b4b" font-family="Plus Jakarta Sans, sans-serif">${escapeHtml(String(dayNumber))}</text>
+                <!-- Playful Twinkle Star -->
+                <path class="kw-star" d="M88 12 L90 6 L92 12 L98 14 L92 16 L90 22 L88 16 L82 14 Z" fill="#fef08a"/>
+            </svg>
+        </span>
+    `;
+}
+
+function renderKawaiiLocationPinIcon(extraClass = "") {
+    const uid = ++weatherSvgCounter;
+    return `
+        <span class="kw-mini-pin ${extraClass}" aria-hidden="true">
+            <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                <defs>
+                    <linearGradient id="kwPinGrad_${uid}" x1="20%" y1="10%" x2="85%" y2="90%">
+                        <stop offset="0%" stop-color="#ff7eb3"/>
+                        <stop offset="55%" stop-color="#f43f5e"/>
+                        <stop offset="100%" stop-color="#be123c"/>
+                    </linearGradient>
+                </defs>
+                <!-- Soft Pulsing Radar Ripple Underneath -->
+                <ellipse class="kw-pin-ripple" cx="50" cy="88" rx="22" ry="7.5" fill="none" stroke="#fda4af" stroke-width="4.5"/>
+                <ellipse cx="50" cy="88" rx="13" ry="4.5" fill="rgba(15, 23, 42, 0.20)"/>
+                <!-- Bouncy 3D Teardrop Pin Body -->
+                <g class="kw-pin-body">
+                    <path d="M50 8 C29 8 15 23 15 43 C15 64 41 81 47 86 C48.8 87.5 51.2 87.5 53 86 C59 81 85 64 85 43 C85 23 71 8 50 8 Z" fill="url(#kwPinGrad_${uid})" stroke="#ffffff" stroke-width="4.5"/>
+                    <!-- Specular Glass Gloss -->
+                    <ellipse cx="34" cy="24" rx="9" ry="4.5" fill="rgba(255,255,255,0.52)" transform="rotate(-32 34 24)"/>
+                    <!-- Glowing Heart Center -->
+                    <path d="M50 56 C50 56 34 46.5 34 36.8 C34 31.4 38.2 27.5 43 27.5 C46.2 27.5 48.7 29.3 50 31.8 C51.3 29.3 53.8 27.5 57 27.5 C61.8 27.5 66 31.4 66 36.8 C66 46.5 50 56 50 56 Z" fill="#ffffff"/>
+                    <!-- Tiny Twinkling Sparkle -->
+                    <path class="kw-star" d="M84 14 L86 8 L88 14 L94 16 L88 18 L86 24 L84 18 L78 16 Z" fill="#fef08a"/>
+                </g>
+            </svg>
+        </span>
+    `;
 }
 
 // ============================================================================
@@ -667,8 +739,9 @@ function renderWeatherCardContent() {
                 </div>
 
                 <div class="flex items-center justify-center flex-nowrap gap-2 pt-0.5">
-                    <button type="button" id="weather-change-loc-btn" class="text-[11px] font-bold opacity-90 hover:opacity-100 hover:underline truncate max-w-[150px] whitespace-nowrap cursor-pointer" title="Change weather city">
-                        📍 ${escapeHtml(w.city || "Local Area")}
+                    <button type="button" id="weather-change-loc-btn" class="inline-flex items-center gap-1 text-[11px] font-bold opacity-95 hover:opacity-100 hover:underline max-w-[165px] whitespace-nowrap cursor-pointer" title="Change weather city">
+                        ${renderKawaiiLocationPinIcon()}
+                        <span class="truncate">${escapeHtml(w.city || "Local Area")}</span>
                     </button>
                     <button type="button" id="weather-7day-toggle-btn" class="weather-7day-btn whitespace-nowrap flex-shrink-0" aria-expanded="${isForecastExpanded ? "true" : "false"}">
                         <span>7 Days</span>
@@ -686,8 +759,9 @@ function renderWeatherCardContent() {
         <div class="flex flex-col items-center gap-2">
             ${renderKawaiiWeatherSVG(fallbackDay ? 1 : 0, fallbackDay)}
             <div class="flex justify-center flex-nowrap gap-1.5">
-                <button type="button" id="weather-detect-btn" class="px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold hover:bg-white/90 shadow-sm whitespace-nowrap cursor-pointer">
-                    📍 Detect City
+                <button type="button" id="weather-detect-btn" class="inline-flex items-center gap-1 pl-2 pr-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold hover:bg-white/90 shadow-sm whitespace-nowrap cursor-pointer">
+                    ${renderKawaiiLocationPinIcon("!w-4 !h-4")}
+                    <span>Detect City</span>
                 </button>
                 <button type="button" id="weather-change-loc-btn" class="weather-7day-btn whitespace-nowrap">
                     🔎 Set City
@@ -771,8 +845,9 @@ function renderSevenDayForecastStrip() {
                     </div>
 
                     <div class="flex items-center flex-nowrap gap-2 flex-shrink-0 self-end lg:self-center">
-                        <button type="button" id="forecast-change-loc-btn" class="inline-flex items-center gap-1 whitespace-nowrap px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
-                            <span>📍</span><span>Change City</span>
+                        <button type="button" id="forecast-change-loc-btn" class="inline-flex items-center gap-1 whitespace-nowrap pl-2 pr-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
+                            ${renderKawaiiLocationPinIcon("!w-4 !h-4")}
+                            <span>Change City</span>
                         </button>
                         <button type="button" id="forecast-close-btn" class="inline-flex items-center gap-1 whitespace-nowrap px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
                             <span>Hide</span><span>▴</span>
@@ -986,7 +1061,7 @@ function openWeatherCityModal(container, navigate) {
             </div>
 
             <form id="city-search-form" class="flex gap-2">
-                <input id="city-search-input" required class="app-input flex-1 px-4 py-2.5 rounded-full text-sm" placeholder="e.g., Los Angeles, Tokyo, London" value="${escapeHtml(currentCityInput)}">
+                <input id="city-search-input" required class="app-input flex-1 px-4 py-2.5 rounded-full text-sm" placeholder="e.g., La Puente, Tokyo, London" value="${escapeHtml(currentCityInput)}">
                 <button type="submit" class="btn-primary px-5 rounded-full text-sm">Find</button>
             </form>
 
@@ -1838,44 +1913,6 @@ function bindWeatherCardButtons(container, navigate) {
 }
 
 function bindDashboardEvents(container, navigate, todayISO) {
-    const totalThemes = DAILY_HERO_THEMES.length;
-
-    const previewHeroTheme = (nextIndex, toastLabel) => {
-        heroPreviewIndex = nextIndex;
-        container.classList.remove("no-view-anim");
-        renderDashboard(container, navigate, { animate: false });
-        const heroEl = container.querySelector("#dash-daily-hero");
-        if (heroEl) {
-            heroEl.classList.add("hero-animate-in");
-            setTimeout(() => container.classList.add("no-view-anim"), 820);
-        }
-        if (toastLabel) showToast(toastLabel, "info");
-    };
-
-    container.querySelector("#hero-prev-theme-btn")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const curIdx = getDailyHeroTheme(heroPreviewIndex).index;
-        const prevIdx = (curIdx - 1 + totalThemes) % totalThemes;
-        previewHeroTheme(prevIdx, DAILY_HERO_THEMES[prevIdx].name);
-    });
-
-    container.querySelector("#hero-next-theme-btn")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const curIdx = getDailyHeroTheme(heroPreviewIndex).index;
-        const nextIdx = (curIdx + 1) % totalThemes;
-        previewHeroTheme(nextIdx, DAILY_HERO_THEMES[nextIdx].name);
-    });
-
-    container.querySelector("#hero-auto-theme-btn")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const todayMeta = getDailyHeroTheme(null).theme;
-        if (heroPreviewIndex === null) {
-            showToast(`Today's Auto Design: ${todayMeta.name}`, "info");
-            return;
-        }
-        previewHeroTheme(null, `Returned to Today's Design: ${todayMeta.name}`);
-    });
-
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();

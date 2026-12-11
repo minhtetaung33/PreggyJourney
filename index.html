@@ -195,7 +195,7 @@
         ==================================================================== -->
         <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed top-0 lg:top-6 left-0 lg:left-6 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
 
-            <!-- Mobile Drawer Header (Hidden on Desktop — Logo now lives in the Top Bar) -->
+            <!-- Mobile Drawer Header (Hidden on Desktop — Logo lives in the Top Bar) -->
             <div class="lg:hidden px-4 py-3.5 flex items-center justify-between border-b app-border flex-shrink-0">
                 <span class="font-display font-extrabold text-sm tracking-tight">Navigation</span>
                 <button id="mobile-sidebar-close-btn" class="icon-btn w-8 h-8 flex items-center justify-center rounded-full" aria-label="Close Navigation">
@@ -274,7 +274,7 @@
              CENTERED FLOATING SPATIAL GLASS WINDOW (Flush Top Bar + Hero + Bento)
         ==================================================================== -->
         <div class="spatial-window-wrapper flex-1 flex flex-col items-center min-w-0">
-            <div class="spatial-window w-full max-w-[1220px] flex-1 flex flex-col min-w-0">
+            <div id="spatial-main-window" class="spatial-window w-full flex-1 flex flex-col min-w-0">
 
                 <!-- Floating Top Glass Ornament Bar -->
                 <header id="app-topbar" class="app-topbar sticky top-0 z-30 h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b app-border">
@@ -321,10 +321,7 @@
                                     </g>
                                 </svg>
                             </span>
-                            <div class="min-w-0 leading-tight">
-                                <span class="font-display font-extrabold text-sm sm:text-base tracking-tight block leading-none truncate">LumaLife</span>
-                                <span id="sidebar-household-name" class="hidden sm:block text-[11px] muted-text mt-1 truncate max-w-[140px]">My Household</span>
-                            </div>
+                            <span class="font-display font-extrabold text-sm sm:text-lg tracking-tight leading-none truncate">LumaLife</span>
                         </button>
                     </div>
 
@@ -430,10 +427,61 @@
                 </main>
             </div>
 
-            <!-- Signature visionOS Bottom Floating Window Bar Ornament -->
-            <div class="hidden lg:flex items-center justify-center gap-3 pt-3 pb-1 select-none" aria-hidden="true">
-                <span class="window-close-dot" title="Spatial Window Controls"></span>
-                <span id="window-grab-pill" class="window-grab-pill" title="Spatial Window Handle"></span>
+            <!-- Interactive visionOS Bottom Spatial Window Handle Bar (Desktop) -->
+            <div id="spatial-window-bar" class="spatial-window-bar hidden lg:flex items-center justify-center gap-3 pt-3.5 pb-1 select-none">
+                <!-- Standard Controls: Minimize • Width Toggle Pill • Quick Environment Cycle -->
+                <div id="window-bar-controls" class="flex items-center gap-3">
+                    <button
+                        type="button"
+                        id="window-minimize-btn"
+                        class="window-close-dot"
+                        title="Minimize window to view live backdrop"
+                        aria-label="Minimize window to view backdrop"
+                    >
+                        <span class="window-dot-icon">–</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        id="window-grab-pill"
+                        class="window-grab-pill"
+                        title="Toggle Wide / Compact window width"
+                        aria-label="Toggle Wide or Compact window width"
+                    ></button>
+
+                    <button
+                        type="button"
+                        id="window-env-cycle-btn"
+                        class="window-env-dot"
+                        title="Quick-switch live room / nature backdrop"
+                        aria-label="Switch live backdrop environment"
+                    >
+                        <span id="window-env-icon">🌄</span>
+                    </button>
+                </div>
+
+                <!-- Floating Restore Dock (Shown only while window is minimized) -->
+                <div id="window-restore-bar" class="hidden items-center gap-2.5">
+                    <button
+                        type="button"
+                        id="window-restore-btn"
+                        class="window-restore-pill"
+                        title="Restore LumaLife spatial window"
+                    >
+                        <span>✨</span>
+                        <span>Restore LumaLife</span>
+                    </button>
+                    <button
+                        type="button"
+                        id="window-restore-env-btn"
+                        class="window-restore-env-pill"
+                        title="Switch live room / nature backdrop"
+                        aria-label="Switch backdrop environment"
+                    >
+                        <span id="window-restore-env-icon">🌄</span>
+                        <span id="window-restore-env-name">Living Room</span>
+                    </button>
+                </div>
             </div>
         </div>
 

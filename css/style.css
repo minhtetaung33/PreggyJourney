@@ -1,7 +1,7 @@
 /* ============================================================================
    LumaLife — Native visionOS Spatial Glassmorphic Design System
-   Centered Flush Window • Pinned Pure-Orb Left Rail • Click-Safe 3D Heroes
-   Kawaii 3D Weather & 7-Day Forecast • Chibi Avatars • Appointment Engine
+   Centered Flush Window • Wide/Compact & Minimize-to-Backdrop Controls
+   Kawaii 3D Weather, Calendar & Pin Icons • Chibi Avatars • Appointment Engine
    ============================================================================ */
 
 /* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
@@ -528,7 +528,7 @@ body.loaded #page-load-overlay {
     box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
-/* --- 8. SPATIAL STAGE, CENTERED MAIN WINDOW & PINNED LAYOUT --- */
+/* --- 8. SPATIAL STAGE, CENTERED MAIN WINDOW, WIDE/COMPACT & MINIMIZE BAR --- */
 /* IMPORTANT: Keeping perspective OFF .spatial-stage guarantees #app-sidebar stays strictly fixed on scroll */
 .spatial-stage {
     display: flex;
@@ -567,6 +567,19 @@ body.loaded #page-load-overlay {
     border: 1px solid var(--specular-edge);
     box-shadow: var(--shadow-window);
     overflow-x: clip;
+    transition:
+        max-width 0.48s var(--smooth),
+        transform 0.46s var(--smooth),
+        opacity 0.34s ease;
+}
+
+/* Default Compact Width (1220px) & Expanded Wide Width (1560px) */
+#spatial-main-window {
+    max-width: 1220px;
+}
+
+#spatial-main-window.window-wide {
+    max-width: 1560px;
 }
 
 @media (min-width: 1024px) {
@@ -585,35 +598,152 @@ body.loaded #page-load-overlay {
     z-index: 40;
 }
 
-.window-close-dot {
-    width: 11px;
-    height: 11px;
+/* Minimize-to-Backdrop Mode (Desktop): Tucks Window & Rail so Live Room/Nature Shines */
+#main-app.window-minimized #spatial-main-window {
+    opacity: 0;
+    transform: translateY(44px) scale(0.92);
+    pointer-events: none;
+    max-height: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-width: 0;
+    box-shadow: none;
+}
+
+@media (min-width: 1024px) {
+    #main-app.window-minimized #app-sidebar {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateX(-28px) !important;
+    }
+
+    #main-app.window-minimized #spatial-window-bar {
+        position: fixed;
+        bottom: 1.75rem;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 80;
+        padding: 0;
+    }
+}
+
+/* Bottom Spatial Window Handle Controls */
+.window-close-dot,
+.window-env-dot {
+    width: 24px;
+    height: 24px;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.52);
-    border: 1px solid rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-    transition: transform 0.3s var(--spring), background-color 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.46);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    color: #0f172a;
+    cursor: pointer;
+    transition: transform 0.32s var(--spring), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.window-close-dot:hover,
+.window-env-dot:hover {
+    transform: scale(1.18);
+    background: rgba(255, 255, 255, 0.86);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.30);
+}
+
+.window-close-dot:active,
+.window-env-dot:active {
+    transform: scale(0.90);
+}
+
+.window-dot-icon {
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1;
+    opacity: 0.72;
+    transition: opacity 0.2s ease;
+}
+
+.window-close-dot:hover .window-dot-icon {
+    opacity: 1;
+}
+
+.window-env-dot {
+    font-size: 13px;
+    line-height: 1;
 }
 
 .window-grab-pill {
-    width: 124px;
-    height: 8px;
+    width: 128px;
+    height: 10px;
     border-radius: 9999px;
     background: rgba(255, 255, 255, 0.56);
-    border: 1px solid rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.85);
     cursor: pointer;
-    transition: width 0.35s var(--spring), background-color 0.2s ease;
+    transition: width 0.36s var(--spring), background-color 0.2s ease, transform 0.28s var(--spring), box-shadow 0.25s ease;
 }
 
 .window-grab-pill:hover {
-    width: 156px;
-    background: rgba(255, 255, 255, 0.84);
+    width: 164px;
+    background: rgba(255, 255, 255, 0.88);
 }
 
-/* --- 9. PINNED FLOATING LEFT ORB RAIL (PURE ORBS — LOGO MOVED TO TOP BAR) --- */
+.window-grab-pill:active {
+    transform: scale(0.94);
+}
+
+.window-grab-pill.is-wide {
+    width: 158px;
+    background: rgba(255, 255, 255, 0.80);
+    box-shadow: 0 4px 18px var(--accent-ring), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.window-grab-pill.is-wide:hover {
+    width: 184px;
+}
+
+.window-restore-pill,
+.window-restore-env-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.62rem 1.2rem;
+    border-radius: 9999px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    background: var(--glass-popover-bg);
+    backdrop-filter: blur(28px) saturate(200%);
+    -webkit-backdrop-filter: blur(28px) saturate(200%);
+    border: 1px solid var(--specular-top);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    cursor: pointer;
+    transition: transform 0.32s var(--spring), filter 0.2s ease, box-shadow 0.25s ease;
+}
+
+.window-restore-pill {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.6);
+}
+
+.window-restore-pill:hover,
+.window-restore-env-pill:hover {
+    transform: translateY(-2px) scale(1.04);
+    filter: brightness(1.06);
+}
+
+.window-restore-pill:active,
+.window-restore-env-pill:active {
+    transform: scale(0.94);
+}
+
+/* --- 9. PINNED FLOATING LEFT ORB RAIL (PURE ORBS — LOGO IN TOP BAR) --- */
 .spatial-orb-rail {
     position: fixed;
     top: 0;
@@ -630,6 +760,7 @@ body.loaded #page-load-overlay {
     transition:
         width 0.36s var(--smooth),
         transform 0.32s var(--smooth),
+        opacity 0.3s ease,
         background-color 0.28s ease,
         box-shadow 0.32s ease;
 }
@@ -653,7 +784,7 @@ body.loaded #page-load-overlay {
         border: 1px solid var(--specular-edge);
         z-index: 60;
         transform: none !important;
-        will-change: width;
+        will-change: width, opacity, transform;
         padding-top: 0.35rem;
     }
 
@@ -823,7 +954,7 @@ body.loaded #page-load-overlay {
 }
 
 .topbar-brand-btn {
-    padding: 0.25rem 0.5rem 0.25rem 0.2rem;
+    padding: 0.25rem 0.65rem 0.25rem 0.2rem;
     border-radius: 9999px;
     cursor: pointer;
     transition: background-color 0.22s ease, transform 0.3s var(--spring);
@@ -837,7 +968,6 @@ body.loaded #page-load-overlay {
     transform: scale(0.96);
 }
 
-/* Combined Household + Profile Workspace Switcher Row inside Right Dropdown */
 .workspace-switch-item {
     width: 100%;
     display: flex;
@@ -925,7 +1055,6 @@ body.loaded #page-load-overlay {
     transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.28s var(--spring);
 }
 
-/* Gaze Glow (explicitly skips .daily-hero children so hero layering stays 100% click-safe) */
 .gaze-target {
     position: relative;
     overflow: hidden;
@@ -1365,7 +1494,7 @@ html[data-mode="dark"] .topbar-select option {
     box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular-top);
 }
 
-/* --- 16. FLOATING 3D FULL-WIDTH 21:9 HERO BANNER (CLICK-SAFE & FLUSH) --- */
+/* --- 16. FLOATING 3D FULL-WIDTH 21:9 HERO BANNER (PURE AUTO-DAILY) --- */
 .hero-stage-perspective {
     width: 100%;
     position: relative;
@@ -1571,7 +1700,7 @@ html[data-mode="dark"] .topbar-select option {
     display: inline-flex;
     align-items: center;
     gap: 0.15rem;
-    padding: 0.2rem 0.32rem;
+    padding: 0.2rem 0.45rem;
     border-radius: 9999px;
     background: var(--hero-switcher-bg);
     backdrop-filter: blur(14px);
@@ -1583,27 +1712,7 @@ html[data-mode="dark"] .topbar-select option {
     box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
 }
 
-.hero-switcher-btn {
-    width: 24px;
-    height: 24px;
-    border-radius: 9999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background-color 0.18s ease, transform 0.25s var(--spring);
-}
-
-.hero-switcher-btn:hover {
-    background: rgba(255, 255, 255, 0.32);
-    transform: scale(1.12);
-}
-
-.hero-switcher-btn:active {
-    transform: scale(0.88);
-}
-
-/* --- 16B. PLAYFUL KAWAII 3D ANIMATED WEATHER, CLOCK & 7-DAY LIVE FORECAST --- */
+/* --- 16B. PLAYFUL KAWAII 3D WEATHER, ANIMATED CALENDAR/LOCATION & 7-DAY FORECAST --- */
 
 .weather-float-panel {
     position: relative;
@@ -1635,6 +1744,56 @@ html[data-mode="dark"] .topbar-select option {
 @keyframes clockFloatBreath {
     0%, 100% { transform: translateY(0); }
     50%      { transform: translateY(-2.5px); }
+}
+
+/* Cute Playful Animated Kawaii Calendar Icon (Next to Date) */
+.kw-mini-cal {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 3px 6px rgba(244, 114, 182, 0.35));
+    animation: kwCalWiggle 3.8s ease-in-out infinite;
+}
+
+@keyframes kwCalWiggle {
+    0%, 100% { transform: rotate(-4deg) translateY(0px); }
+    50%      { transform: rotate(5deg) translateY(-1.8px); }
+}
+
+/* Cute Bouncy Animated Kawaii Heart Location Pin (Next to City) */
+.kw-mini-pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 24px;
+    flex-shrink: 0;
+    filter: drop-shadow(0 3px 6px rgba(244, 63, 94, 0.35));
+}
+
+.kw-pin-body {
+    transform-origin: 50px 78px;
+    animation: kwPinHop 2.4s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+@keyframes kwPinHop {
+    0%, 60%, 100% { transform: translateY(0px) scale(1); }
+    22%           { transform: translateY(-8px) scale(1.06, 0.95); }
+    42%           { transform: translateY(1px) scale(0.95, 1.04); }
+}
+
+.kw-pin-ripple {
+    transform-origin: 50px 88px;
+    animation: kwPinPulse 2.4s ease-out infinite;
+}
+
+@keyframes kwPinPulse {
+    0%   { transform: scale(0.5); opacity: 0.85; }
+    75%  { transform: scale(1.45); opacity: 0; }
+    100% { transform: scale(1.45); opacity: 0; }
 }
 
 .kw-weather-stage {

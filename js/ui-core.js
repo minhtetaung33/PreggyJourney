@@ -1,5 +1,6 @@
 // ============================================================================
-// LumaLife — Spatial Core UI Shell, Combined Workspace Switcher & Quick Add
+// LumaLife — Spatial Core UI Shell, Window Handle Controls & Quick Add
+// Wide/Compact Toggle • Minimize-to-Backdrop • Quick Environment Cycle
 // Pinned Pure-Orb Rail • Chibi SVG Avatars • Click-Safe 3D Tilt • Appointments
 // ============================================================================
 
@@ -64,6 +65,7 @@ let clockInterval = null;
 let currentDrawerMode = null; // 'inbox' | 'notifications' | null
 let lumaQuipIndex = 0;
 let spatialPointerInitialized = false;
+let isWindowMinimized = false;
 
 // ============================================================================
 // 1. INITIALIZATION & GLOBAL EVENT BINDINGS
@@ -74,13 +76,14 @@ export function initUICore(onNavigate) {
 
     setupSidebarAndNav();
     setupTopbarControls();
+    setupSpatialWindowBar();
     setupUniversalSearch();
     setupModalsAndDrawer();
     setupSpatialInteractions();
     setupLumaMascot();
     startLiveClock();
 
-    // Keep shell badges, combined workspace switcher, Chibi avatar & open drawers live-synced
+    // Keep shell badges, combined workspace switcher, Chibi avatar & window controls live-synced
     subscribeState((changedKey) => {
         if (["profiles", "activeProfileId", "reset"].includes(changedKey)) {
             syncProfileDropdown();
@@ -92,6 +95,7 @@ export function initUICore(onNavigate) {
         if (["userPrefs", "activeView"].includes(changedKey)) {
             syncNavigationUI();
             syncAppearanceIcon();
+            syncWindowWidthUI();
         }
         if (["inbox", "reset"].includes(changedKey)) {
             syncInboxBadge();
@@ -105,6 +109,7 @@ export function initUICore(onNavigate) {
 
     syncNavigationUI();
     syncAppearanceIcon();
+    syncWindowWidthUI();
     syncProfileDropdown();
     syncUserAvatarBadge();
     syncInboxBadge();
@@ -272,7 +277,106 @@ function setupLumaMascot() {
 }
 
 // ============================================================================
-// 3. PINNED LEFT ORB RAIL, MOBILE DOCK & COMBINED WORKSPACE SWITCHER
+// 3. INTERACTIVE SPATIAL WINDOW HANDLE BAR (WIDTH • MINIMIZE • QUICK BACKDROP)
+// ============================================================================
+
+function getPreferredWindowWide() {
+    if (typeof state.userPrefs.windowWide === "boolean") {
+        return state.userPrefs.windowWide;
+    }
+    try {
+        return localStorage.getItem("lumalife_window_wide") === "true";
+    } catch (_) {
+        return false;
+    }
+}
+
+function syncWindowWidthUI() {
+    const winEl = document.getElementById("spatial-main-window");
+    const grabPill = document.getElementById("window-grab-pill");
+    const isWide = getPreferredWindowWide();
+
+    winEl?.classList.toggle("window-wide", isWide);
+    if (grabPill) {
+        grabPill.classList.toggle("is-wide", isWide);
+        grabPill.title = isWide
+            ? "Switch to Compact window width (1220px)"
+            : "Switch to Wide window width (1560px)";
+    }
+}
+
+function setWindowMinimized(minimized) {
+    const mainApp = document.getElementById("main-app");
+    const barControls = document.getElementById("window-bar-controls");
+    const restoreBar = document.getElementById("window-restore-bar");
+    if (!mainApp) return;
+
+    isWindowMinimized = Boolean(minimized);
+    mainApp.classList.toggle("window-minimized", isWindowMinimized);
+
+    if (barControls) {
+        barControls.classList.toggle("hidden", isWindowMinimized);
+        barControls.classList.toggle("flex", !isWindowMinimized);
+    }
+    if (restoreBar) {
+        restoreBar.classList.toggle("hidden", !isWindowMinimized);
+        restoreBar.classList.toggle("flex", isWindowMinimized);
+    }
+}
+
+async function cycleSpatialEnvironment() {
+    const hasCustomPhoto = Boolean((state.userPrefs.customBgUrl || "").trim());
+    const cycleList = SPATIAL_ENVIRONMENTS.filter((e) => e.id !== "custom" || hasCustomPhoto);
+    if (cycleList.length === 0) return;
+
+    const currentId = state.userPrefs.environment || "living-room";
+    const curIdx = cycleList.findIndex((e) => e.id === currentId);
+    const nextEnv = cycleList[(curIdx + 1) % cycleList.length];
+
+    await saveUserPrefs({
+        environment: nextEnv.id,
+        mode: nextEnv.suggestedMode || state.userPrefs.mode
+    });
+    showToast(`${nextEnv.icon} Backdrop: ${nextEnv.name}`, "info");
+}
+
+function setupSpatialWindowBar() {
+    // 1. Center Grab Pill — Toggle Wide / Compact Spatial Window Width
+    document.getElementById("window-grab-pill")?.addEventListener("click", async () => {
+        const nextWide = !getPreferredWindowWide();
+        try {
+            localStorage.setItem("lumalife_window_wide", String(nextWide));
+        } catch (_) {
+            // Ignore storage restriction
+        }
+        state.userPrefs.windowWide = nextWide;
+        syncWindowWidthUI();
+        await saveUserPrefs({ windowWide: nextWide });
+        showToast(nextWide ? "Expanded to Wide spatial view" : "Switched to Compact spatial view", "info");
+    });
+
+    // 2. Left Dot — Minimize Window to View Live Backdrop
+    document.getElementById("window-minimize-btn")?.addEventListener("click", () => {
+        setWindowMinimized(true);
+        showToast("Backdrop view active — click Restore LumaLife or press Esc to return", "info");
+    });
+
+    // 3. Restore Pill — Bring Back Spatial Window
+    document.getElementById("window-restore-btn")?.addEventListener("click", () => {
+        setWindowMinimized(false);
+    });
+
+    // 4. Right Environment Dot (and Minimized Backdrop Pill) — Quick-Cycle Environments
+    document.getElementById("window-env-cycle-btn")?.addEventListener("click", () => {
+        cycleSpatialEnvironment();
+    });
+    document.getElementById("window-restore-env-btn")?.addEventListener("click", () => {
+        cycleSpatialEnvironment();
+    });
+}
+
+// ============================================================================
+// 4. PINNED LEFT ORB RAIL, MOBILE DOCK & COMBINED WORKSPACE SWITCHER
 // ============================================================================
 
 function setupSidebarAndNav() {
@@ -310,10 +414,6 @@ function setupSidebarAndNav() {
         e.currentTarget.blur();
         closeMobileSidebar();
         openHouseholdSettingsModal();
-    });
-
-    document.getElementById("window-grab-pill")?.addEventListener("click", () => {
-        window.scrollTo({ top: 0, behavior: "smooth" });
     });
 }
 
@@ -375,7 +475,6 @@ function syncUserAvatarBadge() {
 
 /**
  * Populates the combined Household + Family Profile workspace switcher inside the right-side Profile menu.
- * Kept exported as `syncProfileDropdown` for full backward compatibility across modules.
  */
 export function syncProfileDropdown() {
     const listEl = document.getElementById("profile-workspace-list");
@@ -424,7 +523,6 @@ export function syncProfileDropdown() {
         });
     }
 
-    // Legacy fallback if an older select still exists anywhere
     const legacySelect = document.getElementById("global-profile-select");
     if (legacySelect) {
         const options = [`<option value="all">All Household</option>`];
@@ -450,7 +548,7 @@ export function renderProfileSelectOptions(selectedId = "all", includeAll = true
 }
 
 // ============================================================================
-// 4. TOPBAR CONTROLS, LIVE CLOCK & ENVIRONMENT ICON
+// 5. TOPBAR CONTROLS, LIVE CLOCK & ENVIRONMENT ICON SYNC
 // ============================================================================
 
 function setupTopbarControls() {
@@ -518,14 +616,28 @@ function startLiveClock() {
 }
 
 function syncAppearanceIcon() {
-    const iconEl = document.getElementById("theme-mode-icon");
-    if (!iconEl) return;
-    const env = SPATIAL_ENVIRONMENTS.find((e) => e.id === state.userPrefs.environment);
-    iconEl.textContent = env?.icon || "🌄";
+    const env = SPATIAL_ENVIRONMENTS.find((e) => e.id === state.userPrefs.environment) || SPATIAL_ENVIRONMENTS[0];
+    const envIcon = env?.icon || "🌄";
+    const envName = env?.name || "Living Room";
+
+    const topIcon = document.getElementById("theme-mode-icon");
+    if (topIcon) topIcon.textContent = envIcon;
+
+    const barEnvIcon = document.getElementById("window-env-icon");
+    if (barEnvIcon) barEnvIcon.textContent = envIcon;
+
+    const barEnvBtn = document.getElementById("window-env-cycle-btn");
+    if (barEnvBtn) barEnvBtn.title = `Backdrop: ${envName} — Click to switch`;
+
+    const restoreIcon = document.getElementById("window-restore-env-icon");
+    if (restoreIcon) restoreIcon.textContent = envIcon;
+
+    const restoreName = document.getElementById("window-restore-env-name");
+    if (restoreName) restoreName.textContent = envName;
 }
 
 // ============================================================================
-// 5. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL)
+// 6. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL)
 // ============================================================================
 
 function setupUniversalSearch() {
@@ -586,6 +698,7 @@ function setupUniversalSearch() {
     document.addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
             e.preventDefault();
+            if (isWindowMinimized) setWindowMinimized(false);
             if (input && window.innerWidth >= 640) {
                 input.focus();
             } else {
@@ -593,6 +706,10 @@ function setupUniversalSearch() {
             }
         }
         if (e.key === "Escape") {
+            if (isWindowMinimized) {
+                setWindowMinimized(false);
+                return;
+            }
             closeModal();
             closeDrawer();
             resultsBox?.classList.add("hidden");
@@ -628,7 +745,7 @@ function openMobileSearchModal(renderResultsInto) {
 }
 
 // ============================================================================
-// 6. REUSABLE SPATIAL MODAL, DRAWER, TOAST & SPARKLE APIs
+// 7. REUSABLE SPATIAL MODAL, DRAWER, TOAST & SPARKLE APIs
 // ============================================================================
 
 function setupModalsAndDrawer() {
@@ -730,7 +847,7 @@ export function createSparkleAnimation(x, y) {
 }
 
 // ============================================================================
-// 7. UNIVERSAL QUICK ADD MODAL (WITH CONDITIONAL FULL APPOINTMENT FIELDS)
+// 8. UNIVERSAL QUICK ADD MODAL (WITH CONDITIONAL FULL APPOINTMENT FIELDS)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
@@ -1146,7 +1263,7 @@ export function openQuickAddModal(initialType = "task") {
 }
 
 // ============================================================================
-// 8. LIFE INBOX DRAWER (CAPTURE NOW, ORGANIZE LATER)
+// 9. LIFE INBOX DRAWER (CAPTURE NOW, ORGANIZE LATER)
 // ============================================================================
 
 function syncInboxBadge() {
@@ -1290,7 +1407,7 @@ function renderLifeInboxBody() {
 }
 
 // ============================================================================
-// 9. NOTIFICATION CENTER DRAWER
+// 10. NOTIFICATION CENTER DRAWER
 // ============================================================================
 
 function syncNotificationBadge() {
@@ -1378,7 +1495,7 @@ function renderNotificationsBody() {
 }
 
 // ============================================================================
-// 10. ENVIRONMENTS, SPATIAL GLASS CLARITY & ACCENT THEMES MODAL
+// 11. ENVIRONMENTS, SPATIAL GLASS CLARITY & ACCENT THEMES MODAL
 // ============================================================================
 
 export function openAppearanceModal() {
@@ -1522,7 +1639,7 @@ export function openAppearanceModal() {
 }
 
 // ============================================================================
-// 11. CUSTOMIZE ORB RAIL MENU MODAL
+// 12. CUSTOMIZE ORB RAIL MENU MODAL
 // ============================================================================
 
 export function openCustomizeNavModal() {
@@ -1567,7 +1684,7 @@ export function openCustomizeNavModal() {
 }
 
 // ============================================================================
-// 12. HOUSEHOLD SHARING, INVITE CODES & ROLE PERMISSIONS MODAL
+// 13. HOUSEHOLD SHARING, INVITE CODES & ROLE PERMISSIONS MODAL
 // ============================================================================
 
 export function openHouseholdSettingsModal() {
