@@ -1,6 +1,6 @@
 // ============================================================================
-// LumaLife — Spatial Core UI Shell, Window Handle Controls & Quick Add
-// Wide/Compact Toggle • Minimize-to-Backdrop • Quick Environment Cycle
+// NestKnot — Spatial Core UI Shell, Window Handle Controls & Quick Add
+// Animated NestKnot Family Logo • Wide/Compact • Minimize-to-Backdrop
 // Pinned Pure-Orb Rail • Chibi SVG Avatars • Click-Safe 3D Tilt • Appointments
 // ============================================================================
 
@@ -63,9 +63,17 @@ import {
 let navigateHandler = null;
 let clockInterval = null;
 let currentDrawerMode = null; // 'inbox' | 'notifications' | null
-let lumaQuipIndex = 0;
+let mascotQuipIndex = 0;
 let spatialPointerInitialized = false;
 let isWindowMinimized = false;
+
+const NESTKNOT_QUIPS = [
+    "Welcome home to NestKnot! 💛",
+    "Everything woven in harmony ✨",
+    "Cozy family vibes today 🏡",
+    "Tap any orb to jump right in 🫧",
+    ...(Array.isArray(LUMA_QUIPS) ? LUMA_QUIPS : [])
+];
 
 // ============================================================================
 // 1. INITIALIZATION & GLOBAL EVENT BINDINGS
@@ -80,7 +88,7 @@ export function initUICore(onNavigate) {
     setupUniversalSearch();
     setupModalsAndDrawer();
     setupSpatialInteractions();
-    setupLumaMascot();
+    setupNestKnotMascot();
     startLiveClock();
 
     // Keep shell badges, combined workspace switcher, Chibi avatar & window controls live-synced
@@ -126,7 +134,7 @@ function goToView(viewId) {
 }
 
 // ============================================================================
-// 2. GAZE GLOW, CLICK-SAFE 3D FLOATING HERO TILT, PARALLAX & LUMA MASCOT
+// 2. GAZE GLOW, CLICK-SAFE 3D FLOATING HERO TILT, PARALLAX & NESTKNOT MASCOT
 // ============================================================================
 
 function setupSpatialInteractions() {
@@ -227,8 +235,8 @@ function setupSpatialInteractions() {
             document.documentElement.style.setProperty("--env-x", `${(-normX * 20).toFixed(1)}px`);
             document.documentElement.style.setProperty("--env-y", `${(-normY * 14).toFixed(1)}px`);
 
-            // 4. Luma Mascot Live Eye-Tracking
-            document.querySelectorAll(".luma-mascot").forEach((mascot) => {
+            // 4. NestKnot Family Mascot Live Eye-Tracking
+            document.querySelectorAll(".nk-mascot").forEach((mascot) => {
                 if (mascot.offsetParent === null) return;
                 const rect = mascot.getBoundingClientRect();
                 const cx = rect.left + rect.width / 2;
@@ -236,7 +244,7 @@ function setupSpatialInteractions() {
                 const dx = lastClientX - cx;
                 const dy = lastClientY - cy;
                 const angle = Math.atan2(dy, dx);
-                const dist = Math.min(3.2, Math.hypot(dx, dy) / 55);
+                const dist = Math.min(2.2, Math.hypot(dx, dy) / 65);
                 mascot.style.setProperty("--eye-x", `${(Math.cos(angle) * dist).toFixed(2)}px`);
                 mascot.style.setProperty("--eye-y", `${(Math.sin(angle) * dist).toFixed(2)}px`);
             });
@@ -244,36 +252,36 @@ function setupSpatialInteractions() {
     }, { passive: true });
 }
 
-function triggerLumaCelebration(el, showSpeech = false) {
+function triggerNestKnotCelebration(el, showSpeech = false) {
     if (!el) return;
-    el.classList.remove("luma-happy-jump", "luma-wink");
+    el.classList.remove("nk-happy-jump", "nk-wink");
     void el.offsetWidth;
-    el.classList.add("luma-happy-jump", "luma-wink");
+    el.classList.add("nk-happy-jump", "nk-wink");
 
     const rect = el.getBoundingClientRect();
     createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
 
-    const quip = LUMA_QUIPS[lumaQuipIndex % LUMA_QUIPS.length];
-    lumaQuipIndex++;
+    const quip = NESTKNOT_QUIPS[mascotQuipIndex % NESTKNOT_QUIPS.length];
+    mascotQuipIndex++;
 
     if (showSpeech) {
-        const bubble = document.getElementById("luma-hero-greeting");
+        const bubble = document.getElementById("nestknot-hero-greeting");
         if (bubble) bubble.textContent = quip;
     } else {
         showToast(quip, "info");
     }
 
     setTimeout(() => {
-        el.classList.remove("luma-happy-jump", "luma-wink");
+        el.classList.remove("nk-happy-jump", "nk-wink");
     }, 750);
 }
 
-function setupLumaMascot() {
-    const heroLogo = document.getElementById("luma-hero-logo");
-    heroLogo?.addEventListener("click", () => triggerLumaCelebration(heroLogo, true));
+function setupNestKnotMascot() {
+    const heroLogo = document.getElementById("nestknot-hero-logo");
+    heroLogo?.addEventListener("click", () => triggerNestKnotCelebration(heroLogo, true));
 
-    const brandLogo = document.getElementById("luma-brand-logo");
-    brandLogo?.addEventListener("click", () => triggerLumaCelebration(brandLogo, false));
+    const brandLogo = document.getElementById("nestknot-brand-logo");
+    brandLogo?.addEventListener("click", () => triggerNestKnotCelebration(brandLogo, false));
 }
 
 // ============================================================================
@@ -285,7 +293,7 @@ function getPreferredWindowWide() {
         return state.userPrefs.windowWide;
     }
     try {
-        return localStorage.getItem("lumalife_window_wide") === "true";
+        return localStorage.getItem("nestknot_window_wide") === "true";
     } catch (_) {
         return false;
     }
@@ -345,7 +353,7 @@ function setupSpatialWindowBar() {
     document.getElementById("window-grab-pill")?.addEventListener("click", async () => {
         const nextWide = !getPreferredWindowWide();
         try {
-            localStorage.setItem("lumalife_window_wide", String(nextWide));
+            localStorage.setItem("nestknot_window_wide", String(nextWide));
         } catch (_) {
             // Ignore storage restriction
         }
@@ -358,7 +366,7 @@ function setupSpatialWindowBar() {
     // 2. Left Dot — Minimize Window to View Live Backdrop
     document.getElementById("window-minimize-btn")?.addEventListener("click", () => {
         setWindowMinimized(true);
-        showToast("Backdrop view active — click Restore LumaLife or press Esc to return", "info");
+        showToast("Backdrop view active — click Restore NestKnot or press Esc to return", "info");
     });
 
     // 3. Restore Pill — Bring Back Spatial Window
