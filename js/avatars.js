@@ -1,82 +1,86 @@
 // ============================================================================
-// LumaLife — Cute Live-Animated SVG Character Avatars (Zero Emojis)
-// 16 Expressive Characters • Blinking Eyes • Wiggling Ears • 3D Gloss Shading
+// LumaLife — Live-Animated Chibi / Kawaii Character Avatars (16 Characters)
+// Sparkly Blinking Eyes • Rosy Blush • Hair/Ribbon Motion • Family & Pet Cast
 // ============================================================================
 
 let svgUidCounter = 0;
 
 export const ANIMATED_AVATARS = [
-    { id: "mochi-bear",     name: "Mochi Bear",     bg: "linear-gradient(135deg, #fde68a 0%, #fb923c 100%)", ring: "#fed7aa" },
-    { id: "cloud-bunny",    name: "Cloud Bunny",    bg: "linear-gradient(135deg, #fbcfe8 0%, #c084fc 100%)", ring: "#f5d0fe" },
-    { id: "boba-cat",       name: "Boba Kitty",     bg: "linear-gradient(135deg, #fed7aa 0%, #f472b6 100%)", ring: "#fbcfe8" },
-    { id: "sunny-shiba",    name: "Sunny Shiba",    bg: "linear-gradient(135deg, #fef08a 0%, #f59e0b 100%)", ring: "#fde68a" },
-    { id: "matcha-frog",    name: "Matcha Froggy",  bg: "linear-gradient(135deg, #a7f3d0 0%, #34d399 100%)", ring: "#d1fae5" },
-    { id: "star-fox",       name: "Starry Fox",     bg: "linear-gradient(135deg, #fdba74 0%, #f43f5e 100%)", ring: "#fecdd3" },
-    { id: "bamboo-panda",   name: "Bamboo Panda",   bg: "linear-gradient(135deg, #bae6fd 0%, #6ee7b7 100%)", ring: "#e0f2fe" },
-    { id: "pebble-penguin", name: "Pebble Penguin", bg: "linear-gradient(135deg, #bae6fd 0%, #6366f1 100%)", ring: "#dbeafe" },
-    { id: "berry-koala",    name: "Berry Koala",    bg: "linear-gradient(135deg, #ddd6fe 0%, #818cf8 100%)", ring: "#ede9fe" },
-    { id: "dream-unicorn",  name: "Dream Unicorn",  bg: "linear-gradient(135deg, #f5d0fe 0%, #67e8f9 100%)", ring: "#fae8ff" },
-    { id: "sprout-chick",   name: "Sunny Chick",    bg: "linear-gradient(135deg, #fef9c3 0%, #facc15 100%)", ring: "#fef08a" },
-    { id: "cosmic-owl",     name: "Cozy Owl",       bg: "linear-gradient(135deg, #c7d2fe 0%, #8b5cf6 100%)", ring: "#e0e7ff" },
-    { id: "peach-hamster",  name: "Peach Hammy",    bg: "linear-gradient(135deg, #ffedd5 0%, #fb7185 100%)", ring: "#fed7aa" },
-    { id: "coral-octo",     name: "Coral Octo",     bg: "linear-gradient(135deg, #fecdd3 0%, #38bdf8 100%)", ring: "#ffe4e6" },
-    { id: "honey-bee",      name: "Honey Bee",      bg: "linear-gradient(135deg, #fef08a 0%, #fb923c 100%)", ring: "#fef9c3" },
-    { id: "luma-sprite",    name: "Luma Star",      bg: "linear-gradient(135deg, #c4b5fd 0%, #ec4899 100%)", ring: "#f3e8ff" }
+    { id: "chibi-dad",       name: "Dad (Cozy)",        bg: "linear-gradient(135deg, #bae6fd 0%, #818cf8 100%)", ring: "#dbeafe" },
+    { id: "chibi-mom",       name: "Mom (Sweet)",       bg: "linear-gradient(135deg, #fbcfe8 0%, #f9a8d4 100%)", ring: "#fce7f3" },
+    { id: "chibi-girl",      name: "Girl (Ribbon)",     bg: "linear-gradient(135deg, #f5d0fe 0%, #c084fc 100%)", ring: "#fae8ff" },
+    { id: "chibi-boy",       name: "Boy (Sunny)",       bg: "linear-gradient(135deg, #a7f3d0 0%, #38bdf8 100%)", ring: "#d1fae5" },
+    { id: "chibi-baby",      name: "Baby (Mochi)",      bg: "linear-gradient(135deg, #fef08a 0%, #fbcfe8 100%)", ring: "#fef9c3" },
+    { id: "chibi-toddler",   name: "Toddler (Peach)",   bg: "linear-gradient(135deg, #fed7aa 0%, #fb7185 100%)", ring: "#ffedd5" },
+    { id: "chibi-teen-girl", name: "Luna (Headphones)", bg: "linear-gradient(135deg, #e9d5ff 0%, #f472b6 100%)", ring: "#f3e8ff" },
+    { id: "chibi-teen-boy",  name: "Leo (Beanie)",      bg: "linear-gradient(135deg, #fde68a 0%, #fb923c 100%)", ring: "#fef3c7" },
+    { id: "chibi-grandma",   name: "Grandma (Pearl)",   bg: "linear-gradient(135deg, #ddd6fe 0%, #f9a8d4 100%)", ring: "#ede9fe" },
+    { id: "chibi-grandpa",   name: "Grandpa (Warm)",    bg: "linear-gradient(135deg, #bbf7d0 0%, #6ee7b7 100%)", ring: "#dcfce7" },
+    { id: "chibi-blossom",   name: "Sakura (Blossom)",  bg: "linear-gradient(135deg, #ffe4e6 0%, #f472b6 100%)", ring: "#ffe4e6" },
+    { id: "chibi-star",      name: "Nova (Starry)",     bg: "linear-gradient(135deg, #c7d2fe 0%, #8b5cf6 100%)", ring: "#e0e7ff" },
+    { id: "chibi-chef",      name: "Chef (Boba)",       bg: "linear-gradient(135deg, #fef3c7 0%, #fb923c 100%)", ring: "#fef9c3" },
+    { id: "chibi-artist",    name: "Artist (Beret)",    bg: "linear-gradient(135deg, #a5f3fc 0%, #a78bfa 100%)", ring: "#cffafe" },
+    { id: "chibi-puppy",     name: "Puppy (Goldie)",    bg: "linear-gradient(135deg, #fef08a 0%, #f59e0b 100%)", ring: "#fef3c7" },
+    { id: "chibi-kitty",     name: "Kitty (Mimi)",      bg: "linear-gradient(135deg, #fed7aa 0%, #f472b6 100%)", ring: "#ffedd5" }
 ];
 
-// Backward-compatible mapping from legacy emojis to adorable animated character IDs
-const LEGACY_EMOJI_MAP = {
-    "🐻": "mochi-bear",
-    "🧸": "mochi-bear",
-    "🐰": "cloud-bunny",
-    "🐱": "boba-cat",
-    "🐶": "sunny-shiba",
-    "🐸": "matcha-frog",
-    "🦊": "star-fox",
-    "🐼": "bamboo-panda",
-    "🐦": "pebble-penguin",
-    "🐨": "berry-koala",
-    "🦄": "dream-unicorn",
-    "🐣": "sprout-chick",
-    "👶": "sprout-chick",
-    "👵": "cosmic-owl",
-    "👴": "cosmic-owl",
-    "🐹": "peach-hamster",
-    "🐙": "coral-octo",
-    "🐝": "honey-bee",
-    "🦁": "sunny-shiba",
-    "🦋": "dream-unicorn",
-    "🐢": "matcha-frog",
-    "👩": "cloud-bunny",
-    "👨": "mochi-bear",
-    "🧑": "star-fox",
-    "👧": "boba-cat",
-    "👦": "pebble-penguin",
-    "🤰": "luma-sprite",
-    "😊": "luma-sprite",
-    "🥰": "cloud-bunny",
-    "🌸": "cloud-bunny",
-    "🍓": "peach-hamster",
-    "🌈": "dream-unicorn",
-    "☁️": "luma-sprite",
-    "👤": "mochi-bear"
+// Automatic upgrade map for previous animal IDs and legacy emojis
+const LEGACY_AVATAR_MAP = {
+    // Previous SVG animal IDs
+    "mochi-bear":     "chibi-dad",
+    "cloud-bunny":    "chibi-mom",
+    "boba-cat":       "chibi-girl",
+    "sunny-shiba":    "chibi-boy",
+    "matcha-frog":    "chibi-toddler",
+    "star-fox":       "chibi-teen-boy",
+    "bamboo-panda":   "chibi-star",
+    "pebble-penguin": "chibi-chef",
+    "berry-koala":    "chibi-grandma",
+    "dream-unicorn":  "chibi-teen-girl",
+    "sprout-chick":   "chibi-baby",
+    "cosmic-owl":     "chibi-grandpa",
+    "peach-hamster":  "chibi-blossom",
+    "coral-octo":     "chibi-artist",
+    "honey-bee":      "chibi-kitty",
+    "luma-sprite":    "chibi-star",
+
+    // Legacy emojis
+    "👨": "chibi-dad",
+    "🐻": "chibi-dad",
+    "🧸": "chibi-dad",
+    "👤": "chibi-dad",
+    "👩": "chibi-mom",
+    "🐰": "chibi-mom",
+    "🥰": "chibi-mom",
+    "👧": "chibi-girl",
+    "🎀": "chibi-girl",
+    "👦": "chibi-boy",
+    "🧑": "chibi-teen-boy",
+    "👶": "chibi-baby",
+    "🐣": "chibi-baby",
+    "🍼": "chibi-baby",
+    "👵": "chibi-grandma",
+    "👴": "chibi-grandpa",
+    "🌸": "chibi-blossom",
+    "🦄": "chibi-teen-girl",
+    "🤰": "chibi-mom",
+    "🐶": "chibi-puppy",
+    "🐾": "chibi-puppy",
+    "🐱": "chibi-kitty",
+    "🍓": "chibi-toddler",
+    "🌟": "chibi-star",
+    "☁️": "chibi-star"
 };
 
 const AVATAR_BY_ID = new Map(ANIMATED_AVATARS.map((a) => [a.id, a]));
 
-/**
- * Resolves any saved avatar value (character ID or legacy emoji) into a valid animated avatar ID.
- */
 export function resolveAvatarId(rawAvatar) {
-    if (!rawAvatar) return "mochi-bear";
+    if (!rawAvatar) return "chibi-dad";
     if (AVATAR_BY_ID.has(rawAvatar)) return rawAvatar;
-    if (LEGACY_EMOJI_MAP[rawAvatar]) return LEGACY_EMOJI_MAP[rawAvatar];
-    return "mochi-bear";
+    if (LEGACY_AVATAR_MAP[rawAvatar]) return LEGACY_AVATAR_MAP[rawAvatar];
+    return "chibi-dad";
 }
 
-/**
- * Returns metadata (id, name, bg, ring) for a given avatar ID or legacy emoji.
- */
 export function getAvatarMeta(rawAvatar) {
     const id = resolveAvatarId(rawAvatar);
     return AVATAR_BY_ID.get(id) || ANIMATED_AVATARS[0];
@@ -90,481 +94,445 @@ function escapeAttr(str) {
         .replace(/>/g, "&gt;");
 }
 
-/**
- * Builds the inner cute animated SVG character artwork for a given avatar ID.
- */
-function buildCharacterSvg(id, uid) {
-    const gBody = `avBody_${uid}`;
-    const gHi = `avHi_${uid}`;
-    const gAcc = `avAcc_${uid}`;
+// ============================================================================
+// SHARED CHIBI / KAWAII HUMAN FACE & SPARKLE BUILDERS
+// ============================================================================
 
-    // Shared expressive blinking eyes & rosy cheeks
-    const kawaiiEyes = (y = 55, eyeSep = 15, mouthPath = "M45 63 Q50 69 55 63", cheekColor = "#fb7185") => `
+function renderChibiFace({
+    skin = "#ffe4d0",
+    skinShadow = "#f7c7ab",
+    eyeColor = "#3b2314",
+    eyeGlow = "#a78bfa",
+    mouth = "happy",
+    glasses = null,
+    mustache = false,
+    pacifier = false,
+    uid = 0
+}) {
+    const gSkin = `chSkin_${uid}`;
+
+    const mouthMarkup = (() => {
+        if (pacifier) {
+            return `
+                <ellipse cx="50" cy="65.5" rx="6.5" ry="4.8" fill="#f9a8d4" stroke="#f472b6" stroke-width="1.3"/>
+                <circle cx="50" cy="65.5" r="2.6" fill="#fef08a"/>
+                <path d="M46 68.5 Q50 72.5 54 68.5" fill="none" stroke="#f472b6" stroke-width="1.6" stroke-linecap="round"/>
+            `;
+        }
+        if (mouth === "open") {
+            return `
+                <path d="M44.5 63.5 Q50 71.5 55.5 63.5 Z" fill="#fb7185" stroke="#431407" stroke-width="1.7" stroke-linejoin="round"/>
+                <path d="M47 67 Q50 69.5 53 67" fill="#fda4af"/>
+            `;
+        }
+        if (mouth === "cat") {
+            return `<path d="M44.5 64 Q47.2 67.2 50 64.5 Q52.8 67.2 55.5 64" fill="none" stroke="#431407" stroke-width="2" stroke-linecap="round"/>`;
+        }
+        if (mouth === "soft") {
+            return `<path d="M46 64.5 Q50 67.8 54 64.5" fill="none" stroke="#431407" stroke-width="2" stroke-linecap="round"/>`;
+        }
+        return `<path d="M44.5 63.5 Q50 69.2 55.5 63.5" fill="none" stroke="#431407" stroke-width="2.1" stroke-linecap="round"/>`;
+    })();
+
+    const glassesMarkup = glasses ? `
+        <g stroke="${glasses}" stroke-width="2.1" fill="rgba(255,255,255,0.20)">
+            <circle cx="38" cy="54.5" r="8.2"/>
+            <circle cx="62" cy="54.5" r="8.2"/>
+            <line x1="46.2" y1="54.5" x2="53.8" y2="54.5"/>
+        </g>
+    ` : "";
+
+    const mustacheMarkup = mustache ? `
+        <path d="M41.5 63.5 Q45.5 60.5 50 62.8 Q54.5 60.5 58.5 63.5 Q54.5 65.5 50 64.2 Q45.5 65.5 41.5 63.5 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.9"/>
+    ` : "";
+
+    return `
+        <defs>
+            <radialGradient id="${gSkin}" cx="38%" cy="32%" r="70%">
+                <stop offset="0%" stop-color="#fff5ec"/>
+                <stop offset="55%" stop-color="${skin}"/>
+                <stop offset="100%" stop-color="${skinShadow}"/>
+            </radialGradient>
+        </defs>
+        <!-- Cute Chibi Ears -->
+        <circle cx="22.5" cy="55" r="5.2" fill="${skinShadow}"/>
+        <circle cx="23.2" cy="55" r="2.8" fill="#fca5a5" opacity="0.45"/>
+        <circle cx="77.5" cy="55" r="5.2" fill="${skinShadow}"/>
+        <circle cx="76.8" cy="55" r="2.8" fill="#fca5a5" opacity="0.45"/>
+
+        <!-- Round Soft Chibi Head -->
+        <ellipse cx="50" cy="53" rx="28" ry="25.5" fill="url(#${gSkin})"/>
+
+        <!-- Big Sparkly Kawaii Eyes -->
         <g class="av-eyes">
-            <ellipse cx="${50 - eyeSep}" cy="${y}" rx="4.8" ry="5.6" fill="#1e1b4b"/>
-            <ellipse cx="${50 + eyeSep}" cy="${y}" rx="4.8" ry="5.6" fill="#1e1b4b"/>
-            <circle cx="${50 - eyeSep + 1.6}" cy="${y - 1.8}" r="1.8" fill="#ffffff"/>
-            <circle cx="${50 + eyeSep + 1.6}" cy="${y - 1.8}" r="1.8" fill="#ffffff"/>
-            <circle cx="${50 - eyeSep - 1.4}" cy="${y + 1.8}" r="0.9" fill="#e0e7ff"/>
-            <circle cx="${50 + eyeSep - 1.4}" cy="${y + 1.8}" r="0.9" fill="#e0e7ff"/>
-        </g>
-        <ellipse cx="${50 - eyeSep - 8}" cy="${y + 7}" rx="5.5" ry="3.2" fill="${cheekColor}" opacity="0.58"/>
-        <ellipse cx="${50 + eyeSep + 8}" cy="${y + 7}" rx="5.5" ry="3.2" fill="${cheekColor}" opacity="0.58"/>
-        <path d="${mouthPath}" fill="none" stroke="#1e1b4b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-    `;
+            <!-- Left Eye -->
+            <ellipse cx="38" cy="54.5" rx="5.4" ry="6.4" fill="${eyeColor}"/>
+            <ellipse cx="38" cy="57.4" rx="3.4" ry="2" fill="${eyeGlow}" opacity="0.65"/>
+            <circle cx="39.8" cy="52" r="2.1" fill="#ffffff"/>
+            <circle cx="36.2" cy="56.5" r="1.1" fill="#ffffff"/>
+            <path d="M32 50 Q38 47 44 50" fill="none" stroke="#1e1b4b" stroke-width="1.6" stroke-linecap="round"/>
 
-    const glossHighlight = `<ellipse cx="38" cy="36" rx="14" ry="6" fill="rgba(255,255,255,0.48)" transform="rotate(-18 38 36)"/>`;
-    const floatingSparkle = `
+            <!-- Right Eye -->
+            <ellipse cx="62" cy="54.5" rx="5.4" ry="6.4" fill="${eyeColor}"/>
+            <ellipse cx="62" cy="57.4" rx="3.4" ry="2" fill="${eyeGlow}" opacity="0.65"/>
+            <circle cx="63.8" cy="52" r="2.1" fill="#ffffff"/>
+            <circle cx="60.2" cy="56.5" r="1.1" fill="#ffffff"/>
+            <path d="M56 50 Q62 47 68 50" fill="none" stroke="#1e1b4b" stroke-width="1.6" stroke-linecap="round"/>
+        </g>
+
+        <!-- Rosy Kawaii Blush -->
+        <ellipse cx="29.5" cy="61.5" rx="5.8" ry="3.2" fill="#fb7185" opacity="0.52"/>
+        <circle cx="28" cy="60.8" r="1" fill="#ffffff" opacity="0.7"/>
+        <ellipse cx="70.5" cy="61.5" rx="5.8" ry="3.2" fill="#fb7185" opacity="0.52"/>
+        <circle cx="69" cy="60.8" r="1" fill="#ffffff" opacity="0.7"/>
+
+        <!-- Tiny Cute Nose -->
+        <circle cx="50" cy="58.5" r="1.1" fill="#d99b82"/>
+
+        ${mustacheMarkup}
+        ${mouthMarkup}
+        ${glassesMarkup}
+    `;
+}
+
+function renderChibiShirt(shirtColor, collarColor = "#ffffff", accent = "") {
+    return `
+        <path d="M23 98 C25 81 36 76 50 76 C64 76 75 81 77 98 Z" fill="${shirtColor}"/>
+        <path d="M40 76 Q50 85 60 76" fill="none" stroke="${collarColor}" stroke-width="3.6" stroke-linecap="round"/>
+        ${accent}
+    `;
+}
+
+function renderSparkleCorner(color = "#fef08a", heart = false) {
+    if (heart) {
+        return `
+            <g class="av-sparkle">
+                <path d="M84 22 C84 18.5 89 18.5 89 22 C89 25.5 84 28.5 84 28.5 C84 28.5 79 25.5 79 22 C79 18.5 84 18.5 84 22 Z" fill="${color}"/>
+            </g>
+        `;
+    }
+    return `
         <g class="av-sparkle">
-            <path d="M84 18 L86 12 L88 18 L94 20 L88 22 L86 28 L84 22 L78 20 Z" fill="#fef08a"/>
+            <path d="M84 19 L86 13 L88 19 L94 21 L88 23 L86 29 L84 23 L78 21 Z" fill="${color}"/>
         </g>
     `;
+}
 
+// ============================================================================
+// 16 CHIBI / KAWAII CHARACTER RENDERERS
+// ============================================================================
+
+function buildCharacterSvg(id, uid) {
     switch (id) {
-        case "mochi-bear":
+        case "chibi-dad":
             return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="30%" r="72%">
-                        <stop offset="0%" stop-color="#fde68a"/>
-                        <stop offset="55%" stop-color="#d99b66"/>
-                        <stop offset="100%" stop-color="#b4693a"/>
-                    </radialGradient>
-                </defs>
                 <g class="av-bob">
-                    <g class="av-ears">
-                        <circle cx="26" cy="29" r="13" fill="#c07a49"/>
-                        <circle cx="26" cy="29" r="7.5" fill="#fde68a"/>
-                        <circle cx="74" cy="29" r="13" fill="#c07a49"/>
-                        <circle cx="74" cy="29" r="7.5" fill="#fde68a"/>
-                    </g>
-                    <ellipse cx="50" cy="57" rx="34" ry="31" fill="url(#${gBody})"/>
-                    ${glossHighlight}
-                    <ellipse cx="50" cy="64" rx="14" ry="10.5" fill="#fff7ed"/>
-                    <ellipse cx="50" cy="59.5" rx="4.2" ry="3" fill="#431407"/>
-                    ${kawaiiEyes(53, 14, "M45 64 Q50 68.5 55 64", "#fb7185")}
+                    <!-- Fluffy Back Hair -->
+                    <ellipse cx="50" cy="40" rx="31" ry="26" fill="#3b2314"/>
+                    ${renderChibiShirt("#3b82f6", "#e0f2fe")}
+                    ${renderChibiFace({ skin: "#ffe2cc", skinShadow: "#f3c19e", eyeColor: "#2e1a12", eyeGlow: "#60a5fa", mouth: "open", uid })}
+                    <!-- Wavy Cozy Front Bangs -->
+                    <path d="M20 48 C19 25 36 16 52 17 C69 18 81 28 80 48 C74 37 65 33 56 38 C53 31 44 31 39 39 C33 34 25 38 20 48 Z" fill="#4a2c1a"/>
+                    <path d="M35 25 Q50 20 65 26" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="3" stroke-linecap="round"/>
                 </g>
-                ${floatingSparkle}
+                ${renderSparkleCorner("#fef08a")}
             `;
 
-        case "cloud-bunny":
+        case "chibi-mom":
             return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#ffffff"/>
-                        <stop offset="65%" stop-color="#fdf2f8"/>
-                        <stop offset="100%" stop-color="#fbcfe8"/>
-                    </radialGradient>
-                </defs>
                 <g class="av-bob">
+                    <!-- Long Flowing Chestnut Back Hair + Cute Side Bun -->
                     <g class="av-ears">
-                        <ellipse cx="35" cy="22" rx="9" ry="20" fill="#fff5f8" transform="rotate(-10 35 22)"/>
-                        <ellipse cx="35" cy="23" rx="4.8" ry="13" fill="#f9a8d4" transform="rotate(-10 35 23)"/>
-                        <ellipse cx="65" cy="22" rx="9" ry="20" fill="#fff5f8" transform="rotate(10 65 22)"/>
-                        <ellipse cx="65" cy="23" rx="4.8" ry="13" fill="#f9a8d4" transform="rotate(10 65 23)"/>
+                        <circle cx="72" cy="24" r="11" fill="#6d3b27"/>
                     </g>
-                    <ellipse cx="50" cy="61" rx="32" ry="27" fill="url(#${gBody})"/>
-                    ${glossHighlight}
-                    <ellipse cx="50" cy="61" rx="3.4" ry="2.4" fill="#f472b6"/>
-                    ${kawaiiEyes(57, 13, "M44 65 Q47 68.5 50 65 Q53 68.5 56 65", "#f472b6")}
+                    <path d="M18 52 C16 24 34 16 50 16 C66 16 84 24 82 52 L85 84 C74 88 26 88 15 84 Z" fill="#6d3b27"/>
+                    ${renderChibiShirt("#fb7185", "#fff1f2")}
+                    ${renderChibiFace({ skin: "#ffe7d6", skinShadow: "#f7c7b0", eyeColor: "#3b2314", eyeGlow: "#f472b6", mouth: "open", uid })}
+                    <!-- Soft Curtain Bangs -->
+                    <path d="M21 48 C22 25 36 18 50 18 C64 18 78 25 79 48 C71 38 62 32 52 35 C44 30 31 37 21 48 Z" fill="#7c442d"/>
+                    <!-- Pastel Pink Headband -->
+                    <g class="av-acc">
+                        <path d="M24 36 Q50 18 76 36" fill="none" stroke="#f472b6" stroke-width="4.8" stroke-linecap="round"/>
+                        <circle cx="67" cy="27" r="4.2" fill="#fbcfe8"/>
+                    </g>
                 </g>
-                ${floatingSparkle}
+                ${renderSparkleCorner("#fda4af", true)}
             `;
 
-        case "boba-cat":
+        case "chibi-girl":
             return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#fff7ed"/>
-                        <stop offset="55%" stop-color="#fed7aa"/>
-                        <stop offset="100%" stop-color="#fb923c"/>
-                    </radialGradient>
-                </defs>
                 <g class="av-bob">
+                    <!-- Bouncy Twin-Tails with Pink Ribbons -->
                     <g class="av-ears">
-                        <polygon points="21,46 27,18 46,35" fill="#fb923c"/>
-                        <polygon points="26,41 30,25 41,36" fill="#fbcfe8"/>
-                        <polygon points="79,46 73,18 54,35" fill="#fb923c"/>
-                        <polygon points="74,41 70,25 59,36" fill="#fbcfe8"/>
+                        <ellipse cx="15" cy="54" rx="10" ry="18" fill="#31203d" transform="rotate(14 15 54)"/>
+                        <ellipse cx="85" cy="54" rx="10" ry="18" fill="#31203d" transform="rotate(-14 85 54)"/>
+                        <circle cx="22" cy="36" r="5" fill="#f472b6"/>
+                        <circle cx="78" cy="36" r="5" fill="#f472b6"/>
                     </g>
-                    <ellipse cx="50" cy="59" rx="33" ry="29" fill="url(#${gBody})"/>
-                    <!-- Cute forehead tabby stripes -->
-                    <path d="M44 31 L44 39 M50 30 L50 40 M56 31 L56 39" stroke="#ea580c" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
-                    ${glossHighlight}
-                    <!-- Whiskers -->
-                    <path d="M16 58 L26 60 M16 64 L26 63 M84 58 L74 60 M84 64 L74 63" stroke="#9a3412" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
-                    <polygon points="47,59 53,59 50,62.5" fill="#fb7185"/>
-                    ${kawaiiEyes(55, 14, "M44 64 Q47 68 50 64 Q53 68 56 64", "#fb7185")}
+                    <ellipse cx="50" cy="42" rx="30" ry="25" fill="#3b264a"/>
+                    ${renderChibiShirt("#a855f7", "#fae8ff")}
+                    ${renderChibiFace({ skin: "#ffeadc", skinShadow: "#f7cbb4", eyeColor: "#2e1065", eyeGlow: "#e879f9", mouth: "open", uid })}
+                    <!-- Blunt Kawaii Bangs -->
+                    <path d="M21 46 C22 24 35 17 50 17 C65 17 78 24 79 46 C71 42 64 41 58 43 L54 37 L49 43 C42 41 31 41 21 46 Z" fill="#462d59"/>
+                    <path d="M35 28 Q50 23 65 28" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="2.6" stroke-linecap="round"/>
                 </g>
-                ${floatingSparkle}
+                ${renderSparkleCorner("#fef08a")}
             `;
 
-        case "sunny-shiba":
+        case "chibi-boy":
+            return `
+                <g class="av-bob">
+                    <ellipse cx="50" cy="40" rx="30" ry="24" fill="#1e293b"/>
+                    ${renderChibiShirt("#10b981", "#ecfdf5", `<line x1="45" y1="84" x2="45" y2="96" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/><line x1="55" y1="84" x2="55" y2="96" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>`)}
+                    ${renderChibiFace({ skin: "#ffe2cc", skinShadow: "#f2c19e", eyeColor: "#0f172a", eyeGlow: "#38bdf8", mouth: "open", uid })}
+                    <!-- Playful Spiky Chibi Hair -->
+                    <path d="M20 48 C18 27 32 16 49 16 C67 16 82 26 80 48 L72 37 L64 43 L56 34 L46 42 L38 35 L29 42 Z" fill="#334155"/>
+                    <g class="av-acc">
+                        <path d="M47 17 Q52 7 58 14" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-baby":
+            return `
+                <g class="av-bob">
+                    ${renderChibiShirt("#bae6fd", "#ffffff", `<path d="M37 78 Q50 94 63 78 Z" fill="#fffbeb" stroke="#fde68a" stroke-width="1.5"/>`)}
+                    ${renderChibiFace({ skin: "#ffefe4", skinShadow: "#fad4be", eyeColor: "#3b2314", eyeGlow: "#f9a8d4", pacifier: true, uid })}
+                    <!-- Cute Little Baby Curl -->
+                    <g class="av-acc">
+                        <path d="M48 28 C44 18 57 16 55 25 C54 29 48 29 50 24" fill="none" stroke="#7c442d" stroke-width="4.2" stroke-linecap="round"/>
+                        <path d="M36 30 Q43 26 47 30" fill="none" stroke="#7c442d" stroke-width="2.6" stroke-linecap="round"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fda4af", true)}
+            `;
+
+        case "chibi-toddler":
+            return `
+                <g class="av-bob">
+                    <path d="M20 56 C18 28 34 18 50 18 C66 18 82 28 80 56 C78 68 74 74 68 74 L32 74 C26 74 22 68 20 56 Z" fill="#7c442d"/>
+                    ${renderChibiShirt("#facc15", "#fffbeb", `<circle cx="38" cy="86" r="2.5" fill="#ea580c"/><circle cx="62" cy="86" r="2.5" fill="#ea580c"/>`)}
+                    ${renderChibiFace({ skin: "#ffeadc", skinShadow: "#f7c9b0", eyeColor: "#431407", eyeGlow: "#fb923c", mouth: "open", uid })}
+                    <path d="M22 47 C24 25 36 18 50 18 C64 18 76 25 78 47 C68 38 60 36 50 40 C40 36 32 38 22 47 Z" fill="#8b4f36"/>
+                    <!-- Cute Peach Blossom Hair Clip -->
+                    <g class="av-acc">
+                        <circle cx="68" cy="34" r="5" fill="#fb7185"/>
+                        <circle cx="68" cy="34" r="2" fill="#fef08a"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-teen-girl":
+            return `
+                <g class="av-bob">
+                    <!-- Dreamy Pastel Lilac-Pink Hair -->
+                    <path d="M16 54 C15 24 32 15 50 15 C68 15 85 24 84 54 L87 88 L13 88 Z" fill="#c084fc"/>
+                    ${renderChibiShirt("#6366f1", "#e0e7ff")}
+                    ${renderChibiFace({ skin: "#ffece0", skinShadow: "#f5c8b6", eyeColor: "#4c1d95", eyeGlow: "#f472b6", mouth: "cat", uid })}
+                    <path d="M20 48 C22 25 35 18 50 18 C65 18 78 25 80 48 C70 37 61 34 54 42 L48 34 C38 36 29 40 20 48 Z" fill="#d8b4fe"/>
+                    <!-- Kawaii Kitty-Ear Headphones -->
+                    <g class="av-ears">
+                        <path d="M20 49 C20 20 80 20 80 49" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round"/>
+                        <polygon points="27,26 33,12 42,22" fill="#f472b6"/>
+                        <polygon points="73,26 67,12 58,22" fill="#f472b6"/>
+                        <rect x="14" y="45" width="9" height="17" rx="4.5" fill="#ec4899" stroke="#ffffff" stroke-width="1.4"/>
+                        <rect x="77" y="45" width="9" height="17" rx="4.5" fill="#ec4899" stroke="#ffffff" stroke-width="1.4"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-teen-boy":
+            return `
+                <g class="av-bob">
+                    <ellipse cx="50" cy="43" rx="30" ry="23" fill="#292524"/>
+                    ${renderChibiShirt("#f97316", "#ffedd5")}
+                    ${renderChibiFace({ skin: "#ffe2cc", skinShadow: "#f0be9a", eyeColor: "#1c1917", eyeGlow: "#fbbf24", mouth: "happy", glasses: "#1e293b", uid })}
+                    <!-- Tousled Hair Under Cozy Beanie -->
+                    <path d="M22 46 L29 37 L38 43 L48 36 L58 43 L68 37 L78 46 Z" fill="#44403c"/>
+                    <g class="av-acc">
+                        <path d="M21 39 C22 15 78 15 79 39 Z" fill="#ef4444"/>
+                        <rect x="19" y="34" width="62" height="9" rx="4.5" fill="#dc2626"/>
+                        <circle cx="50" cy="14" r="5" fill="#fca5a5"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-grandma":
+            return `
+                <g class="av-bob">
+                    <!-- Silver-White Bun -->
+                    <g class="av-acc">
+                        <circle cx="50" cy="15" r="11" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1.2"/>
+                    </g>
+                    <ellipse cx="50" cy="43" rx="31" ry="25" fill="#e2e8f0"/>
+                    ${renderChibiShirt("#a78bfa", "#ede9fe", `<circle cx="44" cy="81" r="2.2" fill="#ffffff"/><circle cx="50" cy="83" r="2.2" fill="#ffffff"/><circle cx="56" cy="81" r="2.2" fill="#ffffff"/>`)}
+                    ${renderChibiFace({ skin: "#ffeadc", skinShadow: "#f3c7b0", eyeColor: "#334155", eyeGlow: "#c084fc", mouth: "soft", glasses: "#f59e0b", uid })}
+                    <path d="M21 47 C22 25 36 18 50 18 C64 18 78 25 79 47 C68 35 58 31 50 36 C42 31 32 35 21 47 Z" fill="#f1f5f9"/>
+                    <circle cx="22.5" cy="60.5" r="2.4" fill="#ffffff"/>
+                    <circle cx="77.5" cy="60.5" r="2.4" fill="#ffffff"/>
+                </g>
+                ${renderSparkleCorner("#fda4af", true)}
+            `;
+
+        case "chibi-grandpa":
+            return `
+                <g class="av-bob">
+                    <ellipse cx="50" cy="43" rx="30" ry="23" fill="#cbd5e1"/>
+                    ${renderChibiShirt("#059669", "#d1fae5", `<path d="M46 77 L50 86 L54 77" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>`)}
+                    ${renderChibiFace({ skin: "#ffe3cd", skinShadow: "#f1bf9c", eyeColor: "#1e293b", eyeGlow: "#34d399", mouth: "soft", glasses: "#64748b", mustache: true, uid })}
+                    <path d="M21 45 C23 24 36 18 50 18 C64 18 77 24 79 45 C70 35 60 32 50 34 C40 32 30 35 21 45 Z" fill="#e2e8f0"/>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-blossom":
+            return `
+                <g class="av-bob">
+                    <!-- Sakura Pink Bob Hair -->
+                    <path d="M18 55 C17 24 33 16 50 16 C67 16 83 24 82 55 C81 72 74 79 68 79 L32 79 C26 79 19 72 18 55 Z" fill="#f472b6"/>
+                    ${renderChibiShirt("#ec4899", "#fce7f3")}
+                    ${renderChibiFace({ skin: "#fff0e6", skinShadow: "#fbd0be", eyeColor: "#831843", eyeGlow: "#f9a8d4", mouth: "cat", uid })}
+                    <path d="M20 47 C22 24 35 17 50 17 C65 17 78 24 80 47 C70 39 61 38 54 43 L49 36 C40 39 30 39 20 47 Z" fill="#f9a8d4"/>
+                    <g class="av-acc">
+                        <circle cx="31" cy="33" r="4.5" fill="#ffffff"/>
+                        <circle cx="31" cy="33" r="1.8" fill="#fde047"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fbcfe8", true)}
+            `;
+
+        case "chibi-star":
+            return `
+                <g class="av-bob">
+                    <!-- Midnight Starry Hair -->
+                    <ellipse cx="50" cy="43" rx="31" ry="26" fill="#312e81"/>
+                    ${renderChibiShirt("#7c3aed", "#ede9fe")}
+                    ${renderChibiFace({ skin: "#ffece0", skinShadow: "#f4c9b4", eyeColor: "#1e1b4b", eyeGlow: "#fde047", mouth: "happy", uid })}
+                    <path d="M20 48 C21 24 35 16 50 16 C65 16 79 24 80 48 C70 38 61 35 52 41 L46 34 C37 37 28 40 20 48 Z" fill="#4338ca"/>
+                    <!-- Golden Star Hairpins -->
+                    <g class="av-acc">
+                        <path d="M66 31 L67.8 26.5 L69.6 31 L74 32.5 L69.6 34 L67.8 38.5 L66 34 L61.5 32.5 Z" fill="#fde047"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-chef":
+            return `
+                <g class="av-bob">
+                    <ellipse cx="50" cy="44" rx="29" ry="22" fill="#7c2d12"/>
+                    ${renderChibiShirt("#ffffff", "#fb923c", `<circle cx="50" cy="84" r="2.2" fill="#f97316"/><circle cx="50" cy="91" r="2.2" fill="#f97316"/>`)}
+                    ${renderChibiFace({ skin: "#ffe5d1", skinShadow: "#f5c2a0", eyeColor: "#431407", eyeGlow: "#fb923c", mouth: "open", uid })}
+                    <path d="M22 46 C24 30 36 25 50 25 C64 25 76 30 78 46 C68 38 58 37 50 40 C42 37 32 38 22 46 Z" fill="#9a3412"/>
+                    <!-- Puffy Kawaii Chef Hat -->
+                    <g class="av-acc">
+                        <circle cx="37" cy="21" r="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+                        <circle cx="50" cy="17" r="11.5" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+                        <circle cx="63" cy="21" r="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+                        <rect x="27" y="25" width="46" height="9" rx="4" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-artist":
+            return `
+                <g class="av-bob">
+                    <!-- Wavy Honey-Blonde Hair -->
+                    <path d="M18 54 C17 25 33 17 50 17 C67 17 83 25 82 54 L84 82 L16 82 Z" fill="#f59e0b"/>
+                    ${renderChibiShirt("#0ea5e9", "#e0f2fe")}
+                    ${renderChibiFace({ skin: "#ffece0", skinShadow: "#f7cab4", eyeColor: "#1e3a8a", eyeGlow: "#38bdf8", mouth: "happy", uid })}
+                    <path d="M21 48 C23 26 36 19 50 19 C64 19 77 26 79 48 C68 37 58 34 50 39 C42 34 32 37 21 48 Z" fill="#fbbf24"/>
+                    <!-- Pastel Mint Beret -->
+                    <g class="av-acc">
+                        <ellipse cx="47" cy="22" rx="25" ry="11" fill="#34d399" transform="rotate(-10 47 22)"/>
+                        <line x1="45" y1="12" x2="43" y2="7" stroke="#059669" stroke-width="3" stroke-linecap="round"/>
+                    </g>
+                </g>
+                ${renderSparkleCorner("#fef08a")}
+            `;
+
+        case "chibi-puppy":
             return `
                 <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="30%" r="72%">
-                        <stop offset="0%" stop-color="#fde68a"/>
+                    <radialGradient id="chPup_${uid}" cx="35%" cy="30%" r="72%">
+                        <stop offset="0%" stop-color="#fef3c7"/>
                         <stop offset="55%" stop-color="#f59e0b"/>
                         <stop offset="100%" stop-color="#d97706"/>
                     </radialGradient>
                 </defs>
                 <g class="av-bob">
+                    <path d="M26 96 C29 80 39 76 50 76 C61 76 71 80 74 96 Z" fill="#f59e0b"/>
+                    <path d="M35 80 Q50 88 65 80" fill="none" stroke="#ef4444" stroke-width="5" stroke-linecap="round"/>
+                    <circle cx="50" cy="86" r="4" fill="#fde047"/>
+                    <!-- Floppy Chibi Puppy Ears -->
                     <g class="av-ears">
-                        <polygon points="20,45 25,18 44,35" fill="#d97706"/>
-                        <polygon points="25,40 28,25 39,36" fill="#fef3c7"/>
-                        <polygon points="80,45 75,18 56,35" fill="#d97706"/>
-                        <polygon points="75,40 72,25 61,36" fill="#fef3c7"/>
+                        <ellipse cx="21" cy="52" rx="10" ry="19" fill="#b45309" transform="rotate(14 21 52)"/>
+                        <ellipse cx="79" cy="52" rx="10" ry="19" fill="#b45309" transform="rotate(-14 79 52)"/>
                     </g>
-                    <ellipse cx="50" cy="59" rx="34" ry="29" fill="url(#${gBody})"/>
-                    <!-- Cream Shiba cheeks & brows -->
-                    <path d="M22 65 Q35 54 50 60 Q65 54 78 65 Q74 88 50 88 Q26 88 22 65 Z" fill="#fffbeb"/>
-                    <ellipse cx="37" cy="45" rx="4" ry="2.2" fill="#fffbeb"/>
-                    <ellipse cx="63" cy="45" rx="4" ry="2.2" fill="#fffbeb"/>
-                    ${glossHighlight}
-                    <ellipse cx="50" cy="60" rx="4.2" ry="3" fill="#1e1b4b"/>
-                    ${kawaiiEyes(54, 14, "M44 65 Q47 69 50 65 Q53 69 56 65", "#fb7185")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "matcha-frog":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="30%" r="72%">
-                        <stop offset="0%" stop-color="#bbf7d0"/>
-                        <stop offset="60%" stop-color="#4ade80"/>
-                        <stop offset="100%" stop-color="#16a34a"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <!-- Tiny bouncing leaf sprout -->
-                    <g class="av-acc">
-                        <path d="M50 32 Q50 22 57 18" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round"/>
-                        <ellipse cx="60" cy="18" rx="6" ry="3.5" fill="#86efac" transform="rotate(-24 60 18)"/>
-                    </g>
-                    <circle cx="31" cy="39" r="13.5" fill="url(#${gBody})"/>
-                    <circle cx="69" cy="39" r="13.5" fill="url(#${gBody})"/>
-                    <ellipse cx="50" cy="62" rx="35" ry="26" fill="url(#${gBody})"/>
-                    <ellipse cx="50" cy="73" rx="22" ry="12" fill="#ecfdf5" opacity="0.88"/>
-                    ${glossHighlight}
+                    <ellipse cx="50" cy="53" rx="30" ry="27" fill="url(#chPup_${uid})"/>
+                    <ellipse cx="50" cy="62" rx="15" ry="11" fill="#fffbeb"/>
                     <g class="av-eyes">
-                        <circle cx="31" cy="40" r="6.8" fill="#ffffff"/>
-                        <circle cx="69" cy="40" r="6.8" fill="#ffffff"/>
-                        <circle cx="31.5" cy="40" r="4.2" fill="#1e1b4b"/>
-                        <circle cx="68.5" cy="40" r="4.2" fill="#1e1b4b"/>
-                        <circle cx="33" cy="38.2" r="1.6" fill="#ffffff"/>
-                        <circle cx="70" cy="38.2" r="1.6" fill="#ffffff"/>
+                        <ellipse cx="38" cy="50" rx="5.2" ry="6" fill="#1e1b4b"/>
+                        <ellipse cx="62" cy="50" rx="5.2" ry="6" fill="#1e1b4b"/>
+                        <circle cx="39.8" cy="48" r="2" fill="#ffffff"/>
+                        <circle cx="63.8" cy="48" r="2" fill="#ffffff"/>
                     </g>
-                    <ellipse cx="26" cy="60" rx="6" ry="3.5" fill="#fb7185" opacity="0.58"/>
-                    <ellipse cx="74" cy="60" rx="6" ry="3.5" fill="#fb7185" opacity="0.58"/>
-                    <path d="M40 60 Q50 68 60 60" fill="none" stroke="#14532d" stroke-width="2.8" stroke-linecap="round"/>
+                    <ellipse cx="29" cy="58" rx="5.2" ry="3" fill="#fb7185" opacity="0.55"/>
+                    <ellipse cx="71" cy="58" rx="5.2" ry="3" fill="#fb7185" opacity="0.55"/>
+                    <ellipse cx="50" cy="57" rx="4.6" ry="3.2" fill="#1e1b4b"/>
+                    <path d="M44 62 Q47 66 50 62.5 Q53 66 56 62" fill="none" stroke="#1e1b4b" stroke-width="2.2" stroke-linecap="round"/>
+                    <ellipse cx="50" cy="67" rx="3.8" ry="4.4" fill="#fb7185"/>
                 </g>
-                ${floatingSparkle}
+                ${renderSparkleCorner("#fef08a")}
             `;
 
-        case "star-fox":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#fdba74"/>
-                        <stop offset="55%" stop-color="#f97316"/>
-                        <stop offset="100%" stop-color="#e11d48"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <g class="av-ears">
-                        <polygon points="18,48 24,14 45,35" fill="#ea580c"/>
-                        <polygon points="24,42 27,22 39,35" fill="#fff7ed"/>
-                        <polygon points="82,48 76,14 55,35" fill="#ea580c"/>
-                        <polygon points="76,42 73,22 61,35" fill="#fff7ed"/>
-                    </g>
-                    <ellipse cx="50" cy="59" rx="34" ry="28" fill="url(#${gBody})"/>
-                    <path d="M17 62 Q34 55 50 74 Q66 55 83 62 Q75 88 50 88 Q25 88 17 62 Z" fill="#fff7ed"/>
-                    ${glossHighlight}
-                    <polygon points="46.5,61 53.5,61 50,65" fill="#1e1b4b"/>
-                    ${kawaiiEyes(55, 14, "M45 67 Q50 71 55 67", "#fb7185")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "bamboo-panda":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#ffffff"/>
-                        <stop offset="70%" stop-color="#f8fafc"/>
-                        <stop offset="100%" stop-color="#e2e8f0"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <g class="av-ears">
-                        <circle cx="25" cy="29" r="12.5" fill="#1e293b"/>
-                        <circle cx="75" cy="29" r="12.5" fill="#1e293b"/>
-                    </g>
-                    <ellipse cx="50" cy="58" rx="34" ry="30" fill="url(#${gBody})"/>
-                    <ellipse cx="35" cy="55" rx="10" ry="8.5" fill="#1e293b" transform="rotate(-16 35 55)"/>
-                    <ellipse cx="65" cy="55" rx="10" ry="8.5" fill="#1e293b" transform="rotate(16 65 55)"/>
-                    ${glossHighlight}
-                    <g class="av-eyes">
-                        <circle cx="36" cy="54" r="3.4" fill="#ffffff"/>
-                        <circle cx="64" cy="54" r="3.4" fill="#ffffff"/>
-                        <circle cx="36.5" cy="54" r="1.7" fill="#0f172a"/>
-                        <circle cx="63.5" cy="54" r="1.7" fill="#0f172a"/>
-                    </g>
-                    <ellipse cx="50" cy="62" rx="4" ry="2.8" fill="#1e293b"/>
-                    <ellipse cx="26" cy="64" rx="5.5" ry="3" fill="#f472b6" opacity="0.58"/>
-                    <ellipse cx="74" cy="64" rx="5.5" ry="3" fill="#f472b6" opacity="0.58"/>
-                    <path d="M44 66 Q47 70 50 66 Q53 70 56 66" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round"/>
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "pebble-penguin":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#93c5fd"/>
-                        <stop offset="60%" stop-color="#3b82f6"/>
-                        <stop offset="100%" stop-color="#1d4ed8"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <ellipse cx="50" cy="56" rx="33" ry="33" fill="url(#${gBody})"/>
-                    <path d="M24 58 C24 40 40 38 50 47 C60 38 76 40 76 58 C76 78 64 87 50 87 C36 87 24 78 24 58 Z" fill="#ffffff"/>
-                    ${glossHighlight}
-                    <!-- Cozy pastel scarf -->
-                    <path d="M24 77 Q50 86 76 77 Q74 87 50 90 Q26 87 24 77 Z" fill="#fb7185"/>
-                    <polygon points="45,58 55,58 50,64.5" fill="#fb923c"/>
-                    ${kawaiiEyes(54, 13, "M47 65 Q50 67.5 53 65", "#f472b6")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "berry-koala":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#ede9fe"/>
-                        <stop offset="60%" stop-color="#a5b4fc"/>
-                        <stop offset="100%" stop-color="#6366f1"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <g class="av-ears">
-                        <circle cx="20" cy="46" r="15" fill="#818cf8"/>
-                        <circle cx="20" cy="46" r="9" fill="#fdf2f8"/>
-                        <circle cx="80" cy="46" r="15" fill="#818cf8"/>
-                        <circle cx="80" cy="46" r="9" fill="#fdf2f8"/>
-                    </g>
-                    <ellipse cx="50" cy="57" rx="31" ry="29" fill="url(#${gBody})"/>
-                    ${glossHighlight}
-                    <ellipse cx="50" cy="58" rx="6" ry="8.5" fill="#312e81"/>
-                    <ellipse cx="48.5" cy="55" rx="1.8" ry="2.5" fill="rgba(255,255,255,0.45)"/>
-                    ${kawaiiEyes(53, 15, "M45 69 Q50 73 55 69", "#f472b6")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "dream-unicorn":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#ffffff"/>
-                        <stop offset="70%" stop-color="#fae8ff"/>
-                        <stop offset="100%" stop-color="#e9d5ff"/>
-                    </radialGradient>
-                    <linearGradient id="${gAcc}" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stop-color="#fef08a"/>
-                        <stop offset="100%" stop-color="#f59e0b"/>
-                    </linearGradient>
-                </defs>
-                <g class="av-bob">
-                    <g class="av-ears">
-                        <polygon points="24,44 28,22 42,36" fill="#f5d0fe"/>
-                        <polygon points="76,44 72,22 58,36" fill="#f5d0fe"/>
-                    </g>
-                    <!-- Golden Unicorn Horn -->
-                    <g class="av-acc">
-                        <polygon points="44,33 50,10 56,33" fill="url(#${gAcc})"/>
-                    </g>
-                    <ellipse cx="50" cy="60" rx="32" ry="28" fill="url(#${gBody})"/>
-                    <!-- Pastel Rainbow Tuft -->
-                    <path d="M35 35 Q45 25 56 35" fill="#f472b6" opacity="0.85"/>
-                    <path d="M46 35 Q56 26 66 36" fill="#67e8f9" opacity="0.85"/>
-                    ${glossHighlight}
-                    ${kawaiiEyes(57, 13, "M45 66 Q50 71 55 66", "#f472b6")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "sprout-chick":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#fef9c3"/>
-                        <stop offset="60%" stop-color="#fde047"/>
-                        <stop offset="100%" stop-color="#f59e0b"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <g class="av-acc">
-                        <ellipse cx="47" cy="24" rx="4.5" ry="9" fill="#fde047" transform="rotate(-14 47 24)"/>
-                        <ellipse cx="54" cy="25" rx="4" ry="8" fill="#facc15" transform="rotate(16 54 25)"/>
-                    </g>
-                    <!-- Tiny flapping wings -->
-                    <g class="av-ears">
-                        <ellipse cx="18" cy="62" rx="7" ry="11" fill="#facc15" transform="rotate(20 18 62)"/>
-                        <ellipse cx="82" cy="62" rx="7" ry="11" fill="#facc15" transform="rotate(-20 82 62)"/>
-                    </g>
-                    <circle cx="50" cy="58" r="32" fill="url(#${gBody})"/>
-                    ${glossHighlight}
-                    <polygon points="45,59 55,59 50,65.5" fill="#f97316"/>
-                    ${kawaiiEyes(53, 13, "M46 66 Q50 69 54 66", "#fb7185")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "cosmic-owl":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#ddd6fe"/>
-                        <stop offset="60%" stop-color="#8b5cf6"/>
-                        <stop offset="100%" stop-color="#5b21b6"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <g class="av-ears">
-                        <polygon points="22,38 25,20 40,32" fill="#7c3aed"/>
-                        <polygon points="78,38 75,20 60,32" fill="#7c3aed"/>
-                    </g>
-                    <ellipse cx="50" cy="58" rx="33" ry="31" fill="url(#${gBody})"/>
-                    <circle cx="37" cy="54" r="13.5" fill="#fffbeb"/>
-                    <circle cx="63" cy="54" r="13.5" fill="#fffbeb"/>
-                    ${glossHighlight}
-                    <!-- Cute round glasses bridge -->
-                    <circle cx="37" cy="54" r="12" fill="none" stroke="#f59e0b" stroke-width="2.4"/>
-                    <circle cx="63" cy="54" r="12" fill="none" stroke="#f59e0b" stroke-width="2.4"/>
-                    <line x1="49" y1="54" x2="51" y2="54" stroke="#f59e0b" stroke-width="2.4"/>
-                    <polygon points="46,61 54,61 50,68" fill="#fb923c"/>
-                    <g class="av-eyes">
-                        <circle cx="37" cy="54" r="4.8" fill="#1e1b4b"/>
-                        <circle cx="63" cy="54" r="4.8" fill="#1e1b4b"/>
-                        <circle cx="38.5" cy="52" r="1.8" fill="#ffffff"/>
-                        <circle cx="64.5" cy="52" r="1.8" fill="#ffffff"/>
-                    </g>
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "peach-hamster":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#fff7ed"/>
-                        <stop offset="55%" stop-color="#fdba74"/>
-                        <stop offset="100%" stop-color="#fb7185"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <g class="av-ears">
-                        <circle cx="26" cy="33" r="10.5" fill="#fb923c"/>
-                        <circle cx="26" cy="33" r="6" fill="#fecdd3"/>
-                        <circle cx="74" cy="33" r="10.5" fill="#fb923c"/>
-                        <circle cx="74" cy="33" r="6" fill="#fecdd3"/>
-                    </g>
-                    <!-- Extra chubby cheeks -->
-                    <ellipse cx="50" cy="60" rx="36" ry="29" fill="url(#${gBody})"/>
-                    <ellipse cx="50" cy="69" rx="23" ry="16" fill="#fff7ed" opacity="0.9"/>
-                    ${glossHighlight}
-                    <ellipse cx="50" cy="59" rx="3.2" ry="2.2" fill="#f43f5e"/>
-                    ${kawaiiEyes(54, 14, "M45 64 Q47.5 67.5 50 64 Q52.5 67.5 55 64", "#f43f5e")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "coral-octo":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#ffe4e6"/>
-                        <stop offset="55%" stop-color="#fb7185"/>
-                        <stop offset="100%" stop-color="#e11d48"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <!-- Wiggling baby tentacles -->
-                    <g class="av-ears">
-                        <circle cx="24" cy="78" r="9.5" fill="#f43f5e"/>
-                        <circle cx="41" cy="83" r="9.5" fill="#fb7185"/>
-                        <circle cx="59" cy="83" r="9.5" fill="#fb7185"/>
-                        <circle cx="76" cy="78" r="9.5" fill="#f43f5e"/>
-                    </g>
-                    <ellipse cx="50" cy="52" rx="32" ry="29" fill="url(#${gBody})"/>
-                    ${glossHighlight}
-                    ${kawaiiEyes(52, 13, "M45 61 Q50 66 55 61", "#fef08a")}
-                </g>
-                <g class="av-sparkle">
-                    <circle cx="82" cy="24" r="4.5" fill="rgba(255,255,255,0.75)"/>
-                    <circle cx="88" cy="14" r="2.8" fill="rgba(255,255,255,0.65)"/>
-                </g>
-            `;
-
-        case "honey-bee":
-            return `
-                <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
-                        <stop offset="0%" stop-color="#fef9c3"/>
-                        <stop offset="60%" stop-color="#facc15"/>
-                        <stop offset="100%" stop-color="#eab308"/>
-                    </radialGradient>
-                </defs>
-                <g class="av-bob">
-                    <!-- Fluttering translucent wings -->
-                    <g class="av-ears">
-                        <ellipse cx="22" cy="40" rx="13" ry="9" fill="rgba(255,255,255,0.82)" transform="rotate(-24 22 40)"/>
-                        <ellipse cx="78" cy="40" rx="13" ry="9" fill="rgba(255,255,255,0.82)" transform="rotate(24 78 40)"/>
-                    </g>
-                    <!-- Cute antennae -->
-                    <path d="M40 31 Q35 19 31 20 M60 31 Q65 19 69 20" fill="none" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
-                    <circle cx="31" cy="20" r="3" fill="#451a03"/>
-                    <circle cx="69" cy="20" r="3" fill="#451a03"/>
-                    <ellipse cx="50" cy="59" rx="31" ry="28" fill="url(#${gBody})"/>
-                    <!-- Soft honey stripes -->
-                    <path d="M22 70 Q50 76 78 70" fill="none" stroke="#451a03" stroke-width="5.5" stroke-linecap="round" opacity="0.82"/>
-                    ${glossHighlight}
-                    ${kawaiiEyes(53, 13, "M45 61 Q50 66 55 61", "#fb7185")}
-                </g>
-                ${floatingSparkle}
-            `;
-
-        case "luma-sprite":
+        case "chibi-kitty":
         default:
             return `
                 <defs>
-                    <radialGradient id="${gBody}" cx="35%" cy="28%" r="72%">
+                    <radialGradient id="chKit_${uid}" cx="35%" cy="28%" r="72%">
                         <stop offset="0%" stop-color="#ffffff"/>
-                        <stop offset="40%" stop-color="#ddd6fe"/>
-                        <stop offset="78%" stop-color="#818cf8"/>
-                        <stop offset="100%" stop-color="#ec4899"/>
-                    </radialGradient>
-                    <radialGradient id="${gHi}" cx="50%" cy="50%" r="50%">
-                        <stop offset="0%" stop-color="#fef08a" stop-opacity="0.9"/>
-                        <stop offset="100%" stop-color="#fef08a" stop-opacity="0"/>
+                        <stop offset="60%" stop-color="#ffedd5"/>
+                        <stop offset="100%" stop-color="#fdba74"/>
                     </radialGradient>
                 </defs>
-                <circle cx="50" cy="54" r="40" fill="url(#${gHi})" opacity="0.45"/>
                 <g class="av-bob">
-                    <rect x="19" y="21" width="62" height="62" rx="24" fill="url(#${gBody})" stroke="rgba(255,255,255,0.88)" stroke-width="2.2"/>
-                    ${glossHighlight}
-                    ${kawaiiEyes(52, 12.5, "M44 61 Q50 67.5 56 61", "#f472b6")}
+                    <path d="M27 96 C30 80 39 76 50 76 C61 76 70 80 73 96 Z" fill="#fed7aa"/>
+                    <path d="M36 80 Q50 87 64 80" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round"/>
+                    <circle cx="50" cy="85" r="3.6" fill="#fde047"/>
+                    <!-- Cute Wiggling Cat Ears + Pink Bow -->
+                    <g class="av-ears">
+                        <polygon points="21,45 26,18 44,34" fill="#fb923c"/>
+                        <polygon points="26,40 29,25 39,35" fill="#fbcfe8"/>
+                        <polygon points="79,45 74,18 56,34" fill="#fb923c"/>
+                        <polygon points="74,40 71,25 61,35" fill="#fbcfe8"/>
+                        <circle cx="67" cy="28" r="4.5" fill="#f472b6"/>
+                    </g>
+                    <ellipse cx="50" cy="55" rx="30" ry="26" fill="url(#chKit_${uid})"/>
+                    <g class="av-eyes">
+                        <ellipse cx="38" cy="52" rx="5.2" ry="6" fill="#1e1b4b"/>
+                        <ellipse cx="62" cy="52" rx="5.2" ry="6" fill="#1e1b4b"/>
+                        <circle cx="39.8" cy="50" r="2" fill="#ffffff"/>
+                        <circle cx="63.8" cy="50" r="2" fill="#ffffff"/>
+                    </g>
+                    <ellipse cx="29" cy="59" rx="5.2" ry="3" fill="#fb7185" opacity="0.55"/>
+                    <ellipse cx="71" cy="59" rx="5.2" ry="3" fill="#fb7185" opacity="0.55"/>
+                    <polygon points="47,57 53,57 50,60.5" fill="#f472b6"/>
+                    <path d="M44 62 Q47 66 50 62.5 Q53 66 56 62" fill="none" stroke="#431407" stroke-width="2.1" stroke-linecap="round"/>
+                    <path d="M17 55 L26 57 M17 61 L26 60 M83 55 L74 57 M83 61 L74 60" stroke="#9a3412" stroke-width="1.6" stroke-linecap="round" opacity="0.55"/>
                 </g>
-                ${floatingSparkle}
+                ${renderSparkleCorner("#fda4af", true)}
             `;
     }
 }
 
 /**
- * Renders a cute, live-animated SVG character avatar (or crisp framed profile photo if photoUrl is set).
+ * Renders a live-animated Chibi / Kawaii Character avatar (or custom portrait if photoUrl is set).
  * Sizes: 'xs' (24px) | 'sm' (32px) | 'md' (44px) | 'lg' (56px) | 'xl' (72px)
  */
 export function renderAnimatedAvatar(avatarValue, {
