@@ -183,7 +183,7 @@
     </section>
 
     <!-- =======================================================================
-         MAIN SPATIAL APPLICATION STAGE (visionOS Floating Window + Hover Orb Rail)
+         MAIN SPATIAL APPLICATION STAGE (Fixed Left Orb Rail + Floating Window)
     ======================================================================== -->
     <div id="main-app" class="hidden min-h-screen spatial-stage relative z-10">
 
@@ -191,9 +191,9 @@
         <div id="sidebar-backdrop" class="fixed inset-0 bg-black/45 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
         <!-- ===================================================================
-             DETACHED FLOATING LEFT "TAB BAR" ORB RAIL (Auto-Expands on Hover)
+             PINNED FLOATING LEFT "TAB BAR" ORB RAIL (Stays Fixed on Scroll)
         ==================================================================== -->
-        <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed lg:sticky top-0 lg:top-6 left-0 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
+        <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed top-0 lg:top-6 left-0 lg:left-6 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
 
             <!-- Brand Header with Live Animated Luma Mascot -->
             <div class="px-3 pt-3.5 pb-3 flex items-center justify-between gap-2 border-b app-border flex-shrink-0">
@@ -310,13 +310,13 @@
         </aside>
 
         <!-- ===================================================================
-             FLOATING MAIN SPATIAL GLASS WINDOW (Z-Axis Hierarchy Canvas)
+             FLOATING MAIN SPATIAL GLASS WINDOW (Flush Top-to-Bento Alignment)
         ==================================================================== -->
         <div class="spatial-window-wrapper flex-1 flex flex-col min-w-0">
             <div class="spatial-window flex-1 flex flex-col min-w-0">
 
                 <!-- Floating Top Glass Ornament Bar -->
-                <header id="app-topbar" class="app-topbar sticky top-0 z-30 h-16 px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b app-border">
+                <header id="app-topbar" class="app-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b app-border">
                     <!-- Left: Mobile Orb Rail Trigger + Global Profile Filter -->
                     <div class="flex items-center gap-2 sm:gap-3 min-w-0">
                         <button id="mobile-menu-btn" class="lg:hidden icon-btn w-10 h-10 flex items-center justify-center rounded-full flex-shrink-0" aria-label="Open Navigation">
@@ -328,7 +328,7 @@
                         <div class="relative flex items-center">
                             <label for="global-profile-select" class="sr-only">Active Profile</label>
                             <select id="global-profile-select" class="topbar-select text-xs sm:text-sm font-semibold py-2 pl-3.5 pr-8 rounded-full max-w-[148px] sm:max-w-[210px] truncate" title="Filter workspace by person">
-                                <option value="all">🏡 All Household</option>
+                                <option value="all">All Household</option>
                             </select>
                         </div>
                     </div>
@@ -351,7 +351,7 @@
                         <div id="universal-search-results" class="hidden absolute top-full left-0 right-0 mt-2.5 spatial-popover rounded-3xl p-2 z-50 max-h-96 overflow-y-auto custom-scroll"></div>
                     </div>
 
-                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Cute User Chip -->
+                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Animated Avatar Chip -->
                     <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
                         <div id="topbar-clock" class="hidden xl:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full spatial-pill text-xs font-mono font-bold" title="Local Time">
                             <span>🕒</span>
@@ -384,8 +384,10 @@
                         </button>
 
                         <div class="relative">
-                            <button id="user-menu-btn" class="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full user-chip gaze-target transition-all" aria-label="Account Menu">
-                                <span id="user-avatar-badge" class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-extrabold brand-logo-badge">🐻</span>
+                            <button id="user-menu-btn" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full user-chip gaze-target transition-all" aria-label="Account Menu">
+                                <span id="user-avatar-badge" class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 shadow-sm border border-white/60">
+                                    <!-- Animated SVG character avatar renders here via js/avatars.js -->
+                                </span>
                                 <span id="user-name" class="hidden md:inline text-xs font-bold max-w-[90px] truncate">Guest</span>
                             </button>
                             <div id="user-menu-dropdown" class="hidden absolute right-0 mt-2.5 w-64 spatial-popover rounded-3xl p-2.5 z-50">
@@ -410,8 +412,8 @@
                     </div>
                 </header>
 
-                <!-- Active Spatial Bento Module Mount -->
-                <main id="main-view-container" class="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-[1440px] w-full mx-auto">
+                <!-- Active Spatial Bento Module Mount (Flush Left & Right with Top Bar) -->
+                <main id="main-view-container" class="flex-1 px-4 sm:px-6 py-5 sm:py-6 pb-24 lg:pb-8 w-full">
                     <!-- Active module view renders dynamically here -->
                 </main>
             </div>

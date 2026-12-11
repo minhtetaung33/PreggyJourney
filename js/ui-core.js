@@ -1,6 +1,6 @@
 // ============================================================================
-// LumaLife — Spatial Core UI Shell, Gaze Glow Engine, Luma Mascot & Modals
-// Hover-Expand Orb Rail • Cute Avatars & Icons • Smooth Spatial Interactions
+// LumaLife — Spatial Core UI Shell, 3D Hero Tilt, Animated Avatars & Modals
+// Pinned Hover-Expand Orb Rail • Animated SVG Avatars • Gaze Glow Engine
 // ============================================================================
 
 import {
@@ -50,6 +50,10 @@ import {
     evaluateCustomRules
 } from "./rules-engine.js";
 
+import {
+    renderAnimatedAvatar
+} from "./avatars.js";
+
 let navigateHandler = null;
 let clockInterval = null;
 let currentDrawerMode = null; // 'inbox' | 'notifications' | null
@@ -71,7 +75,7 @@ export function initUICore(onNavigate) {
     setupLumaMascot();
     startLiveClock();
 
-    // Keep shell badges, cute avatar, profile dropdown, household name & open drawers live-synced
+    // Keep shell badges, animated avatar, profile dropdown, household name & open drawers live-synced
     subscribeState((changedKey) => {
         if (["profiles", "activeProfileId", "reset"].includes(changedKey)) {
             syncProfileDropdown();
@@ -112,7 +116,7 @@ function goToView(viewId) {
 }
 
 // ============================================================================
-// 2. visionOS GAZE GLOW, DEPTH PARALLAX & INTERACTIVE LUMA MASCOT ENGINE
+// 2. GAZE GLOW, 3D FLOATING HERO TILT, PARALLAX & LUMA MASCOT ENGINE
 // ============================================================================
 
 function setupSpatialInteractions() {
@@ -124,6 +128,16 @@ function setupSpatialInteractions() {
     let lastClientX = window.innerWidth / 2;
     let lastClientY = window.innerHeight / 2;
     let lastTargetEl = null;
+    let activeTiltHero = null;
+
+    const resetHeroTilt = () => {
+        if (!activeTiltHero) return;
+        activeTiltHero.style.setProperty("--hero-rx", "0deg");
+        activeTiltHero.style.setProperty("--hero-ry", "0deg");
+        activeTiltHero = null;
+    };
+
+    document.addEventListener("pointerleave", resetHeroTilt);
 
     document.addEventListener("pointermove", (e) => {
         lastClientX = e.clientX;
@@ -148,13 +162,33 @@ function setupSpatialInteractions() {
 
             if (prefersReducedMotion) return;
 
-            // 2. Subtle Live Environment Depth Parallax
+            // 2. Smooth 3D Floating Tilt for the Daily Hero Banner
+            const heroEl = lastTargetEl && typeof lastTargetEl.closest === "function"
+                ? lastTargetEl.closest(".daily-hero")
+                : null;
+
+            if (heroEl) {
+                const rect = heroEl.getBoundingClientRect();
+                const px = (lastClientX - rect.left) / Math.max(1, rect.width) - 0.5;
+                const py = (lastClientY - rect.top) / Math.max(1, rect.height) - 0.5;
+                heroEl.style.setProperty("--hero-rx", `${(-py * 6.5).toFixed(2)}deg`);
+                heroEl.style.setProperty("--hero-ry", `${(px * 8.5).toFixed(2)}deg`);
+                if (activeTiltHero && activeTiltHero !== heroEl) {
+                    activeTiltHero.style.setProperty("--hero-rx", "0deg");
+                    activeTiltHero.style.setProperty("--hero-ry", "0deg");
+                }
+                activeTiltHero = heroEl;
+            } else if (activeTiltHero) {
+                resetHeroTilt();
+            }
+
+            // 3. Subtle Live Environment Depth Parallax
             const normX = (lastClientX / Math.max(1, window.innerWidth)) - 0.5;
             const normY = (lastClientY / Math.max(1, window.innerHeight)) - 0.5;
             document.documentElement.style.setProperty("--env-x", `${(-normX * 20).toFixed(1)}px`);
             document.documentElement.style.setProperty("--env-y", `${(-normY * 14).toFixed(1)}px`);
 
-            // 3. Luma Mascot Live Eye-Tracking
+            // 4. Luma Mascot Live Eye-Tracking
             document.querySelectorAll(".luma-mascot").forEach((mascot) => {
                 if (mascot.offsetParent === null) return;
                 const rect = mascot.getBoundingClientRect();
@@ -174,7 +208,7 @@ function setupSpatialInteractions() {
 function triggerLumaCelebration(el, showSpeech = false) {
     if (!el) return;
     el.classList.remove("luma-happy-jump", "luma-wink");
-    void el.offsetWidth; // Force reflow for clean repeat taps
+    void el.offsetWidth;
     el.classList.add("luma-happy-jump", "luma-wink");
 
     const rect = el.getBoundingClientRect();
@@ -204,7 +238,7 @@ function setupLumaMascot() {
 }
 
 // ============================================================================
-// 3. HOVER-EXPAND LEFT ORB RAIL, MOBILE DOCK & NAVIGATION CUSTOMIZATION
+// 3. PINNED HOVER-EXPAND LEFT ORB RAIL, MOBILE DOCK & NAVIGATION
 // ============================================================================
 
 function setupSidebarAndNav() {
@@ -221,7 +255,6 @@ function setupSidebarAndNav() {
     document.getElementById("mobile-sidebar-close-btn")?.addEventListener("click", closeMobileSidebar);
     backdrop?.addEventListener("click", closeMobileSidebar);
 
-    // Spatial Orb Rail buttons (blur on click so hover-expand cleanly closes when mouse leaves)
     document.querySelectorAll("#sidebar-nav .nav-item").forEach((btn) => {
         btn.addEventListener("click", () => {
             btn.blur();
@@ -229,7 +262,6 @@ function setupSidebarAndNav() {
         });
     });
 
-    // Mobile bottom dock buttons
     document.querySelectorAll("#mobile-bottom-nav .mobile-nav-item").forEach((btn) => {
         btn.addEventListener("click", () => goToView(btn.dataset.view));
     });
@@ -246,7 +278,6 @@ function setupSidebarAndNav() {
         openHouseholdSettingsModal();
     });
 
-    // Bottom window grab-bar pill scrolls smoothly back to top
     document.getElementById("window-grab-pill")?.addEventListener("click", () => {
         window.scrollTo({ top: 0, behavior: "smooth" });
     });
@@ -286,20 +317,22 @@ function syncUserAvatarBadge() {
     const badge = document.getElementById("user-avatar-badge");
     if (!badge) return;
     const active = getProfileById(state.activeProfileId) || getPrimaryProfile();
-    if (active?.photoUrl) {
-        badge.innerHTML = `<img src="${escapeHtml(active.photoUrl)}" alt="${escapeHtml(active.name || "User")}" class="w-full h-full object-cover rounded-full">`;
-    } else {
-        badge.textContent = active?.avatar || "🐻";
-    }
+    badge.innerHTML = renderAnimatedAvatar(active?.avatar, {
+        size: "sm",
+        photoUrl: active?.photoUrl || "",
+        name: active?.name || state.user?.displayName || "Profile",
+        interactive: false,
+        className: "!border-0 !shadow-none"
+    });
 }
 
 export function syncProfileDropdown() {
     const select = document.getElementById("global-profile-select");
     if (!select) return;
 
-    const options = [`<option value="all">🏡 All Household</option>`];
+    const options = [`<option value="all">All Household</option>`];
     state.profiles.forEach((p) => {
-        options.push(`<option value="${escapeHtml(p.id)}">${escapeHtml(p.avatar || "🐻")} ${escapeHtml(p.name)}</option>`);
+        options.push(`<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`);
     });
     select.innerHTML = options.join("");
     select.value = state.activeProfileId || "all";
@@ -308,10 +341,10 @@ export function syncProfileDropdown() {
 export function renderProfileSelectOptions(selectedId = "all", includeAll = true) {
     const opts = [];
     if (includeAll) {
-        opts.push(`<option value="all" ${selectedId === "all" ? "selected" : ""}>🏡 All Household / Shared</option>`);
+        opts.push(`<option value="all" ${selectedId === "all" ? "selected" : ""}>All Household / Shared</option>`);
     }
     state.profiles.forEach((p) => {
-        opts.push(`<option value="${escapeHtml(p.id)}" ${selectedId === p.id ? "selected" : ""}>${escapeHtml(p.avatar || "🐻")} ${escapeHtml(p.name)}</option>`);
+        opts.push(`<option value="${escapeHtml(p.id)}" ${selectedId === p.id ? "selected" : ""}>${escapeHtml(p.name)}</option>`);
     });
     return opts.join("");
 }
@@ -1458,9 +1491,16 @@ export function openHouseholdSettingsModal() {
                     return `
                         <div class="subtle-card p-3.5 space-y-2.5" data-member-uid="${escapeHtml(uid)}">
                             <div class="flex items-center justify-between gap-2">
-                                <div>
-                                    <p class="text-sm font-bold">${escapeHtml(display)} ${isSelfRow ? '<span class="text-xs muted-text">(You)</span>' : ""}</p>
-                                    <p class="text-[11px] muted-text">${isOwnerRow ? "Household Owner" : `Role: ${role}`}</p>
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    ${renderAnimatedAvatar(linkedProfile?.avatar, {
+                                        size: "sm",
+                                        photoUrl: linkedProfile?.photoUrl || "",
+                                        name: display
+                                    })}
+                                    <div class="min-w-0">
+                                        <p class="text-sm font-bold truncate">${escapeHtml(display)} ${isSelfRow ? '<span class="text-xs muted-text">(You)</span>' : ""}</p>
+                                        <p class="text-[11px] muted-text">${isOwnerRow ? "Household Owner" : `Role: ${role}`}</p>
+                                    </div>
                                 </div>
                                 ${canAdmin && !isOwnerRow ? `
                                     <button type="button" class="hh-remove-member-btn btn-danger px-3 py-1 rounded-full text-xs font-semibold">Remove</button>
