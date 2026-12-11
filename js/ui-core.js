@@ -1,6 +1,6 @@
 // ============================================================================
-// LumaLife — Spatial Core UI Shell, 3D Hero Tilt, Animated Avatars & Modals
-// Pinned Hover-Expand Orb Rail • Animated SVG Avatars • Gaze Glow Engine
+// LumaLife — Spatial Core UI Shell, Click-Safe 3D Hero Tilt & Animated Avatars
+// Pinned Hover-Expand Orb Rail • Chibi SVG Avatars • Gaze Glow Engine
 // ============================================================================
 
 import {
@@ -75,7 +75,7 @@ export function initUICore(onNavigate) {
     setupLumaMascot();
     startLiveClock();
 
-    // Keep shell badges, animated avatar, profile dropdown, household name & open drawers live-synced
+    // Keep shell badges, Chibi avatar, profile dropdown, household name & open drawers live-synced
     subscribeState((changedKey) => {
         if (["profiles", "activeProfileId", "reset"].includes(changedKey)) {
             syncProfileDropdown();
@@ -116,7 +116,7 @@ function goToView(viewId) {
 }
 
 // ============================================================================
-// 2. GAZE GLOW, 3D FLOATING HERO TILT, PARALLAX & LUMA MASCOT ENGINE
+// 2. GAZE GLOW, CLICK-SAFE 3D FLOATING HERO TILT, PARALLAX & LUMA MASCOT
 // ============================================================================
 
 function setupSpatialInteractions() {
@@ -125,19 +125,35 @@ function setupSpatialInteractions() {
 
     const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     let rafPending = false;
+    let isPointerDown = false;
     let lastClientX = window.innerWidth / 2;
     let lastClientY = window.innerHeight / 2;
     let lastTargetEl = null;
     let activeTiltHero = null;
 
-    const resetHeroTilt = () => {
-        if (!activeTiltHero) return;
-        activeTiltHero.style.setProperty("--hero-rx", "0deg");
-        activeTiltHero.style.setProperty("--hero-ry", "0deg");
-        activeTiltHero = null;
+    const clearHeroTilt = (el = activeTiltHero) => {
+        if (!el) return;
+        el.style.setProperty("--hero-rx", "0deg");
+        el.style.setProperty("--hero-ry", "0deg");
+        if (el === activeTiltHero) activeTiltHero = null;
     };
 
-    document.addEventListener("pointerleave", resetHeroTilt);
+    // Freeze & flatten tilt during pointer press so click targets stay 100% rock-steady
+    document.addEventListener("pointerdown", () => {
+        isPointerDown = true;
+        if (activeTiltHero) clearHeroTilt(activeTiltHero);
+    }, { passive: true });
+
+    const releasePointer = () => {
+        isPointerDown = false;
+    };
+    window.addEventListener("pointerup", releasePointer, { passive: true });
+    window.addEventListener("pointercancel", releasePointer, { passive: true });
+    window.addEventListener("blur", () => {
+        isPointerDown = false;
+        clearHeroTilt();
+    });
+    document.addEventListener("pointerleave", () => clearHeroTilt());
 
     document.addEventListener("pointermove", (e) => {
         lastClientX = e.clientX;
@@ -150,8 +166,10 @@ function setupSpatialInteractions() {
         requestAnimationFrame(() => {
             rafPending = false;
 
+            const canClosest = lastTargetEl && typeof lastTargetEl.closest === "function";
+
             // 1. Gaze Back-Glow: track pointer locally on glass cards & orb buttons
-            if (lastTargetEl && typeof lastTargetEl.closest === "function") {
+            if (canClosest) {
                 const gazeEl = lastTargetEl.closest(".gaze-target, .surface-card");
                 if (gazeEl) {
                     const rect = gazeEl.getBoundingClientRect();
@@ -162,24 +180,37 @@ function setupSpatialInteractions() {
 
             if (prefersReducedMotion) return;
 
-            // 2. Smooth 3D Floating Tilt for the Daily Hero Banner
-            const heroEl = lastTargetEl && typeof lastTargetEl.closest === "function"
-                ? lastTargetEl.closest(".daily-hero")
-                : null;
+            // 2. Click-Safe 3D Floating Tilt for the Daily Hero Banner
+            const heroEl = canClosest ? lastTargetEl.closest(".daily-hero") : null;
+            const isOverInteractiveControl = Boolean(
+                canClosest && lastTargetEl.closest("button, a, input, select, textarea, [data-dash-nav]")
+            );
 
-            if (heroEl) {
-                const rect = heroEl.getBoundingClientRect();
-                const px = (lastClientX - rect.left) / Math.max(1, rect.width) - 0.5;
-                const py = (lastClientY - rect.top) / Math.max(1, rect.height) - 0.5;
-                heroEl.style.setProperty("--hero-rx", `${(-py * 6.5).toFixed(2)}deg`);
-                heroEl.style.setProperty("--hero-ry", `${(px * 8.5).toFixed(2)}deg`);
+            if (heroEl && !isPointerDown) {
+                // Once entrance lock (.no-view-anim) is active, release .hero-animate-in so 3D hover tilt stays live
+                const mount = document.getElementById("main-view-container");
+                if (mount?.classList.contains("no-view-anim") && heroEl.classList.contains("hero-animate-in")) {
+                    heroEl.classList.remove("hero-animate-in");
+                }
+
                 if (activeTiltHero && activeTiltHero !== heroEl) {
-                    activeTiltHero.style.setProperty("--hero-rx", "0deg");
-                    activeTiltHero.style.setProperty("--hero-ry", "0deg");
+                    clearHeroTilt(activeTiltHero);
+                }
+
+                if (isOverInteractiveControl) {
+                    // Settle cleanly flat when hovering buttons so every tile & control clicks effortlessly
+                    heroEl.style.setProperty("--hero-rx", "0deg");
+                    heroEl.style.setProperty("--hero-ry", "0deg");
+                } else {
+                    const rect = heroEl.getBoundingClientRect();
+                    const px = (lastClientX - rect.left) / Math.max(1, rect.width) - 0.5;
+                    const py = (lastClientY - rect.top) / Math.max(1, rect.height) - 0.5;
+                    heroEl.style.setProperty("--hero-rx", `${(-py * 3.4).toFixed(2)}deg`);
+                    heroEl.style.setProperty("--hero-ry", `${(px * 4.4).toFixed(2)}deg`);
                 }
                 activeTiltHero = heroEl;
             } else if (activeTiltHero) {
-                resetHeroTilt();
+                clearHeroTilt(activeTiltHero);
             }
 
             // 3. Subtle Live Environment Depth Parallax

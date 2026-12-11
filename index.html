@@ -183,7 +183,7 @@
     </section>
 
     <!-- =======================================================================
-         MAIN SPATIAL APPLICATION STAGE (Fixed Left Orb Rail + Floating Window)
+         MAIN SPATIAL APPLICATION STAGE (Pinned Left Orb Rail + Centered Window)
     ======================================================================== -->
     <div id="main-app" class="hidden min-h-screen spatial-stage relative z-10">
 
@@ -191,7 +191,7 @@
         <div id="sidebar-backdrop" class="fixed inset-0 bg-black/45 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
         <!-- ===================================================================
-             PINNED FLOATING LEFT "TAB BAR" ORB RAIL (Stays Fixed on Scroll)
+             PINNED FLOATING LEFT "TAB BAR" ORB RAIL (Stays Fixed on Far Left)
         ==================================================================== -->
         <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed top-0 lg:top-6 left-0 lg:left-6 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
 
@@ -310,10 +310,10 @@
         </aside>
 
         <!-- ===================================================================
-             FLOATING MAIN SPATIAL GLASS WINDOW (Flush Top-to-Bento Alignment)
+             CENTERED FLOATING SPATIAL GLASS WINDOW (Flush Top Bar + Hero + Bento)
         ==================================================================== -->
-        <div class="spatial-window-wrapper flex-1 flex flex-col min-w-0">
-            <div class="spatial-window flex-1 flex flex-col min-w-0">
+        <div class="spatial-window-wrapper flex-1 flex flex-col items-center min-w-0">
+            <div class="spatial-window w-full max-w-[1220px] flex-1 flex flex-col min-w-0">
 
                 <!-- Floating Top Glass Ornament Bar -->
                 <header id="app-topbar" class="app-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b app-border">
@@ -351,7 +351,7 @@
                         <div id="universal-search-results" class="hidden absolute top-full left-0 right-0 mt-2.5 spatial-popover rounded-3xl p-2 z-50 max-h-96 overflow-y-auto custom-scroll"></div>
                     </div>
 
-                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Animated Avatar Chip -->
+                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Animated Chibi Chip -->
                     <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
                         <div id="topbar-clock" class="hidden xl:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full spatial-pill text-xs font-mono font-bold" title="Local Time">
                             <span>🕒</span>
@@ -386,7 +386,7 @@
                         <div class="relative">
                             <button id="user-menu-btn" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full user-chip gaze-target transition-all" aria-label="Account Menu">
                                 <span id="user-avatar-badge" class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 shadow-sm border border-white/60">
-                                    <!-- Animated SVG character avatar renders here via js/avatars.js -->
+                                    <!-- Animated Chibi SVG character avatar renders here via js/avatars.js -->
                                 </span>
                                 <span id="user-name" class="hidden md:inline text-xs font-bold max-w-[90px] truncate">Guest</span>
                             </button>
@@ -412,7 +412,7 @@
                     </div>
                 </header>
 
-                <!-- Active Spatial Bento Module Mount (Flush Left & Right with Top Bar) -->
+                <!-- Active Spatial Bento Module Mount (Exact Flush Alignment with Top Bar & Hero) -->
                 <main id="main-view-container" class="flex-1 px-4 sm:px-6 py-5 sm:py-6 pb-24 lg:pb-8 w-full">
                     <!-- Active module view renders dynamically here -->
                 </main>

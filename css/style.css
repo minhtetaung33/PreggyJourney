@@ -1,7 +1,7 @@
 /* ============================================================================
    LumaLife — Native visionOS Spatial Glassmorphic Design System
-   Pinned Left Rail • Ultra-Clear Glass • Floating 3D 21:9 Daily Heroes
-   Playful 3D Weather & Expandable 7-Day Forecast • Live Animated SVG Avatars
+   Centered Flush Window • Pinned Left Rail • Click-Safe 3D 21:9 Daily Heroes
+   Kawaii 3D Animated Weather & 7-Day Forecast • Live Chibi SVG Avatars
    ============================================================================ */
 
 /* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
@@ -429,7 +429,7 @@ body.loaded #page-load-overlay {
     transform: translateX(-50%) translateY(2px) scale(1.06);
 }
 
-/* --- 7B. CUTE LIVE-ANIMATED SVG CHARACTER AVATARS (NO EMOJIS) --- */
+/* --- 7B. LIVE-ANIMATED CHIBI / KAWAII CHARACTER AVATARS --- */
 .cute-avatar {
     display: inline-flex;
     align-items: center;
@@ -503,7 +503,6 @@ body.loaded #page-load-overlay {
     50%      { transform: scale(1.18) rotate(24deg); opacity: 1; }
 }
 
-/* Interactive Avatar Picker Tile in People Module */
 .avatar-choice-btn {
     display: flex;
     flex-direction: column;
@@ -529,11 +528,16 @@ body.loaded #page-load-overlay {
     box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
-/* --- 8. SPATIAL STAGE, FLOATING WINDOW & PINNED LAYOUT (NO PERSPECTIVE HERE!) --- */
+/* --- 8. SPATIAL STAGE, CENTERED MAIN WINDOW & PINNED LAYOUT --- */
 /* IMPORTANT: Keeping perspective OFF .spatial-stage guarantees #app-sidebar stays strictly fixed on scroll */
 .spatial-stage {
     display: flex;
+    width: 100%;
     padding: 0;
+}
+
+.spatial-window-wrapper {
+    width: 100%;
 }
 
 @media (min-width: 1024px) {
@@ -541,14 +545,21 @@ body.loaded #page-load-overlay {
         padding: 1.5rem 1.5rem 1.25rem 1.5rem;
     }
 
+    /* Reserves left rail space and centers the entire floating window cleanly in the middle */
     .spatial-window-wrapper {
-        margin-left: calc(var(--rail-collapsed-width) + 1.15rem);
+        padding-left: calc(var(--rail-collapsed-width) + 1.25rem);
+        padding-right: 0.25rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
     }
 }
 
-/* Main Floating Spatial Glass Window (Higher Transparency) */
+/* Main Floating Spatial Glass Window (Centered, Flush Top Bar + Hero + Bento) */
 .spatial-window {
     position: relative;
+    width: 100%;
+    margin-inline: auto;
     background: var(--glass-window-bg);
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
@@ -853,6 +864,7 @@ body.loaded #page-load-overlay {
     transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.28s var(--spring);
 }
 
+/* Gaze Glow (explicitly skips .daily-hero children so hero layering stays 100% click-safe) */
 .gaze-target {
     position: relative;
     overflow: hidden;
@@ -878,7 +890,7 @@ body.loaded #page-load-overlay {
     opacity: 1;
 }
 
-.gaze-target > * {
+.gaze-target:not(.daily-hero) > * {
     position: relative;
     z-index: 2;
 }
@@ -1290,72 +1302,72 @@ html[data-mode="dark"] .topbar-select option {
     box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular-top);
 }
 
-/* --- 16. FLOATING 3D FULL-VIEW HERO BANNER (21:9 FULL BACKGROUND, ZERO-FLASH) --- */
+/* --- 16. FLOATING 3D FULL-WIDTH 21:9 HERO BANNER (CLICK-SAFE & FLUSH) --- */
 .hero-stage-perspective {
-    perspective: 1450px;
+    width: 100%;
     position: relative;
 }
 
 .daily-hero {
     position: relative;
+    width: 100%;
     border-radius: 32px;
     padding: 1.5rem 1.85rem;
-    min-height: 290px;
+    min-height: 310px;
     overflow: hidden;
-    /* Frameless floating 3D look — no outer white box border */
     border: none;
     box-shadow:
         0 30px 70px -18px rgba(15, 23, 42, 0.44),
         0 12px 26px -10px rgba(15, 23, 42, 0.26);
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    transform-style: preserve-3d;
-    transform: rotateX(var(--hero-rx, 0deg)) rotateY(var(--hero-ry, 0deg)) translateY(var(--hero-lift, 0px));
-    transition: transform 0.35s var(--smooth), box-shadow 0.35s ease;
+    justify-content: space-between;
+    /* Click-safe 3D tilt (no preserve-3d/translateZ flattening conflict with overflow:hidden) */
+    transform: perspective(1400px) rotateX(var(--hero-rx, 0deg)) rotateY(var(--hero-ry, 0deg)) translateY(var(--hero-lift, 0px));
+    transition: transform 0.32s var(--smooth), box-shadow 0.32s ease;
     will-change: transform;
 }
 
-/* Exact 21:9 match on desktop so 100% of your generated illustration is visible with zero slicing */
+/* Exact full-width 21:9 aspect ratio on desktop — stays 100% flush with Top Bar & Bento Boxes */
 @media (min-width: 1024px) {
     .daily-hero {
+        width: 100%;
         aspect-ratio: 21 / 9;
-        min-height: 360px;
-        max-height: 520px;
-        padding: 1.75rem 2.25rem;
+        min-height: 370px;
+        padding: 1.75rem 2.25rem 1.85rem;
     }
 }
 
 .daily-hero:hover {
-    --hero-lift: -4px;
+    --hero-lift: -3px;
     box-shadow:
-        0 40px 88px -16px rgba(15, 23, 42, 0.52),
-        0 16px 32px -10px rgba(15, 23, 42, 0.30);
+        0 40px 88px -16px rgba(15, 23, 42, 0.50),
+        0 16px 32px -10px rgba(15, 23, 42, 0.28);
 }
 
 .daily-hero[data-hero-tone="light"] {
     color: #1f1b3a;
-    --hero-sub-color: rgba(31, 27, 58, 0.86);
-    --hero-tile-bg: rgba(255, 255, 255, 0.62);
-    --hero-tile-hover: rgba(255, 255, 255, 0.88);
-    --hero-tile-border: rgba(255, 255, 255, 0.86);
+    --hero-sub-color: rgba(31, 27, 58, 0.88);
+    --hero-tile-bg: rgba(255, 255, 255, 0.68);
+    --hero-tile-hover: rgba(255, 255, 255, 0.92);
+    --hero-tile-border: rgba(255, 255, 255, 0.88);
     --hero-tile-text: #1f1b3a;
-    --hero-switcher-bg: rgba(255, 255, 255, 0.52);
+    --hero-switcher-bg: rgba(255, 255, 255, 0.60);
     --hero-switcher-text: #1f1b3a;
 }
 
 .daily-hero[data-hero-tone="dark"] {
     color: #ffffff;
-    --hero-sub-color: rgba(255, 255, 255, 0.92);
-    --hero-tile-bg: rgba(255, 255, 255, 0.18);
-    --hero-tile-hover: rgba(255, 255, 255, 0.32);
-    --hero-tile-border: rgba(255, 255, 255, 0.44);
+    --hero-sub-color: rgba(255, 255, 255, 0.94);
+    --hero-tile-bg: rgba(255, 255, 255, 0.20);
+    --hero-tile-hover: rgba(255, 255, 255, 0.34);
+    --hero-tile-border: rgba(255, 255, 255, 0.46);
     --hero-tile-text: #ffffff;
-    --hero-switcher-bg: rgba(15, 23, 42, 0.34);
+    --hero-switcher-bg: rgba(15, 23, 42, 0.38);
     --hero-switcher-text: #ffffff;
 }
 
-/* Full-frame 21:9 illustration with subtle breathing 3D depth & synchronized reveal */
+/* Full-frame 21:9 illustration (zero-flash load) */
 .hero-custom-art {
     position: absolute;
     inset: 0;
@@ -1366,7 +1378,7 @@ html[data-mode="dark"] .topbar-select option {
     pointer-events: none;
     z-index: 0;
     opacity: 0;
-    transform: scale(1.035);
+    transform: scale(1.03);
     transition: opacity 0.45s var(--smooth), transform 0.8s var(--smooth);
 }
 
@@ -1378,10 +1390,10 @@ html[data-mode="dark"] .topbar-select option {
 
 @keyframes heroArtFloat {
     0%   { transform: scale(1.01) translate3d(0, 0, 0); }
-    100% { transform: scale(1.045) translate3d(-6px, -4px, 0); }
+    100% { transform: scale(1.04) translate3d(-5px, -3px, 0); }
 }
 
-/* Keep SVG fallback hidden until an image explicitly fails (eliminates SVG-before-PNG flash!) */
+/* Keep SVG fallback hidden until an image fails (zero SVG-before-PNG flash) */
 .hero-scene-art {
     display: none;
     position: absolute;
@@ -1395,13 +1407,7 @@ html[data-mode="dark"] .topbar-select option {
     display: block;
 }
 
-/* Foreground content lifts forward on the 3D Z-axis */
-.hero-float-layer {
-    transform: translateZ(26px);
-    transform-style: preserve-3d;
-}
-
-/* Ambient Animated Particle Layer */
+/* Ambient Animated Particle Layer (strictly non-blocking) */
 .hero-particles {
     position: absolute;
     inset: 0;
@@ -1416,39 +1422,64 @@ html[data-mode="dark"] .topbar-select option {
     will-change: transform, opacity;
 }
 
+/* Hero Top-Right Controls & Interactive Foreground Layer */
+.hero-top-controls {
+    position: absolute;
+    top: 0.9rem;
+    right: 1rem;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    pointer-events: auto;
+}
+
+.hero-foreground {
+    position: relative;
+    z-index: 20;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 1.25rem;
+    pointer-events: auto;
+}
+
 /* Hero Typography */
 .hero-script-title {
     font-family: var(--font-script);
-    font-size: clamp(2rem, 3.5vw, 3.1rem);
-    line-height: 1.16;
+    font-size: clamp(2.05rem, 3.4vw, 3.15rem);
+    line-height: 1.15;
     font-weight: 400;
     letter-spacing: 0.01em;
-    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.24);
 }
 
 .daily-hero[data-hero-tone="light"] .hero-script-title {
-    text-shadow: 0 2px 16px rgba(255, 255, 255, 0.92), 0 0 24px rgba(255, 255, 255, 0.65);
+    text-shadow: 0 2px 16px rgba(255, 255, 255, 0.94), 0 0 26px rgba(255, 255, 255, 0.72);
 }
 
 .hero-tagline {
     color: var(--hero-sub-color);
-    font-size: 0.9rem;
-    font-weight: 600;
-    line-height: 1.45;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+    font-size: 0.88rem;
+    font-weight: 700;
+    line-height: 1.4;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
 }
 
 .daily-hero[data-hero-tone="light"] .hero-tagline {
-    text-shadow: 0 1px 10px rgba(255, 255, 255, 0.90);
+    text-shadow: 0 1px 12px rgba(255, 255, 255, 0.94), 0 0 18px rgba(255, 255, 255, 0.72);
 }
 
-/* 5 Squircle Glass Quick-Action Tiles */
+/* 5 Squircle Glass Quick-Action Tiles (Click-Safe, Anchored along Bottom) */
 .hero-dock-tile {
+    position: relative;
+    z-index: 25;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.25rem;
+    gap: 0.28rem;
     width: 66px;
     height: 66px;
     border-radius: 20px;
@@ -1457,8 +1488,9 @@ html[data-mode="dark"] .topbar-select option {
     -webkit-backdrop-filter: blur(18px) saturate(185%);
     border: 1.5px solid var(--hero-tile-border);
     color: var(--hero-tile-text);
-    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.68);
     cursor: pointer;
+    pointer-events: auto;
     transition: transform 0.34s var(--spring), background-color 0.22s ease, box-shadow 0.25s ease;
 }
 
@@ -1473,7 +1505,7 @@ html[data-mode="dark"] .topbar-select option {
 .hero-dock-tile:hover {
     background: var(--hero-tile-hover);
     transform: translateY(-5px) scale(1.07);
-    box-shadow: 0 18px 36px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    box-shadow: 0 18px 36px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.88);
 }
 
 .hero-dock-tile:active {
@@ -1509,7 +1541,7 @@ html[data-mode="dark"] .topbar-select option {
 }
 
 .hero-switcher-btn:hover {
-    background: rgba(255, 255, 255, 0.30);
+    background: rgba(255, 255, 255, 0.32);
     transform: scale(1.12);
 }
 
@@ -1517,25 +1549,24 @@ html[data-mode="dark"] .topbar-select option {
     transform: scale(0.88);
 }
 
-/* --- 16B. PLAYFUL 3D ANIMATED WEATHER, CLOCK & FRAMELESS 7-DAY FORECAST --- */
+/* --- 16B. PLAYFUL KAWAII 3D ANIMATED WEATHER, CLOCK & 7-DAY LIVE FORECAST --- */
 
-/* Frameless Floating Clock + 3D Weather Cluster (No Box Border) */
 .weather-float-panel {
     position: relative;
-    padding: 0.5rem 0.65rem;
-    min-width: 230px;
+    z-index: 25;
+    padding: 0.35rem 0.5rem;
+    min-width: 220px;
     text-align: center;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.45rem;
-    transform: translateZ(34px);
+    gap: 0.4rem;
+    pointer-events: auto;
 }
 
-/* Playful Floating Clock Readout */
 .clock-playful-time {
     font-family: var(--font-display);
-    font-size: clamp(1.75rem, 2.5vw, 2.35rem);
+    font-size: clamp(1.7rem, 2.35vw, 2.25rem);
     font-weight: 800;
     letter-spacing: -0.02em;
     line-height: 1;
@@ -1544,7 +1575,7 @@ html[data-mode="dark"] .topbar-select option {
 }
 
 .daily-hero[data-hero-tone="light"] .clock-playful-time {
-    text-shadow: 0 2px 16px rgba(255, 255, 255, 0.94), 0 6px 20px rgba(15, 23, 42, 0.10);
+    text-shadow: 0 2px 16px rgba(255, 255, 255, 0.96), 0 6px 20px rgba(15, 23, 42, 0.10);
 }
 
 @keyframes clockFloatBreath {
@@ -1552,189 +1583,107 @@ html[data-mode="dark"] .topbar-select option {
     50%      { transform: translateY(-2.5px); }
 }
 
-/* 3D Weather Sculpture Stage */
-.weather-3d-stage {
+/* Cute Kawaii 3D Weather SVG Character Stage */
+.kw-weather-stage {
     position: relative;
-    width: 74px;
-    height: 64px;
-    display: flex;
+    width: 84px;
+    height: 76px;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    perspective: 400px;
     flex-shrink: 0;
-    filter: drop-shadow(0 12px 18px rgba(15, 23, 42, 0.24));
-    animation: w3dHoverBob 4.2s ease-in-out infinite;
+    filter: drop-shadow(0 12px 18px rgba(15, 23, 42, 0.25));
+    animation: kwWeatherFloat 4.2s ease-in-out infinite;
 }
 
-@keyframes w3dHoverBob {
-    0%, 100% { transform: translateY(0px) rotateY(-5deg); }
-    50%      { transform: translateY(-6px) rotateY(6deg); }
+@keyframes kwWeatherFloat {
+    0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+    50%      { transform: translateY(-6px) rotate(2deg); }
 }
 
-/* 3D Glossy Sun Orb + Rotating Rays */
-.w3d-sun {
-    position: relative;
-    width: 42px;
-    height: 42px;
-    border-radius: 9999px;
-    background: radial-gradient(circle at 30% 28%, #fef9c3 0%, #fde047 38%, #f59e0b 82%, #ea580c 100%);
-    box-shadow: 0 0 28px rgba(253, 224, 71, 0.85), inset -4px -5px 10px rgba(234, 88, 12, 0.45);
+.kw-sun-rays {
+    transform-origin: 50px 50px;
+    animation: kwSpinSlow 18s linear infinite;
 }
 
-.w3d-sun-rays {
-    position: absolute;
-    inset: -11px;
-    border-radius: 9999px;
-    background: repeating-conic-gradient(from 0deg, rgba(254, 240, 138, 0.75) 0deg 14deg, transparent 14deg 36deg);
-    -webkit-mask-image: radial-gradient(circle, transparent 54%, black 58%, transparent 100%);
-    mask-image: radial-gradient(circle, transparent 54%, black 58%, transparent 100%);
-    animation: w3dSpinSlow 16s linear infinite;
-}
-
-@keyframes w3dSpinSlow {
+@keyframes kwSpinSlow {
     from { transform: rotate(0deg); }
     to   { transform: rotate(360deg); }
 }
 
-/* 3D Fluffy Puffy Cloud */
-.w3d-cloud {
-    position: relative;
-    width: 56px;
-    height: 24px;
-    border-radius: 9999px;
-    background: linear-gradient(180deg, #ffffff 0%, #e0f2fe 65%, #cbd5e1 100%);
-    box-shadow: 0 8px 16px rgba(15, 23, 42, 0.22), inset 0 3px 6px rgba(255, 255, 255, 0.95);
-    animation: w3dCloudDrift 4.8s ease-in-out infinite alternate;
+.kw-moon-rock {
+    transform-origin: 50px 50px;
+    animation: kwMoonRock 4.6s ease-in-out infinite alternate;
 }
 
-.w3d-cloud::before,
-.w3d-cloud::after {
-    content: '';
-    position: absolute;
-    border-radius: 9999px;
-    background: radial-gradient(circle at 35% 28%, #ffffff 0%, #e2e8f0 100%);
+@keyframes kwMoonRock {
+    0%   { transform: rotate(-6deg) translateY(0px); }
+    100% { transform: rotate(6deg) translateY(-3px); }
 }
 
-.w3d-cloud::before {
-    width: 28px;
-    height: 28px;
-    top: -14px;
-    left: 8px;
+.kw-cloud-bob {
+    transform-origin: 50px 60px;
+    animation: kwCloudBob 3.8s ease-in-out infinite alternate;
 }
 
-.w3d-cloud::after {
-    width: 22px;
-    height: 22px;
-    top: -10px;
-    right: 9px;
+@keyframes kwCloudBob {
+    0%   { transform: translateX(-2px) translateY(0px); }
+    100% { transform: translateX(3px) translateY(-3px); }
 }
 
-@keyframes w3dCloudDrift {
-    0%   { transform: translateX(-2px); }
-    100% { transform: translateX(3px); }
+.kw-eyes {
+    transform-origin: center;
+    animation: kwBlink 5s ease-in-out infinite;
 }
 
-/* 3D Night Moon + Twinkling Stars */
-.w3d-moon {
-    position: relative;
-    width: 40px;
-    height: 40px;
-    border-radius: 9999px;
-    background: radial-gradient(circle at 30% 30%, #fef9c3 0%, #fde047 58%, #f59e0b 100%);
-    box-shadow: 0 0 26px rgba(254, 240, 138, 0.78);
-    overflow: hidden;
+@keyframes kwBlink {
+    0%, 44%, 48%, 90%, 94%, 100% { transform: scaleY(1); }
+    46%, 92%                       { transform: scaleY(0.14); }
 }
 
-.w3d-moon::after {
-    content: '';
-    position: absolute;
-    width: 34px;
-    height: 34px;
-    border-radius: 9999px;
-    background: #312e81;
-    top: -6px;
-    right: -10px;
-    opacity: 0.78;
-}
-
-.w3d-star {
-    position: absolute;
-    color: #fef08a;
-    font-size: 13px;
-    text-shadow: 0 0 8px #fef08a;
+.kw-star {
+    transform-origin: center;
     animation: heroParticleTwinkle 2.4s ease-in-out infinite;
 }
 
-/* 3D Animated Rain Drops */
-.w3d-rain {
-    position: absolute;
-    bottom: -2px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 8px;
+.kw-zzz {
+    animation: kwZzzFloat 3.2s ease-in-out infinite;
 }
 
-.w3d-drop {
-    width: 5px;
-    height: 11px;
-    border-radius: 9999px;
-    background: linear-gradient(180deg, #bae6fd, #0ea5e9);
-    box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
-    animation: w3dDropFall 1.05s linear infinite;
+@keyframes kwZzzFloat {
+    0%   { transform: translate(0, 2px) scale(0.8); opacity: 0; }
+    35%  { opacity: 0.95; }
+    100% { transform: translate(6px, -10px) scale(1.1); opacity: 0; }
 }
 
-.w3d-drop:nth-child(2) { animation-delay: 0.32s; }
-.w3d-drop:nth-child(3) { animation-delay: 0.65s; }
+.kw-rain-drop {
+    animation: kwDropFall 1.15s linear infinite;
+}
 
-@keyframes w3dDropFall {
-    0%   { transform: translateY(-4px) scaleY(0.8); opacity: 0; }
+@keyframes kwDropFall {
+    0%   { transform: translateY(-4px); opacity: 0; }
     25%  { opacity: 1; }
-    100% { transform: translateY(15px) scaleY(1.15); opacity: 0; }
+    100% { transform: translateY(15px); opacity: 0; }
 }
 
-/* 3D Animated Snowflakes */
-.w3d-snow {
-    position: absolute;
-    bottom: -4px;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    gap: 9px;
+.kw-snow-flake {
+    animation: kwSnowDrift 2.1s ease-in-out infinite;
 }
 
-.w3d-flake {
-    width: 7px;
-    height: 7px;
-    border-radius: 9999px;
-    background: #ffffff;
-    box-shadow: 0 0 10px #bae6fd;
-    animation: w3dSnowDrift 1.8s ease-in-out infinite;
-}
-
-.w3d-flake:nth-child(2) { animation-delay: 0.55s; }
-.w3d-flake:nth-child(3) { animation-delay: 1.1s; }
-
-@keyframes w3dSnowDrift {
-    0%   { transform: translate(0, -4px) scale(0.7); opacity: 0; }
+@keyframes kwSnowDrift {
+    0%   { transform: translate(0, -4px) rotate(0deg); opacity: 0; }
     30%  { opacity: 1; }
-    100% { transform: translate(5px, 16px) scale(1.1); opacity: 0; }
+    100% { transform: translate(5px, 16px) rotate(120deg); opacity: 0; }
 }
 
-/* 3D Lightning Bolt */
-.w3d-bolt {
-    position: absolute;
-    bottom: -4px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 18px;
-    filter: drop-shadow(0 0 10px #fde047);
-    animation: w3dBoltFlash 2.2s ease-in-out infinite;
+.kw-lightning {
+    transform-origin: 50px 76px;
+    animation: kwBoltFlash 2.2s ease-in-out infinite;
 }
 
-@keyframes w3dBoltFlash {
-    0%, 72%, 100% { opacity: 0.25; transform: translateX(-50%) scale(0.9); }
-    78%, 86%      { opacity: 1; transform: translateX(-50%) scale(1.18); }
+@keyframes kwBoltFlash {
+    0%, 70%, 100% { opacity: 0.35; transform: scale(0.92); }
+    78%, 86%      { opacity: 1; transform: scale(1.15); }
 }
 
 /* 7-Day Forecast Button */
@@ -1765,7 +1714,7 @@ html[data-mode="dark"] .topbar-select option {
     transform: scale(0.93);
 }
 
-/* Smooth Frameless Expandable 7-Day Live Weather Strip (No Outer Box!) */
+/* Smooth Frameless Expandable 7-Day Live Weather Strip */
 .weather-forecast-drawer {
     display: grid;
     grid-template-rows: 0fr;
@@ -1787,7 +1736,6 @@ html[data-mode="dark"] .topbar-select option {
     overflow: hidden;
 }
 
-/* Floating Live-Atmosphere 7-Day Ribbon (No heavy box/border — pure glowing atmospheric veil) */
 .weather-forecast-live-strip {
     position: relative;
     border-radius: 28px;
@@ -1806,7 +1754,6 @@ html[data-mode="dark"] .topbar-select option {
 .weather-live-bg-snowy  { background: linear-gradient(125deg, rgba(2, 132, 199, 0.44), rgba(125, 211, 252, 0.48), rgba(224, 242, 254, 0.40)); color: #0f172a; }
 .weather-live-bg-night  { background: linear-gradient(125deg, rgba(30, 27, 75, 0.62), rgba(67, 56, 202, 0.44), rgba(109, 40, 217, 0.46)); }
 
-/* Live animated rain/snow/sunbeams inside the expanded 7-Day weather horizon */
 .weather-live-fx {
     position: absolute;
     inset: 0;
@@ -1839,7 +1786,6 @@ html[data-mode="dark"] .topbar-select option {
     animation: envLightDrift 10s ease-in-out infinite alternate;
 }
 
-/* Individual Floating Day Chips inside 7-Day Forecast */
 .weather-day-pill {
     position: relative;
     z-index: 2;

@@ -1,7 +1,7 @@
 // ============================================================================
-// LumaLife — Spatial Home Dashboard (Floating 3D Daily Heroes + 3D Weather)
-// 10 Auto-Daily Full-View Heroes • Playful 3D Weather & 7-Day Live Forecast
-// Animated SVG Family Avatars • Slow Staggered Box-by-Box Bento Arrival
+// LumaLife — Spatial Home Dashboard (Click-Safe 3D Heroes + Kawaii 3D Weather)
+// 10 Auto-Daily Full-View Heroes • Kawaii 3D Weather & 7-Day Live Forecast
+// Animated Chibi Avatars • Slow Staggered Box-by-Box Bento Arrival
 // ============================================================================
 
 import {
@@ -63,6 +63,7 @@ let isFetchingWeather = false;
 let lastWeatherFetchKey = "";
 let heroPreviewIndex = null; // null = Auto-Daily (dayOfYear % 10), 0–9 = temporary preview
 let isForecastExpanded = false;
+let weatherSvgCounter = 0;
 
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
@@ -139,7 +140,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- 1. FLOATING 3D FULL-VIEW DAILY HERO + EXPANDABLE 7-DAY LIVE WEATHER -->
+            <!-- 1. FLOATING 3D FULL-WIDTH DAILY HERO + EXPANDABLE 7-DAY LIVE WEATHER -->
             <div class="hero-stage-perspective">
                 <section
                     id="dash-daily-hero"
@@ -162,23 +163,23 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         ${renderHeroSceneSVG(heroTheme.id)}
                     </div>
 
-                    <!-- Live Ambient Theme Particles -->
+                    <!-- Live Ambient Theme Particles (non-blocking) -->
                     <div class="hero-particles" aria-hidden="true">
                         ${renderHeroParticles(heroTheme.particleType)}
                     </div>
 
-                    <!-- Arrival Specular Glass Sheen -->
+                    <!-- Arrival Specular Glass Sheen (non-blocking) -->
                     <div class="hero-sheen-sweep" aria-hidden="true"></div>
 
                     <!-- Minimal ‹ ↺ › Theme Controls & Optional Alert Pill -->
-                    <div class="absolute top-3.5 right-4 z-20 flex items-center gap-1.5">
+                    <div class="hero-top-controls">
                         ${overdueCount > 0 ? `
-                            <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all">
+                            <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer">
                                 ⚠️ ${overdueCount} Overdue
                             </button>
                         ` : ""}
                         ${alertCount > 0 ? `
-                            <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all" title="View Alerts">
+                            <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all cursor-pointer" title="View Alerts">
                                 <span>🔔 ${alertCount}</span>
                             </button>
                         ` : ""}
@@ -189,53 +190,58 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         </div>
                     </div>
 
-                    <!-- Hero Foreground Content (Leaves Left Artwork Open & Unobstructed) -->
-                    <div class="hero-float-layer relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5 pt-6 sm:pt-4 lg:pt-0">
+                    <!-- Click-Safe Hero Foreground: Top Greeting / Bottom Tagline + 5 Dock Tiles / Right Clock + Kawaii 3D Weather -->
+                    <div class="hero-foreground">
+                        <div class="flex-1 flex flex-col lg:flex-row justify-between gap-5 pt-7 sm:pt-6 lg:pt-1">
 
-                        <!-- Center: Brush-Script Greeting, Tagline & 5 Clickable Glass Tiles -->
-                        <div class="flex-1 min-w-0 lg:pl-[31%] xl:pl-[34%] space-y-3.5">
-                            <div class="space-y-1">
-                                <h1 class="hero-script-title">
-                                    <span id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}">${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}</span>
-                                    <span class="inline-block ml-1 not-italic font-sans text-2xl sm:text-3xl align-middle">${heroTheme.accentIcon}</span>
-                                </h1>
-                                <p class="hero-tagline">
-                                    ${escapeHtml(heroTheme.taglineLine1)}<br class="hidden sm:inline">
-                                    ${escapeHtml(heroTheme.taglineLine2)}
-                                </p>
-                            </div>
-
-                            <!-- 5 Clickable Glassmorphism Squircle Tiles -->
-                            <div class="flex flex-wrap items-center gap-2.5 pt-1">
-                                ${heroTheme.tiles.map((tile, idx) => `
-                                    <button
-                                        type="button"
-                                        data-dash-nav="${escapeHtml(tile.view)}"
-                                        class="hero-dock-tile ${animate ? "hero-tile-pop" : ""}"
-                                        style="--tile-i: ${idx};"
-                                        title="Open ${escapeHtml(tile.label)}"
-                                    >
-                                        <span class="text-2xl leading-none">${tile.icon}</span>
-                                        <span class="text-[11px] font-bold tracking-tight leading-none">${escapeHtml(tile.label)}</span>
-                                    </button>
-                                `).join("")}
-                            </div>
-                        </div>
-
-                        <!-- Right: Frameless Floating Playful Clock + 3D Animated Weather -->
-                        <div class="weather-float-panel ${animate ? "hero-capsule-pop" : ""} flex-shrink-0">
-                            <div class="space-y-1">
-                                <div id="hero-live-clock" class="clock-playful-time whitespace-nowrap">
-                                    ${escapeHtml(timeStr)}
+                            <!-- Center Column: Greeting pinned cleanly at Top, Tagline + 5 Dock Icons anchored at Bottom -->
+                            <div class="flex-1 min-w-0 lg:pl-[31%] xl:pl-[33%] flex flex-col justify-between gap-6">
+                                <!-- Top: Script Greeting (Never overlaps tagline or dock) -->
+                                <div class="pt-1">
+                                    <h1 class="hero-script-title">
+                                        <span id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}">${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}</span>
+                                        <span class="inline-block ml-1 not-italic font-sans text-2xl sm:text-3xl align-middle">${heroTheme.accentIcon}</span>
+                                    </h1>
                                 </div>
-                                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-[11px] font-bold shadow-sm">
-                                    <span>🗓️</span>
-                                    <span>${escapeHtml(shortDateStr)}</span>
+
+                                <!-- Bottom: Tagline + 5 Clickable Glassmorphism Squircle Tiles -->
+                                <div class="mt-auto space-y-2.5">
+                                    <p class="hero-tagline">
+                                        ${escapeHtml(heroTheme.taglineLine1)} ${escapeHtml(heroTheme.taglineLine2)}
+                                    </p>
+
+                                    <div class="flex flex-wrap items-center gap-2.5">
+                                        ${heroTheme.tiles.map((tile, idx) => `
+                                            <button
+                                                type="button"
+                                                data-dash-nav="${escapeHtml(tile.view)}"
+                                                class="hero-dock-tile ${animate ? "hero-tile-pop" : ""}"
+                                                style="--tile-i: ${idx};"
+                                                title="Open ${escapeHtml(tile.label)}"
+                                            >
+                                                <span class="text-2xl leading-none pointer-events-none">${tile.icon}</span>
+                                                <span class="text-[11px] font-bold tracking-tight leading-none pointer-events-none">${escapeHtml(tile.label)}</span>
+                                            </button>
+                                        `).join("")}
+                                    </div>
                                 </div>
                             </div>
 
-                            <div id="dash-weather-card" class="w-full pt-1">
-                                ${renderWeatherCardContent()}
+                            <!-- Right Column: Frameless Floating Playful Clock + Kawaii 3D Animated Weather -->
+                            <div class="weather-float-panel ${animate ? "hero-capsule-pop" : ""} flex-shrink-0 self-center lg:self-center lg:pt-6">
+                                <div class="space-y-1">
+                                    <div id="hero-live-clock" class="clock-playful-time whitespace-nowrap">
+                                        ${escapeHtml(timeStr)}
+                                    </div>
+                                    <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/25 backdrop-blur-md text-[11px] font-bold shadow-sm">
+                                        <span>🗓️</span>
+                                        <span>${escapeHtml(shortDateStr)}</span>
+                                    </div>
+                                </div>
+
+                                <div id="dash-weather-card" class="w-full pt-1">
+                                    ${renderWeatherCardContent()}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -383,7 +389,6 @@ function bindHeroImageLoader(container) {
     img.addEventListener("load", markReady);
     img.addEventListener("error", handleError);
 
-    // Cached images reveal immediately at the same instant as the hero card
     if (img.complete) {
         if (img.naturalWidth > 0) markReady();
         else handleError();
@@ -391,7 +396,7 @@ function bindHeroImageLoader(container) {
 }
 
 // ============================================================================
-// PLAYFUL 3D ANIMATED WEATHER SCULPTURES & EXPANDABLE 7-DAY LIVE FORECAST
+// CUTE LIVE-ANIMATED KAWAII 3D WEATHER SVG CHARACTERS + 7-DAY LIVE FORECAST
 // ============================================================================
 
 function getWeatherSceneKind(code = 0, isDay = 1) {
@@ -404,77 +409,258 @@ function getWeatherSceneKind(code = 0, isDay = 1) {
     return "sunny";
 }
 
-function render3DWeatherSculpture(code = 0, isDay = 1) {
+function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
     const kind = getWeatherSceneKind(code, isDay);
+    const uid = ++weatherSvgCounter;
 
-    if (kind === "sunny") {
-        return `
-            <div class="weather-3d-stage" aria-hidden="true">
-                <div class="w3d-sun"><span class="w3d-sun-rays"></span></div>
-            </div>
-        `;
-    }
-    if (kind === "partly-sunny") {
-        return `
-            <div class="weather-3d-stage" aria-hidden="true">
-                <div class="w3d-sun" style="width:32px;height:32px;position:absolute;top:6px;right:8px;"><span class="w3d-sun-rays"></span></div>
-                <div class="w3d-cloud" style="position:absolute;bottom:8px;left:6px;"></div>
-            </div>
-        `;
-    }
+    // Reusable Cute Kawaii Puffy Cloud SVG fragment
+    const cuteCloud = (gradId, yShift = 0, sleepy = false) => `
+        <g class="kw-cloud-bob" transform="translate(0, ${yShift})">
+            <path d="M25 74 C16 74 11 67 13 59 C14 52 21 48 27 49 C30 39 40 34 50 36 C59 37 66 43 68 50 C75 49 83 54 84 62 C85 69 79 74 71 74 Z" fill="url(#${gradId})" stroke="rgba(255,255,255,0.88)" stroke-width="1.8"/>
+            <ellipse cx="42" cy="44" rx="11" ry="4.5" fill="rgba(255,255,255,0.68)" transform="rotate(-14 42 44)"/>
+            ${sleepy ? `
+                <path d="M35 60 Q39 63.5 43 60 M55 60 Q59 63.5 63 60" fill="none" stroke="#312e81" stroke-width="2.2" stroke-linecap="round"/>
+                <ellipse cx="32" cy="64" rx="4" ry="2.3" fill="#f472b6" opacity="0.58"/>
+                <ellipse cx="66" cy="64" rx="4" ry="2.3" fill="#f472b6" opacity="0.58"/>
+                <path d="M46 64 Q49 67 52 64" fill="none" stroke="#312e81" stroke-width="2" stroke-linecap="round"/>
+            ` : `
+                <g class="kw-eyes">
+                    <circle cx="39" cy="59" r="3.4" fill="#1e1b4b"/>
+                    <circle cx="59" cy="59" r="3.4" fill="#1e1b4b"/>
+                    <circle cx="40.2" cy="57.8" r="1.2" fill="#ffffff"/>
+                    <circle cx="60.2" cy="57.8" r="1.2" fill="#ffffff"/>
+                </g>
+                <ellipse cx="32" cy="63.5" rx="4.2" ry="2.4" fill="#fb7185" opacity="0.58"/>
+                <ellipse cx="66" cy="63.5" rx="4.2" ry="2.4" fill="#fb7185" opacity="0.58"/>
+                <path d="M45.5 62.5 Q49 66.5 52.5 62.5" fill="none" stroke="#1e1b4b" stroke-width="2.1" stroke-linecap="round"/>
+            `}
+        </g>
+    `;
+
+    // 1. CLEAR NIGHT — Unmistakable Twilight Night Halo + Sleepy Smiling Golden Crescent Moon + Twinkling Stars + zZz
     if (kind === "night-clear") {
         return `
-            <div class="weather-3d-stage" aria-hidden="true">
-                <div class="w3d-moon"></div>
-                <span class="w3d-star" style="top:4px;right:10px;animation-delay:0s;">✦</span>
-                <span class="w3d-star" style="bottom:8px;left:8px;font-size:10px;animation-delay:-1.1s;">✦</span>
+            <div class="kw-weather-stage" aria-hidden="true">
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <radialGradient id="kwNightSky_${uid}" cx="45%" cy="42%" r="54%">
+                            <stop offset="0%" stop-color="#4338ca"/>
+                            <stop offset="62%" stop-color="#1e1b4b"/>
+                            <stop offset="100%" stop-color="#0f172a" stop-opacity="0.92"/>
+                        </radialGradient>
+                        <radialGradient id="kwMoonBody_${uid}" cx="30%" cy="28%" r="74%">
+                            <stop offset="0%" stop-color="#fef9c3"/>
+                            <stop offset="52%" stop-color="#fde047"/>
+                            <stop offset="100%" stop-color="#f59e0b"/>
+                        </radialGradient>
+                    </defs>
+                    <!-- Deep Starlit Twilight Medallion so Night always reads clearly on any Hero background -->
+                    <circle cx="50" cy="50" r="41" fill="url(#kwNightSky_${uid})" stroke="rgba(199,210,254,0.68)" stroke-width="2.2"/>
+                    <circle cx="50" cy="50" r="35" fill="none" stroke="rgba(254,240,138,0.22)" stroke-width="1" stroke-dasharray="3 4"/>
+
+                    <!-- Twinkling Night Stars -->
+                    <path class="kw-star" style="animation-delay:0s;" d="M72 24 L74 18 L76 24 L82 26 L76 28 L74 34 L72 28 L66 26 Z" fill="#fef08a"/>
+                    <path class="kw-star" style="animation-delay:-1.2s;" d="M23 28 L24.5 24 L26 28 L30 29.5 L26 31 L24.5 35 L23 31 L19 29.5 Z" fill="#e0e7ff"/>
+                    <circle class="kw-star" style="animation-delay:-0.6s;" cx="77" cy="64" r="2.4" fill="#fde047"/>
+                    <circle class="kw-star" style="animation-delay:-1.8s;" cx="26" cy="72" r="2" fill="#c4b5fd"/>
+
+                    <!-- Cute Rocking Golden Crescent Moon with Sleepy Kawaii Face -->
+                    <g class="kw-moon-rock">
+                        <path d="M59 23 C41 22 25 36 25 54 C25 71 40 83 58 80 C68 78 75 72 79 65 C68 69 55 64 51 52 C47 41 51 30 59 23 Z" fill="url(#kwMoonBody_${uid})" stroke="#fef9c3" stroke-width="1.4"/>
+                        <!-- Sleepy Cute Eye, Rosy Cheek & Gentle Smile -->
+                        <path d="M35 52 Q39 56 43 52" fill="none" stroke="#78350f" stroke-width="2.2" stroke-linecap="round"/>
+                        <ellipse cx="37" cy="59" rx="4.2" ry="2.4" fill="#fb7185" opacity="0.65"/>
+                        <path d="M44 61 Q47.5 64.5 51 61" fill="none" stroke="#78350f" stroke-width="2" stroke-linecap="round"/>
+                    </g>
+
+                    <!-- Floating Cozy zZz -->
+                    <text x="61" y="47" font-size="10" font-weight="800" fill="#e0e7ff" class="kw-zzz" font-family="Plus Jakarta Sans, sans-serif">z</text>
+                    <text x="70" y="40" font-size="8" font-weight="800" fill="#c4b5fd" class="kw-zzz" style="animation-delay:-1.1s;" font-family="Plus Jakarta Sans, sans-serif">z</text>
+                </svg>
             </div>
         `;
     }
+
+    // 2. CLOUDY NIGHT — Twilight Night Halo + Crescent Moon + Cute Sleepy Lavender Cloud
     if (kind === "night-cloudy") {
         return `
-            <div class="weather-3d-stage" aria-hidden="true">
-                <div class="w3d-moon" style="width:30px;height:30px;position:absolute;top:6px;right:10px;"></div>
-                <span class="w3d-star" style="top:4px;left:10px;font-size:11px;">✦</span>
-                <div class="w3d-cloud" style="position:absolute;bottom:8px;left:6px;"></div>
+            <div class="kw-weather-stage" aria-hidden="true">
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <radialGradient id="kwNightSky_${uid}" cx="45%" cy="42%" r="54%">
+                            <stop offset="0%" stop-color="#4338ca"/>
+                            <stop offset="68%" stop-color="#1e1b4b"/>
+                            <stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/>
+                        </radialGradient>
+                        <radialGradient id="kwMoonBody_${uid}" cx="30%" cy="28%" r="74%">
+                            <stop offset="0%" stop-color="#fef9c3"/>
+                            <stop offset="60%" stop-color="#fde047"/>
+                            <stop offset="100%" stop-color="#f59e0b"/>
+                        </radialGradient>
+                        <linearGradient id="kwNCloud_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#f5f3ff"/>
+                            <stop offset="100%" stop-color="#c4b5fd"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="50" cy="48" r="39" fill="url(#kwNightSky_${uid})" stroke="rgba(199,210,254,0.65)" stroke-width="2"/>
+                    <path class="kw-star" d="M23 26 L24.5 21 L26 26 L31 27.5 L26 29 L24.5 34 L23 29 L18 27.5 Z" fill="#fef08a"/>
+                    <circle class="kw-star" style="animation-delay:-1s;" cx="78" cy="24" r="2.2" fill="#e0e7ff"/>
+                    <g class="kw-moon-rock" transform="translate(10, -8) scale(0.74)">
+                        <path d="M62 20 C44 19 29 33 29 50 C29 66 43 78 60 75 C69 73 76 68 80 61 C69 65 57 60 53 49 C50 38 54 27 62 20 Z" fill="url(#kwMoonBody_${uid})"/>
+                    </g>
+                    ${cuteCloud(`kwNCloud_${uid}`, 9, true)}
+                </svg>
             </div>
         `;
     }
+
+    // 3. CLEAR & SUNNY DAY — Smiling Glossy Kawaii Sun with Spinning Golden Rays
+    if (kind === "sunny") {
+        return `
+            <div class="kw-weather-stage" aria-hidden="true">
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <radialGradient id="kwSun_${uid}" cx="34%" cy="30%" r="70%">
+                            <stop offset="0%" stop-color="#fef9c3"/>
+                            <stop offset="45%" stop-color="#fde047"/>
+                            <stop offset="85%" stop-color="#f59e0b"/>
+                            <stop offset="100%" stop-color="#ea580c"/>
+                        </radialGradient>
+                    </defs>
+                    <circle cx="50" cy="50" r="42" fill="rgba(254,240,138,0.28)"/>
+                    <g class="kw-sun-rays" stroke="#fde047" stroke-width="5.2" stroke-linecap="round">
+                        <line x1="50" y1="8" x2="50" y2="17"/>
+                        <line x1="50" y1="83" x2="50" y2="92"/>
+                        <line x1="8" y1="50" x2="17" y2="50"/>
+                        <line x1="83" y1="50" x2="92" y2="50"/>
+                        <line x1="20" y1="20" x2="26.5" y2="26.5"/>
+                        <line x1="73.5" y1="73.5" x2="80" y2="80"/>
+                        <line x1="80" y1="20" x2="73.5" y2="26.5"/>
+                        <line x1="26.5" y1="73.5" x2="20" y2="80"/>
+                    </g>
+                    <circle cx="50" cy="50" r="27" fill="url(#kwSun_${uid})" stroke="#fef9c3" stroke-width="2"/>
+                    <ellipse cx="41" cy="36" rx="9" ry="4" fill="rgba(255,255,255,0.58)" transform="rotate(-22 41 36)"/>
+                    <g class="kw-eyes">
+                        <circle cx="40.5" cy="49" r="3.8" fill="#431407"/>
+                        <circle cx="59.5" cy="49" r="3.8" fill="#431407"/>
+                        <circle cx="42" cy="47.5" r="1.4" fill="#ffffff"/>
+                        <circle cx="61" cy="47.5" r="1.4" fill="#ffffff"/>
+                    </g>
+                    <ellipse cx="33" cy="55" rx="4.6" ry="2.6" fill="#fb7185" opacity="0.65"/>
+                    <ellipse cx="67" cy="55" rx="4.6" ry="2.6" fill="#fb7185" opacity="0.65"/>
+                    <path d="M45 55.5 Q50 61.5 55 55.5" fill="none" stroke="#431407" stroke-width="2.4" stroke-linecap="round"/>
+                </svg>
+            </div>
+        `;
+    }
+
+    // 4. PARTLY CLOUDY DAY — Smiling Golden Sun peeking behind Fluffy Kawaii Cloud
+    if (kind === "partly-sunny") {
+        return `
+            <div class="kw-weather-stage" aria-hidden="true">
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <radialGradient id="kwSun_${uid}" cx="35%" cy="30%" r="70%">
+                            <stop offset="0%" stop-color="#fef9c3"/>
+                            <stop offset="55%" stop-color="#fde047"/>
+                            <stop offset="100%" stop-color="#f59e0b"/>
+                        </radialGradient>
+                        <linearGradient id="kwCloud_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#ffffff"/>
+                            <stop offset="100%" stop-color="#dbeafe"/>
+                        </linearGradient>
+                    </defs>
+                    <g transform="translate(17, -12) scale(0.72)">
+                        <g class="kw-sun-rays" stroke="#fde047" stroke-width="5.5" stroke-linecap="round">
+                            <line x1="50" y1="8" x2="50" y2="18"/>
+                            <line x1="82" y1="50" x2="92" y2="50"/>
+                            <line x1="80" y1="20" x2="73" y2="27"/>
+                            <line x1="20" y1="20" x2="27" y2="27"/>
+                            <line x1="80" y1="80" x2="73" y2="73"/>
+                        </g>
+                        <circle cx="50" cy="50" r="26" fill="url(#kwSun_${uid})" stroke="#fef9c3" stroke-width="2"/>
+                    </g>
+                    ${cuteCloud(`kwCloud_${uid}`, 9, false)}
+                </svg>
+            </div>
+        `;
+    }
+
+    // 5. RAIN SHOWERS — Cute Kawaii Raincloud + Animated Falling Blue Teardrops
     if (kind === "rain") {
         return `
-            <div class="weather-3d-stage" aria-hidden="true">
-                <div class="w3d-cloud" style="margin-top:-12px;"></div>
-                <div class="w3d-rain">
-                    <span class="w3d-drop"></span>
-                    <span class="w3d-drop"></span>
-                    <span class="w3d-drop"></span>
-                </div>
+            <div class="kw-weather-stage" aria-hidden="true">
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <linearGradient id="kwRCloud_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#e0f2fe"/>
+                            <stop offset="100%" stop-color="#93c5fd"/>
+                        </linearGradient>
+                    </defs>
+                    ${cuteCloud(`kwRCloud_${uid}`, -6, false)}
+                    <g fill="#38bdf8" stroke="#bae6fd" stroke-width="1">
+                        <path class="kw-rain-drop" style="animation-delay:0s;" d="M32 72 C32 72 27 79 27 82 C27 84.8 29.2 87 32 87 C34.8 87 37 84.8 37 82 C37 79 32 72 32 72 Z"/>
+                        <path class="kw-rain-drop" style="animation-delay:-0.38s;" d="M50 74 C50 74 45 81 45 84 C45 86.8 47.2 89 50 89 C52.8 89 55 86.8 55 84 C55 81 50 74 50 74 Z"/>
+                        <path class="kw-rain-drop" style="animation-delay:-0.75s;" d="M68 72 C68 72 63 79 63 82 C63 84.8 65.2 87 68 87 C70.8 87 73 84.8 73 82 C73 79 68 72 68 72 Z"/>
+                    </g>
+                </svg>
             </div>
         `;
     }
+
+    // 6. SNOWFALL — Frosty Kawaii Cloud + Gently Drifting Snowflakes
     if (kind === "snow") {
         return `
-            <div class="weather-3d-stage" aria-hidden="true">
-                <div class="w3d-cloud" style="margin-top:-12px;"></div>
-                <div class="w3d-snow">
-                    <span class="w3d-flake"></span>
-                    <span class="w3d-flake"></span>
-                    <span class="w3d-flake"></span>
-                </div>
+            <div class="kw-weather-stage" aria-hidden="true">
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <linearGradient id="kwSCloud_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#ffffff"/>
+                            <stop offset="100%" stop-color="#bae6fd"/>
+                        </linearGradient>
+                    </defs>
+                    ${cuteCloud(`kwSCloud_${uid}`, -6, false)}
+                    <g fill="#ffffff" stroke="#7dd3fc" stroke-width="1.2">
+                        <circle class="kw-snow-flake" style="animation-delay:0s;" cx="31" cy="77" r="4"/>
+                        <circle class="kw-snow-flake" style="animation-delay:-0.7s;" cx="50" cy="80" r="4.5"/>
+                        <circle class="kw-snow-flake" style="animation-delay:-1.4s;" cx="68" cy="77" r="4"/>
+                    </g>
+                </svg>
             </div>
         `;
     }
+
+    // 7. THUNDERSTORM — Plush Storm Cloud + Flashing Golden Lightning Bolt
     if (kind === "storm") {
         return `
-            <div class="weather-3d-stage" aria-hidden="true">
-                <div class="w3d-cloud" style="margin-top:-14px;background:linear-gradient(180deg,#cbd5e1,#64748b);"></div>
-                <span class="w3d-bolt">⚡</span>
+            <div class="kw-weather-stage" aria-hidden="true">
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <linearGradient id="kwTCloud_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#cbd5e1"/>
+                            <stop offset="100%" stop-color="#64748b"/>
+                        </linearGradient>
+                    </defs>
+                    ${cuteCloud(`kwTCloud_${uid}`, -8, false)}
+                    <polygon class="kw-lightning" points="53,63 40,80 49,80 45,95 62,75 52,75" fill="#fde047" stroke="#f59e0b" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
             </div>
         `;
     }
+
+    // 8. CLOUDY / OVERCAST — Cozy Layered Kawaii Clouds
     return `
-        <div class="weather-3d-stage" aria-hidden="true">
-            <div class="w3d-cloud"></div>
+        <div class="kw-weather-stage" aria-hidden="true">
+            <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                <defs>
+                    <linearGradient id="kwCCloud_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#ffffff"/>
+                        <stop offset="100%" stop-color="#e0f2fe"/>
+                    </linearGradient>
+                </defs>
+                <path d="M40 46 C36 37 46 28 56 31 C64 26 77 32 76 42 C82 43 86 49 84 54 L36 54 Z" fill="rgba(226,232,240,0.78)"/>
+                ${cuteCloud(`kwCCloud_${uid}`, 5, false)}
+            </svg>
         </div>
     `;
 }
@@ -488,8 +674,8 @@ function renderWeatherCardContent() {
 
         return `
             <div class="flex flex-col items-center gap-1.5">
-                <div class="flex items-center justify-center gap-2.5">
-                    ${render3DWeatherSculpture(w.code ?? 0, w.isDay ?? 1)}
+                <div class="flex items-center justify-center gap-2">
+                    ${renderKawaiiWeatherSVG(w.code ?? 0, w.isDay ?? 1)}
                     <div class="text-left min-w-0">
                         <div class="font-display text-3xl font-extrabold leading-none drop-shadow-sm">${Math.round(w.temp)}°F</div>
                         <p class="text-xs font-bold opacity-95 truncate mt-1">${escapeHtml(w.label)}</p>
@@ -498,7 +684,7 @@ function renderWeatherCardContent() {
                 </div>
 
                 <div class="flex items-center justify-center flex-wrap gap-1.5 pt-0.5">
-                    <button type="button" id="weather-change-loc-btn" class="text-[11px] font-bold opacity-90 hover:opacity-100 hover:underline truncate max-w-[140px]" title="Change weather city">
+                    <button type="button" id="weather-change-loc-btn" class="text-[11px] font-bold opacity-90 hover:opacity-100 hover:underline truncate max-w-[140px] cursor-pointer" title="Change weather city">
                         📍 ${escapeHtml(w.city || "Local Area")}
                     </button>
                     <button type="button" id="weather-7day-toggle-btn" class="weather-7day-btn" aria-expanded="${isForecastExpanded ? "true" : "false"}">
@@ -515,9 +701,9 @@ function renderWeatherCardContent() {
 
     return `
         <div class="flex flex-col items-center gap-2">
-            ${render3DWeatherSculpture(fallbackDay ? 1 : 0, fallbackDay)}
+            ${renderKawaiiWeatherSVG(fallbackDay ? 1 : 0, fallbackDay)}
             <div class="flex justify-center gap-1.5">
-                <button type="button" id="weather-detect-btn" class="px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold hover:bg-white/90 shadow-sm">
+                <button type="button" id="weather-detect-btn" class="px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold hover:bg-white/90 shadow-sm cursor-pointer">
                     📍 Detect City
                 </button>
                 <button type="button" id="weather-change-loc-btn" class="weather-7day-btn">
@@ -602,22 +788,24 @@ function renderSevenDayForecastStrip() {
                     </div>
 
                     <div class="flex items-center gap-2 self-end md:self-auto">
-                        <button type="button" id="forecast-change-loc-btn" class="px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all">
+                        <button type="button" id="forecast-change-loc-btn" class="px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
                             📍 Change City
                         </button>
-                        <button type="button" id="forecast-close-btn" class="px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all">
+                        <button type="button" id="forecast-close-btn" class="px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
                             Hide ▴
                         </button>
                     </div>
                 </div>
 
-                <!-- 7 Floating Forecast Day Cards (No Hard Box Borders) -->
+                <!-- 7 Floating Forecast Day Cards -->
                 <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                     ${days.map((d, idx) => `
                         <div class="weather-day-pill">
                             <p class="text-xs font-extrabold tracking-wide">${idx === 0 ? "Today" : escapeHtml(d.dayName)}</p>
                             <p class="text-[10px] opacity-80">${escapeHtml(d.dateLabel || "")}</p>
-                            <div class="text-3xl my-2 weather-float-icon" style="animation-delay:${idx * -0.4}s;">${escapeHtml(d.icon)}</div>
+                            <div class="my-1.5 flex justify-center scale-[0.72] -my-2">
+                                ${renderKawaiiWeatherSVG(d.code ?? 0, idx === 0 ? (w.isDay ?? 1) : 1)}
+                            </div>
                             <p class="text-[11px] font-semibold opacity-90 truncate">${escapeHtml(d.label || "")}</p>
                             <div class="mt-2 flex items-center justify-center gap-1.5 text-xs font-extrabold">
                                 <span>${Math.round(d.max)}°</span>
@@ -641,10 +829,6 @@ function formatIsoClock(isoStr) {
     return formatTime12h(timePart);
 }
 
-/**
- * Resolves a human-readable city name (e.g., "Los Angeles, CA") from GPS coordinates
- * using free no-key reverse geocoding so it never displays generic "My Location".
- */
 async function resolveCityNameFromCoords(lat, lon) {
     try {
         const res = await fetch(
@@ -1427,7 +1611,7 @@ function renderMealsWidget() {
     `;
 }
 
-// 7. Family Activity, Animated SVG Profiles & School Spotlight
+// 7. Family Activity, Animated Chibi Profiles & School Spotlight
 function renderFamilyWidget(todayISO) {
     const hwSoon = getHomeworkDueSoon(2);
     const choresToday = state.homeItems.filter((h) => h.recordType === "chore" && !h.completed && (!h.dueDate || h.dueDate <= todayISO));
@@ -1653,19 +1837,22 @@ function bindDashboardEvents(container, navigate, todayISO) {
         if (toastLabel) showToast(toastLabel, "info");
     };
 
-    container.querySelector("#hero-prev-theme-btn")?.addEventListener("click", () => {
+    container.querySelector("#hero-prev-theme-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
         const curIdx = getDailyHeroTheme(heroPreviewIndex).index;
         const prevIdx = (curIdx - 1 + totalThemes) % totalThemes;
         previewHeroTheme(prevIdx, DAILY_HERO_THEMES[prevIdx].name);
     });
 
-    container.querySelector("#hero-next-theme-btn")?.addEventListener("click", () => {
+    container.querySelector("#hero-next-theme-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
         const curIdx = getDailyHeroTheme(heroPreviewIndex).index;
         const nextIdx = (curIdx + 1) % totalThemes;
         previewHeroTheme(nextIdx, DAILY_HERO_THEMES[nextIdx].name);
     });
 
-    container.querySelector("#hero-auto-theme-btn")?.addEventListener("click", () => {
+    container.querySelector("#hero-auto-theme-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
         const todayMeta = getDailyHeroTheme(null).theme;
         if (heroPreviewIndex === null) {
             showToast(`Today's Auto Design: ${todayMeta.name}`, "info");
@@ -1675,16 +1862,23 @@ function bindDashboardEvents(container, navigate, todayISO) {
     });
 
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
-        btn.addEventListener("click", () => navigate(btn.dataset.dashNav));
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            navigate(btn.dataset.dashNav);
+        });
     });
 
     container.querySelectorAll("[data-dash-drawer]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
             if (btn.dataset.dashDrawer === "inbox") openLifeInboxDrawer();
         });
     });
 
-    container.querySelector("#hero-alerts-btn")?.addEventListener("click", openNotificationsDrawer);
+    container.querySelector("#hero-alerts-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openNotificationsDrawer();
+    });
     container.querySelector("#dash-quick-expense-btn")?.addEventListener("click", () => openQuickAddModal("expense"));
 
     bindWeatherCardButtons(container, navigate);
