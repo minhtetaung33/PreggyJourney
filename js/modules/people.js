@@ -1,0 +1,786 @@
+// ============================================================================
+// LumaLife — People & Household Profiles Module (Live Animated SVG Avatars)
+// Multi-Role Life Stages • Dynamic Age • Allergy Guards • Zero-Emoji Profiles
+// ============================================================================
+
+import {
+    householdCol,
+    householdDocRef,
+    addDoc,
+    updateDoc,
+    deleteDoc,
+    serverTimestamp
+} from "../firebase.js";
+
+import {
+    RELATIONSHIPS,
+    PROFILE_COLORS,
+    LIFE_STAGES,
+    TRACKABLE_MODULES,
+    COMMON_ALLERGENS,
+    DIETARY_RESTRICTIONS,
+    getRecommendedModulesForStages,
+    calculateAgeInfo,
+    getPregnancyWeekInfo
+} from "../data-catalog.js";
+
+import {
+    state,
+    setActiveProfile,
+    isAdmin,
+    escapeHtml,
+    formatDateShort
+} from "../state.js";
+
+import {
+    openModal,
+    closeModal,
+    openHouseholdSettingsModal,
+    showToast,
+    createSparkleAnimation
+} from "../ui-core.js";
+
+import {
+    ANIMATED_AVATARS,
+    resolveAvatarId,
+    getAvatarMeta,
+    renderAnimatedAvatar
+} from "../avatars.js";
+
+let activeRelationFilter = "all"; // 'all' | 'adults' | 'kids' | 'pets'
+
+// ============================================================================
+// MAIN RENDER ENTRYPOINT
+// ============================================================================
+
+export function renderPeople(container, navigate, { animate = true } = {}) {
+    if (!container) return;
+
+    const profiles = state.profiles || [];
+    const filtered = profiles.filter((p) => matchesRelationFilter(p, activeRelationFilter));
+
+    const totalAllergies = profiles.reduce((acc, p) => acc + (Array.isArray(p.allergies) ? p.allergies.length : 0), 0);
+    const totalTrackers = profiles.reduce((acc, p) => acc + (Array.isArray(p.enabledModules) ? p.enabledModules.length : 0), 0);
+    const petCount = profiles.filter((p) => p.relationship === "pet" || (p.lifeStages || []).includes("pet")).length;
+    const boxAnimClass = animate ? "stagger-box" : "";
+
+    container.innerHTML = `
+        <div class="space-y-6 ${animate ? "view-enter" : ""}">
+
+            <!-- 1. PEOPLE & HOUSEHOLD HEADER BANNER -->
+            <section class="module-banner surface-card gaze-target ${boxAnimClass}" style="--stagger-i: 0;">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div class="space-y-2">
+                        <div class="flex items-center gap-3">
+                            <div class="flex -space-x-2.5">
+                                ${(profiles.length > 0 ? profiles.slice(0, 4) : [{ avatar: "mochi-bear", name: "Mochi Bear" }, { avatar: "cloud-bunny", name: "Cloud Bunny" }]).map((p) =>
+                                    renderAnimatedAvatar(p.avatar, {
+                                        size: "md",
+                                        photoUrl: p.photoUrl || "",
+                                        name: p.name || "Member"
+                                    })
+                                ).join("")}
+                            </div>
+                            <div>
+                                <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">People &amp; Profiles</h1>
+                                <p class="text-xs sm:text-sm muted-text">Manage animated family avatars, life stages, allergies, dietary guards, and personal trackers.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button type="button" id="people-roles-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
+                            Family &amp; Roles
+                        </button>
+                        <button type="button" id="people-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                            <span>+</span>
+                            <span>Add Profile</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. QUICK HOUSEHOLD SNAPSHOT ORBS -->
+            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 1;">
+                    ${renderAnimatedAvatar(profiles[0]?.avatar || "mochi-bear", { size: "md", photoUrl: profiles[0]?.photoUrl || "", name: "Household" })}
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Profiles</p>
+                        <p class="font-display text-xl font-extrabold">${profiles.length}</p>
+                        <p class="text-[11px] muted-text truncate">${petCount > 0 ? `Includes ${petCount} pet${petCount > 1 ? "s" : ""}` : "Household members"}</p>
+                    </div>
+                </div>
+
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 2;">
+                    ${renderAnimatedAvatar("luma-sprite", { size: "md", name: "Active Focus" })}
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Active View</p>
+                        <p class="font-display text-base sm:text-lg font-extrabold truncate">${escapeHtml(getActiveProfileLabel())}</p>
+                        <p class="text-[11px] muted-text truncate">Workspace filter</p>
+                    </div>
+                </div>
+
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 3;">
+                    ${renderAnimatedAvatar("matcha-frog", { size: "md", name: "Allergy Guards" })}
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Allergy Guards</p>
+                        <p class="font-display text-xl font-extrabold">${totalAllergies}</p>
+                        <p class="text-[11px] muted-text truncate">Synced to Meals</p>
+                    </div>
+                </div>
+
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 4;">
+                    ${renderAnimatedAvatar("dream-unicorn", { size: "md", name: "Active Trackers" })}
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Life Trackers</p>
+                        <p class="font-display text-xl font-extrabold">${totalTrackers}</p>
+                        <p class="text-[11px] muted-text truncate">Across all stages</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. FILTER TABS & WORKSPACE RESET -->
+            <section class="flex flex-wrap items-center justify-between gap-3 ${boxAnimClass}" style="--stagger-i: 5;">
+                <div class="subtab-bar">
+                    ${[
+                        { id: "all",    label: `All (${profiles.length})` },
+                        { id: "adults", label: "Adults & Seniors" },
+                        { id: "kids",   label: "Babies, Kids & Teens" },
+                        { id: "pets",   label: "Pets" }
+                    ].map((tab) => `
+                        <button type="button" data-rel-filter="${tab.id}" class="subtab-btn ${activeRelationFilter === tab.id ? "active font-bold" : ""}">
+                            ${escapeHtml(tab.label)}
+                        </button>
+                    `).join("")}
+                </div>
+
+                ${state.activeProfileId !== "all" ? `
+                    <button type="button" id="people-reset-scope-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold">
+                        Show All Household
+                    </button>
+                ` : ""}
+            </section>
+
+            <!-- 4. ANIMATED PROFILE CARDS GRID -->
+            ${filtered.length === 0 ? `
+                <section class="surface-card rounded-[30px] p-10 text-center space-y-3 ${boxAnimClass}" style="--stagger-i: 6;">
+                    <div class="flex justify-center">
+                        ${renderAnimatedAvatar("cloud-bunny", { size: "xl", name: "Add a Profile" })}
+                    </div>
+                    <h2 class="font-display text-lg font-bold">${profiles.length === 0 ? "Create your first animated profile" : "No profiles match this filter"}</h2>
+                    <p class="text-sm muted-text max-w-md mx-auto">Add family members, kids, babies, parents, roommates, or pets with animated character avatars and custom life-stage trackers.</p>
+                    <button type="button" id="people-empty-add-btn" class="btn-primary px-6 py-2.5 rounded-full text-sm">+ Add Profile</button>
+                </section>
+            ` : `
+                <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    ${filtered.map((profile, idx) => renderProfileCard(profile, 6 + idx, boxAnimClass)).join("")}
+                </section>
+            `}
+        </div>
+    `;
+
+    bindPeopleEvents(container, navigate);
+}
+
+// ============================================================================
+// INDIVIDUAL ANIMATED PROFILE CARD
+// ============================================================================
+
+function renderProfileCard(profile, staggerIdx, animClass) {
+    const relMeta = RELATIONSHIPS.find((r) => r.id === profile.relationship) || { label: "Member" };
+    const ageInfo = calculateAgeInfo(profile.dob);
+    const stages = Array.isArray(profile.lifeStages) ? profile.lifeStages : [];
+    const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
+    const diets = Array.isArray(profile.dietaryRestrictions) ? profile.dietaryRestrictions : [];
+    const modules = Array.isArray(profile.enabledModules) ? profile.enabledModules : [];
+    const isFocused = state.activeProfileId === profile.id;
+    const accentColor = profile.color || "#8b5cf6";
+    const avatarMeta = getAvatarMeta(profile.avatar);
+
+    const pregnancyInfo = stages.includes("pregnant") && profile.pregnancyStartDate
+        ? getPregnancyWeekInfo(profile.pregnancyStartDate)
+        : null;
+
+    const openTasksCount = (state.tasks || []).filter((t) => !t.completed && t.profileId === profile.id).length;
+
+    return `
+        <article
+            class="surface-card interactive-card gaze-target ${animClass} rounded-[28px] p-5 flex flex-col justify-between gap-4 ${isFocused ? "ring-2 ring-white/80" : ""}"
+            style="--stagger-i: ${staggerIdx}; border-top: 3px solid ${escapeHtml(accentColor)};"
+            data-profile-card-id="${escapeHtml(profile.id)}"
+        >
+            <div class="space-y-4">
+                <!-- Header: Animated Avatar + Name + Relationship + Age -->
+                <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="relative flex-shrink-0">
+                            ${renderAnimatedAvatar(profile.avatar, {
+                                size: "xl",
+                                photoUrl: profile.photoUrl || "",
+                                name: profile.name
+                            })}
+                            <span
+                                class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white shadow-sm"
+                                style="background:${escapeHtml(accentColor)};"
+                                title="Profile Accent"
+                            ></span>
+                        </div>
+
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 class="font-display text-lg font-extrabold truncate">${escapeHtml(profile.name)}</h2>
+                                ${isFocused ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">Active</span>` : ""}
+                            </div>
+                            <p class="text-xs font-semibold muted-text truncate">
+                                ${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.name)}
+                            </p>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                ${ageInfo.label ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full subtle-card">${escapeHtml(ageInfo.label)}</span>` : ""}
+                                ${profile.dob ? `<span class="text-[11px] muted-text">DOB ${escapeHtml(formatDateShort(profile.dob))}</span>` : ""}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        <button type="button" class="prof-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" title="Edit Profile" aria-label="Edit Profile">
+                            ✎
+                        </button>
+                        ${(isAdmin() || profile.relationship !== "me") ? `
+                            <button type="button" class="prof-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center text-xs text-rose-500" title="Delete Profile" aria-label="Delete Profile">
+                                ✕
+                            </button>
+                        ` : ""}
+                    </div>
+                </div>
+
+                <!-- Optional Pregnancy Week Banner -->
+                ${pregnancyInfo ? `
+                    <div class="px-3.5 py-2.5 rounded-2xl bg-pink-500/15 border border-pink-400/35 text-xs space-y-0.5">
+                        <p class="font-extrabold text-pink-600 dark:text-pink-300">
+                            Week ${pregnancyInfo.week} • Trimester ${pregnancyInfo.trimester} (Size of a ${escapeHtml(pregnancyInfo.size.fruit)})
+                        </p>
+                        <p class="muted-text text-[11px] leading-snug">${escapeHtml(pregnancyInfo.tip)}</p>
+                    </div>
+                ` : ""}
+
+                <!-- Multi-Role Life Stages -->
+                ${stages.length > 0 ? `
+                    <div class="flex flex-wrap gap-1.5">
+                        ${stages.map((sid) => {
+                            const s = LIFE_STAGES[sid];
+                            return s ? `<span class="text-[11px] font-bold px-2.5 py-1 rounded-full app-pill">${escapeHtml(s.label)}</span>` : "";
+                        }).join("")}
+                    </div>
+                ` : ""}
+
+                <!-- Allergies & Dietary Guards -->
+                ${(allergies.length > 0 || diets.length > 0) ? `
+                    <div class="space-y-1.5">
+                        ${allergies.length > 0 ? `
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-rose-500">Allergies:</span>
+                                ${allergies.map((a) => `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-600 dark:text-rose-300">${escapeHtml(a)}</span>`).join("")}
+                            </div>
+                        ` : ""}
+                        ${diets.length > 0 ? `
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Diet:</span>
+                                ${diets.map((d) => `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(d)}</span>`).join("")}
+                            </div>
+                        ` : ""}
+                    </div>
+                ` : ""}
+
+                <!-- Enabled Trackers Preview -->
+                ${modules.length > 0 ? `
+                    <div class="subtle-card p-3 space-y-1.5">
+                        <div class="flex items-center justify-between text-[11px]">
+                            <span class="font-bold uppercase tracking-wider muted-text">Enabled Trackers (${modules.length})</span>
+                            <span class="font-bold">${openTasksCount} open tasks</span>
+                        </div>
+                        <div class="flex flex-wrap gap-1">
+                            ${modules.slice(0, 4).map((mid) => {
+                                const m = TRACKABLE_MODULES.find((tm) => tm.id === mid);
+                                return m ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/30 dark:bg-white/10">${escapeHtml(m.label)}</span>` : "";
+                            }).join("")}
+                            ${modules.length > 4 ? `<span class="text-[11px] muted-text px-1.5 py-0.5">+${modules.length - 4} more</span>` : ""}
+                        </div>
+                    </div>
+                ` : ""}
+
+                <!-- Care / Medical Notes -->
+                ${profile.notes ? `
+                    <p class="text-xs muted-text line-clamp-2 italic">"${escapeHtml(profile.notes)}"</p>
+                ` : ""}
+            </div>
+
+            <!-- Card Footer Actions -->
+            <div class="flex items-center gap-2 pt-2 border-t app-border">
+                <button type="button" class="prof-focus-btn flex-1 py-2 rounded-full text-xs font-bold ${isFocused ? "btn-primary" : "btn-secondary"}">
+                    ${isFocused ? "✓ Focused Workspace" : "Focus Workspace"}
+                </button>
+                <button type="button" class="prof-health-btn btn-secondary px-3.5 py-2 rounded-full text-xs font-bold" title="Open Health for this person">
+                    Health →
+                </button>
+            </div>
+        </article>
+    `;
+}
+
+// ============================================================================
+// ADD / EDIT PROFILE MODAL WITH LIVE ANIMATED AVATAR GALLERY
+// ============================================================================
+
+export function openProfileModal(existingProfile = null) {
+    const isEdit = Boolean(existingProfile);
+    let selectedAvatarId = resolveAvatarId(existingProfile?.avatar);
+    let selectedColor = existingProfile?.color || PROFILE_COLORS[0];
+    let selectedStages = new Set(existingProfile?.lifeStages || (isEdit ? [] : ["adult"]));
+    let selectedAllergies = new Set(existingProfile?.allergies || []);
+    let selectedDiets = new Set(existingProfile?.dietaryRestrictions || []);
+    let selectedModules = new Set(
+        existingProfile?.enabledModules || getRecommendedModulesForStages(Array.from(selectedStages))
+    );
+
+    const modulesByGroup = TRACKABLE_MODULES.reduce((map, mod) => {
+        if (!map[mod.group]) map[mod.group] = [];
+        map[mod.group].push(mod);
+        return map;
+    }, {});
+
+    openModal(isEdit ? `Edit Profile — ${existingProfile.name}` : "Create Animated Profile", `
+        <form id="profile-editor-form" class="space-y-5">
+
+            <!-- 1. LIVE ANIMATED AVATAR PREVIEW & CHARACTER GALLERY (NO EMOJIS) -->
+            <div class="subtle-card p-4 space-y-4">
+                <div class="flex flex-col sm:flex-row items-center gap-4">
+                    <div id="prof-live-avatar-preview" class="flex-shrink-0">
+                        ${renderAnimatedAvatar(selectedAvatarId, {
+                            size: "xl",
+                            photoUrl: existingProfile?.photoUrl || "",
+                            name: existingProfile?.name || "Preview"
+                        })}
+                    </div>
+                    <div class="flex-1 w-full space-y-2 text-center sm:text-left">
+                        <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Choose Cute Animated Character</p>
+                        <p id="prof-selected-avatar-name" class="font-display font-bold text-sm">${escapeHtml(getAvatarMeta(selectedAvatarId).name)}</p>
+                        <input
+                            type="url"
+                            name="photoUrl"
+                            id="prof-photo-url-input"
+                            value="${escapeHtml(existingProfile?.photoUrl || "")}"
+                            class="app-input w-full px-3.5 py-2 rounded-full text-xs"
+                            placeholder="Optional: paste a custom photo URL (leave blank for animated character)"
+                        >
+                    </div>
+                </div>
+
+                <!-- 16 Live Animated SVG Characters -->
+                <div id="prof-avatar-gallery" class="grid grid-cols-4 sm:grid-cols-8 gap-2 max-h-52 overflow-y-auto custom-scroll p-1">
+                    ${ANIMATED_AVATARS.map((av) => `
+                        <button
+                            type="button"
+                            data-avatar-id="${escapeHtml(av.id)}"
+                            class="avatar-choice-btn ${av.id === selectedAvatarId ? "selected" : ""}"
+                            title="${escapeHtml(av.name)}"
+                        >
+                            ${renderAnimatedAvatar(av.id, { size: "md", name: av.name, interactive: false })}
+                            <span class="text-[10px] font-bold truncate w-full text-center">${escapeHtml(av.name.split(" ")[0])}</span>
+                        </button>
+                    `).join("")}
+                </div>
+            </div>
+
+            <!-- 2. CORE IDENTITY & COLOR -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Name *</label>
+                    <input name="name" required value="${escapeHtml(existingProfile?.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Maya, Leo, Mochi">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Relationship</label>
+                    <select name="relationship" id="prof-rel-select" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm">
+                        ${RELATIONSHIPS.map((r) => `
+                            <option value="${escapeHtml(r.id)}" ${(existingProfile?.relationship || "child") === r.id ? "selected" : ""}>
+                                ${escapeHtml(r.label)}
+                            </option>
+                        `).join("")}
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <div>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Date of Birth (for Age &amp; Birthday)</label>
+                    <input type="date" name="dob" id="prof-dob-input" value="${escapeHtml(existingProfile?.dob || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold mb-1.5 muted-text">Profile Accent Color</label>
+                    <div id="prof-color-swatches" class="flex flex-wrap gap-2">
+                        ${PROFILE_COLORS.map((hex) => `
+                            <button
+                                type="button"
+                                data-color-pick="${hex}"
+                                class="w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 ${selectedColor === hex ? "border-white scale-110 ring-2 ring-violet-400" : "border-white/40"}"
+                                style="background:${hex};"
+                                aria-label="Accent ${hex}"
+                            ></button>
+                        `).join("")}
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. MULTI-ROLE LIFE STAGES -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <label class="text-xs font-extrabold uppercase tracking-wider muted-text">Life Stages &amp; Roles (Multi-Select)</label>
+                    <button type="button" id="prof-auto-modules-btn" class="text-xs font-bold accent-gradient-text hover:underline">
+                        Auto-Match Trackers
+                    </button>
+                </div>
+                <div id="prof-stages-grid" class="flex flex-wrap gap-1.5">
+                    ${Object.values(LIFE_STAGES).map((st) => `
+                        <button
+                            type="button"
+                            data-stage-id="${escapeHtml(st.id)}"
+                            class="px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${selectedStages.has(st.id) ? "btn-primary" : "btn-secondary"}"
+                        >
+                            ${escapeHtml(st.label)}
+                        </button>
+                    `).join("")}
+                </div>
+
+                <!-- Optional Pregnancy Date Field (Shown only when 'pregnant' stage is selected) -->
+                <div id="prof-pregnancy-wrap" class="${selectedStages.has("pregnant") ? "" : "hidden"} subtle-card p-3 mt-2">
+                    <label class="block text-xs font-semibold mb-1 muted-text">Pregnancy Start Date / Last Period (Optional)</label>
+                    <input type="date" name="pregnancyStartDate" value="${escapeHtml(existingProfile?.pregnancyStartDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                </div>
+            </div>
+
+            <!-- 4. ALLERGIES & DIETARY RESTRICTIONS -->
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-extrabold uppercase tracking-wider muted-text mb-1.5">Allergies (Auto-Warned in Meals)</label>
+                    <div id="prof-allergies-grid" class="flex flex-wrap gap-1.5">
+                        ${COMMON_ALLERGENS.map((al) => `
+                            <button
+                                type="button"
+                                data-allergy="${escapeHtml(al)}"
+                                class="px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${selectedAllergies.has(al) ? "bg-rose-500 text-white shadow-sm" : "btn-secondary"}"
+                            >
+                                ${escapeHtml(al)}
+                            </button>
+                        `).join("")}
+                    </div>
+                    <input
+                        type="text"
+                        name="customAllergies"
+                        value="${escapeHtml(Array.from(selectedAllergies).filter((a) => !COMMON_ALLERGENS.includes(a)).join(", "))}"
+                        class="app-input w-full mt-2 px-3.5 py-2 rounded-2xl text-xs"
+                        placeholder="Other allergies (comma-separated, optional)"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-xs font-extrabold uppercase tracking-wider muted-text mb-1.5">Dietary Preferences</label>
+                    <div id="prof-diets-grid" class="flex flex-wrap gap-1.5">
+                        ${DIETARY_RESTRICTIONS.map((diet) => `
+                            <button
+                                type="button"
+                                data-diet="${escapeHtml(diet)}"
+                                class="px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${selectedDiets.has(diet) ? "btn-primary" : "btn-secondary"}"
+                            >
+                                ${escapeHtml(diet)}
+                            </button>
+                        `).join("")}
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. CUSTOM TRACKABLE MODULES -->
+            <details class="subtle-card p-3.5">
+                <summary class="text-xs font-extrabold uppercase tracking-wider cursor-pointer select-none flex items-center justify-between">
+                    <span>Enabled Trackers (<span id="prof-mod-count">${selectedModules.size}</span> selected)</span>
+                    <span class="muted-text text-[11px] font-semibold">Expand ▾</span>
+                </summary>
+                <div id="prof-modules-groups" class="mt-3 space-y-3 max-h-56 overflow-y-auto custom-scroll pr-1">
+                    ${Object.entries(modulesByGroup).map(([groupName, mods]) => `
+                        <div>
+                            <p class="text-[11px] font-bold muted-text mb-1.5">${escapeHtml(groupName)}</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                ${mods.map((m) => `
+                                    <label class="flex items-center gap-2 text-xs font-medium px-2.5 py-1.5 rounded-xl bg-white/25 dark:bg-white/5 cursor-pointer">
+                                        <input type="checkbox" class="app-checkbox prof-mod-cb" value="${escapeHtml(m.id)}" ${selectedModules.has(m.id) ? "checked" : ""}>
+                                        <span class="truncate">${escapeHtml(m.label)}</span>
+                                    </label>
+                                `).join("")}
+                            </div>
+                        </div>
+                    `).join("")}
+                </div>
+            </details>
+
+            <!-- 6. MEDICAL / SCHOOL / PET CARE NOTES -->
+            <div>
+                <label class="block text-xs font-semibold mb-1 muted-text">Important Care, School, Doctor, or Pet Notes</label>
+                <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Pediatrician Dr. Kim, blood type, school teacher, vet clinic...">${escapeHtml(existingProfile?.notes || "")}</textarea>
+            </div>
+
+            <!-- SUBMIT BAR -->
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="prof-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${isEdit ? "Save Changes" : "Create Profile"}</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-2xl",
+        onMount: (bodyEl) => {
+            const refreshPreview = () => {
+                const previewEl = bodyEl.querySelector("#prof-live-avatar-preview");
+                const nameLabel = bodyEl.querySelector("#prof-selected-avatar-name");
+                const photoVal = bodyEl.querySelector("#prof-photo-url-input")?.value.trim() || "";
+                const meta = getAvatarMeta(selectedAvatarId);
+                if (previewEl) {
+                    previewEl.innerHTML = renderAnimatedAvatar(selectedAvatarId, {
+                        size: "xl",
+                        photoUrl: photoVal,
+                        name: meta.name
+                    });
+                }
+                if (nameLabel) {
+                    nameLabel.textContent = photoVal ? "Custom Photo (Active)" : meta.name;
+                }
+            };
+
+            const syncModuleCheckboxes = () => {
+                bodyEl.querySelectorAll(".prof-mod-cb").forEach((cb) => {
+                    cb.checked = selectedModules.has(cb.value);
+                });
+                const countEl = bodyEl.querySelector("#prof-mod-count");
+                if (countEl) countEl.textContent = String(selectedModules.size);
+            };
+
+            // Animated Avatar Gallery Click
+            bodyEl.querySelectorAll("[data-avatar-id]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    selectedAvatarId = btn.dataset.avatarId;
+                    bodyEl.querySelectorAll("[data-avatar-id]").forEach((b) => {
+                        b.classList.toggle("selected", b.dataset.avatarId === selectedAvatarId);
+                    });
+                    refreshPreview();
+                });
+            });
+
+            bodyEl.querySelector("#prof-photo-url-input")?.addEventListener("input", refreshPreview);
+
+            // Accent Color Swatches
+            bodyEl.querySelectorAll("[data-color-pick]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    selectedColor = btn.dataset.colorPick;
+                    bodyEl.querySelectorAll("[data-color-pick]").forEach((b) => {
+                        const active = b.dataset.colorPick === selectedColor;
+                        b.classList.toggle("border-white", active);
+                        b.classList.toggle("scale-110", active);
+                        b.classList.toggle("ring-2", active);
+                        b.classList.toggle("ring-violet-400", active);
+                        b.classList.toggle("border-white/40", !active);
+                    });
+                });
+            });
+
+            // Relationship auto-suggests pet stage & cute pet character
+            bodyEl.querySelector("#prof-rel-select")?.addEventListener("change", (e) => {
+                if (e.target.value === "pet" && !selectedStages.has("pet")) {
+                    selectedStages = new Set(["pet"]);
+                    bodyEl.querySelectorAll("[data-stage-id]").forEach((b) => {
+                        b.className = `px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${selectedStages.has(b.dataset.stageId) ? "btn-primary" : "btn-secondary"}`;
+                    });
+                    selectedModules = new Set(getRecommendedModulesForStages(["pet"]));
+                    syncModuleCheckboxes();
+                }
+            });
+
+            // Multi-Role Life Stages Toggle
+            bodyEl.querySelectorAll("[data-stage-id]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const sid = btn.dataset.stageId;
+                    if (selectedStages.has(sid)) selectedStages.delete(sid);
+                    else selectedStages.add(sid);
+                    btn.className = `px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${selectedStages.has(sid) ? "btn-primary" : "btn-secondary"}`;
+                    bodyEl.querySelector("#prof-pregnancy-wrap")?.classList.toggle("hidden", !selectedStages.has("pregnant"));
+                });
+            });
+
+            // Auto-Match Trackable Modules from Selected Stages
+            bodyEl.querySelector("#prof-auto-modules-btn")?.addEventListener("click", () => {
+                const rec = getRecommendedModulesForStages(Array.from(selectedStages));
+                selectedModules = new Set(rec);
+                syncModuleCheckboxes();
+                showToast(`Matched ${rec.length} recommended trackers!`, "info");
+            });
+
+            // Allergies Toggle
+            bodyEl.querySelectorAll("[data-allergy]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const al = btn.dataset.allergy;
+                    if (selectedAllergies.has(al)) selectedAllergies.delete(al);
+                    else selectedAllergies.add(al);
+                    btn.className = `px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${selectedAllergies.has(al) ? "bg-rose-500 text-white shadow-sm" : "btn-secondary"}`;
+                });
+            });
+
+            // Dietary Preferences Toggle
+            bodyEl.querySelectorAll("[data-diet]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const d = btn.dataset.diet;
+                    if (selectedDiets.has(d)) selectedDiets.delete(d);
+                    else selectedDiets.add(d);
+                    btn.className = `px-2.5 py-1 rounded-full text-xs font-semibold transition-all ${selectedDiets.has(d) ? "btn-primary" : "btn-secondary"}`;
+                });
+            });
+
+            // Individual Module Checkboxes
+            bodyEl.querySelectorAll(".prof-mod-cb").forEach((cb) => {
+                cb.addEventListener("change", () => {
+                    if (cb.checked) selectedModules.add(cb.value);
+                    else selectedModules.delete(cb.value);
+                    const countEl = bodyEl.querySelector("#prof-mod-count");
+                    if (countEl) countEl.textContent = String(selectedModules.size);
+                });
+            });
+
+            bodyEl.querySelector("#prof-cancel-btn")?.addEventListener("click", closeModal);
+
+            // Save Profile to Firestore
+            bodyEl.querySelector("#profile-editor-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+
+                const fd = new FormData(e.target);
+                const name = String(fd.get("name") || "").trim();
+                if (!name) return;
+
+                const customAllergies = String(fd.get("customAllergies") || "")
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+
+                const finalAllergies = Array.from(new Set([...selectedAllergies, ...customAllergies]));
+                const payload = {
+                    name,
+                    avatar: selectedAvatarId,
+                    photoUrl: String(fd.get("photoUrl") || "").trim(),
+                    color: selectedColor,
+                    relationship: String(fd.get("relationship") || "member"),
+                    dob: String(fd.get("dob") || ""),
+                    lifeStages: Array.from(selectedStages),
+                    pregnancyStartDate: selectedStages.has("pregnant") ? String(fd.get("pregnancyStartDate") || "") : "",
+                    allergies: finalAllergies,
+                    dietaryRestrictions: Array.from(selectedDiets),
+                    enabledModules: Array.from(selectedModules),
+                    notes: String(fd.get("notes") || "").trim(),
+                    updatedAt: serverTimestamp()
+                };
+
+                try {
+                    if (isEdit && existingProfile?.id) {
+                        await updateDoc(householdDocRef(state.householdId, "profiles", existingProfile.id), payload);
+                        showToast(`Updated ${name}'s profile!`, "success");
+                    } else {
+                        await addDoc(householdCol(state.householdId, "profiles"), {
+                            ...payload,
+                            createdBy: state.userId,
+                            createdAt: serverTimestamp()
+                        });
+                        showToast(`Added ${name} to your household!`, "success");
+                    }
+                    closeModal();
+                } catch (err) {
+                    console.error("Profile save error:", err);
+                    showToast("Could not save profile. Check permissions and try again.", "error");
+                }
+            });
+        }
+    });
+}
+
+// ============================================================================
+// HELPERS & EVENT BINDINGS
+// ============================================================================
+
+function matchesRelationFilter(profile, filter) {
+    if (filter === "all") return true;
+    const stages = profile.lifeStages || [];
+    const rel = profile.relationship || "";
+    if (filter === "pets") return rel === "pet" || stages.includes("pet");
+    if (filter === "kids") {
+        return ["child", "baby"].includes(rel)
+            || stages.some((s) => ["newborn_baby", "toddler", "preschool", "school_age", "teenager"].includes(s));
+    }
+    if (filter === "adults") {
+        return rel !== "pet" && !["child", "baby"].includes(rel);
+    }
+    return true;
+}
+
+function getActiveProfileLabel() {
+    if (state.activeProfileId === "all") return "All Household";
+    const found = (state.profiles || []).find((p) => p.id === state.activeProfileId);
+    return found ? found.name : "All Household";
+}
+
+function bindPeopleEvents(container, navigate) {
+    container.querySelector("#people-add-btn")?.addEventListener("click", () => openProfileModal(null));
+    container.querySelector("#people-empty-add-btn")?.addEventListener("click", () => openProfileModal(null));
+    container.querySelector("#people-roles-btn")?.addEventListener("click", openHouseholdSettingsModal);
+
+    container.querySelector("#people-reset-scope-btn")?.addEventListener("click", () => {
+        setActiveProfile("all");
+        showToast("Showing full household workspace", "info");
+    });
+
+    container.querySelectorAll("[data-rel-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            activeRelationFilter = btn.dataset.relFilter;
+            renderPeople(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelectorAll("[data-profile-card-id]").forEach((card) => {
+        const profId = card.dataset.profileCardId;
+        const profile = (state.profiles || []).find((p) => p.id === profId);
+        if (!profile) return;
+
+        card.querySelector(".prof-edit-btn")?.addEventListener("click", () => openProfileModal(profile));
+
+        card.querySelector(".prof-focus-btn")?.addEventListener("click", (e) => {
+            const nextId = state.activeProfileId === profId ? "all" : profId;
+            setActiveProfile(nextId);
+            if (nextId !== "all") {
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                showToast(`Workspace focused on ${profile.name}`, "success");
+            } else {
+                showToast("Viewing full household", "info");
+            }
+        });
+
+        card.querySelector(".prof-health-btn")?.addEventListener("click", () => {
+            setActiveProfile(profId);
+            navigate("health");
+        });
+
+        card.querySelector(".prof-del-btn")?.addEventListener("click", async () => {
+            if (!state.householdId) return;
+            if (!confirm(`Delete ${profile.name}'s profile? Their shared tasks and notes will remain in the household.`)) return;
+            try {
+                await deleteDoc(householdDocRef(state.householdId, "profiles", profId));
+                if (state.activeProfileId === profId) setActiveProfile("all");
+                showToast(`Removed ${profile.name}`, "info");
+            } catch (err) {
+                console.error("Profile delete error:", err);
+                showToast("Could not delete profile.", "error");
+            }
+        });
+    });
+}

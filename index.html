@@ -191,53 +191,14 @@
         <div id="sidebar-backdrop" class="fixed inset-0 bg-black/45 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
         <!-- ===================================================================
-             PINNED FLOATING LEFT "TAB BAR" ORB RAIL (Stays Fixed on Far Left)
+             PINNED FLOATING LEFT "TAB BAR" ORB RAIL (Pure Navigation Orbs Only)
         ==================================================================== -->
         <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed top-0 lg:top-6 left-0 lg:left-6 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
 
-            <!-- Brand Header with Live Animated Luma Mascot -->
-            <div class="px-3 pt-3.5 pb-3 flex items-center justify-between gap-2 border-b app-border flex-shrink-0">
-                <button id="brand-home-btn" class="flex items-center gap-2.5 text-left overflow-hidden min-w-0 group" title="LumaLife Home">
-                    <span id="luma-brand-logo" class="luma-mascot luma-mini flex-shrink-0 relative flex items-center justify-center w-11 h-11 rounded-full">
-                        <svg viewBox="0 0 100 100" class="w-11 h-11 overflow-visible">
-                            <defs>
-                                <radialGradient id="lumaMiniBody" cx="35%" cy="28%" r="72%">
-                                    <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
-                                    <stop offset="35%" stop-color="#ddd6fe" stop-opacity="0.95"/>
-                                    <stop offset="75%" stop-color="#818cf8" stop-opacity="0.95"/>
-                                    <stop offset="100%" stop-color="#ec4899" stop-opacity="0.95"/>
-                                </radialGradient>
-                            </defs>
-                            <g class="luma-orbit-ring">
-                                <circle cx="14" cy="24" r="4" fill="#fde047"/>
-                                <circle cx="88" cy="78" r="3" fill="#67e8f9"/>
-                            </g>
-                            <g class="luma-body-float">
-                                <rect x="16" y="16" width="68" height="68" rx="26" fill="url(#lumaMiniBody)" stroke="rgba(255,255,255,0.9)" stroke-width="2.5"/>
-                                <ellipse cx="38" cy="28" rx="15" ry="6" fill="rgba(255,255,255,0.6)" transform="rotate(-14 38 28)"/>
-                                <g class="luma-eyes">
-                                    <g class="luma-eye-left">
-                                        <ellipse cx="38" cy="49" rx="5.5" ry="6.8" fill="#1e1b4b"/>
-                                        <g class="luma-pupil"><circle cx="40" cy="46.8" r="2" fill="#ffffff"/></g>
-                                    </g>
-                                    <g class="luma-eye-right">
-                                        <ellipse cx="62" cy="49" rx="5.5" ry="6.8" fill="#1e1b4b"/>
-                                        <g class="luma-pupil"><circle cx="64" cy="46.8" r="2" fill="#ffffff"/></g>
-                                    </g>
-                                </g>
-                                <ellipse cx="28" cy="58" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.7"/>
-                                <ellipse cx="72" cy="58" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.7"/>
-                                <path class="luma-mouth" d="M42 60 Q50 68 58 60" fill="none" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round"/>
-                            </g>
-                        </svg>
-                    </span>
-                    <div class="sidebar-label truncate">
-                        <span class="font-display font-extrabold text-base tracking-tight block leading-none">LumaLife</span>
-                        <span id="sidebar-household-name" class="text-[11px] muted-text block mt-1 truncate">My Household</span>
-                    </div>
-                </button>
-
-                <button id="mobile-sidebar-close-btn" class="lg:hidden icon-btn w-8 h-8 flex items-center justify-center rounded-full" aria-label="Close Navigation">
+            <!-- Mobile Drawer Header (Hidden on Desktop — Logo now lives in the Top Bar) -->
+            <div class="lg:hidden px-4 py-3.5 flex items-center justify-between border-b app-border flex-shrink-0">
+                <span class="font-display font-extrabold text-sm tracking-tight">Navigation</span>
+                <button id="mobile-sidebar-close-btn" class="icon-btn w-8 h-8 flex items-center justify-center rounded-full" aria-label="Close Navigation">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                     </svg>
@@ -245,7 +206,7 @@
             </div>
 
             <!-- 12 Eye-Targeted Adorable Spatial Orbs -->
-            <nav id="sidebar-nav" class="flex-1 overflow-y-auto custom-scroll py-3 px-2.5 space-y-1.5" aria-label="Main Spatial Navigation">
+            <nav id="sidebar-nav" class="flex-1 overflow-y-auto custom-scroll py-3.5 px-2.5 space-y-1.5" aria-label="Main Spatial Navigation">
                 <button class="nav-item orb-btn gaze-target active" data-view="home" data-module-color="indigo" title="Home">
                     <span class="nav-icon orb-bubble">🏡</span>
                     <span class="sidebar-label nav-text">Home</span>
@@ -316,21 +277,55 @@
             <div class="spatial-window w-full max-w-[1220px] flex-1 flex flex-col min-w-0">
 
                 <!-- Floating Top Glass Ornament Bar -->
-                <header id="app-topbar" class="app-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b app-border">
-                    <!-- Left: Mobile Orb Rail Trigger + Global Profile Filter -->
-                    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-                        <button id="mobile-menu-btn" class="lg:hidden icon-btn w-10 h-10 flex items-center justify-center rounded-full flex-shrink-0" aria-label="Open Navigation">
+                <header id="app-topbar" class="app-topbar sticky top-0 z-30 h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b app-border">
+
+                    <!-- Left: Mobile Menu Trigger + Animated LumaLife Brand Logo & Name -->
+                    <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-shrink-0">
+                        <button id="mobile-menu-btn" class="lg:hidden icon-btn w-9 h-9 flex items-center justify-center rounded-full flex-shrink-0" aria-label="Open Navigation">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                             </svg>
                         </button>
 
-                        <div class="relative flex items-center">
-                            <label for="global-profile-select" class="sr-only">Active Profile</label>
-                            <select id="global-profile-select" class="topbar-select text-xs sm:text-sm font-semibold py-2 pl-3.5 pr-8 rounded-full max-w-[148px] sm:max-w-[210px] truncate" title="Filter workspace by person">
-                                <option value="all">All Household</option>
-                            </select>
-                        </div>
+                        <button id="brand-home-btn" class="topbar-brand-btn flex items-center gap-2 sm:gap-2.5 text-left min-w-0 group focus:outline-none" title="LumaLife Home">
+                            <span id="luma-brand-logo" class="luma-mascot luma-mini flex-shrink-0 relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full">
+                                <svg viewBox="0 0 100 100" class="w-9 h-9 sm:w-10 sm:h-10 overflow-visible">
+                                    <defs>
+                                        <radialGradient id="lumaMiniBody" cx="35%" cy="28%" r="72%">
+                                            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+                                            <stop offset="35%" stop-color="#ddd6fe" stop-opacity="0.95"/>
+                                            <stop offset="75%" stop-color="#818cf8" stop-opacity="0.95"/>
+                                            <stop offset="100%" stop-color="#ec4899" stop-opacity="0.95"/>
+                                        </radialGradient>
+                                    </defs>
+                                    <g class="luma-orbit-ring">
+                                        <circle cx="14" cy="24" r="4" fill="#fde047"/>
+                                        <circle cx="88" cy="78" r="3" fill="#67e8f9"/>
+                                    </g>
+                                    <g class="luma-body-float">
+                                        <rect x="16" y="16" width="68" height="68" rx="26" fill="url(#lumaMiniBody)" stroke="rgba(255,255,255,0.9)" stroke-width="2.5"/>
+                                        <ellipse cx="38" cy="28" rx="15" ry="6" fill="rgba(255,255,255,0.6)" transform="rotate(-14 38 28)"/>
+                                        <g class="luma-eyes">
+                                            <g class="luma-eye-left">
+                                                <ellipse cx="38" cy="49" rx="5.5" ry="6.8" fill="#1e1b4b"/>
+                                                <g class="luma-pupil"><circle cx="40" cy="46.8" r="2" fill="#ffffff"/></g>
+                                            </g>
+                                            <g class="luma-eye-right">
+                                                <ellipse cx="62" cy="49" rx="5.5" ry="6.8" fill="#1e1b4b"/>
+                                                <g class="luma-pupil"><circle cx="64" cy="46.8" r="2" fill="#ffffff"/></g>
+                                            </g>
+                                        </g>
+                                        <ellipse cx="28" cy="58" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.7"/>
+                                        <ellipse cx="72" cy="58" rx="4.5" ry="2.6" fill="#fb7185" opacity="0.7"/>
+                                        <path class="luma-mouth" d="M42 60 Q50 68 58 60" fill="none" stroke="#1e1b4b" stroke-width="3.2" stroke-linecap="round"/>
+                                    </g>
+                                </svg>
+                            </span>
+                            <div class="min-w-0 leading-tight">
+                                <span class="font-display font-extrabold text-sm sm:text-base tracking-tight block leading-none truncate">LumaLife</span>
+                                <span id="sidebar-household-name" class="hidden sm:block text-[11px] muted-text mt-1 truncate max-w-[140px]">My Household</span>
+                            </div>
+                        </button>
                     </div>
 
                     <!-- Center: Recessed Glass Universal Search Pill -->
@@ -351,50 +346,67 @@
                         <div id="universal-search-results" class="hidden absolute top-full left-0 right-0 mt-2.5 spatial-popover rounded-3xl p-2 z-50 max-h-96 overflow-y-auto custom-scroll"></div>
                     </div>
 
-                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Animated Chibi Chip -->
+                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Combined Profile/Workspace Switcher -->
                     <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
                         <div id="topbar-clock" class="hidden xl:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full spatial-pill text-xs font-mono font-bold" title="Local Time">
                             <span>🕒</span>
                             <span id="topbar-clock-time">--:--:--</span>
                         </div>
 
-                        <button id="mobile-search-btn" class="sm:hidden icon-btn gaze-target w-10 h-10 flex items-center justify-center rounded-full" title="Search" aria-label="Search">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <button id="mobile-search-btn" class="sm:hidden icon-btn gaze-target w-9 h-9 flex items-center justify-center rounded-full" title="Search" aria-label="Search">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                             </svg>
                         </button>
 
                         <!-- Quick Add Orb (Placed right next to Life Inbox) -->
-                        <button id="quick-add-fab" class="btn-primary gaze-target w-10 h-10 rounded-full flex items-center justify-center text-white text-xl font-bold flex-shrink-0" title="Quick Add Anything" aria-label="Quick Add">
+                        <button id="quick-add-fab" class="btn-primary gaze-target w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-lg sm:text-xl font-bold flex-shrink-0" title="Quick Add Anything" aria-label="Quick Add">
                             <span>+</span>
                         </button>
 
-                        <button id="inbox-btn" class="icon-btn gaze-target relative w-10 h-10 flex items-center justify-center rounded-full" title="Life Inbox" aria-label="Open Life Inbox">
-                            <span class="text-lg">📥</span>
+                        <button id="inbox-btn" class="icon-btn gaze-target relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-full" title="Life Inbox" aria-label="Open Life Inbox">
+                            <span class="text-base sm:text-lg">📥</span>
                             <span id="inbox-badge" class="badge-dot hidden">0</span>
                         </button>
 
-                        <button id="notification-bell-btn" class="icon-btn gaze-target relative w-10 h-10 flex items-center justify-center rounded-full" title="Notifications &amp; Alerts" aria-label="Open Notifications">
-                            <span class="text-lg">🔔</span>
+                        <button id="notification-bell-btn" class="icon-btn gaze-target relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-full" title="Notifications &amp; Alerts" aria-label="Open Notifications">
+                            <span class="text-base sm:text-lg">🔔</span>
                             <span id="notification-badge" class="badge-dot badge-urgent hidden">0</span>
                         </button>
 
-                        <button id="theme-picker-btn" class="icon-btn gaze-target w-10 h-10 flex items-center justify-center rounded-full" title="Environments &amp; Spatial Glass" aria-label="Environments and Glass Settings">
+                        <button id="theme-picker-btn" class="hidden sm:flex icon-btn gaze-target w-10 h-10 items-center justify-center rounded-full" title="Environments &amp; Spatial Glass" aria-label="Environments and Glass Settings">
                             <span id="theme-mode-icon" class="text-lg">🌄</span>
                         </button>
 
+                        <!-- Combined Profile & Household Workspace Switcher -->
                         <div class="relative">
-                            <button id="user-menu-btn" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full user-chip gaze-target transition-all" aria-label="Account Menu">
+                            <button id="user-menu-btn" class="flex items-center gap-1.5 sm:gap-2 p-1 md:pl-1 md:pr-3 md:py-1 rounded-full user-chip gaze-target transition-all" aria-label="Workspace and Account Menu" title="Switch Profile or Open Account Menu">
                                 <span id="user-avatar-badge" class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 shadow-sm border border-white/60">
                                     <!-- Animated Chibi SVG character avatar renders here via js/avatars.js -->
                                 </span>
-                                <span id="user-name" class="hidden md:inline text-xs font-bold max-w-[90px] truncate">Guest</span>
+                                <span id="user-name" class="hidden md:inline text-xs font-bold max-w-[100px] truncate">All Household</span>
+                                <span class="hidden md:inline text-[10px] muted-text">▾</span>
                             </button>
-                            <div id="user-menu-dropdown" class="hidden absolute right-0 mt-2.5 w-64 spatial-popover rounded-3xl p-2.5 z-50">
-                                <div class="px-3 py-2 border-b app-border mb-1.5">
+
+                            <div id="user-menu-dropdown" class="hidden absolute right-0 mt-2.5 w-72 spatial-popover rounded-3xl p-3 z-50">
+                                <!-- Account Summary -->
+                                <div class="px-2.5 pb-2.5 border-b app-border mb-2">
                                     <p id="user-menu-fullname" class="font-bold text-sm truncate">Guest Account</p>
                                     <p id="user-menu-role" class="text-xs muted-text">Owner • Local Guest</p>
                                 </div>
+
+                                <!-- Combined Household & Family Profile Workspace Switcher -->
+                                <div class="pb-2.5 mb-2 border-b app-border">
+                                    <div class="px-2 pb-1.5 flex items-center justify-between gap-2">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Switch Workspace</span>
+                                        <span id="workspace-active-pill" class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill truncate max-w-[115px]">All Household</span>
+                                    </div>
+                                    <div id="profile-workspace-list" class="space-y-1 max-h-52 overflow-y-auto custom-scroll">
+                                        <!-- All Household + animated Chibi profile switchers render here -->
+                                    </div>
+                                </div>
+
+                                <!-- Account & Hub Settings -->
                                 <button id="menu-upgrade-account-btn" class="hidden w-full text-left px-3 py-2 rounded-2xl text-sm font-semibold hover:bg-white/15 flex items-center gap-2">
                                     <span>🔐</span><span>Sign In with Google</span>
                                 </button>

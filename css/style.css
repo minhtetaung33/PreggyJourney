@@ -1,7 +1,7 @@
 /* ============================================================================
    LumaLife — Native visionOS Spatial Glassmorphic Design System
-   Centered Flush Window • Pinned Left Rail • Click-Safe 3D 21:9 Daily Heroes
-   Kawaii 3D Animated Weather & 7-Day Forecast • Live Chibi SVG Avatars
+   Centered Flush Window • Pinned Pure-Orb Left Rail • Click-Safe 3D Heroes
+   Kawaii 3D Weather & 7-Day Forecast • Chibi Avatars • Appointment Engine
    ============================================================================ */
 
 /* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
@@ -81,7 +81,7 @@ html[data-mode="dark"] {
     --glass-card-bg: rgba(255, 255, 255, 0.10);
     --glass-subtle-bg: rgba(255, 255, 255, 0.07);
     --glass-modal-bg: rgba(22, 26, 40, 0.74);
-    --glass-popover-bg: rgba(24, 29, 44, 0.86);
+    --glass-popover-bg: rgba(24, 29, 44, 0.88);
     --glass-input-bg: rgba(12, 16, 28, 0.38);
     --glass-input-focus: rgba(15, 20, 34, 0.64);
 
@@ -613,7 +613,7 @@ body.loaded #page-load-overlay {
     background: rgba(255, 255, 255, 0.84);
 }
 
-/* --- 9. PINNED FLOATING LEFT ORB RAIL (NEVER MOVES ON SCROLL, AUTO-EXPANDS ON HOVER) --- */
+/* --- 9. PINNED FLOATING LEFT ORB RAIL (PURE ORBS — LOGO MOVED TO TOP BAR) --- */
 .spatial-orb-rail {
     position: fixed;
     top: 0;
@@ -654,6 +654,7 @@ body.loaded #page-load-overlay {
         z-index: 60;
         transform: none !important;
         will-change: width;
+        padding-top: 0.35rem;
     }
 
     .spatial-orb-rail:hover,
@@ -682,10 +683,6 @@ body.loaded #page-load-overlay {
         max-width: 165px;
         transform: translateX(0);
         pointer-events: auto;
-    }
-
-    .spatial-orb-rail #brand-home-btn {
-        padding-left: 3px;
     }
 
     .spatial-orb-rail .nav-utility-btn {
@@ -818,11 +815,75 @@ body.loaded #page-load-overlay {
     border: 1px solid var(--specular-edge);
 }
 
-/* --- 10. TOP GLASS BAR & SPATIAL BENTO CARDS + GAZE GLOW --- */
+/* --- 10. TOP GLASS BAR, BRAND BUTTON, COMBINED WORKSPACE SWITCHER & GAZE GLOW --- */
 .app-topbar {
     background: var(--glass-topbar-bg);
     backdrop-filter: blur(22px) saturate(175%);
     -webkit-backdrop-filter: blur(22px) saturate(175%);
+}
+
+.topbar-brand-btn {
+    padding: 0.25rem 0.5rem 0.25rem 0.2rem;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: background-color 0.22s ease, transform 0.3s var(--spring);
+}
+
+.topbar-brand-btn:hover {
+    background: var(--glass-subtle-bg);
+}
+
+.topbar-brand-btn:active {
+    transform: scale(0.96);
+}
+
+/* Combined Household + Profile Workspace Switcher Row inside Right Dropdown */
+.workspace-switch-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: 16px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    border: 1px solid transparent;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.25s var(--spring), color 0.18s ease;
+}
+
+.workspace-switch-item:hover {
+    background: var(--glass-subtle-bg);
+    color: var(--text-primary);
+}
+
+.workspace-switch-item:active {
+    transform: scale(0.97);
+}
+
+.workspace-switch-item.active {
+    background: var(--accent-soft);
+    border-color: var(--specular-edge);
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.workspace-all-orb {
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+    background: var(--accent-gradient);
+    color: #ffffff;
+    border: 2px solid rgba(255, 255, 255, 0.78);
+    box-shadow: 0 4px 12px var(--accent-ring);
 }
 
 #quick-add-fab span {
@@ -1102,12 +1163,14 @@ html[data-mode="dark"] .topbar-select {
 }
 
 .app-input option,
+.app-input optgroup,
 .topbar-select option {
     background-color: #ffffff;
     color: #0f172a;
 }
 
 html[data-mode="dark"] .app-input option,
+html[data-mode="dark"] .app-input optgroup,
 html[data-mode="dark"] .topbar-select option {
     background-color: #1e2436;
     color: #f8fafc;
@@ -1322,13 +1385,11 @@ html[data-mode="dark"] .topbar-select option {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    /* Click-safe 3D tilt (no preserve-3d/translateZ flattening conflict with overflow:hidden) */
     transform: perspective(1400px) rotateX(var(--hero-rx, 0deg)) rotateY(var(--hero-ry, 0deg)) translateY(var(--hero-lift, 0px));
     transition: transform 0.32s var(--smooth), box-shadow 0.32s ease;
     will-change: transform;
 }
 
-/* Exact full-width 21:9 aspect ratio on desktop — stays 100% flush with Top Bar & Bento Boxes */
 @media (min-width: 1024px) {
     .daily-hero {
         width: 100%;
@@ -1367,7 +1428,6 @@ html[data-mode="dark"] .topbar-select option {
     --hero-switcher-text: #ffffff;
 }
 
-/* Full-frame 21:9 illustration (zero-flash load) */
 .hero-custom-art {
     position: absolute;
     inset: 0;
@@ -1393,7 +1453,6 @@ html[data-mode="dark"] .topbar-select option {
     100% { transform: scale(1.04) translate3d(-5px, -3px, 0); }
 }
 
-/* Keep SVG fallback hidden until an image fails (zero SVG-before-PNG flash) */
 .hero-scene-art {
     display: none;
     position: absolute;
@@ -1407,7 +1466,6 @@ html[data-mode="dark"] .topbar-select option {
     display: block;
 }
 
-/* Ambient Animated Particle Layer (strictly non-blocking) */
 .hero-particles {
     position: absolute;
     inset: 0;
@@ -1422,7 +1480,6 @@ html[data-mode="dark"] .topbar-select option {
     will-change: transform, opacity;
 }
 
-/* Hero Top-Right Controls & Interactive Foreground Layer */
 .hero-top-controls {
     position: absolute;
     top: 0.9rem;
@@ -1445,7 +1502,6 @@ html[data-mode="dark"] .topbar-select option {
     pointer-events: auto;
 }
 
-/* Hero Typography */
 .hero-script-title {
     font-family: var(--font-script);
     font-size: clamp(2.05rem, 3.4vw, 3.15rem);
@@ -1471,7 +1527,6 @@ html[data-mode="dark"] .topbar-select option {
     text-shadow: 0 1px 12px rgba(255, 255, 255, 0.94), 0 0 18px rgba(255, 255, 255, 0.72);
 }
 
-/* 5 Squircle Glass Quick-Action Tiles (Click-Safe, Anchored along Bottom) */
 .hero-dock-tile {
     position: relative;
     z-index: 25;
@@ -1512,7 +1567,6 @@ html[data-mode="dark"] .topbar-select option {
     transform: scale(0.92);
 }
 
-/* Minimal ‹ ↺ › Theme Switcher Pill */
 .hero-switcher-pill {
     display: inline-flex;
     align-items: center;
@@ -1583,7 +1637,6 @@ html[data-mode="dark"] .topbar-select option {
     50%      { transform: translateY(-2.5px); }
 }
 
-/* Cute Kawaii 3D Weather SVG Character Stage */
 .kw-weather-stage {
     position: relative;
     width: 84px;
@@ -1686,7 +1739,6 @@ html[data-mode="dark"] .topbar-select option {
     78%, 86%      { opacity: 1; transform: scale(1.15); }
 }
 
-/* 7-Day Forecast Button */
 .weather-7day-btn {
     display: inline-flex;
     align-items: center;
@@ -1714,7 +1766,6 @@ html[data-mode="dark"] .topbar-select option {
     transform: scale(0.93);
 }
 
-/* Smooth Frameless Expandable 7-Day Live Weather Strip */
 .weather-forecast-drawer {
     display: grid;
     grid-template-rows: 0fr;
@@ -2015,6 +2066,138 @@ html[data-mode="dark"] .topbar-select option {
     flex-shrink: 0;
 }
 
+/* --- 18B. STRUCTURED APPOINTMENTS & POST-APPOINTMENT WRAP-UP --- */
+.appt-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.18rem 0.6rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: var(--accent-soft);
+    border: 1px solid var(--specular-edge);
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.appt-detail-box {
+    margin-top: 0.45rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.05);
+    border: 1px solid var(--border-color);
+    font-size: 0.75rem;
+    line-height: 1.45;
+}
+
+html[data-mode="dark"] .appt-detail-box {
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.appt-action-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.18rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: background-color 0.18s ease, transform 0.24s var(--spring), border-color 0.18s ease;
+}
+
+.appt-action-link:hover {
+    background: var(--glass-card-bg);
+    border-color: var(--specular-top);
+    transform: translateY(-1px);
+}
+
+.appt-wrapup-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.68rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: var(--accent-soft);
+    border: 1px solid var(--specular-edge);
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.26s var(--spring), background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.appt-wrapup-btn:hover {
+    background: var(--accent);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.6);
+    transform: translateY(-1px);
+}
+
+.appt-wrapup-btn:active {
+    transform: scale(0.94);
+}
+
+.appt-logged-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.22rem 0.62rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(16, 185, 129, 0.42);
+    color: #059669;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.25s var(--spring), background-color 0.18s ease;
+}
+
+html[data-mode="dark"] .appt-logged-badge {
+    color: #6ee7b7;
+}
+
+.appt-logged-badge:hover {
+    background: rgba(16, 185, 129, 0.28);
+    transform: translateY(-1px);
+}
+
+.appt-section-card {
+    border-radius: 20px;
+    padding: 0.9rem 1rem;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.wrapup-quick-date-btn {
+    padding: 0.28rem 0.68rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--glass-card-bg);
+    border: 1px solid var(--specular-edge);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: transform 0.24s var(--spring), background-color 0.18s ease;
+}
+
+.wrapup-quick-date-btn:hover {
+    background: var(--accent);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.wrapup-quick-date-btn:active {
+    transform: scale(0.93);
+}
+
 /* --- 19. HEALTH RINGS, CALM SPACE, MEALS, NOTES & TIMELINE --- */
 .progress-ring-circle {
     transition: stroke-dashoffset 0.55s var(--smooth);
@@ -2197,6 +2380,15 @@ html[data-mode="dark"] .allergy-banner {
     }
     .subtab-bar {
         border-radius: 22px;
+    }
+    #user-menu-dropdown {
+        width: min(18rem, calc(100vw - 1.5rem));
+    }
+}
+
+@media (max-width: 400px) {
+    .topbar-brand-btn span.font-display {
+        font-size: 0.85rem;
     }
 }
 
