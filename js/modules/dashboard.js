@@ -174,12 +174,12 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     <!-- Minimal ‹ ↺ › Theme Controls & Optional Alert Pill -->
                     <div class="hero-top-controls">
                         ${overdueCount > 0 ? `
-                            <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer">
+                            <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer whitespace-nowrap">
                                 ⚠️ ${overdueCount} Overdue
                             </button>
                         ` : ""}
                         ${alertCount > 0 ? `
-                            <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all cursor-pointer" title="View Alerts">
+                            <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap" title="View Alerts">
                                 <span>🔔 ${alertCount}</span>
                             </button>
                         ` : ""}
@@ -190,50 +190,44 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         </div>
                     </div>
 
-                    <!-- Click-Safe Hero Foreground: Top Greeting / Bottom Tagline + 5 Dock Tiles / Right Clock + Kawaii 3D Weather -->
+                    <!-- Click-Safe Hero Foreground: Balanced Greeting + Tagline + Dock aligned with Clock, Date & Weather -->
                     <div class="hero-foreground">
-                        <div class="flex-1 flex flex-col lg:flex-row justify-between gap-5 pt-7 sm:pt-6 lg:pt-1">
+                        <div class="my-auto w-full flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-7 sm:pt-6 lg:pt-5">
 
-                            <!-- Center Column: Greeting pinned cleanly at Top, Tagline + 5 Dock Icons anchored at Bottom -->
-                            <div class="flex-1 min-w-0 lg:pl-[31%] xl:pl-[33%] flex flex-col justify-between gap-6">
-                                <!-- Top: Script Greeting (Never overlaps tagline or dock) -->
-                                <div class="pt-1">
-                                    <h1 class="hero-script-title">
-                                        <span id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}">${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}</span>
-                                        <span class="inline-block ml-1 not-italic font-sans text-2xl sm:text-3xl align-middle">${heroTheme.accentIcon}</span>
-                                    </h1>
-                                </div>
+                            <!-- Center Column: Greeting, Tagline & 5 Dock Tiles grouped neatly and vertically balanced -->
+                            <div class="flex-1 min-w-0 lg:pl-[31%] xl:pl-[33%] flex flex-col justify-center">
+                                <h1 class="hero-script-title">
+                                    <span id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}">${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}</span>
+                                    <span class="inline-block ml-1 not-italic font-sans text-2xl sm:text-3xl align-middle">${heroTheme.accentIcon}</span>
+                                </h1>
 
-                                <!-- Bottom: Tagline + 5 Clickable Glassmorphism Squircle Tiles -->
-                                <div class="mt-auto space-y-2.5">
-                                    <p class="hero-tagline">
-                                        ${escapeHtml(heroTheme.taglineLine1)} ${escapeHtml(heroTheme.taglineLine2)}
-                                    </p>
+                                <p class="hero-tagline mt-2 max-w-md">
+                                    ${escapeHtml(heroTheme.taglineLine1)} ${escapeHtml(heroTheme.taglineLine2)}
+                                </p>
 
-                                    <div class="flex flex-wrap items-center gap-2.5">
-                                        ${heroTheme.tiles.map((tile, idx) => `
-                                            <button
-                                                type="button"
-                                                data-dash-nav="${escapeHtml(tile.view)}"
-                                                class="hero-dock-tile ${animate ? "hero-tile-pop" : ""}"
-                                                style="--tile-i: ${idx};"
-                                                title="Open ${escapeHtml(tile.label)}"
-                                            >
-                                                <span class="text-2xl leading-none pointer-events-none">${tile.icon}</span>
-                                                <span class="text-[11px] font-bold tracking-tight leading-none pointer-events-none">${escapeHtml(tile.label)}</span>
-                                            </button>
-                                        `).join("")}
-                                    </div>
+                                <div class="flex flex-wrap items-center gap-2.5 mt-4">
+                                    ${heroTheme.tiles.map((tile, idx) => `
+                                        <button
+                                            type="button"
+                                            data-dash-nav="${escapeHtml(tile.view)}"
+                                            class="hero-dock-tile ${animate ? "hero-tile-pop" : ""}"
+                                            style="--tile-i: ${idx};"
+                                            title="Open ${escapeHtml(tile.label)}"
+                                        >
+                                            <span class="text-2xl leading-none pointer-events-none">${tile.icon}</span>
+                                            <span class="text-[11px] font-bold tracking-tight leading-none pointer-events-none">${escapeHtml(tile.label)}</span>
+                                        </button>
+                                    `).join("")}
                                 </div>
                             </div>
 
-                            <!-- Right Column: Frameless Floating Playful Clock + Kawaii 3D Animated Weather -->
-                            <div class="weather-float-panel ${animate ? "hero-capsule-pop" : ""} flex-shrink-0 self-center lg:self-center lg:pt-6">
+                            <!-- Right Column: Frameless Floating Clock, Date & Kawaii 3D Weather (Vertically Aligned) -->
+                            <div class="weather-float-panel ${animate ? "hero-capsule-pop" : ""} flex-shrink-0 self-center">
                                 <div class="space-y-1">
                                     <div id="hero-live-clock" class="clock-playful-time whitespace-nowrap">
                                         ${escapeHtml(timeStr)}
                                     </div>
-                                    <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/25 backdrop-blur-md text-[11px] font-bold shadow-sm">
+                                    <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/25 backdrop-blur-md text-[11px] font-bold shadow-sm whitespace-nowrap">
                                         <span>🗓️</span>
                                         <span>${escapeHtml(shortDateStr)}</span>
                                     </div>
@@ -413,7 +407,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
     const kind = getWeatherSceneKind(code, isDay);
     const uid = ++weatherSvgCounter;
 
-    // Reusable Cute Kawaii Puffy Cloud SVG fragment
     const cuteCloud = (gradId, yShift = 0, sleepy = false) => `
         <g class="kw-cloud-bob" transform="translate(0, ${yShift})">
             <path d="M25 74 C16 74 11 67 13 59 C14 52 21 48 27 49 C30 39 40 34 50 36 C59 37 66 43 68 50 C75 49 83 54 84 62 C85 69 79 74 71 74 Z" fill="url(#${gradId})" stroke="rgba(255,255,255,0.88)" stroke-width="1.8"/>
@@ -437,7 +430,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         </g>
     `;
 
-    // 1. CLEAR NIGHT — Unmistakable Twilight Night Halo + Sleepy Smiling Golden Crescent Moon + Twinkling Stars + zZz
     if (kind === "night-clear") {
         return `
             <div class="kw-weather-stage" aria-hidden="true">
@@ -454,26 +446,18 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
                             <stop offset="100%" stop-color="#f59e0b"/>
                         </radialGradient>
                     </defs>
-                    <!-- Deep Starlit Twilight Medallion so Night always reads clearly on any Hero background -->
                     <circle cx="50" cy="50" r="41" fill="url(#kwNightSky_${uid})" stroke="rgba(199,210,254,0.68)" stroke-width="2.2"/>
                     <circle cx="50" cy="50" r="35" fill="none" stroke="rgba(254,240,138,0.22)" stroke-width="1" stroke-dasharray="3 4"/>
-
-                    <!-- Twinkling Night Stars -->
                     <path class="kw-star" style="animation-delay:0s;" d="M72 24 L74 18 L76 24 L82 26 L76 28 L74 34 L72 28 L66 26 Z" fill="#fef08a"/>
                     <path class="kw-star" style="animation-delay:-1.2s;" d="M23 28 L24.5 24 L26 28 L30 29.5 L26 31 L24.5 35 L23 31 L19 29.5 Z" fill="#e0e7ff"/>
                     <circle class="kw-star" style="animation-delay:-0.6s;" cx="77" cy="64" r="2.4" fill="#fde047"/>
                     <circle class="kw-star" style="animation-delay:-1.8s;" cx="26" cy="72" r="2" fill="#c4b5fd"/>
-
-                    <!-- Cute Rocking Golden Crescent Moon with Sleepy Kawaii Face -->
                     <g class="kw-moon-rock">
                         <path d="M59 23 C41 22 25 36 25 54 C25 71 40 83 58 80 C68 78 75 72 79 65 C68 69 55 64 51 52 C47 41 51 30 59 23 Z" fill="url(#kwMoonBody_${uid})" stroke="#fef9c3" stroke-width="1.4"/>
-                        <!-- Sleepy Cute Eye, Rosy Cheek & Gentle Smile -->
                         <path d="M35 52 Q39 56 43 52" fill="none" stroke="#78350f" stroke-width="2.2" stroke-linecap="round"/>
                         <ellipse cx="37" cy="59" rx="4.2" ry="2.4" fill="#fb7185" opacity="0.65"/>
                         <path d="M44 61 Q47.5 64.5 51 61" fill="none" stroke="#78350f" stroke-width="2" stroke-linecap="round"/>
                     </g>
-
-                    <!-- Floating Cozy zZz -->
                     <text x="61" y="47" font-size="10" font-weight="800" fill="#e0e7ff" class="kw-zzz" font-family="Plus Jakarta Sans, sans-serif">z</text>
                     <text x="70" y="40" font-size="8" font-weight="800" fill="#c4b5fd" class="kw-zzz" style="animation-delay:-1.1s;" font-family="Plus Jakarta Sans, sans-serif">z</text>
                 </svg>
@@ -481,7 +465,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         `;
     }
 
-    // 2. CLOUDY NIGHT — Twilight Night Halo + Crescent Moon + Cute Sleepy Lavender Cloud
     if (kind === "night-cloudy") {
         return `
             <div class="kw-weather-stage" aria-hidden="true">
@@ -514,7 +497,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         `;
     }
 
-    // 3. CLEAR & SUNNY DAY — Smiling Glossy Kawaii Sun with Spinning Golden Rays
     if (kind === "sunny") {
         return `
             <div class="kw-weather-stage" aria-hidden="true">
@@ -554,7 +536,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         `;
     }
 
-    // 4. PARTLY CLOUDY DAY — Smiling Golden Sun peeking behind Fluffy Kawaii Cloud
     if (kind === "partly-sunny") {
         return `
             <div class="kw-weather-stage" aria-hidden="true">
@@ -586,7 +567,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         `;
     }
 
-    // 5. RAIN SHOWERS — Cute Kawaii Raincloud + Animated Falling Blue Teardrops
     if (kind === "rain") {
         return `
             <div class="kw-weather-stage" aria-hidden="true">
@@ -608,7 +588,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         `;
     }
 
-    // 6. SNOWFALL — Frosty Kawaii Cloud + Gently Drifting Snowflakes
     if (kind === "snow") {
         return `
             <div class="kw-weather-stage" aria-hidden="true">
@@ -630,7 +609,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         `;
     }
 
-    // 7. THUNDERSTORM — Plush Storm Cloud + Flashing Golden Lightning Bolt
     if (kind === "storm") {
         return `
             <div class="kw-weather-stage" aria-hidden="true">
@@ -648,7 +626,6 @@ function renderKawaiiWeatherSVG(code = 0, isDay = 1) {
         `;
     }
 
-    // 8. CLOUDY / OVERCAST — Cozy Layered Kawaii Clouds
     return `
         <div class="kw-weather-stage" aria-hidden="true">
             <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
@@ -679,15 +656,15 @@ function renderWeatherCardContent() {
                     <div class="text-left min-w-0">
                         <div class="font-display text-3xl font-extrabold leading-none drop-shadow-sm">${Math.round(w.temp)}°F</div>
                         <p class="text-xs font-bold opacity-95 truncate mt-1">${escapeHtml(w.label)}</p>
-                        ${highLow ? `<p class="text-[11px] font-semibold opacity-80 mt-0.5">${escapeHtml(highLow)}</p>` : ""}
+                        ${highLow ? `<p class="text-[11px] font-semibold opacity-80 mt-0.5 whitespace-nowrap">${escapeHtml(highLow)}</p>` : ""}
                     </div>
                 </div>
 
-                <div class="flex items-center justify-center flex-wrap gap-1.5 pt-0.5">
-                    <button type="button" id="weather-change-loc-btn" class="text-[11px] font-bold opacity-90 hover:opacity-100 hover:underline truncate max-w-[140px] cursor-pointer" title="Change weather city">
+                <div class="flex items-center justify-center flex-nowrap gap-2 pt-0.5">
+                    <button type="button" id="weather-change-loc-btn" class="text-[11px] font-bold opacity-90 hover:opacity-100 hover:underline truncate max-w-[150px] whitespace-nowrap cursor-pointer" title="Change weather city">
                         📍 ${escapeHtml(w.city || "Local Area")}
                     </button>
-                    <button type="button" id="weather-7day-toggle-btn" class="weather-7day-btn" aria-expanded="${isForecastExpanded ? "true" : "false"}">
+                    <button type="button" id="weather-7day-toggle-btn" class="weather-7day-btn whitespace-nowrap flex-shrink-0" aria-expanded="${isForecastExpanded ? "true" : "false"}">
                         <span>7 Days</span>
                         <span id="weather-7day-chevron">${isForecastExpanded ? "▴" : "▾"}</span>
                     </button>
@@ -702,11 +679,11 @@ function renderWeatherCardContent() {
     return `
         <div class="flex flex-col items-center gap-2">
             ${renderKawaiiWeatherSVG(fallbackDay ? 1 : 0, fallbackDay)}
-            <div class="flex justify-center gap-1.5">
-                <button type="button" id="weather-detect-btn" class="px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold hover:bg-white/90 shadow-sm cursor-pointer">
+            <div class="flex justify-center flex-nowrap gap-1.5">
+                <button type="button" id="weather-detect-btn" class="px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold hover:bg-white/90 shadow-sm whitespace-nowrap cursor-pointer">
                     📍 Detect City
                 </button>
-                <button type="button" id="weather-change-loc-btn" class="weather-7day-btn">
+                <button type="button" id="weather-change-loc-btn" class="weather-7day-btn whitespace-nowrap">
                     🔎 Set City
                 </button>
             </div>
@@ -769,30 +746,30 @@ function renderSevenDayForecastStrip() {
             </div>
 
             <div class="relative z-10 space-y-4">
-                <!-- Header + Extra Live Weather Metrics -->
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div class="flex items-center gap-3 flex-wrap">
-                        <span class="text-sm font-extrabold tracking-tight flex items-center gap-1.5">
+                <!-- Header + Extra Live Weather Metrics + Single-Line Controls -->
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 flex-wrap min-w-0">
+                        <span class="text-sm font-extrabold tracking-tight flex items-center gap-1.5 whitespace-nowrap">
                             <span>🌈</span>
                             <span>7-Day Live Forecast • ${escapeHtml(w.city || "Local Area")}</span>
                         </span>
                         <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md">🌡️ Feels ${escapeHtml(feelsLike)}</span>
-                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md">💧 Humidity ${escapeHtml(humidity)}</span>
-                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md">💨 Wind ${escapeHtml(wind)}</span>
-                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md">☔ Rain ${escapeHtml(rainNow)}</span>
-                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md">☀️ UV ${escapeHtml(uvMax)}</span>
-                            ${sunrise ? `<span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md">🌅 ${escapeHtml(sunrise)}</span>` : ""}
-                            ${sunset ? `<span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md">🌇 ${escapeHtml(sunset)}</span>` : ""}
+                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md whitespace-nowrap">🌡️ Feels ${escapeHtml(feelsLike)}</span>
+                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md whitespace-nowrap">💧 Humidity ${escapeHtml(humidity)}</span>
+                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md whitespace-nowrap">💨 Wind ${escapeHtml(wind)}</span>
+                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md whitespace-nowrap">☔ Rain ${escapeHtml(rainNow)}</span>
+                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md whitespace-nowrap">☀️ UV ${escapeHtml(uvMax)}</span>
+                            ${sunrise ? `<span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md whitespace-nowrap">🌅 ${escapeHtml(sunrise)}</span>` : ""}
+                            ${sunset ? `<span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md whitespace-nowrap">🌇 ${escapeHtml(sunset)}</span>` : ""}
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2 self-end md:self-auto">
-                        <button type="button" id="forecast-change-loc-btn" class="px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
-                            📍 Change City
+                    <div class="flex items-center flex-nowrap gap-2 flex-shrink-0 self-end lg:self-center">
+                        <button type="button" id="forecast-change-loc-btn" class="inline-flex items-center gap-1 whitespace-nowrap px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
+                            <span>📍</span><span>Change City</span>
                         </button>
-                        <button type="button" id="forecast-close-btn" class="px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
-                            Hide ▴
+                        <button type="button" id="forecast-close-btn" class="inline-flex items-center gap-1 whitespace-nowrap px-3 py-1 rounded-full bg-white/18 hover:bg-white/28 text-[11px] font-bold transition-all cursor-pointer">
+                            <span>Hide</span><span>▴</span>
                         </button>
                     </div>
                 </div>
@@ -829,19 +806,35 @@ function formatIsoClock(isoStr) {
     return formatTime12h(timePart);
 }
 
+/**
+ * Resolves the exact local town/city name from coordinates.
+ * Uses OpenStreetMap Nominatim (zoom=14) first and prioritizes `locality` over `city`
+ * in BigDataCloud so suburbs inside large metro counties don't collapse to the metro city name.
+ */
 async function resolveCityNameFromCoords(lat, lon) {
     try {
         const res = await fetch(
-            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=14&addressdetails=1`,
+            { headers: { "Accept-Language": "en" } }
         );
         if (res.ok) {
             const data = await res.json();
-            const city = data.city || data.locality || data.principalSubdivision || "";
-            const regionCode = (data.principalSubdivisionCode || "").split("-")[1] || "";
-            if (city && regionCode && city !== data.principalSubdivision) {
-                return `${city}, ${regionCode}`;
+            const addr = data.address || {};
+            const localName = addr.city
+                || addr.town
+                || addr.village
+                || addr.suburb
+                || addr.hamlet
+                || addr.municipality
+                || addr.neighbourhood
+                || addr.county
+                || "";
+            const isoRegion = (addr["ISO3166-2-lvl4"] || "").split("-")[1] || "";
+            const region = isoRegion || addr.state || "";
+            if (localName && region && localName !== region) {
+                return `${localName}, ${region}`;
             }
-            if (city) return city;
+            if (localName) return localName;
         }
     } catch (_) {
         // Fall through to secondary reverse geocoder
@@ -849,13 +842,16 @@ async function resolveCityNameFromCoords(lat, lon) {
 
     try {
         const res2 = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`
+            `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`
         );
         if (res2.ok) {
             const data2 = await res2.json();
-            const addr = data2.address || {};
-            const city = addr.city || addr.town || addr.village || addr.municipality || addr.county || "";
-            if (city) return city;
+            const localName = data2.locality || data2.city || data2.principalSubdivision || "";
+            const regionCode = (data2.principalSubdivisionCode || "").split("-")[1] || "";
+            if (localName && regionCode && localName !== data2.principalSubdivision) {
+                return `${localName}, ${regionCode}`;
+            }
+            if (localName) return localName;
         }
     } catch (_) {
         // Ignore fallback failure
@@ -1052,11 +1048,12 @@ function detectBrowserWeather(container, navigate) {
         openWeatherCityModal(container, navigate);
         return;
     }
-    showToast("Detecting your city...", "info");
+    showToast("Detecting your exact city...", "info");
     navigator.geolocation.getCurrentPosition(
         async (pos) => {
-            const lat = Number(pos.coords.latitude.toFixed(4));
-            const lon = Number(pos.coords.longitude.toFixed(4));
+            const lat = Number(pos.coords.latitude.toFixed(5));
+            const lon = Number(pos.coords.longitude.toFixed(5));
+            const accuracyMeters = Number(pos.coords.accuracy) || 0;
             const realCityName = await resolveCityNameFromCoords(lat, lon);
             state.weather = null;
             lastWeatherFetchKey = "";
@@ -1065,14 +1062,18 @@ function detectBrowserWeather(container, navigate) {
                 weatherLat: lat,
                 weatherLon: lon
             });
-            showToast(`Weather updated for ${realCityName}`, "success");
+            if (accuracyMeters > 5000) {
+                showToast(`Set to ${realCityName} (approximate desktop IP location — use Search City to pin your exact town)`, "info");
+            } else {
+                showToast(`Weather updated for ${realCityName}`, "success");
+            }
             maybeFetchWeather(container, navigate);
         },
         () => {
             showToast("Location permission denied. You can search for your city instead.", "warning");
             openWeatherCityModal(container, navigate);
         },
-        { timeout: 8000 }
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
 }
 
