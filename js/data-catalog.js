@@ -1,5 +1,5 @@
 // ============================================================================
-// LumaLife — Predefined Knowledge Catalog, Spatial Environments & Rule Tables
+// LumaLife — Predefined Knowledge Catalog, 10 Daily Hero Themes & Rule Tables
 // Zero AI: 100% deterministic lookup tables and user-customizable presets.
 // ============================================================================
 
@@ -105,6 +105,207 @@ export const LUMA_QUIPS = [
     "Sparkle mode activated 🪄",
     "Take a deep breath 🌸"
 ];
+
+// --- 1B. 10 AUTO-DAILY GLASSMORPHISM HERO DESIGNS ---
+
+export const DAILY_HERO_THEMES = [
+    {
+        id: "pastel-family-cozy",
+        number: "01",
+        name: "Pastel Family Cozy",
+        tone: "light",
+        accentIcon: "☀️",
+        taglineLine1: "Plan • Organize • Track • Thrive",
+        taglineLine2: "for You and Your Family",
+        particleType: "motes",
+        customArtPath: "./assets/hero-01.png",
+        tiles: [
+            { label: "Plan",   icon: "📅", view: "my-day" },
+            { label: "Track",  icon: "📊", view: "goals" },
+            { label: "Family", icon: "🧸", view: "people" },
+            { label: "Budget", icon: "🐷", view: "money" },
+            { label: "More",   icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "nature-productivity",
+        number: "02",
+        name: "Nature & Productivity",
+        tone: "dark",
+        accentIcon: "🌱",
+        taglineLine1: "Organize Your Life, Achieve Your Goals,",
+        taglineLine2: "and Enjoy the Journey",
+        particleType: "fireflies",
+        customArtPath: "./assets/hero-02.png",
+        tiles: [
+            { label: "Tasks",    icon: "✅", view: "my-day" },
+            { label: "Calendar", icon: "📅", view: "calendar" },
+            { label: "Goals",    icon: "🎯", view: "goals" },
+            { label: "Notes",    icon: "💌", view: "notes" },
+            { label: "Focus",    icon: "🎒", view: "school-work" }
+        ]
+    },
+    {
+        id: "galaxy-dream",
+        number: "03",
+        name: "Galaxy Dream",
+        tone: "dark",
+        accentIcon: "✨",
+        taglineLine1: "Wind Down • Plan Tomorrow •",
+        taglineLine2: "Keep Life in Balance",
+        particleType: "stars",
+        customArtPath: "./assets/hero-03.png",
+        tiles: [
+            { label: "My Day",   icon: "🌤️", view: "my-day" },
+            { label: "Journal",  icon: "💌", view: "notes" },
+            { label: "Goals",    icon: "🌟", view: "goals" },
+            { label: "Wellness", icon: "🪷", view: "health" },
+            { label: "More",     icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "cherry-blossom",
+        number: "04",
+        name: "Cherry Blossom Serenity",
+        tone: "light",
+        accentIcon: "🌸",
+        taglineLine1: "Stay Organized, Healthy,",
+        taglineLine2: "and Happier Every Day",
+        particleType: "petals",
+        customArtPath: "./assets/hero-04.png",
+        tiles: [
+            { label: "Schedule", icon: "📅", view: "calendar" },
+            { label: "Meals",    icon: "🍓", view: "meals" },
+            { label: "Health",   icon: "💖", view: "health" },
+            { label: "Budget",   icon: "🐷", view: "money" },
+            { label: "More",     icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "ocean-breeze",
+        number: "05",
+        name: "Ocean Breeze",
+        tone: "light",
+        accentIcon: "🌊",
+        taglineLine1: "Plan Your Day, Track Your Goals,",
+        taglineLine2: "and Make Time for What You Love",
+        particleType: "shimmer",
+        customArtPath: "./assets/hero-05.png",
+        tiles: [
+            { label: "Planner", icon: "📅", view: "my-day" },
+            { label: "Travel",  icon: "✈️", view: "more" },
+            { label: "Fitness", icon: "💖", view: "health" },
+            { label: "Budget",  icon: "🐷", view: "money" },
+            { label: "More",    icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "urban-modern",
+        number: "06",
+        name: "Urban Modern",
+        tone: "dark",
+        accentIcon: "👋",
+        taglineLine1: "Stay Productive, Organized,",
+        taglineLine2: "and in Control of Your Life",
+        particleType: "bokeh",
+        customArtPath: "./assets/hero-06.png",
+        tiles: [
+            { label: "Projects", icon: "🛠️", view: "more" },
+            { label: "Tasks",    icon: "✅", view: "my-day" },
+            { label: "Finance",  icon: "🐷", view: "money" },
+            { label: "Schedule", icon: "📅", view: "calendar" },
+            { label: "More",     icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "autumn-cozy",
+        number: "07",
+        name: "Autumn Cozy",
+        tone: "dark",
+        accentIcon: "🍁",
+        taglineLine1: "Plan • Cook • Organize • Enjoy",
+        taglineLine2: "Life's Cozy Moments",
+        particleType: "leaves",
+        customArtPath: "./assets/hero-07.png",
+        tiles: [
+            { label: "Meals",  icon: "🍓", view: "meals" },
+            { label: "Home",   icon: "🪴", view: "household" },
+            { label: "Budget", icon: "🐷", view: "money" },
+            { label: "Notes",  icon: "💌", view: "notes" },
+            { label: "More",   icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "winter-wonderland",
+        number: "08",
+        name: "Winter Wonderland",
+        tone: "dark",
+        accentIcon: "❄️",
+        taglineLine1: "Relax • Reflect • Plan Ahead",
+        taglineLine2: "for a Balanced Life",
+        particleType: "snow",
+        customArtPath: "./assets/hero-08.png",
+        tiles: [
+            { label: "Wellness", icon: "💖", view: "health" },
+            { label: "Journal",  icon: "💌", view: "notes" },
+            { label: "Goals",    icon: "🌟", view: "goals" },
+            { label: "Plan",     icon: "📅", view: "my-day" },
+            { label: "More",     icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "minimal-glass",
+        number: "09",
+        name: "Minimal Glass Elegance",
+        tone: "light",
+        accentIcon: "✨",
+        taglineLine1: "A Simpler, Smarter Way to Organize",
+        taglineLine2: "Your Life",
+        particleType: "bubbles",
+        customArtPath: "./assets/hero-09.png",
+        tiles: [
+            { label: "Tasks",    icon: "✅", view: "my-day" },
+            { label: "Calendar", icon: "📅", view: "calendar" },
+            { label: "Notes",    icon: "💌", view: "notes" },
+            { label: "Goals",    icon: "🌟", view: "goals" },
+            { label: "More",     icon: "🧁", view: "more" }
+        ]
+    },
+    {
+        id: "kawaii-fantasy",
+        number: "10",
+        name: "Kawaii Fantasy",
+        tone: "dark",
+        accentIcon: "🌙",
+        taglineLine1: "Reflect • Plan • Rest Well",
+        taglineLine2: "for a Brighter Tomorrow.",
+        particleType: "sparkles",
+        customArtPath: "./assets/hero-10.png",
+        tiles: [
+            { label: "Sleep",    icon: "🛏️", view: "health" },
+            { label: "Wellness", icon: "🪷", view: "health" },
+            { label: "Journal",  icon: "💌", view: "notes" },
+            { label: "Goals",    icon: "🌟", view: "goals" },
+            { label: "More",     icon: "🧁", view: "more" }
+        ]
+    }
+];
+
+/**
+ * Automatically selects 1 of the 10 hero designs per calendar day (cycles 1 → 10).
+ * Pass a numeric overrideIndex (0–9) to preview another design manually.
+ */
+export function getDailyHeroTheme(overrideIndex = null, baseDate = new Date()) {
+    const total = DAILY_HERO_THEMES.length;
+    if (typeof overrideIndex === "number" && overrideIndex >= 0 && overrideIndex < total) {
+        return { theme: DAILY_HERO_THEMES[overrideIndex], index: overrideIndex, isAuto: false };
+    }
+    const startOfYear = new Date(baseDate.getFullYear(), 0, 0);
+    const diffMs = baseDate - startOfYear;
+    const dayOfYear = Math.floor(diffMs / 86400000);
+    const index = ((dayOfYear - 1) % total + total) % total;
+    return { theme: DAILY_HERO_THEMES[index], index, isAuto: true };
+}
 
 // --- 2. PEOPLE, RELATIONSHIPS, ADORABLE AVATARS & LIFE STAGES ---
 

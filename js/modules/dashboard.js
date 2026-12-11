@@ -1,6 +1,6 @@
 // ============================================================================
-// LumaLife — Spatial Home Dashboard Module (visionOS Hierarchical Bento)
-// Clean Greeting Stage, Real City Weather, Vitals Rings, Presets & Widgets
+// LumaLife — Spatial Home Dashboard Module (10 Auto-Daily Glassmorphism Heroes)
+// Staggered Box-by-Box Arrival • Real-City Weather • 5-Tile Dock • Bento Grid
 // ============================================================================
 
 import {
@@ -15,6 +15,8 @@ import {
     DASHBOARD_WIDGETS,
     DASHBOARD_PRESETS,
     MEAL_CATALOG,
+    DAILY_HERO_THEMES,
+    getDailyHeroTheme,
     getWeatherMeta,
     getNutritionTargetsForProfile
 } from "../data-catalog.js";
@@ -54,6 +56,7 @@ import {
 
 let isFetchingWeather = false;
 let lastWeatherFetchKey = "";
+let heroPreviewIndex = null; // null = Auto-Daily (dayOfYear % 10), 0–9 = temporary preview
 
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
@@ -72,20 +75,19 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
         ? activeProfile.name
         : (state.user?.isAnonymous ? "Friend" : (state.user?.displayName?.split(" ")[0] || "Friend"));
 
-    const fullDateStr = now.toLocaleDateString(undefined, {
-        weekday: "long",
-        month: "long",
+    const shortDateStr = now.toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
         day: "numeric",
         year: "numeric"
     });
     const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    // Refresh local weather silently in background (updates weather capsule in-place)
-    maybeFetchWeather(container, navigate);
+    // Resolve today's automatic hero design (or active manual preview)
+    const { theme: heroTheme, index: heroIndex, isAuto: isHeroAuto } = getDailyHeroTheme(heroPreviewIndex, now);
 
-    const weatherThemeClass = state.weather
-        ? state.weather.themeClass
-        : (hr >= 20 || hr < 6 ? "weather-night" : "weather-sunny");
+    // Refresh local weather silently in background (updates weather block in-place)
+    maybeFetchWeather(container, navigate);
 
     const activePreset = state.userPrefs.dashboardPreset || "personal";
     const widgetsConfig = getNormalizedWidgetsConfig();
@@ -94,7 +96,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     // Compute Spatial Vitals Strip Metrics
     const todayTasksAll = filterByActiveProfile(state.tasks).filter((t) => t.date === todayISO);
     const todayTasksDone = todayTasksAll.filter((t) => t.completed).length;
-    const todayTasksOpen = todayTasksAll.length - todayTasksDone;
     const tasksPct = todayTasksAll.length > 0 ? Math.round((todayTasksDone / todayTasksAll.length) * 100) : 0;
 
     const overdueCount = getOverdueTasks(state.activeProfileId).length;
@@ -127,51 +128,109 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     }
     const budgetPct = monthBudget > 0 ? Math.min(100, Math.round((monthSpent / monthBudget) * 100)) : 0;
 
+    const boxAnimClass = animate ? "stagger-box" : "";
+
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- 1. CLEAN SPATIAL GREETING, LIVE CLOCK & WEATHER HERO STAGE -->
-            <section id="dash-weather-hero" class="weather-hero gaze-target ${weatherThemeClass}">
-                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10">
-                    <!-- Left: Greeting, Date, Clock & Quick Status Pills -->
-                    <div class="space-y-2.5">
-                        <h1 id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}" class="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight drop-shadow-sm">
-                            ${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}
-                        </h1>
+            <!-- 1. AUTO-DAILY GLASSMORPHISM HERO COLLECTION (10 ROTATING DESIGNS) -->
+            <section
+                id="dash-daily-hero"
+                data-hero-tone="${escapeHtml(heroTheme.tone)}"
+                class="daily-hero gaze-target hero-theme-${escapeHtml(heroTheme.id)} ${animate ? "hero-animate-in" : ""}"
+            >
+                <!-- Optional Drop-In Custom Illustration (silently falls back to built-in SVG scene) -->
+                <img
+                    src="${escapeHtml(heroTheme.customArtPath)}"
+                    alt=""
+                    aria-hidden="true"
+                    class="hero-custom-art"
+                    onerror="this.style.display='none'"
+                >
 
-                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm font-medium opacity-95">
-                            <span>📅 ${escapeHtml(fullDateStr)}</span>
-                            <span class="font-mono font-bold px-3 py-0.5 rounded-full bg-black/25 border border-white/20">
-                                🕒 <span id="hero-live-clock">${escapeHtml(timeStr)}</span>
-                            </span>
+                <!-- Built-In Illustrated Scenic Atmosphere -->
+                <div class="hero-scene-art" aria-hidden="true">
+                    ${renderHeroSceneSVG(heroTheme.id)}
+                </div>
+
+                <!-- Live Ambient Theme Particles -->
+                <div class="hero-particles" aria-hidden="true">
+                    ${renderHeroParticles(heroTheme.particleType)}
+                </div>
+
+                <!-- Arrival Specular Glass Sheen -->
+                <div class="hero-sheen-sweep" aria-hidden="true"></div>
+
+                <!-- Discreet Daily Theme Preview Switcher (‹ 01/10 ›) -->
+                <div class="absolute top-3.5 right-4 z-20 flex items-center gap-1.5">
+                    ${overdueCount > 0 ? `
+                        <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/85 hover:bg-rose-500 border border-white/40 text-white text-[11px] font-bold shadow-sm transition-all">
+                            ⚠️ ${overdueCount} Overdue
+                        </button>
+                    ` : ""}
+                    ${alertCount > 0 ? `
+                        <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all" title="View Alerts">
+                            <span>🔔 ${alertCount}</span>
+                        </button>
+                    ` : ""}
+                    <div class="hero-switcher-pill" title="${escapeHtml(heroTheme.name)} — Automatically changes every day. Use arrows to preview all 10 designs.">
+                        <button type="button" id="hero-prev-theme-btn" class="hero-switcher-btn" aria-label="Previous Hero Design">‹</button>
+                        <button type="button" id="hero-auto-theme-btn" class="px-1 tracking-wide cursor-pointer" title="${isHeroAuto ? "Auto-Daily Active" : "Click to return to Today's Auto Design"}">
+                            ${escapeHtml(heroTheme.number)}/10${isHeroAuto ? "" : " ↺"}
+                        </button>
+                        <button type="button" id="hero-next-theme-btn" class="hero-switcher-btn" aria-label="Next Hero Design">›</button>
+                    </div>
+                </div>
+
+                <!-- Hero Foreground Content Grid -->
+                <div class="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-5 sm:pt-3">
+
+                    <!-- Center-Left: Brush-Script Greeting, Tagline & 5 Glass Squircle Dock Tiles -->
+                    <div class="flex-1 min-w-0 lg:pl-28 xl:pl-36 space-y-3.5">
+                        <div class="space-y-1">
+                            <h1 class="hero-script-title">
+                                <span id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}">${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}</span>
+                                <span class="inline-block ml-1 not-italic font-sans text-2xl sm:text-3xl align-middle">${heroTheme.accentIcon}</span>
+                            </h1>
+                            <p class="hero-tagline">
+                                ${escapeHtml(heroTheme.taglineLine1)}<br class="hidden sm:inline">
+                                ${escapeHtml(heroTheme.taglineLine2)}
+                            </p>
                         </div>
 
-                        <div class="flex flex-wrap gap-2 pt-1.5">
-                            <button type="button" data-dash-nav="my-day" class="px-3.5 py-1.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-bold transition-all">
-                                🌤️ ${todayTasksOpen} Open Today
-                            </button>
-                            ${overdueCount > 0 ? `
-                                <button type="button" data-dash-nav="my-day" class="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 border border-white/30 text-white text-xs font-bold transition-all">
-                                    ⚠️ ${overdueCount} Overdue
+                        <!-- 5 Clickable Glassmorphism Squircle Tiles -->
+                        <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                            ${heroTheme.tiles.map((tile, idx) => `
+                                <button
+                                    type="button"
+                                    data-dash-nav="${escapeHtml(tile.view)}"
+                                    class="hero-dock-tile ${animate ? "hero-tile-pop" : ""}"
+                                    style="--tile-i: ${idx};"
+                                    title="Open ${escapeHtml(tile.label)}"
+                                >
+                                    <span class="text-2xl leading-none">${tile.icon}</span>
+                                    <span class="text-[11px] font-bold tracking-tight leading-none">${escapeHtml(tile.label)}</span>
                                 </button>
-                            ` : ""}
-                            <button type="button" id="hero-alerts-btn" class="px-3.5 py-1.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-bold transition-all">
-                                🔔 ${alertCount} Alerts
-                            </button>
-                            <button type="button" id="hero-quick-add-btn" class="px-4 py-1.5 rounded-full bg-white text-slate-900 hover:bg-white/90 text-xs font-extrabold shadow-sm transition-all">
-                                + Quick Add
-                            </button>
+                            `).join("")}
                         </div>
                     </div>
 
-                    <!-- Right: Floating Frosted Weather & 3-Day Forecast Capsule -->
-                    <div id="dash-weather-card" class="bg-black/20 backdrop-blur-xl rounded-[24px] p-4 min-w-[260px] lg:max-w-sm border border-white/25 shadow-lg">
-                        ${renderWeatherCardContent()}
+                    <!-- Right: Frosted Glass Clock + Real-City Weather Capsule -->
+                    <div class="hero-clock-weather-card ${animate ? "hero-capsule-pop" : ""} flex-shrink-0 self-stretch lg:self-center flex flex-col justify-center">
+                        <div class="pb-2.5 border-b border-current/15">
+                            <div id="hero-live-clock" class="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight leading-none whitespace-nowrap">
+                                ${escapeHtml(timeStr)}
+                            </div>
+                            <p class="text-xs font-semibold opacity-80 mt-1.5">${escapeHtml(shortDateStr)}</p>
+                        </div>
+                        <div id="dash-weather-card" class="pt-2.5">
+                            ${renderWeatherCardContent()}
+                        </div>
                     </div>
                 </div>
             </section>
 
-            <!-- 2. HIERARCHICAL SPATIAL BENTO VITALS STRIP (4 Z-AXIS ELEVATED METRIC ORBS) -->
+            <!-- 2. HIERARCHICAL SPATIAL BENTO VITALS STRIP (4 STAGGERED METRIC ORBS) -->
             <section class="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
                 ${renderVitalOrbCard({
                     nav: "health",
@@ -180,7 +239,9 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     subtitle: `glasses • Mood ${moodToday}`,
                     pct: waterPct,
                     ringColor: "#38bdf8",
-                    icon: "💧"
+                    icon: "💧",
+                    staggerIdx: 0,
+                    animClass: boxAnimClass
                 })}
                 ${renderVitalOrbCard({
                     nav: "my-day",
@@ -189,7 +250,9 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     subtitle: todayTasksAll.length > 0 ? `${tasksPct}% tasks done` : "Open day ahead",
                     pct: tasksPct,
                     ringColor: "#fb923c",
-                    icon: "🌤️"
+                    icon: "🌤️",
+                    staggerIdx: 1,
+                    animClass: boxAnimClass
                 })}
                 ${renderVitalOrbCard({
                     nav: "goals",
@@ -198,7 +261,9 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     subtitle: habits.length > 0 ? `${habitsPct}% streak progress` : "Add daily habits",
                     pct: habitsPct,
                     ringColor: "#a855f7",
-                    icon: "🌟"
+                    icon: "🌟",
+                    staggerIdx: 2,
+                    animClass: boxAnimClass
                 })}
                 ${canSeeFinance
                     ? renderVitalOrbCard({
@@ -208,7 +273,9 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         subtitle: monthBudget > 0 ? `${budgetPct}% of ${formatCurrency(monthBudget)}` : "Tap to view budgets",
                         pct: budgetPct,
                         ringColor: budgetPct > 90 ? "#f43f5e" : "#14b8a6",
-                        icon: "🐷"
+                        icon: "🐷",
+                        staggerIdx: 3,
+                        animClass: boxAnimClass
                     })
                     : renderVitalOrbCard({
                         nav: "school-work",
@@ -217,13 +284,15 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         subtitle: "Due this week",
                         pct: Math.min(100, getHomeworkDueSoon(7).length * 20),
                         ringColor: "#3b82f6",
-                        icon: "🎒"
+                        icon: "🎒",
+                        staggerIdx: 3,
+                        animClass: boxAnimClass
                     })
                 }
             </section>
 
             <!-- 3. FLOATING PRESET PILLS & WIDGET CUSTOMIZER -->
-            <section class="flex flex-wrap items-center justify-between gap-3">
+            <section class="flex flex-wrap items-center justify-between gap-3 ${boxAnimClass}" style="--stagger-i: 4;">
                 <div class="subtab-bar">
                     ${Object.entries(DASHBOARD_PRESETS).map(([presetKey, preset]) => `
                         <button
@@ -242,9 +311,9 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </button>
             </section>
 
-            <!-- 4. CUSTOMIZABLE SPATIAL BENTO WIDGET GRID -->
+            <!-- 4. CUSTOMIZABLE SPATIAL BENTO WIDGET GRID (INDIVIDUAL BOX ARRIVAL) -->
             ${visibleWidgets.length === 0 ? `
-                <div class="surface-card rounded-[30px] p-10 text-center">
+                <div class="surface-card rounded-[30px] p-10 text-center ${boxAnimClass}" style="--stagger-i: 5;">
                     <div class="text-4xl mb-2">🪄</div>
                     <h2 class="font-display text-lg font-bold">All dashboard cards are hidden</h2>
                     <p class="text-sm muted-text mt-1 mb-4">Turn cards back on or pick a preset layout above.</p>
@@ -252,7 +321,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </div>
             ` : `
                 <section class="dashboard-widget-grid">
-                    ${visibleWidgets.map((w) => renderWidgetShell(w, todayISO)).join("")}
+                    ${visibleWidgets.map((w, idx) => renderWidgetShell(w, todayISO, 5 + idx, boxAnimClass)).join("")}
                 </section>
             `}
         </div>
@@ -262,16 +331,269 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
 }
 
 // ============================================================================
-// SPATIAL BENTO VITAL ORB CARD
+// BUILT-IN ILLUSTRATED SCENIC SVGs & LIVE AMBIENT PARTICLES (10 THEMES)
 // ============================================================================
 
-function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon }) {
+function renderHeroSceneSVG(themeId) {
+    switch (themeId) {
+        case "pastel-family-cozy":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full opacity-90">
+                    <defs>
+                        <radialGradient id="cozySun" cx="18%" cy="40%" r="42%">
+                            <stop offset="0%" stop-color="#fffbeb" stop-opacity="0.95"/>
+                            <stop offset="100%" stop-color="#fed7aa" stop-opacity="0"/>
+                        </radialGradient>
+                    </defs>
+                    <circle cx="155" cy="115" r="145" fill="url(#cozySun)"/>
+                    <path d="M-20 280 Q80 215 190 245 Q285 270 370 280 Z" fill="rgba(255,255,255,0.45)"/>
+                    <g transform="translate(36, 98)">
+                        <path d="M55 24 L105 64 L105 142 L5 142 L5 64 Z" fill="#fff7ed" stroke="rgba(251,146,60,0.45)" stroke-width="3"/>
+                        <path d="M-4 68 L55 18 L114 68" fill="none" stroke="#fb7185" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="40" y="92" width="30" height="50" rx="14" fill="#fdba74"/>
+                        <circle cx="55" cy="64" r="11" fill="#fde047" opacity="0.85"/>
+                        <circle cx="136" cy="116" r="24" fill="#fbcfe8" opacity="0.75"/>
+                        <circle cx="158" cy="128" r="16" fill="#ddd6fe" opacity="0.75"/>
+                    </g>
+                    <ellipse cx="170" cy="46" rx="44" ry="16" fill="rgba(255,255,255,0.58)"/>
+                    <ellipse cx="204" cy="40" rx="28" ry="13" fill="rgba(255,255,255,0.52)"/>
+                </svg>
+            `;
+        case "nature-productivity":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full opacity-95">
+                    <circle cx="240" cy="96" r="46" fill="rgba(254,240,138,0.55)"/>
+                    <path d="M-10 280 L110 115 L220 220 L315 130 L440 280 Z" fill="rgba(15,23,42,0.34)"/>
+                    <path d="M40 280 L170 140 L295 280 Z" fill="rgba(30,58,138,0.28)"/>
+                    <path d="M-10 242 Q180 228 380 250 L380 280 L-10 280 Z" fill="rgba(14,116,144,0.42)"/>
+                    <!-- Glowing Camp Tent -->
+                    <g transform="translate(38, 152)">
+                        <polygon points="58,6 116,96 0,96" fill="#1e293b" opacity="0.88"/>
+                        <polygon points="58,28 84,96 32,96" fill="#fbbf24" opacity="0.92"/>
+                        <ellipse cx="58" cy="96" rx="58" ry="12" fill="rgba(251,191,36,0.32)"/>
+                    </g>
+                    <!-- Pine Silhouettes -->
+                    <path d="M18 250 L30 198 L42 250 Z M158 252 L172 188 L186 252 Z M184 252 L195 206 L206 252 Z" fill="rgba(6,78,59,0.75)"/>
+                </svg>
+            `;
+        case "galaxy-dream":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <defs>
+                        <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95"/>
+                            <stop offset="55%" stop-color="#fde047" stop-opacity="0.32"/>
+                            <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+                        </radialGradient>
+                    </defs>
+                    <circle cx="115" cy="138" r="118" fill="url(#moonGlow)"/>
+                    <path d="M138 64 A68 68 0 1 0 138 206 A52 52 0 1 1 138 64 Z" fill="#fef08a"/>
+                    <ellipse cx="148" cy="212" rx="76" ry="20" fill="rgba(233,213,255,0.28)"/>
+                    <ellipse cx="86" cy="222" rx="64" ry="18" fill="rgba(244,114,182,0.26)"/>
+                    <circle cx="242" cy="56" r="16" fill="rgba(196,181,253,0.42)"/>
+                    <ellipse cx="242" cy="56" rx="30" ry="6" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="2" transform="rotate(-18 242 56)"/>
+                </svg>
+            `;
+        case "cherry-blossom":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <path d="M-10 38 Q95 56 175 112 Q225 144 280 132" fill="none" stroke="#9d174d" stroke-width="7" stroke-linecap="round" opacity="0.45"/>
+                    <path d="M90 66 Q128 36 172 28" fill="none" stroke="#9d174d" stroke-width="4.5" stroke-linecap="round" opacity="0.4"/>
+                    <g fill="#f9a8d4" opacity="0.88">
+                        <circle cx="52" cy="50" r="16"/><circle cx="72" cy="60" r="13"/><circle cx="118" cy="76" r="18"/>
+                        <circle cx="156" cy="40" r="14"/><circle cx="182" cy="108" r="16"/><circle cx="230" cy="128" r="13"/>
+                    </g>
+                    <g fill="#ffffff" opacity="0.72">
+                        <circle cx="52" cy="50" r="6"/><circle cx="118" cy="76" r="7"/><circle cx="182" cy="108" r="6"/>
+                    </g>
+                    <!-- Cozy Teacup -->
+                    <g transform="translate(56, 168)">
+                        <path d="M12 18 L86 18 C86 64 70 80 49 80 C28 80 12 64 12 18 Z" fill="rgba(255,255,255,0.82)" stroke="rgba(244,114,182,0.55)" stroke-width="2.5"/>
+                        <path d="M86 30 C104 30 104 58 82 58" fill="none" stroke="rgba(255,255,255,0.85)" stroke-width="5" stroke-linecap="round"/>
+                        <ellipse cx="49" cy="84" rx="52" ry="8" fill="rgba(255,255,255,0.68)"/>
+                    </g>
+                </svg>
+            `;
+        case "ocean-breeze":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <circle cx="230" cy="70" r="38" fill="rgba(254,249,195,0.82)"/>
+                    <path d="M-10 190 Q120 170 250 192 T520 186 T910 194 L910 285 L-10 285 Z" fill="rgba(14,165,233,0.34)"/>
+                    <path d="M-10 226 Q140 206 310 228 T660 220 T910 232 L910 285 L-10 285 Z" fill="rgba(254,215,170,0.55)"/>
+                    <!-- Sailboat -->
+                    <g transform="translate(150, 128)" opacity="0.88">
+                        <polygon points="24,0 24,46 0,46" fill="#ffffff"/>
+                        <polygon points="28,8 48,46 28,46" fill="#e0f2fe"/>
+                        <path d="M-4 48 L52 48 L44 58 L6 58 Z" fill="#0369a1"/>
+                    </g>
+                    <!-- Palm Fronds -->
+                    <path d="M-8 250 Q28 135 56 64" fill="none" stroke="#155e75" stroke-width="10" stroke-linecap="round" opacity="0.55"/>
+                    <path d="M56 64 Q18 32 -12 52 M56 64 Q102 28 142 56 M56 64 Q96 68 124 102 M56 64 Q12 72 -10 106" fill="none" stroke="#0f766e" stroke-width="8" stroke-linecap="round" opacity="0.52"/>
+                </svg>
+            `;
+        case "urban-modern":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <!-- Dusk Skyline -->
+                    <g fill="rgba(15,23,42,0.45)">
+                        <rect x="20" y="135" width="38" height="145" rx="3"/>
+                        <rect x="66" y="96" width="46" height="184" rx="3"/>
+                        <rect x="122" y="122" width="36" height="158" rx="3"/>
+                        <rect x="168" y="84" width="52" height="196" rx="3"/>
+                        <rect x="230" y="142" width="42" height="138" rx="3"/>
+                    </g>
+                    <!-- Warm Lit Windows -->
+                    <g fill="#fde68a" opacity="0.72">
+                        <rect x="78" y="114" width="7" height="7" rx="1"/><rect x="94" y="114" width="7" height="7" rx="1"/>
+                        <rect x="78" y="132" width="7" height="7" rx="1"/><rect x="182" y="102" width="8" height="8" rx="1"/>
+                        <rect x="198" y="102" width="8" height="8" rx="1"/><rect x="182" y="122" width="8" height="8" rx="1"/>
+                        <rect x="134" y="140" width="6" height="6" rx="1"/><rect x="34" y="156" width="6" height="6" rx="1"/>
+                    </g>
+                    <!-- Warm Desk Lamp Glow -->
+                    <polygon points="88,78 165,245 12,245" fill="rgba(251,191,36,0.18)"/>
+                    <circle cx="88" cy="78" r="22" fill="rgba(254,240,138,0.42)"/>
+                </svg>
+            `;
+        case "autumn-cozy":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <defs>
+                        <radialGradient id="lanternGlow" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.92"/>
+                            <stop offset="100%" stop-color="#f97316" stop-opacity="0"/>
+                        </radialGradient>
+                    </defs>
+                    <circle cx="92" cy="142" r="102" fill="url(#lanternGlow)"/>
+                    <!-- Warm Vintage Lantern -->
+                    <g transform="translate(56, 86)">
+                        <path d="M20 14 L52 14 L60 28 L12 28 Z" fill="#431407" opacity="0.88"/>
+                        <rect x="16" y="28" width="40" height="68" rx="8" fill="#fef3c7" stroke="#431407" stroke-width="5"/>
+                        <ellipse cx="36" cy="64" rx="9" ry="15" fill="#f59e0b"/>
+                        <rect x="10" y="96" width="52" height="12" rx="4" fill="#431407" opacity="0.88"/>
+                    </g>
+                    <!-- Cozy Mug -->
+                    <g transform="translate(132, 164)">
+                        <rect x="0" y="18" width="62" height="58" rx="14" fill="#fff7ed" opacity="0.92"/>
+                        <path d="M62 28 C78 28 78 58 62 58" fill="none" stroke="#fff7ed" stroke-width="6" stroke-linecap="round"/>
+                        <path d="M22 8 Q28 -6 22 -18 M40 10 Q46 -4 40 -16" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="3" stroke-linecap="round"/>
+                    </g>
+                </svg>
+            `;
+        case "winter-wonderland":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <path d="M-10 280 Q110 205 245 242 Q370 272 520 280 Z" fill="rgba(241,245,249,0.78)"/>
+                    <!-- Cozy Snow Cabin -->
+                    <g transform="translate(36, 128)">
+                        <polygon points="56,6 112,54 0,54" fill="#e2e8f0"/>
+                        <rect x="12" y="54" width="88" height="66" rx="4" fill="#7c2d12" opacity="0.86"/>
+                        <rect x="24" y="70" width="22" height="22" rx="3" fill="#fde047"/>
+                        <rect x="64" y="70" width="22" height="22" rx="3" fill="#fde047"/>
+                        <rect x="48" y="84" width="14" height="36" rx="3" fill="#451a03"/>
+                    </g>
+                    <!-- Snowman Silhouette -->
+                    <g transform="translate(168, 174)">
+                        <circle cx="24" cy="54" r="22" fill="#f8fafc"/>
+                        <circle cx="24" cy="24" r="15" fill="#ffffff"/>
+                        <rect x="12" y="4" width="24" height="8" rx="2" fill="#1e293b"/>
+                        <circle cx="20" cy="22" r="2" fill="#1e293b"/><circle cx="28" cy="22" r="2" fill="#1e293b"/>
+                    </g>
+                </svg>
+            `;
+        case "minimal-glass":
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <defs>
+                        <radialGradient id="glassSphere1" cx="32%" cy="28%" r="70%">
+                            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
+                            <stop offset="55%" stop-color="#a5f3fc" stop-opacity="0.45"/>
+                            <stop offset="100%" stop-color="#c4b5fd" stop-opacity="0.30"/>
+                        </radialGradient>
+                    </defs>
+                    <circle cx="96" cy="145" r="88" fill="url(#glassSphere1)" stroke="rgba(255,255,255,0.85)" stroke-width="2"/>
+                    <ellipse cx="68" cy="108" rx="26" ry="12" fill="rgba(255,255,255,0.72)" transform="rotate(-24 68 108)"/>
+                    <circle cx="198" cy="204" r="56" fill="url(#glassSphere1)" stroke="rgba(255,255,255,0.82)" stroke-width="1.8"/>
+                    <circle cx="212" cy="76" r="26" fill="rgba(255,255,255,0.42)" stroke="rgba(255,255,255,0.82)" stroke-width="1.5"/>
+                </svg>
+            `;
+        case "kawaii-fantasy":
+        default:
+            return `
+                <svg viewBox="0 0 900 280" preserveAspectRatio="xMinYMid slice" class="w-full h-full">
+                    <!-- Pastel Rainbow Arc -->
+                    <path d="M120 260 A160 160 0 0 1 420 260" fill="none" stroke="rgba(253,224,71,0.34)" stroke-width="16"/>
+                    <path d="M136 260 A144 144 0 0 1 404 260" fill="none" stroke="rgba(244,114,182,0.34)" stroke-width="14"/>
+                    <path d="M152 260 A128 128 0 0 1 388 260" fill="none" stroke="rgba(125,211,252,0.34)" stroke-width="14"/>
+                    <!-- Cute Dream Cottage -->
+                    <g transform="translate(36, 114)">
+                        <path d="M62 12 L116 64 L106 132 L18 132 L8 64 Z" fill="#fce7f3" opacity="0.92"/>
+                        <path d="M-2 68 Q62 -4 126 68" fill="#fbcfe8" stroke="#fde047" stroke-width="5" stroke-linecap="round"/>
+                        <rect x="47" y="84" width="30" height="48" rx="15" fill="#fde047" opacity="0.92"/>
+                        <circle cx="62" cy="52" r="11" fill="#fef08a"/>
+                    </g>
+                    <!-- Fluffy Pastel Clouds -->
+                    <g fill="rgba(255,255,255,0.42)">
+                        <circle cx="52" cy="248" r="34"/><circle cx="96" cy="252" r="28"/><circle cx="144" cy="248" r="32"/>
+                        <circle cx="192" cy="256" r="26"/>
+                    </g>
+                </svg>
+            `;
+    }
+}
+
+function renderHeroParticles(particleType) {
+    const specs = [
+        { left: "6%",  top: "14%", size: 12, dur: "8.5s",  delay: "0s",   drift: "28px" },
+        { left: "18%", top: "62%", size: 9,  dur: "10.2s", delay: "-2s",  drift: "-22px" },
+        { left: "29%", top: "22%", size: 14, dur: "9.4s",  delay: "-4s",  drift: "34px" },
+        { left: "44%", top: "74%", size: 10, dur: "11s",   delay: "-1s",  drift: "20px" },
+        { left: "58%", top: "18%", size: 13, dur: "8.8s",  delay: "-5s",  drift: "-26px" },
+        { left: "71%", top: "56%", size: 9,  dur: "9.8s",  delay: "-3s",  drift: "24px" },
+        { left: "84%", top: "24%", size: 12, dur: "10.6s", delay: "-6s",  drift: "-18px" },
+        { left: "92%", top: "68%", size: 10, dur: "8.2s",  delay: "-2.5s",drift: "16px" }
+    ];
+
+    return specs.map((p, idx) => {
+        if (particleType === "petals") {
+            return `<span class="hero-particle particle-fall" style="left:${p.left}; top:-16px; font-size:${p.size + 4}px; --dur:${p.dur}; --delay:${p.delay}; --drift:${p.drift};">🌸</span>`;
+        }
+        if (particleType === "snow") {
+            return `<span class="hero-particle particle-fall" style="left:${p.left}; top:-16px; font-size:${p.size + 2}px; color:rgba(255,255,255,0.92); --dur:${p.dur}; --delay:${p.delay}; --drift:${p.drift};">❄️</span>`;
+        }
+        if (particleType === "leaves") {
+            const leaf = idx % 2 === 0 ? "🍁" : "🍂";
+            return `<span class="hero-particle particle-fall" style="left:${p.left}; top:-16px; font-size:${p.size + 4}px; --dur:${p.dur}; --delay:${p.delay}; --drift:${p.drift};">${leaf}</span>`;
+        }
+        if (particleType === "stars" || particleType === "sparkles") {
+            const sym = particleType === "sparkles" ? (idx % 2 === 0 ? "✨" : "⭐") : "✦";
+            return `<span class="hero-particle particle-twinkle" style="left:${p.left}; top:${p.top}; font-size:${p.size + 2}px; color:#fef08a; --dur:${3 + (idx % 4)}s; --delay:${p.delay};">${sym}</span>`;
+        }
+        if (particleType === "bubbles") {
+            return `<span class="hero-particle particle-float" style="left:${p.left}; top:${p.top}; width:${p.size + 10}px; height:${p.size + 10}px; border-radius:9999px; background:rgba(255,255,255,0.34); border:1px solid rgba(255,255,255,0.75); --dur:${p.dur}; --delay:${p.delay}; --drift:${p.drift};"></span>`;
+        }
+        const glowColor = particleType === "fireflies" || particleType === "bokeh"
+            ? "rgba(254,240,138,0.85)"
+            : "rgba(255,255,255,0.78)";
+        return `<span class="hero-particle particle-float" style="left:${p.left}; top:${p.top}; width:${p.size}px; height:${p.size}px; border-radius:9999px; background:${glowColor}; box-shadow:0 0 12px ${glowColor}; --dur:${p.dur}; --delay:${p.delay}; --drift:${p.drift};"></span>`;
+    }).join("");
+}
+
+// ============================================================================
+// SPATIAL BENTO VITAL ORB CARD (STAGGERED ARRIVAL)
+// ============================================================================
+
+function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon, staggerIdx = 0, animClass = "" }) {
     const r = 21;
     const circ = 2 * Math.PI * r;
     const offset = circ - (Math.min(100, Math.max(0, pct)) / 100) * circ;
 
     return `
-        <button type="button" data-dash-nav="${escapeHtml(nav)}" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
+        <button
+            type="button"
+            data-dash-nav="${escapeHtml(nav)}"
+            class="bento-metric-orb gaze-target ${animClass} p-4 text-left flex items-center gap-3.5 w-full"
+            style="--stagger-i: ${staggerIdx};"
+        >
             <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
                 <svg class="w-14 h-14" viewBox="0 0 52 52">
                     <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
@@ -289,52 +611,39 @@ function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon 
 }
 
 // ============================================================================
-// WEATHER WIDGET, REVERSE-GEOCODING (REAL CITY NAME) & OPEN-METEO FETCH
+// WEATHER CAPSULE, REVERSE-GEOCODING (REAL CITY NAME) & OPEN-METEO FETCH
 // ============================================================================
 
 function renderWeatherCardContent() {
     if (state.weather) {
         const w = state.weather;
         return `
-            <div class="flex items-center justify-between gap-3">
-                <div class="min-w-0">
-                    <p class="text-xs font-semibold opacity-95 flex items-center gap-1 truncate">
-                        <span>📍 ${escapeHtml(w.city || "Local Weather")}</span>
-                    </p>
-                    <div class="flex items-baseline gap-2 mt-0.5">
-                        <span class="font-display text-3xl font-extrabold">${Math.round(w.temp)}°F</span>
-                        <span class="text-xs font-semibold opacity-90 truncate">${escapeHtml(w.label)}</span>
-                    </div>
+            <div class="flex items-center justify-center gap-3">
+                <span class="text-4xl weather-float-icon flex-shrink-0 leading-none">${escapeHtml(w.icon)}</span>
+                <div class="text-left min-w-0">
+                    <div class="font-display text-2xl font-extrabold leading-none">${Math.round(w.temp)}°F</div>
+                    <p class="text-xs font-semibold opacity-90 truncate mt-1">${escapeHtml(w.label)}</p>
                 </div>
-                <div class="text-4xl weather-float-icon flex-shrink-0">${escapeHtml(w.icon)}</div>
             </div>
-            ${Array.isArray(w.forecast) && w.forecast.length > 0 ? `
-                <div class="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-white/20 text-center">
-                    ${w.forecast.map((f) => `
-                        <div class="rounded-2xl bg-white/10 border border-white/15 px-2 py-1.5">
-                            <p class="text-[10px] font-bold opacity-85">${escapeHtml(f.dayName)}</p>
-                            <p class="text-base my-0.5">${escapeHtml(f.icon)}</p>
-                            <p class="text-[11px] font-bold">${Math.round(f.max)}° / ${Math.round(f.min)}°</p>
-                        </div>
-                    `).join("")}
-                </div>
-            ` : ""}
-            <div class="mt-2.5 flex justify-end">
-                <button type="button" id="weather-change-loc-btn" class="text-[11px] font-semibold underline opacity-90 hover:opacity-100">Change Location</button>
+            <div class="mt-2 flex items-center justify-center gap-2 text-[11px] font-semibold opacity-90">
+                <span class="truncate max-w-[145px]">📍 ${escapeHtml(w.city || "Local Area")}</span>
+                <button type="button" id="weather-change-loc-btn" class="underline opacity-85 hover:opacity-100 flex-shrink-0">Change</button>
             </div>
         `;
     }
 
     return `
-        <div class="text-center py-2 space-y-2.5">
-            <div class="text-3xl weather-float-icon">🌤️</div>
-            <p class="text-xs font-semibold opacity-95">Live Local Weather &amp; 3-Day Forecast</p>
-            <div class="flex justify-center gap-2">
-                <button type="button" id="weather-detect-btn" class="px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs font-bold hover:bg-white/90">
-                    📍 Auto-Detect
+        <div class="space-y-2 text-center">
+            <div class="flex items-center justify-center gap-2">
+                <span class="text-2xl weather-float-icon">🌤️</span>
+                <span class="text-xs font-bold opacity-90">Local Weather</span>
+            </div>
+            <div class="flex justify-center gap-1.5">
+                <button type="button" id="weather-detect-btn" class="px-2.5 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold hover:bg-white/90 shadow-sm">
+                    📍 Detect
                 </button>
-                <button type="button" id="weather-change-loc-btn" class="px-3.5 py-1.5 rounded-full bg-white/20 hover:bg-white/30 border border-white/25 text-xs font-bold">
-                    🔎 Set City
+                <button type="button" id="weather-change-loc-btn" class="px-2.5 py-1 rounded-full bg-white/25 hover:bg-white/35 border border-white/30 text-[11px] font-bold">
+                    🔎 City
                 </button>
             </div>
         </div>
@@ -383,14 +692,9 @@ async function resolveCityNameFromCoords(lat, lon) {
 function updateWeatherDOMInPlace(container, navigate) {
     if (state.activeView !== "home") return;
     const card = container.querySelector("#dash-weather-card");
-    const hero = container.querySelector("#dash-weather-hero");
     if (card) {
         card.innerHTML = renderWeatherCardContent();
         bindWeatherCardButtons(container, navigate);
-    }
-    if (hero && state.weather?.themeClass) {
-        hero.classList.remove("weather-sunny", "weather-cloudy", "weather-rainy", "weather-snowy", "weather-night");
-        hero.classList.add(state.weather.themeClass);
     }
 }
 
@@ -415,7 +719,6 @@ async function maybeFetchWeather(container, navigate) {
     lastWeatherFetchKey = key;
 
     try {
-        // Automatically upgrade legacy "My Location" to the real city name
         let resolvedCity = savedCity;
         if (needsCityUpgrade) {
             resolvedCity = await resolveCityNameFromCoords(lat, lon);
@@ -458,7 +761,7 @@ async function maybeFetchWeather(container, navigate) {
             fetchedAt: Date.now()
         };
 
-        // Update only the weather capsule in-place so the rest of the dashboard never flickers
+        // Update only the weather capsule in-place so box animations never flicker
         updateWeatherDOMInPlace(container, navigate);
     } catch (err) {
         console.warn("Weather fetch skipped:", err.message);
@@ -472,8 +775,25 @@ function openWeatherCityModal(container, navigate) {
         ? state.userPrefs.weatherCity
         : "";
 
-    openModal("📍 Set Weather Location", `
+    const forecastBlock = state.weather?.forecast?.length > 0 ? `
+        <div class="subtle-card p-3.5 space-y-2">
+            <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">3-Day Forecast • ${escapeHtml(state.weather.city)}</p>
+            <div class="grid grid-cols-3 gap-2 text-center">
+                ${state.weather.forecast.map((f) => `
+                    <div class="rounded-2xl bg-white/15 border border-white/20 px-2 py-2">
+                        <p class="text-[11px] font-bold">${escapeHtml(f.dayName)}</p>
+                        <p class="text-xl my-0.5">${escapeHtml(f.icon)}</p>
+                        <p class="text-xs font-bold">${Math.round(f.max)}° / ${Math.round(f.min)}°</p>
+                    </div>
+                `).join("")}
+            </div>
+        </div>
+    ` : "";
+
+    openModal("📍 Weather & Location", `
         <div class="space-y-4">
+            ${forecastBlock}
+
             <button type="button" id="modal-gps-btn" class="btn-secondary w-full py-2.5 rounded-full text-sm font-bold flex items-center justify-center gap-2">
                 <span>📡</span><span>Detect My City Automatically</span>
             </button>
@@ -599,7 +919,7 @@ function getNormalizedWidgetsConfig() {
     return result;
 }
 
-function renderWidgetShell(widgetCfg, todayISO) {
+function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") {
     const def = DASHBOARD_WIDGETS.find((d) => d.id === widgetCfg.id);
     if (!def) return "";
     const sizeClass = widgetCfg.size === "wide" ? "widget-wide" : widgetCfg.size === "compact" ? "widget-compact" : "widget-standard";
@@ -649,7 +969,10 @@ function renderWidgetShell(widgetCfg, todayISO) {
     }
 
     return `
-        <article class="surface-card gaze-target rounded-[28px] p-5 flex flex-col justify-between ${sizeClass}">
+        <article
+            class="surface-card gaze-target ${animClass} rounded-[28px] p-5 flex flex-col justify-between ${sizeClass}"
+            style="--stagger-i: ${staggerIdx};"
+        >
             <div>
                 <div class="flex items-center justify-between gap-2 mb-4">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
@@ -1122,6 +1445,43 @@ function bindWeatherCardButtons(container, navigate) {
 }
 
 function bindDashboardEvents(container, navigate, todayISO) {
+    const totalThemes = DAILY_HERO_THEMES.length;
+
+    const previewHeroTheme = (nextIndex, toastLabel) => {
+        heroPreviewIndex = nextIndex;
+        container.classList.remove("no-view-anim");
+        renderDashboard(container, navigate, { animate: false });
+        // Re-animate only the Hero banner smoothly when previewing themes
+        const heroEl = container.querySelector("#dash-daily-hero");
+        if (heroEl) {
+            heroEl.classList.add("hero-animate-in");
+            setTimeout(() => container.classList.add("no-view-anim"), 800);
+        }
+        if (toastLabel) showToast(toastLabel, "info");
+    };
+
+    container.querySelector("#hero-prev-theme-btn")?.addEventListener("click", () => {
+        const curIdx = getDailyHeroTheme(heroPreviewIndex).index;
+        const prevIdx = (curIdx - 1 + totalThemes) % totalThemes;
+        previewHeroTheme(prevIdx, `${DAILY_HERO_THEMES[prevIdx].number}. ${DAILY_HERO_THEMES[prevIdx].name}`);
+    });
+
+    container.querySelector("#hero-next-theme-btn")?.addEventListener("click", () => {
+        const curIdx = getDailyHeroTheme(heroPreviewIndex).index;
+        const nextIdx = (curIdx + 1) % totalThemes;
+        previewHeroTheme(nextIdx, `${DAILY_HERO_THEMES[nextIdx].number}. ${DAILY_HERO_THEMES[nextIdx].name}`);
+    });
+
+    container.querySelector("#hero-auto-theme-btn")?.addEventListener("click", () => {
+        if (heroPreviewIndex === null) {
+            const todayMeta = getDailyHeroTheme(null).theme;
+            showToast(`Auto-Daily active: ${todayMeta.name}`, "info");
+            return;
+        }
+        const todayMeta = getDailyHeroTheme(null).theme;
+        previewHeroTheme(null, `Returned to Today's Design: ${todayMeta.name}`);
+    });
+
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
         btn.addEventListener("click", () => navigate(btn.dataset.dashNav));
     });
@@ -1133,7 +1493,6 @@ function bindDashboardEvents(container, navigate, todayISO) {
     });
 
     container.querySelector("#hero-alerts-btn")?.addEventListener("click", openNotificationsDrawer);
-    container.querySelector("#hero-quick-add-btn")?.addEventListener("click", () => openQuickAddModal("task"));
     container.querySelector("#dash-quick-expense-btn")?.addEventListener("click", () => openQuickAddModal("expense"));
 
     bindWeatherCardButtons(container, navigate);

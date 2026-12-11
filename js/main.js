@@ -1,5 +1,5 @@
 // ============================================================================
-// LumaLife — Application Bootstrap, Router & Glitch-Free Lifecycle Orchestrator
+// LumaLife — Application Bootstrap, Router & Staggered Box-by-Box Orchestrator
 // ============================================================================
 
 import { configError } from "./firebase.js";
@@ -73,12 +73,14 @@ const VIEW_DEPENDENCIES = {
     "more":        new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "extras", "rules"])
 };
 
-const VIEW_ENTER_DURATION_MS = 420;
+const VIEW_ENTER_DURATION_MS = 1900;
+const MAX_STAGGER_INDEX = 12;
 
 let lastRenderedView = null;
 let renderDebounceTimer = null;
 let alertDebounceTimer = null;
 let animLockTimer = null;
+let initialRevealRenderTimer = null;
 let viewAnimLockUntil = 0;
 let shellRevealed = false;
 
@@ -109,6 +111,56 @@ function revealAppShell() {
 }
 
 // ============================================================================
+// AUTO-STAGGER HELPER (EXTENDS BOX-BY-BOX ARRIVAL TO ALL 12 MODULES)
+// ============================================================================
+
+function applyAutoStaggerToView(mount) {
+    if (!mount) return VIEW_ENTER_DURATION_MS;
+
+    // If the module already defined its own staggered boxes (e.g., Home Dashboard),
+    // measure the highest index so the lock covers the entire wave cleanly.
+    const existingStaggered = mount.querySelectorAll(".stagger-box");
+    let maxIdx = 0;
+
+    if (existingStaggered.length > 0) {
+        existingStaggered.forEach((el) => {
+            const raw = parseInt(el.style.getPropertyValue("--stagger-i"), 10);
+            if (!Number.isNaN(raw)) {
+                const clamped = Math.min(raw, MAX_STAGGER_INDEX);
+                if (raw > MAX_STAGGER_INDEX) {
+                    el.style.setProperty("--stagger-i", String(clamped));
+                }
+                if (clamped > maxIdx) maxIdx = clamped;
+            }
+        });
+    } else {
+        // Auto-stagger primary top-level boxes in all other modules without double-animating nested cards
+        const candidates = Array.from(
+            mount.querySelectorAll(".module-banner, .subtab-bar, .surface-card, .bento-metric-orb, .note-card")
+        );
+        const topLevelBoxes = [];
+
+        candidates.forEach((el) => {
+            const hasStaggeredAncestor = topLevelBoxes.some((parent) => parent !== el && parent.contains(el));
+            if (!hasStaggeredAncestor) {
+                topLevelBoxes.push(el);
+            }
+        });
+
+        topLevelBoxes.forEach((el, idx) => {
+            const clamped = Math.min(idx, MAX_STAGGER_INDEX);
+            el.classList.add("stagger-box");
+            el.style.setProperty("--stagger-i", String(clamped));
+            if (clamped > maxIdx) maxIdx = clamped;
+        });
+    }
+
+    // Match CSS timing: 200ms base delay + (maxIdx * 110ms) + 680ms rise + 90ms buffer
+    const computedDuration = 200 + maxIdx * 110 + 770;
+    return Math.min(2500, Math.max(VIEW_ENTER_DURATION_MS, computedDuration));
+}
+
+// ============================================================================
 // NAVIGATION & GLITCH-FREE RENDERING ENGINE
 // ============================================================================
 
@@ -126,20 +178,24 @@ function renderActiveView({ scrollTop = false, animate = false } = {}) {
 
     lastRenderedView = targetView;
 
-    // Control entrance animation cleanly so live data updates never replay or clip it
     clearTimeout(animLockTimer);
     if (shouldAnimate) {
         mount.classList.remove("no-view-anim");
-        viewAnimLockUntil = Date.now() + VIEW_ENTER_DURATION_MS;
-        animLockTimer = setTimeout(() => {
-            mount.classList.add("no-view-anim");
-        }, VIEW_ENTER_DURATION_MS + 30);
     } else {
         mount.classList.add("no-view-anim");
     }
 
     try {
         VIEW_RENDERERS[targetView](mount, navigateTo, { animate: shouldAnimate });
+
+        if (shouldAnimate) {
+            const lockDuration = applyAutoStaggerToView(mount);
+            viewAnimLockUntil = Date.now() + lockDuration;
+            animLockTimer = setTimeout(() => {
+                mount.classList.add("no-view-anim");
+            }, lockDuration + 40);
+        }
+
         if (scrollTop) {
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
@@ -161,6 +217,8 @@ export function navigateTo(viewId) {
     const validView = VIEW_RENDERERS[viewId] ? viewId : "home";
     const changed = state.activeView !== validView;
 
+    clearTimeout(initialRevealRenderTimer);
+
     if (changed) {
         if (lastRenderedView) cleanupViewResources(lastRenderedView);
         setActiveView(validView);
@@ -181,9 +239,9 @@ export function navigateTo(viewId) {
 function scheduleViewRender() {
     clearTimeout(renderDebounceTimer);
 
-    // Wait for any active tab-switch entrance animation to finish before silent DOM sync
+    // Wait for any active box-by-box entrance wave to finish before silent live-data sync
     const remainingAnimMs = Math.max(0, viewAnimLockUntil - Date.now());
-    const delay = Math.max(120, remainingAnimMs + 25);
+    const delay = Math.max(130, remainingAnimMs + 40);
 
     renderDebounceTimer = setTimeout(() => {
         // Avoid interrupting an active text input inside main-view-container
@@ -255,6 +313,7 @@ document.addEventListener("DOMContentLoaded", () => {
             cleanupAllModuleResources();
             clearTimeout(renderDebounceTimer);
             clearTimeout(animLockTimer);
+            clearTimeout(initialRevealRenderTimer);
             lastRenderedView = null;
             viewAnimLockUntil = 0;
             return;
@@ -275,14 +334,20 @@ document.addEventListener("DOMContentLoaded", () => {
     // 6. Initialize Firebase Auth & Household Provisioning
     setupAuthentication({
         onAuthenticated: () => {
-            renderActiveView({ scrollTop: false, animate: true });
+            // Clear the load overlay first, then trigger the box-by-box wave so every box is visibly seen arriving
+            revealAppShell();
             scheduleNotificationRecompute();
-            setTimeout(revealAppShell, 120);
+            clearTimeout(initialRevealRenderTimer);
+            viewAnimLockUntil = Date.now() + VIEW_ENTER_DURATION_MS + 200;
+            initialRevealRenderTimer = setTimeout(() => {
+                renderActiveView({ scrollTop: false, animate: true });
+            }, 130);
         },
         onSignedOut: () => {
             cleanupAllModuleResources();
             clearTimeout(renderDebounceTimer);
             clearTimeout(animLockTimer);
+            clearTimeout(initialRevealRenderTimer);
             lastRenderedView = null;
             viewAnimLockUntil = 0;
             const mount = document.getElementById("main-view-container");
