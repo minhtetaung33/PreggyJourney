@@ -1,6 +1,7 @@
 // ============================================================================
-// LumaLife — Homework, School, Learning & Work Management Module
+// NestKnot — Homework, School, Learning & Work Management Module
 // Exports: renderSchoolWork(container, navigate), cleanupSchoolWorkTimers()
+// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
 // ============================================================================
 
 import {
@@ -29,10 +30,16 @@ import { evaluateCustomRules } from "../rules-engine.js";
 import {
     openModal,
     closeModal,
+    confirmDeleteModal,
     renderProfileSelectOptions,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
+
+import {
+    renderAnimatedAvatar,
+    renderKawaiiIcon
+} from "../avatars.js";
 
 // --- Local Module UI State ---
 let activeSWTab = "assignments"; // 'assignments' | 'schedule' | 'grades' | 'study'
@@ -51,21 +58,21 @@ let completedFocusSessions = 0;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const KIND_META = {
-    homework:      { label: "Homework",      icon: "📚", badge: "bg-blue-500/15 text-blue-600 dark:text-blue-300" },
-    exam:          { label: "Exam / Test",   icon: "📝", badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300" },
-    project:       { label: "Project / Pres.", icon: "📊", badge: "bg-purple-500/15 text-purple-600 dark:text-purple-300" },
-    work_deadline: { label: "Work Deadline", icon: "💼", badge: "bg-teal-500/15 text-teal-600 dark:text-teal-300" }
+    homework:      { label: "Homework",        kwIcon: "school-work", badge: "bg-blue-500/15 text-blue-600 dark:text-blue-300" },
+    exam:          { label: "Exam / Test",     kwIcon: "notes",       badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300" },
+    project:       { label: "Project / Pres.", kwIcon: "goals",       badge: "bg-purple-500/15 text-purple-600 dark:text-purple-300" },
+    work_deadline: { label: "Work Deadline",   kwIcon: "clock",       badge: "bg-teal-500/15 text-teal-600 dark:text-teal-300" }
 };
 
 const SCHEDULE_TYPE_META = {
-    class:           { label: "Class",          icon: "🎓", color: "#3b82f6" },
-    work:            { label: "Work Shift",     icon: "💼", color: "#0d9488" },
-    extracurricular: { label: "Extracurricular",icon: "⚽", color: "#f59e0b" },
-    meeting:         { label: "Parent-Teacher / Meeting", icon: "🤝", color: "#ec4899" }
+    class:           { label: "Class",                    kwIcon: "school-work", color: "#3b82f6" },
+    work:            { label: "Work Shift",               kwIcon: "clock",       color: "#0d9488" },
+    extracurricular: { label: "Extracurricular",          kwIcon: "goals",       color: "#f59e0b" },
+    meeting:         { label: "Parent-Teacher / Meeting", kwIcon: "family",      color: "#ec4899" }
 };
 
 // ============================================================================
-// HELPERS: GPA & TIMER CLEANUP
+// HELPERS: GPA, MINI PERSON PILL & TIMER CLEANUP
 // ============================================================================
 
 function scoreToGradeInfo(scoreNum) {
@@ -109,6 +116,21 @@ function fmtMMSS(sec) {
     return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
+function renderMiniPerson(person) {
+    if (!person) return "";
+    return `
+        <span class="inline-flex items-center gap-1 align-middle">
+            ${renderAnimatedAvatar(person.avatar, {
+                size: "xs",
+                photoUrl: person.photoUrl || "",
+                name: person.name,
+                interactive: false
+            })}
+            <span class="truncate">${escapeHtml(person.name)}</span>
+        </span>
+    `;
+}
+
 export function cleanupSchoolWorkTimers() {
     if (studyTimerInterval) {
         clearInterval(studyTimerInterval);
@@ -134,7 +156,6 @@ export function renderSchoolWork(container, navigate) {
 
     const openAssignments = assignmentItems.filter((a) => !a.completed).length;
 
-    // Student profiles for Parent Quick-Monitor bar
     const studentProfiles = state.profiles.filter((p) =>
         (p.lifeStages || []).some((s) => ["preschool", "school_age", "teenager", "young_adult"].includes(s))
         || (p.enabledModules || []).some((m) => ["school_homework", "school_grades", "school_exams"].includes(m))
@@ -145,17 +166,23 @@ export function renderSchoolWork(container, navigate) {
 
             <!-- HEADER BANNER -->
             <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(59,130,246,0.14), rgba(99,102,241,0.10));">
-                <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">Homework, Learning, Grades &amp; Work Schedules</p>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">🎓 School &amp; Work</h1>
-                    <p class="text-sm muted-text mt-1">Track assignments, exams, projects, class &amp; work schedules, GPA, reading progress, study sessions, and supplies.</p>
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderKawaiiIcon("school-work", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">Homework, Learning, Grades &amp; Work Schedules</p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">School &amp; Work</h1>
+                        <p class="text-sm muted-text mt-0.5">Track assignments, exams, projects, class &amp; work schedules, GPA, reading progress, study sessions, and supplies.</p>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" id="sw-add-schedule-btn" class="btn-secondary px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold">
-                        + Class / Work Shift
+                <div class="flex flex-wrap gap-2 flex-shrink-0">
+                    <button type="button" id="sw-add-schedule-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                        ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
+                        <span>+ Class / Work Shift</span>
                     </button>
-                    <button type="button" id="sw-add-assignment-btn" class="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm">
+                    <button type="button" id="sw-add-assignment-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + Homework / Exam / Deadline
                     </button>
                 </div>
@@ -164,15 +191,19 @@ export function renderSchoolWork(container, navigate) {
             <!-- PARENT & STUDENT QUICK-SWITCH MONITOR BAR -->
             ${studentProfiles.length > 0 ? `
                 <section class="surface-card rounded-2xl p-3.5 flex flex-wrap items-center gap-2">
-                    <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1">👀 Quick Monitor:</span>
-                    <button type="button" data-sw-profile="all" class="px-3 py-1.5 rounded-xl text-xs font-bold ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">
-                        🏡 Everyone
+                    <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1 inline-flex items-center gap-1">
+                        ${renderKawaiiIcon("people", { size: "xs", animate: false })}
+                        <span>Quick Monitor:</span>
+                    </span>
+                    <button type="button" data-sw-profile="all" class="px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">
+                        ${renderKawaiiIcon("home", { size: "xs", animate: false })}
+                        <span>Everyone</span>
                     </button>
                     ${studentProfiles.map((p) => {
                         const pPending = state.schoolWork.filter((i) => i.profileId === p.id && !i.completed && ["homework", "exam", "project"].includes(i.kind)).length;
                         return `
-                            <button type="button" data-sw-profile="${escapeHtml(p.id)}" class="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${state.activeProfileId === p.id ? "app-pill" : "btn-secondary"}">
-                                <span>${escapeHtml(p.avatar || "🎓")}</span>
+                            <button type="button" data-sw-profile="${escapeHtml(p.id)}" class="pl-1.5 pr-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 ${state.activeProfileId === p.id ? "app-pill" : "btn-secondary"}">
+                                ${renderAnimatedAvatar(p.avatar, { size: "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
                                 <span>${escapeHtml(p.name)}</span>
                                 ${pPending > 0 ? `<span class="px-1.5 py-0.2 rounded-full bg-blue-500/20 text-blue-600 dark:text-blue-300 text-[10px]">${pPending}</span>` : ""}
                             </button>
@@ -183,10 +214,22 @@ export function renderSchoolWork(container, navigate) {
 
             <!-- SUBTAB BAR -->
             <div class="subtab-bar">
-                <button type="button" data-sw-tab="assignments" class="subtab-btn ${activeSWTab === "assignments" ? "active" : ""}">📚 Assignments &amp; Deadlines (${openAssignments})</button>
-                <button type="button" data-sw-tab="schedule" class="subtab-btn ${activeSWTab === "schedule" ? "active" : ""}">🗓️ Class, Work &amp; Activities (${scheduleItems.length})</button>
-                <button type="button" data-sw-tab="grades" class="subtab-btn ${activeSWTab === "grades" ? "active" : ""}">🎓 Grades, GPA &amp; Reading</button>
-                <button type="button" data-sw-tab="study" class="subtab-btn ${activeSWTab === "study" ? "active" : ""}">⏱️ Study Timer, Goals &amp; Supplies</button>
+                <button type="button" data-sw-tab="assignments" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "assignments" ? "active" : ""}">
+                    ${renderKawaiiIcon("school-work", { size: "xs", animate: false })}
+                    <span>Assignments &amp; Deadlines (${openAssignments})</span>
+                </button>
+                <button type="button" data-sw-tab="schedule" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "schedule" ? "active" : ""}">
+                    ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
+                    <span>Class, Work &amp; Activities (${scheduleItems.length})</span>
+                </button>
+                <button type="button" data-sw-tab="grades" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "grades" ? "active" : ""}">
+                    ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
+                    <span>Grades, GPA &amp; Reading</span>
+                </button>
+                <button type="button" data-sw-tab="study" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "study" ? "active" : ""}">
+                    ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
+                    <span>Study Timer, Goals &amp; Supplies</span>
+                </button>
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -220,9 +263,12 @@ function renderAssignmentsTab(items) {
         <div class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-1.5">
-                    <button type="button" data-kind-filter="all" class="px-3 py-1.5 rounded-xl text-xs font-bold ${assignmentKindFilter === "all" ? "app-pill" : "btn-secondary"}">All (${items.length})</button>
+                    <button type="button" data-kind-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${assignmentKindFilter === "all" ? "app-pill" : "btn-secondary"}">All (${items.length})</button>
                     ${Object.entries(KIND_META).map(([k, m]) => `
-                        <button type="button" data-kind-filter="${k}" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${assignmentKindFilter === k ? "app-pill" : "btn-secondary"}">${m.icon} ${m.label}</button>
+                        <button type="button" data-kind-filter="${k}" class="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 ${assignmentKindFilter === k ? "app-pill" : "btn-secondary"}">
+                            ${renderKawaiiIcon(m.kwIcon, { size: "xs", animate: false })}
+                            <span>${m.label}</span>
+                        </button>
                     `).join("")}
                 </div>
 
@@ -234,7 +280,7 @@ function renderAssignmentsTab(items) {
 
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="text-4xl">📚</div>
+                    <div class="flex justify-center">${renderKawaiiIcon("school-work", { size: "xl" })}</div>
                     <h3 class="font-display font-bold text-lg">No assignments or deadlines here</h3>
                     <p class="text-xs muted-text">Add homework, tests, group projects, presentations, or work milestones.</p>
                 </div>
@@ -251,7 +297,10 @@ function renderAssignmentsTab(items) {
                             <article class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-55" : ""} ${isOverdue ? "border-rose-500" : ""}">
                                 <div>
                                     <div class="flex items-start justify-between gap-2">
-                                        <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${meta.badge}">${meta.icon} ${meta.label}</span>
+                                        <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${meta.badge}">
+                                            ${renderKawaiiIcon(meta.kwIcon, { size: "xs", animate: false })}
+                                            <span>${meta.label}</span>
+                                        </span>
                                         ${item.dueDate ? `
                                             <span class="text-[11px] font-extrabold ${isOverdue ? "text-rose-500" : isSoon ? "text-amber-600 dark:text-amber-400" : "muted-text"}">
                                                 ${item.completed ? "Done ✓" : isOverdue ? `Overdue ${Math.abs(daysLeft)}d` : daysLeft === 0 ? "Due TODAY" : daysLeft === 1 ? "Tomorrow" : formatDateShort(item.dueDate)}
@@ -260,21 +309,25 @@ function renderAssignmentsTab(items) {
                                     </div>
 
                                     <div class="flex items-start gap-2.5 mt-2.5">
-                                        <input type="checkbox" class="app-checkbox mt-0.5 sw-toggle-cb" data-sw-id="${escapeHtml(item.id)}" ${item.completed ? "checked" : ""}>
+                                        <input type="checkbox" class="app-checkbox mt-0.5 sw-toggle-cb flex-shrink-0" data-sw-id="${escapeHtml(item.id)}" ${item.completed ? "checked" : ""}>
                                         <div class="min-w-0 flex-1">
                                             <h3 class="font-display font-bold text-base break-words ${item.completed ? "line-through" : ""}">${escapeHtml(item.title)}</h3>
-                                            <p class="text-xs muted-text mt-0.5">
-                                                ${escapeHtml(item.subject || "General")}
-                                                ${person ? ` • ${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}` : ""}
-                                            </p>
+                                            <div class="flex items-center flex-wrap gap-1.5 text-xs muted-text mt-0.5">
+                                                <span>${escapeHtml(item.subject || "General")}</span>
+                                                ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
+                                            </div>
                                             ${item.notes ? `<p class="text-xs secondary-text mt-1.5 whitespace-pre-wrap">${escapeHtml(item.notes)}</p>` : ""}
                                         </div>
                                     </div>
                                 </div>
 
                                 <div class="flex justify-end gap-1 pt-2 border-t app-border">
-                                    <button type="button" class="sw-edit-assign-btn icon-btn p-1.5 rounded-lg text-xs" data-sw-id="${escapeHtml(item.id)}" title="Edit">✏️</button>
-                                    <button type="button" class="sw-del-btn icon-btn p-1.5 rounded-lg text-xs text-rose-500" data-sw-id="${escapeHtml(item.id)}" title="Delete">🗑️</button>
+                                    <button type="button" class="sw-edit-assign-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(item.id)}" title="Edit">
+                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                    </button>
+                                    <button type="button" class="sw-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(item.id)}" title="Delete">
+                                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                    </button>
                                 </div>
                             </article>
                         `;
@@ -286,7 +339,7 @@ function renderAssignmentsTab(items) {
 }
 
 // ============================================================================
-// TAB 2: CLASS, WORK & EXTRACURRICULAR WEEKLY SCHEDULE + MEETINGS
+// TAB 2: CLASS, WORK & EXTRACURRICULAR WEEKLY SCHEDULE + MEETINGS (EDIT + DELETE)
 // ============================================================================
 
 function renderScheduleTab(scheduleItems) {
@@ -298,11 +351,14 @@ function renderScheduleTab(scheduleItems) {
             <!-- Weekly Timetable Grid -->
             <div class="surface-card rounded-3xl p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">🗓️ Weekly Class, Work &amp; Extracurricular Timetable</h2>
-                        <p class="text-xs muted-text">Organize school periods, work shifts, sports practices, music lessons, and clubs.</p>
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Weekly Class, Work &amp; Extracurricular Timetable</h2>
+                            <p class="text-xs muted-text">Organize school periods, work shifts, sports practices, music lessons, and clubs.</p>
+                        </div>
                     </div>
-                    <button type="button" id="sw-sched-tab-add-btn" class="btn-primary px-3.5 py-2 rounded-xl text-xs">+ Add Block</button>
+                    <button type="button" id="sw-sched-tab-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Block</button>
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-2.5">
@@ -317,14 +373,24 @@ function renderScheduleTab(scheduleItems) {
                                     const meta = SCHEDULE_TYPE_META[b.scheduleType] || SCHEDULE_TYPE_META.class;
                                     const person = getProfileById(b.profileId);
                                     return `
-                                        <div class="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs space-y-0.5" style="border-left: 3px solid ${meta.color};">
+                                        <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs space-y-1" style="border-left: 3px solid ${meta.color};">
                                             <div class="flex items-start justify-between gap-1">
-                                                <p class="font-bold leading-snug">${meta.icon} ${escapeHtml(b.title)}</p>
-                                                <button type="button" class="sw-del-btn text-[10px] muted-text hover:text-rose-500" data-sw-id="${escapeHtml(b.id)}">✕</button>
+                                                <p class="font-bold leading-snug flex items-start gap-1 min-w-0">
+                                                    ${renderKawaiiIcon(meta.kwIcon, { size: "xs", animate: false })}
+                                                    <span class="break-words">${escapeHtml(b.title)}</span>
+                                                </p>
+                                                <div class="flex items-center gap-0.5 flex-shrink-0">
+                                                    <button type="button" class="sw-edit-sched-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(b.id)}" title="Edit">
+                                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                    </button>
+                                                    <button type="button" class="sw-del-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(b.id)}" title="Delete">
+                                                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                    </button>
+                                                </div>
                                             </div>
                                             ${b.startTime ? `<p class="text-[10px] font-mono muted-text">${escapeHtml(formatTime12h(b.startTime))}${b.endTime ? ` – ${escapeHtml(formatTime12h(b.endTime))}` : ""}</p>` : ""}
-                                            ${b.location ? `<p class="text-[10px] muted-text truncate">📍 ${escapeHtml(b.location)}</p>` : ""}
-                                            ${person ? `<p class="text-[10px] font-semibold">${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}</p>` : ""}
+                                            ${b.location ? `<p class="text-[10px] muted-text truncate">${escapeHtml(b.location)}</p>` : ""}
+                                            ${person ? `<div class="text-[10px] font-semibold">${renderMiniPerson(person)}</div>` : ""}
                                         </div>
                                     `;
                                 }).join("")}
@@ -336,9 +402,12 @@ function renderScheduleTab(scheduleItems) {
 
             <!-- Parent-Teacher & Work Meetings -->
             <div class="surface-card rounded-3xl p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-display font-bold text-base">🤝 Parent-Teacher Conferences &amp; School/Work Meetings</h2>
-                    <button type="button" id="sw-add-meeting-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">+ Add Meeting</button>
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="font-display font-bold text-base flex items-center gap-2">
+                        ${renderKawaiiIcon("family", { size: "sm", animate: false })}
+                        <span>Parent-Teacher Conferences &amp; School/Work Meetings</span>
+                    </h2>
+                    <button type="button" id="sw-add-meeting-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add Meeting</button>
                 </div>
                 ${meetings.length === 0 ? `
                     <p class="text-xs muted-text">No parent-teacher conferences or advisor meetings recorded yet.</p>
@@ -348,16 +417,26 @@ function renderScheduleTab(scheduleItems) {
                             const person = getProfileById(m.profileId);
                             return `
                                 <div class="subtle-card p-3.5 flex items-start justify-between gap-2">
-                                    <div>
-                                        <p class="font-bold text-sm">🤝 ${escapeHtml(m.title)}</p>
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-sm flex items-center gap-1.5">
+                                            ${renderKawaiiIcon("family", { size: "xs", animate: false })}
+                                            <span class="truncate">${escapeHtml(m.title)}</span>
+                                        </p>
                                         <p class="text-xs muted-text mt-0.5">
                                             ${m.dueDate ? escapeHtml(formatDateShort(m.dueDate)) : escapeHtml(m.dayOfWeek || "")}
                                             ${m.startTime ? ` at ${escapeHtml(formatTime12h(m.startTime))}` : ""}
                                             ${m.location ? ` • ${escapeHtml(m.location)}` : ""}
                                         </p>
-                                        ${person ? `<p class="text-[11px] font-semibold mt-1">${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}</p>` : ""}
+                                        ${person ? `<div class="text-[11px] font-semibold mt-1">${renderMiniPerson(person)}</div>` : ""}
                                     </div>
-                                    <button type="button" class="sw-del-btn icon-btn p-1 text-rose-500 text-xs" data-sw-id="${escapeHtml(m.id)}">🗑️</button>
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button type="button" class="sw-edit-sched-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(m.id)}" title="Edit">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="sw-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(m.id)}" title="Delete">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    </div>
                                 </div>
                             `;
                         }).join("")}
@@ -369,7 +448,7 @@ function renderScheduleTab(scheduleItems) {
 }
 
 // ============================================================================
-// TAB 3: GRADES, GPA CALCULATOR & READING TRACKER
+// TAB 3: GRADES, GPA CALCULATOR & READING TRACKER (EDIT + CUTE DELETE)
 // ============================================================================
 
 function renderGradesAndReadingTab(gradeItems, readingItems) {
@@ -381,11 +460,14 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
             <!-- LEFT: GRADES & GPA TRACKER -->
             <section class="surface-card rounded-3xl p-5 xl:col-span-7 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">🎓 Grades &amp; GPA Tracker</h2>
-                        <p class="text-xs muted-text">Automatically calculates weighted 4.0 GPA and average score.</p>
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Grades &amp; GPA Tracker</h2>
+                            <p class="text-xs muted-text">Automatically calculates weighted 4.0 GPA and average score.</p>
+                        </div>
                     </div>
-                    <button type="button" id="sw-add-grade-btn" class="btn-primary px-3.5 py-2 rounded-xl text-xs">+ Add Grade</button>
+                    <button type="button" id="sw-add-grade-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Grade</button>
                 </div>
 
                 <!-- GPA Summary KPIs -->
@@ -415,17 +497,22 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
                                 <div class="subtle-card px-4 py-3 flex items-center justify-between gap-3">
                                     <div class="min-w-0">
                                         <p class="font-bold text-sm truncate">${escapeHtml(g.subject || g.title)} ${g.assignmentName ? `— <span class="font-normal">${escapeHtml(g.assignmentName)}</span>` : ""}</p>
-                                        <p class="text-[11px] muted-text">
-                                            ${escapeHtml(g.term || "Current Term")} • ${g.credits || 1} cr
-                                            ${person ? ` • ${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}` : ""}
-                                        </p>
+                                        <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
+                                            <span>${escapeHtml(g.term || "Current Term")} • ${g.credits || 1} cr</span>
+                                            ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
+                                        </div>
                                     </div>
-                                    <div class="flex items-center gap-3 flex-shrink-0">
-                                        <div class="text-right">
+                                    <div class="flex items-center gap-2 flex-shrink-0">
+                                        <div class="text-right pr-1">
                                             <span class="font-display font-extrabold text-base">${escapeHtml(info.letter)}</span>
                                             <span class="block text-[11px] muted-text">${g.score}%</span>
                                         </div>
-                                        <button type="button" class="sw-del-btn icon-btn p-1 text-rose-500 text-xs" data-sw-id="${escapeHtml(g.id)}">✕</button>
+                                        <button type="button" class="sw-edit-grade-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(g.id)}" title="Edit grade">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="sw-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(g.id)}" title="Delete grade">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
                                     </div>
                                 </div>
                             `;
@@ -437,8 +524,11 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
             <!-- RIGHT: READING TRACKER -->
             <aside class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4">
                 <div class="flex items-center justify-between gap-2">
-                    <h2 class="font-display font-bold text-lg">📖 Reading Tracker</h2>
-                    <button type="button" id="sw-add-book-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs">+ Add Book</button>
+                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                        ${renderKawaiiIcon("notes", { size: "sm", animate: false })}
+                        <span>Reading Tracker</span>
+                    </h2>
+                    <button type="button" id="sw-add-book-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add Book</button>
                 </div>
 
                 ${readingItems.length === 0 ? `
@@ -455,9 +545,20 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
                                             <p class="font-bold text-sm truncate">${escapeHtml(b.title)}</p>
-                                            <p class="text-[11px] muted-text">${escapeHtml(b.author || "")}${person ? ` • ${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}` : ""}</p>
+                                            <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
+                                                ${b.author ? `<span>${escapeHtml(b.author)}</span>` : ""}
+                                                ${b.author && person ? `<span>•</span>` : ""}
+                                                ${person ? renderMiniPerson(person) : ""}
+                                            </div>
                                         </div>
-                                        <button type="button" class="sw-del-btn icon-btn p-1 text-rose-500 text-xs" data-sw-id="${escapeHtml(b.id)}">✕</button>
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <button type="button" class="sw-edit-book-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(b.id)}" title="Edit book">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" class="sw-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(b.id)}" title="Delete book">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        </div>
                                     </div>
                                     <div>
                                         <div class="flex justify-between text-[11px] font-semibold mb-1">
@@ -469,9 +570,9 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
                                         </div>
                                     </div>
                                     <div class="flex gap-1.5">
-                                        <button type="button" class="sw-book-prog-btn btn-secondary px-2.5 py-1 rounded-lg text-[11px] font-bold" data-sw-id="${escapeHtml(b.id)}" data-delta="10">+10 pgs</button>
-                                        <button type="button" class="sw-book-prog-btn btn-secondary px-2.5 py-1 rounded-lg text-[11px] font-bold" data-sw-id="${escapeHtml(b.id)}" data-delta="25">+25 pgs</button>
-                                        <button type="button" class="sw-book-prog-btn btn-secondary px-2.5 py-1 rounded-lg text-[11px] font-bold ml-auto" data-sw-id="${escapeHtml(b.id)}" data-finish="1">✓ Finish</button>
+                                        <button type="button" class="sw-book-prog-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold" data-sw-id="${escapeHtml(b.id)}" data-delta="10">+10 pgs</button>
+                                        <button type="button" class="sw-book-prog-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold" data-sw-id="${escapeHtml(b.id)}" data-delta="25">+25 pgs</button>
+                                        <button type="button" class="sw-book-prog-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold ml-auto" data-sw-id="${escapeHtml(b.id)}" data-finish="1">✓ Finish</button>
                                     </div>
                                 </div>
                             `;
@@ -494,67 +595,87 @@ function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
             <!-- 1. POMODORO STUDY PLANNER TIMER -->
             <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4 text-center">
                 <div class="flex items-center justify-between text-left">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">⏱️ Focus &amp; Study Timer</h2>
-                        <p class="text-xs muted-text">Built-in Pomodoro sessions for deep work or homework.</p>
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Focus &amp; Study Timer</h2>
+                            <p class="text-xs muted-text">Built-in Pomodoro sessions for deep work or homework.</p>
+                        </div>
                     </div>
-                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">🔥 ${completedFocusSessions} done</span>
+                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${completedFocusSessions} done</span>
                 </div>
 
                 <div class="subtle-card p-6 space-y-2">
                     <span id="study-mode-pill" class="text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${studyMode === "focus" ? "bg-blue-500/15 text-blue-600 dark:text-blue-300" : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"}">
-                        ${studyMode === "focus" ? "🎯 Deep Focus" : "☕ Short Break"}
+                        ${studyMode === "focus" ? "Deep Focus" : "Short Break"}
                     </span>
                     <p id="study-timer-clock" class="font-mono text-5xl font-extrabold tracking-tight py-2">${fmtMMSS(studySecondsLeft)}</p>
                 </div>
 
                 <div class="flex justify-center gap-2">
-                    <button type="button" data-pomo-preset="25-5" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">25 / 5</button>
-                    <button type="button" data-pomo-preset="50-10" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">50 / 10</button>
-                    <button type="button" data-pomo-preset="15-3" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">15 / 3 (Kids)</button>
+                    <button type="button" data-pomo-preset="25-5" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">25 / 5</button>
+                    <button type="button" data-pomo-preset="50-10" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">50 / 10</button>
+                    <button type="button" data-pomo-preset="15-3" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">15 / 3 (Kids)</button>
                 </div>
 
                 <div class="flex gap-2">
-                    <button type="button" id="study-start-pause-btn" class="btn-primary flex-1 py-2.5 rounded-xl text-sm">${studyRunning ? "⏸ Pause" : "▶ Start Session"}</button>
-                    <button type="button" id="study-reset-btn" class="btn-secondary px-4 py-2.5 rounded-xl text-sm font-bold">↺ Reset</button>
+                    <button type="button" id="study-start-pause-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${studyRunning ? "⏸ Pause" : "▶ Start Session"}</button>
+                    <button type="button" id="study-reset-btn" class="btn-secondary px-4 py-2.5 rounded-full text-sm font-bold">↺ Reset</button>
                 </div>
             </section>
 
-            <!-- 2. LEARNING GOALS & SCHOOL SUPPLIES -->
+            <!-- 2. LEARNING GOALS & SCHOOL SUPPLIES (EDIT + CUTE DELETE) -->
             <div class="lg:col-span-7 space-y-5">
 
                 <!-- Learning Goals -->
                 <section class="surface-card rounded-3xl p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-base">🌟 Learning Goals</h2>
-                        <button type="button" id="sw-add-lgoal-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">+ Add Goal</button>
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-base flex items-center gap-2">
+                            ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                            <span>Learning Goals</span>
+                        </h2>
+                        <button type="button" id="sw-add-lgoal-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add Goal</button>
                     </div>
                     ${learningGoals.length === 0 ? `
                         <p class="text-xs muted-text">Set study milestones like "Master multiplication tables", "Learn Spanish B1", or "Finish certification".</p>
                     ` : `
                         <div class="space-y-2.5">
-                            ${learningGoals.map((lg) => `
-                                <div class="subtle-card p-3 space-y-2">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <p class="font-bold text-sm">${escapeHtml(lg.title)}</p>
-                                        <div class="flex items-center gap-2">
-                                            <span class="text-xs font-extrabold">${Number(lg.progress) || 0}%</span>
-                                            <button type="button" class="sw-del-btn icon-btn p-1 text-rose-500 text-xs" data-sw-id="${escapeHtml(lg.id)}">✕</button>
+                            ${learningGoals.map((lg) => {
+                                const person = getProfileById(lg.profileId);
+                                return `
+                                    <div class="subtle-card p-3 space-y-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="min-w-0">
+                                                <p class="font-bold text-sm truncate">${escapeHtml(lg.title)}</p>
+                                                ${person ? `<div class="text-[11px] muted-text mt-0.5">${renderMiniPerson(person)}</div>` : ""}
+                                            </div>
+                                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                                                <span class="text-xs font-extrabold pr-1">${Number(lg.progress) || 0}%</span>
+                                                <button type="button" class="sw-edit-lgoal-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(lg.id)}" title="Edit goal">
+                                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                </button>
+                                                <button type="button" class="sw-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(lg.id)}" title="Delete goal">
+                                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                </button>
+                                            </div>
                                         </div>
+                                        <input type="range" min="0" max="100" step="5" value="${Number(lg.progress) || 0}" class="sw-lgoal-slider w-full accent-blue-500" data-sw-id="${escapeHtml(lg.id)}">
                                     </div>
-                                    <input type="range" min="0" max="100" step="5" value="${Number(lg.progress) || 0}" class="sw-lgoal-slider w-full accent-blue-500" data-sw-id="${escapeHtml(lg.id)}">
-                                </div>
-                            `).join("")}
+                                `;
+                            }).join("")}
                         </div>
                     `}
                 </section>
 
                 <!-- School Supplies & Gear Checklist -->
                 <section class="surface-card rounded-3xl p-5 space-y-3">
-                    <h2 class="font-display font-bold text-base">🎒 School Supplies &amp; Work Gear Checklist</h2>
+                    <h2 class="font-display font-bold text-base flex items-center gap-2">
+                        ${renderKawaiiIcon("school-work", { size: "sm", animate: false })}
+                        <span>School Supplies &amp; Work Gear Checklist</span>
+                    </h2>
                     <form id="sw-supply-form" class="flex gap-2">
-                        <input name="title" required class="app-input flex-1 px-3.5 py-2 rounded-xl text-xs" placeholder="Add supply item (e.g., Scientific Calculator, Notebooks, Lab Coat)...">
-                        <button type="submit" class="btn-primary px-4 rounded-xl text-xs">Add</button>
+                        <input name="title" required class="app-input flex-1 px-4 py-2 rounded-full text-xs" placeholder="Add supply item (e.g., Scientific Calculator, Notebooks, Lab Coat)...">
+                        <button type="submit" class="btn-primary px-4 rounded-full text-xs">Add</button>
                     </form>
                     ${supplyItems.length === 0 ? `
                         <p class="text-xs muted-text">Keep track of backpacks, uniforms, stationery, and desk gear.</p>
@@ -562,11 +683,18 @@ function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             ${supplyItems.map((sup) => `
                                 <div class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs ${sup.completed ? "opacity-55" : ""}">
-                                    <label class="flex items-center gap-2 cursor-pointer min-w-0">
-                                        <input type="checkbox" class="app-checkbox sw-toggle-cb" data-sw-id="${escapeHtml(sup.id)}" ${sup.completed ? "checked" : ""}>
+                                    <label class="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                                        <input type="checkbox" class="app-checkbox sw-toggle-cb flex-shrink-0" data-sw-id="${escapeHtml(sup.id)}" ${sup.completed ? "checked" : ""}>
                                         <span class="font-semibold truncate ${sup.completed ? "line-through" : ""}">${escapeHtml(sup.title)}</span>
                                     </label>
-                                    <button type="button" class="sw-del-btn icon-btn p-1 text-rose-500" data-sw-id="${escapeHtml(sup.id)}">✕</button>
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button type="button" class="sw-edit-supply-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(sup.id)}" title="Edit supply">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="sw-del-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-sw-id="${escapeHtml(sup.id)}" title="Delete supply">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    </div>
                                 </div>
                             `).join("")}
                         </div>
@@ -578,7 +706,7 @@ function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
 }
 
 // ============================================================================
-// MODALS (ASSIGNMENTS, SCHEDULE/MEETING, GRADE, BOOK, LEARNING GOAL)
+// ADD & EDIT MODALS (ALL 6 RECORD TYPES SUPPORT FULL EDITING)
 // ============================================================================
 
 function openAssignmentModal(existing = null) {
@@ -592,32 +720,36 @@ function openAssignmentModal(existing = null) {
         notes: ""
     };
 
-    openModal(isEdit ? "✏️ Edit Assignment / Deadline" : "📚 Add Homework, Exam or Deadline", `
+    openModal(isEdit ? "Edit Assignment / Deadline" : "Add Homework, Exam or Deadline", `
         <form id="sw-assign-form" class="space-y-3.5">
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold muted-text mb-1">Type</label>
-                    <select name="kind" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                        ${Object.entries(KIND_META).map(([k, m]) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${m.icon} ${m.label}</option>`).join("")}
+                    <select name="kind" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        ${Object.entries(KIND_META).map(([k, m]) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${m.label}</option>`).join("")}
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold muted-text mb-1">Student / Person</label>
-                    <select name="profileId" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
+                    <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                         ${renderProfileSelectOptions(a.profileId || "all", true)}
                     </select>
                 </div>
             </div>
-            <input name="title" required value="${escapeHtml(a.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="Title (e.g., Chapter 5 Algebra Quiz, Client Proposal)">
+            <input name="title" required value="${escapeHtml(a.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Title (e.g., Chapter 5 Algebra Quiz, Client Proposal)">
             <div class="grid grid-cols-2 gap-3">
-                <input name="subject" value="${escapeHtml(a.subject || "")}" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Subject / Project / Dept">
-                <input type="date" name="dueDate" value="${escapeHtml(a.dueDate || "")}" required class="app-input px-3 py-2 rounded-xl text-xs">
+                <input name="subject" value="${escapeHtml(a.subject || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Subject / Project / Dept">
+                <input type="date" name="dueDate" value="${escapeHtml(a.dueDate || "")}" required class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
-            <textarea name="notes" rows="2" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Chapters to review, rubric, or links...">${escapeHtml(a.notes || "")}</textarea>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">${isEdit ? "Save Changes" : "Add Item"}</button>
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Chapters to review, rubric, or links...">${escapeHtml(a.notes || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="sw-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add Item"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#sw-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#sw-assign-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
@@ -649,37 +781,53 @@ function openAssignmentModal(existing = null) {
     });
 }
 
-function openScheduleBlockModal(defaultType = "class") {
-    openModal("🗓️ Add Class, Work Shift or Activity", `
+function openScheduleBlockModal(defaultType = "class", existing = null) {
+    const isEdit = Boolean(existing);
+    const s = existing || {
+        scheduleType: defaultType,
+        profileId: state.activeProfileId || "all",
+        title: "",
+        dayOfWeek: "Monday",
+        startTime: "",
+        endTime: "",
+        location: "",
+        dueDate: ""
+    };
+
+    openModal(isEdit ? "Edit Schedule Block / Meeting" : "Add Class, Work Shift or Activity", `
         <form id="sw-sched-form" class="space-y-3">
             <div class="grid grid-cols-2 gap-3">
-                <select name="scheduleType" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${Object.entries(SCHEDULE_TYPE_META).map(([k, m]) => `<option value="${k}" ${defaultType === k ? "selected" : ""}>${m.icon} ${m.label}</option>`).join("")}
+                <select name="scheduleType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${Object.entries(SCHEDULE_TYPE_META).map(([k, m]) => `<option value="${k}" ${s.scheduleType === k ? "selected" : ""}>${m.label}</option>`).join("")}
                 </select>
-                <select name="profileId" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
+                <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${renderProfileSelectOptions(s.profileId || "all", true)}
                 </select>
             </div>
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Biology 101, Piano Lesson, Office Hours, Parent-Teacher Conf">
+            <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Biology 101, Piano Lesson, Office Hours, Parent-Teacher Conf">
             <div class="grid grid-cols-3 gap-2">
-                <select name="dayOfWeek" class="app-input px-2 py-2 rounded-xl text-xs font-semibold">
-                    ${WEEKDAYS.map((d) => `<option value="${d}">${d}</option>`).join("")}
+                <select name="dayOfWeek" class="app-input px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                    ${WEEKDAYS.map((d) => `<option value="${d}" ${s.dayOfWeek === d ? "selected" : ""}>${d}</option>`).join("")}
                 </select>
-                <input type="time" name="startTime" class="app-input px-2 py-2 rounded-xl text-xs" title="Start Time">
-                <input type="time" name="endTime" class="app-input px-2 py-2 rounded-xl text-xs" title="End Time">
+                <input type="time" name="startTime" value="${escapeHtml(s.startTime || "")}" class="app-input px-2.5 py-2 rounded-2xl text-xs" title="Start Time">
+                <input type="time" name="endTime" value="${escapeHtml(s.endTime || "")}" class="app-input px-2.5 py-2 rounded-2xl text-xs" title="End Time">
             </div>
             <div class="grid grid-cols-2 gap-2">
-                <input name="location" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Room / Building / Link">
-                <input type="date" name="dueDate" class="app-input px-3 py-2 rounded-xl text-xs" title="Specific date (optional for meetings)">
+                <input name="location" value="${escapeHtml(s.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Room / Building / Link">
+                <input type="date" name="dueDate" value="${escapeHtml(s.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" title="Specific date (optional for meetings)">
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save to Schedule</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="sw-sched-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save to Schedule"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#sw-sched-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#sw-sched-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "schoolWork"), {
+                const payload = {
                     kind: "schedule",
                     scheduleType: fd.get("scheduleType"),
                     profileId: fd.get("profileId") || "all",
@@ -689,46 +837,69 @@ function openScheduleBlockModal(defaultType = "class") {
                     endTime: fd.get("endTime") || "",
                     location: (fd.get("location") || "").trim(),
                     dueDate: fd.get("dueDate") || "",
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "schoolWork", s.id), payload);
+                    showToast("Schedule updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "schoolWork"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Added to schedule!", "success");
+                }
                 closeModal();
-                showToast("Added to schedule!", "success");
             });
         }
     });
 }
 
-function openAddGradeModal() {
-    openModal("🎓 Log Course Grade / Score", `
+function openGradeModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const g = existing || {
+        subject: "",
+        assignmentName: "",
+        score: "",
+        credits: 1,
+        term: "Fall 2026",
+        profileId: state.activeProfileId || "all"
+    };
+
+    openModal(isEdit ? "Edit Course Grade / Score" : "Log Course Grade / Score", `
         <form id="sw-grade-form" class="space-y-3">
-            <input name="subject" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="Course / Subject (e.g., Mathematics, History)">
-            <input name="assignmentName" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Exam / Report Card / Assignment (optional)">
+            <input name="subject" required value="${escapeHtml(g.subject || g.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Course / Subject (e.g., Mathematics, History)">
+            <input name="assignmentName" value="${escapeHtml(g.assignmentName || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Exam / Report Card / Assignment (optional)">
             <div class="grid grid-cols-3 gap-2">
                 <div>
                     <label class="block text-[11px] muted-text mb-1">Score (%)</label>
-                    <input type="number" name="score" min="0" max="110" step="0.1" required class="app-input w-full px-2.5 py-2 rounded-xl text-xs" placeholder="92">
+                    <input type="number" name="score" min="0" max="110" step="0.1" required value="${escapeHtml(String(g.score ?? ""))}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs" placeholder="92">
                 </div>
                 <div>
                     <label class="block text-[11px] muted-text mb-1">Credits</label>
-                    <input type="number" name="credits" min="0.5" max="6" step="0.5" value="1" class="app-input w-full px-2.5 py-2 rounded-xl text-xs">
+                    <input type="number" name="credits" min="0.5" max="6" step="0.5" value="${escapeHtml(String(g.credits || 1))}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
                 </div>
                 <div>
                     <label class="block text-[11px] muted-text mb-1">Term</label>
-                    <input name="term" value="Fall 2026" class="app-input w-full px-2.5 py-2 rounded-xl text-xs">
+                    <input name="term" value="${escapeHtml(g.term || "Fall 2026")}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
                 </div>
             </div>
-            <select name="profileId" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
+            <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                ${renderProfileSelectOptions(g.profileId || "all", true)}
             </select>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Grade</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="sw-grade-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Grade"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#sw-grade-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#sw-grade-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "schoolWork"), {
+                const payload = {
                     kind: "grade",
                     title: fd.get("subject").trim(),
                     subject: fd.get("subject").trim(),
@@ -737,48 +908,175 @@ function openAddGradeModal() {
                     credits: Number(fd.get("credits")) || 1,
                     term: (fd.get("term") || "Current Term").trim(),
                     profileId: fd.get("profileId") || "all",
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "schoolWork", g.id), payload);
+                    showToast("Grade updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "schoolWork"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Grade recorded & GPA updated!", "success");
+                }
                 closeModal();
-                showToast("Grade recorded & GPA updated!", "success");
             });
         }
     });
 }
 
-function openAddBookModal() {
-    openModal("📖 Add Book to Reading Tracker", `
+function openBookModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const b = existing || {
+        title: "",
+        author: "",
+        currentPages: 0,
+        totalPages: 200,
+        profileId: state.activeProfileId || "all"
+    };
+
+    openModal(isEdit ? "Edit Book" : "Add Book to Reading Tracker", `
         <form id="sw-book-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="Book Title">
-            <input name="author" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Author (optional)">
+            <input name="title" required value="${escapeHtml(b.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Book Title">
+            <input name="author" value="${escapeHtml(b.author || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Author (optional)">
             <div class="grid grid-cols-2 gap-2">
-                <input type="number" name="currentPages" min="0" value="0" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Current Page">
-                <input type="number" name="totalPages" min="1" value="200" required class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Total Pages">
+                <div>
+                    <label class="block text-[11px] muted-text mb-1">Current Page</label>
+                    <input type="number" name="currentPages" min="0" value="${escapeHtml(String(b.currentPages || 0))}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-[11px] muted-text mb-1">Total Pages</label>
+                    <input type="number" name="totalPages" min="1" value="${escapeHtml(String(b.totalPages || 200))}" required class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
             </div>
-            <select name="profileId" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
+            <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                ${renderProfileSelectOptions(b.profileId || "all", true)}
             </select>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Add Book</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="sw-book-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add Book"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#sw-book-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#sw-book-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "schoolWork"), {
+                const cur = Math.max(0, Number(fd.get("currentPages")) || 0);
+                const tot = Math.max(1, Number(fd.get("totalPages")) || 100);
+                const payload = {
                     kind: "reading",
                     title: fd.get("title").trim(),
                     author: (fd.get("author") || "").trim(),
-                    currentPages: Number(fd.get("currentPages")) || 0,
-                    totalPages: Math.max(1, Number(fd.get("totalPages")) || 100),
+                    currentPages: Math.min(cur, tot),
+                    totalPages: tot,
                     profileId: fd.get("profileId") || "all",
-                    completed: false,
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
+                    completed: cur >= tot,
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "schoolWork", b.id), payload);
+                    showToast("Book updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "schoolWork"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Book added to reading tracker!", "success");
+                }
+                closeModal();
+            });
+        }
+    });
+}
+
+function openLearningGoalModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const lg = existing || {
+        title: "",
+        profileId: state.activeProfileId || "all",
+        progress: 0
+    };
+
+    openModal(isEdit ? "Edit Learning Goal" : "New Learning Goal", `
+        <form id="sw-lgoal-form" class="space-y-3">
+            <input name="title" required value="${escapeHtml(lg.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Complete Python Basics Course">
+            <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                ${renderProfileSelectOptions(lg.profileId || "all", true)}
+            </select>
+            ${isEdit ? `
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Progress (%)</label>
+                    <input type="number" name="progress" min="0" max="100" value="${Number(lg.progress) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                </div>
+            ` : ""}
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="sw-lgoal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Goal"}</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#sw-lgoal-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#sw-lgoal-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const prog = isEdit ? Math.min(100, Math.max(0, Number(fd.get("progress")) || 0)) : 0;
+                const payload = {
+                    kind: "learning_goal",
+                    title: fd.get("title").trim(),
+                    profileId: fd.get("profileId") || "all",
+                    progress: prog,
+                    completed: prog >= 100,
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "schoolWork", lg.id), payload);
+                    showToast("Learning goal updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "schoolWork"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Learning goal added!", "success");
+                }
+                closeModal();
+            });
+        }
+    });
+}
+
+function openSupplyModal(existing) {
+    if (!existing) return;
+    openModal("Edit Supply Item", `
+        <form id="sw-edit-supply-form" class="space-y-3">
+            <input name="title" required value="${escapeHtml(existing.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Supply item name">
+            <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                ${renderProfileSelectOptions(existing.profileId || "all", true)}
+            </select>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="sw-sup-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Changes</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#sw-sup-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#sw-edit-supply-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                await updateDoc(householdDocRef(state.householdId, "schoolWork", existing.id), {
+                    title: fd.get("title").trim(),
+                    profileId: fd.get("profileId") || "all",
+                    updatedAt: serverTimestamp()
                 });
                 closeModal();
-                showToast("Book added to reading tracker!", "success");
+                showToast("Supply item updated!", "success");
             });
         }
     });
@@ -790,18 +1088,17 @@ function openAddBookModal() {
 
 function bindSchoolWorkEvents(container, navigate) {
     container.querySelector("#sw-add-assignment-btn")?.addEventListener("click", () => openAssignmentModal(null));
-    container.querySelector("#sw-add-schedule-btn")?.addEventListener("click", () => openScheduleBlockModal("class"));
-    container.querySelector("#sw-sched-tab-add-btn")?.addEventListener("click", () => openScheduleBlockModal("class"));
-    container.querySelector("#sw-add-meeting-btn")?.addEventListener("click", () => openScheduleBlockModal("meeting"));
-    container.querySelector("#sw-add-grade-btn")?.addEventListener("click", openAddGradeModal);
-    container.querySelector("#sw-add-book-btn")?.addEventListener("click", openAddBookModal);
+    container.querySelector("#sw-add-schedule-btn")?.addEventListener("click", () => openScheduleBlockModal("class", null));
+    container.querySelector("#sw-sched-tab-add-btn")?.addEventListener("click", () => openScheduleBlockModal("class", null));
+    container.querySelector("#sw-add-meeting-btn")?.addEventListener("click", () => openScheduleBlockModal("meeting", null));
+    container.querySelector("#sw-add-grade-btn")?.addEventListener("click", () => openGradeModal(null));
+    container.querySelector("#sw-add-book-btn")?.addEventListener("click", () => openBookModal(null));
+    container.querySelector("#sw-add-lgoal-btn")?.addEventListener("click", () => openLearningGoalModal(null));
 
-    // Quick profile monitor buttons
     container.querySelectorAll("[data-sw-profile]").forEach((btn) => {
         btn.addEventListener("click", () => setActiveProfile(btn.dataset.swProfile));
     });
 
-    // Subtabs
     container.querySelectorAll("[data-sw-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeSWTab = btn.dataset.swTab;
@@ -809,7 +1106,6 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Assignment filters
     container.querySelectorAll("[data-kind-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
             assignmentKindFilter = btn.dataset.kindFilter;
@@ -833,7 +1129,7 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Edit assignment
+    // Edit triggers for all 6 types
     container.querySelectorAll(".sw-edit-assign-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
@@ -841,9 +1137,50 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Delete any schoolWork item
+    container.querySelectorAll(".sw-edit-sched-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
+            if (item) openScheduleBlockModal(item.scheduleType || "class", item);
+        });
+    });
+
+    container.querySelectorAll(".sw-edit-grade-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
+            if (item) openGradeModal(item);
+        });
+    });
+
+    container.querySelectorAll(".sw-edit-book-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
+            if (item) openBookModal(item);
+        });
+    });
+
+    container.querySelectorAll(".sw-edit-lgoal-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
+            if (item) openLearningGoalModal(item);
+        });
+    });
+
+    container.querySelectorAll(".sw-edit-supply-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
+            if (item) openSupplyModal(item);
+        });
+    });
+
+    // Cute Yes/No Delete for any schoolWork item
     container.querySelectorAll(".sw-del-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
+            const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
+            const ok = await confirmDeleteModal({
+                title: "Delete item?",
+                itemName: item?.title || item?.subject || "School & Work item"
+            });
+            if (!ok || !state.householdId) return;
             await deleteDoc(householdDocRef(state.householdId, "schoolWork", btn.dataset.swId));
             showToast("Item removed.", "info");
         });
@@ -862,41 +1199,11 @@ function bindSchoolWorkEvents(container, navigate) {
                 currentPages: nextPages,
                 completed: nextPages >= tot
             });
-            if (nextPages >= tot) showToast(`Finished reading "${book.title}"! 🎉`, "success");
+            if (nextPages >= tot) showToast(`Finished reading "${book.title}"!`, "success");
         });
     });
 
-    // Learning Goal Modal + Slider
-    container.querySelector("#sw-add-lgoal-btn")?.addEventListener("click", () => {
-        openModal("🌟 New Learning Goal", `
-            <form id="sw-lgoal-form" class="space-y-3">
-                <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Complete Python Basics Course">
-                <select name="profileId" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
-                </select>
-                <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Goal</button>
-            </form>
-        `, {
-            onMount: (bodyEl) => {
-                bodyEl.querySelector("#sw-lgoal-form")?.addEventListener("submit", async (e) => {
-                    e.preventDefault();
-                    const fd = new FormData(e.target);
-                    await addDoc(householdCol(state.householdId, "schoolWork"), {
-                        kind: "learning_goal",
-                        title: fd.get("title").trim(),
-                        profileId: fd.get("profileId") || "all",
-                        progress: 0,
-                        completed: false,
-                        createdBy: state.userId,
-                        createdAt: serverTimestamp()
-                    });
-                    closeModal();
-                    showToast("Learning goal added!", "success");
-                });
-            }
-        });
-    });
-
+    // Learning Goal Slider
     container.querySelectorAll(".sw-lgoal-slider").forEach((sl) => {
         sl.addEventListener("change", async () => {
             const val = Number(sl.value) || 0;
@@ -929,7 +1236,7 @@ function bindSchoolWorkEvents(container, navigate) {
         const pill = container.querySelector("#study-mode-pill");
         const btn = container.querySelector("#study-start-pause-btn");
         if (clk) clk.textContent = fmtMMSS(studySecondsLeft);
-        if (pill) pill.textContent = studyMode === "focus" ? "🎯 Deep Focus" : "☕ Short Break";
+        if (pill) pill.textContent = studyMode === "focus" ? "Deep Focus" : "Short Break";
         if (btn) btn.textContent = studyRunning ? "⏸ Pause" : "▶ Start Session";
     };
 
@@ -960,7 +1267,7 @@ function bindSchoolWorkEvents(container, navigate) {
                         completedFocusSessions++;
                         studyMode = "break";
                         studySecondsLeft = studyBreakMins * 60;
-                        showToast(`Focus session complete! Time for a ${studyBreakMins}-minute break. 🎉`, "success");
+                        showToast(`Focus session complete! Time for a ${studyBreakMins}-minute break.`, "success");
                     } else {
                         studyMode = "focus";
                         studySecondsLeft = studyFocusMins * 60;

@@ -1,6 +1,7 @@
 // ============================================================================
-// LumaLife — Health, Wellness, Nutrition, Movement & Calm Space Module
-// Replaces wellness.js & calm-space.js (Zero AI • Profile-Aware • Inclusive)
+// NestKnot — Health, Wellness, Nutrition, Movement & Calm Space Module
+// Exports: renderHealth(container, navigate), cleanupHealthTimers()
+// Kawaii Icons • Edit Everything • Cute Yes/No Delete • Profile-Aware & Private
 // ============================================================================
 
 import {
@@ -10,8 +11,8 @@ import {
     addDoc,
     setDoc,
     updateDoc,
-    serverTimestamp,
-    arrayUnion
+    deleteDoc,
+    serverTimestamp
 } from "../firebase.js";
 
 import {
@@ -49,9 +50,16 @@ import {
 import {
     openModal,
     closeModal,
+    confirmDeleteModal,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
+
+import {
+    renderAnimatedAvatar,
+    renderKawaiiIcon,
+    renderProductIcon
+} from "../avatars.js";
 
 // --- Module UI State ---
 let activeHealthTab = "daily"; // 'daily' | 'nutrition' | 'calm' | 'records'
@@ -139,9 +147,6 @@ function calcSleepHours(sleepStr, wakeStr) {
     return Math.round(((wDate - sDate) / (1000 * 60 * 60)) * 10) / 10;
 }
 
-/**
- * Stops all active intervals, speech synthesis, and chart instances when leaving Health.
- */
 export function cleanupHealthTimers() {
     stopBreathing(false);
     stopMindfulness(false);
@@ -198,7 +203,6 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData) {
     const targets = getNutritionTargetsForProfile(profile);
     const totals = { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0, calories: 0 };
 
-    // 1. Pull from weekly meal plan
     const plan = state.mealPlans[weekId] || {};
     const customNutrients = plan.customNutrients || {};
     const mealSlots = ["breakfast", "lunch", "snackAM", "snackPM", "dinner"];
@@ -220,8 +224,10 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData) {
         totals.calories += Number(catalogItem?.calories || recipeItem?.calories || 0);
     });
 
-    // 2. Add logged food diary entries for that day
-    const diaryEntries = (healthLogData.foodDiary || []).filter((f) => f.dayKey === dayKey);
+    const diaryEntries = (healthLogData.foodDiary || [])
+        .map((entry, origIdx) => ({ ...entry, _origIdx: origIdx }))
+        .filter((f) => f.dayKey === dayKey);
+
     diaryEntries.forEach((entry) => {
         totals.calories += Number(entry.calories) || 0;
         if (entry.nutrients) {
@@ -234,7 +240,6 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData) {
         }
     });
 
-    // 3. Add logged supplements for that day
     const supps = (healthLogData.dailySupplements || {})[dayKey] || [];
     supps.forEach((s) => {
         totals.iron += Number(s.iron) || 0;
@@ -271,7 +276,6 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData) {
 export function renderHealth(container, navigate) {
     if (!container) return;
 
-    // Destroy old chart before replacing DOM
     if (wellnessChartInstance) {
         wellnessChartInstance.destroy();
         wellnessChartInstance = null;
@@ -296,28 +300,38 @@ export function renderHealth(container, navigate) {
 
             <!-- MODULE HEADER BANNER -->
             <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.13), rgba(20,184,166,0.10));">
-                <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                        Health, Wellness, Nutrition &amp; Mindfulness
-                    </p>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex items-center gap-2">
-                        <span>💚 Health Hub</span>
-                        ${profile ? `<span class="text-xs font-bold px-2.5 py-1 rounded-full app-pill">${escapeHtml(profile.avatar || "👤")} ${escapeHtml(profile.name)}</span>` : ""}
-                    </h1>
-                    <p class="text-xs muted-text mt-1">
-                        Tracking is optional, customizable, and informational only—never a replacement for professional medical advice.
-                    </p>
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderKawaiiIcon("health", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                            Health, Wellness, Nutrition &amp; Mindfulness
+                        </p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
+                            <span>Health Hub</span>
+                            ${profile ? `
+                                <span class="text-xs font-bold pl-1 pr-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1.5">
+                                    ${renderAnimatedAvatar(profile.avatar, { size: "xs", photoUrl: profile.photoUrl || "", name: profile.name, interactive: false })}
+                                    <span>${escapeHtml(profile.name)}</span>
+                                </span>
+                            ` : ""}
+                        </h1>
+                        <p class="text-xs muted-text mt-1">
+                            Tracking is optional, customizable, and informational only—never a replacement for professional medical advice.
+                        </p>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <label class="subtle-card px-3 py-2 rounded-xl flex items-center gap-2 text-xs font-semibold cursor-pointer" title="Save new logs to your strictly private vault">
+                <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
+                    <label class="subtle-card px-3 py-2 rounded-full flex items-center gap-2 text-xs font-semibold cursor-pointer" title="Save new logs to your strictly private vault">
                         <input type="checkbox" id="health-private-toggle" class="app-checkbox" ${privateLogMode ? "checked" : ""}>
                         <span>🔒 Private Logs</span>
                     </label>
-                    <div class="flex items-center gap-1 subtle-card p-1 rounded-xl">
-                        <button type="button" id="health-prev-week" class="icon-btn w-8 h-8 rounded-lg font-bold" title="Previous Week">‹</button>
+                    <div class="flex items-center gap-1 subtle-card p-1 rounded-full">
+                        <button type="button" id="health-prev-week" class="icon-btn w-8 h-8 rounded-full font-bold" title="Previous Week">‹</button>
                         <span class="text-xs font-bold px-2">${escapeHtml(formatWeekRange(healthWeekDate))}</span>
-                        <button type="button" id="health-next-week" class="icon-btn w-8 h-8 rounded-lg font-bold" title="Next Week">›</button>
+                        <button type="button" id="health-next-week" class="icon-btn w-8 h-8 rounded-full font-bold" title="Next Week">›</button>
                     </div>
                 </div>
             </section>
@@ -325,26 +339,41 @@ export function renderHealth(container, navigate) {
             <!-- OPTIONAL PREGNANCY CONTEXT BANNER (ONLY IF ENABLED ON PROFILE) -->
             ${showPregnancyCard ? `
                 <section class="surface-card rounded-2xl p-4 border-l-4 border-pink-400 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <p class="text-[11px] font-extrabold uppercase tracking-wider text-pink-500">🤰 Prenatal Milestone (Optional Module)</p>
-                        <p class="font-display font-bold text-base mt-0.5">
-                            ${pregInfo
-                                ? `Week ${pregInfo.week} (Trimester ${pregInfo.trimester}) — size of a ${pregInfo.size.fruit} ${pregInfo.size.emoji}`
-                                : "Set pregnancy start date in People → Trackers to view weekly milestones."
-                            }
-                        </p>
-                        ${pregInfo ? `<p class="text-xs muted-text mt-0.5">${escapeHtml(pregInfo.tip)}</p>` : ""}
+                    <div class="flex items-center gap-3 min-w-0">
+                        ${renderProductIcon("baby", { size: "md" })}
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-pink-500">Prenatal Milestone (Optional Module)</p>
+                            <p class="font-display font-bold text-base mt-0.5">
+                                ${pregInfo
+                                    ? `Week ${pregInfo.week} (Trimester ${pregInfo.trimester}) — size of a ${escapeHtml(pregInfo.size.fruit)}`
+                                    : "Set pregnancy start date in People → Trackers to view weekly milestones."
+                                }
+                            </p>
+                            ${pregInfo ? `<p class="text-xs muted-text mt-0.5">${escapeHtml(pregInfo.tip)}</p>` : ""}
+                        </div>
                     </div>
-                    <button type="button" id="health-goto-people-preg" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">Manage in People →</button>
+                    <button type="button" id="health-goto-people-preg" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">Manage in People →</button>
                 </section>
             ` : ""}
 
             <!-- SUBTAB NAVIGATION -->
             <div class="subtab-bar">
-                <button type="button" data-health-tab="daily" class="subtab-btn ${activeHealthTab === "daily" ? "active" : ""}">💧 Daily Wellness &amp; Trends</button>
-                <button type="button" data-health-tab="nutrition" class="subtab-btn ${activeHealthTab === "nutrition" ? "active" : ""}">🥗 Nutrition, Diary &amp; Meds</button>
-                <button type="button" data-health-tab="calm" class="subtab-btn ${activeHealthTab === "calm" ? "active" : ""}">🧘 Movement &amp; Calm Space</button>
-                <button type="button" data-health-tab="records" class="subtab-btn ${activeHealthTab === "records" ? "active" : ""}">📋 Weight, Visits &amp; Records</button>
+                <button type="button" data-health-tab="daily" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "daily" ? "active" : ""}">
+                    ${renderKawaiiIcon("hydration", { size: "xs", animate: false })}
+                    <span>Daily Wellness &amp; Trends</span>
+                </button>
+                <button type="button" data-health-tab="nutrition" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "nutrition" ? "active" : ""}">
+                    ${renderKawaiiIcon("meals", { size: "xs", animate: false })}
+                    <span>Nutrition, Diary &amp; Meds</span>
+                </button>
+                <button type="button" data-health-tab="calm" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "calm" ? "active" : ""}">
+                    ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
+                    <span>Movement &amp; Calm Space</span>
+                </button>
+                <button type="button" data-health-tab="records" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "records" ? "active" : ""}">
+                    ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
+                    <span>Weight, Visits &amp; Records</span>
+                </button>
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -383,7 +412,6 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
     const circ = 2 * Math.PI * radius;
     const offset = circ - (waterPct / 100) * circ;
 
-    // Last night's sleep (previous day key)
     const idx = DAYS_ORDER.indexOf(dayKey);
     const prevKey = DAYS_ORDER[idx === 0 ? 6 : idx - 1];
     const sleepPair = (logData.sleep || {})[prevKey] || { sleep: "", wake: "" };
@@ -405,7 +433,17 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
                 <!-- 1. Daily Summary Card -->
                 <div class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3">
                     <div class="space-y-2.5">
-                        <h2 class="font-display font-bold text-base">🩺 Daily Summary (${DAY_LABELS[dayKey]})</h2>
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="font-display font-bold text-base flex items-center gap-2">
+                                ${renderKawaiiIcon("health", { size: "sm", animate: false })}
+                                <span>Daily Summary (${DAY_LABELS[dayKey]})</span>
+                            </h2>
+                            ${canEdit ? `
+                                <button type="button" id="edit-today-wellness-btn" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit Day Log">
+                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                </button>
+                            ` : ""}
+                        </div>
                         <div class="flex justify-between text-sm"><span class="muted-text">Mood</span><span class="text-xl">${mood}</span></div>
                         <div class="flex justify-between text-sm"><span class="muted-text">Energy</span><span class="font-bold ${energyInfo.color}">${energyInfo.emoji} ${energyInfo.label}</span></div>
                         <div class="flex justify-between text-sm"><span class="muted-text">Water</span><span class="font-bold">${water} / ${waterGoal} glasses</span></div>
@@ -418,7 +456,10 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
 
                 <!-- 2. Hydration Progress Ring -->
                 <div class="surface-card rounded-3xl p-5 flex flex-col items-center justify-between text-center gap-3">
-                    <h2 class="font-display font-bold text-base">💧 Hydration Tracker</h2>
+                    <h2 class="font-display font-bold text-base flex items-center gap-2">
+                        ${renderKawaiiIcon("hydration", { size: "sm", animate: false })}
+                        <span>Hydration Tracker</span>
+                    </h2>
                     <div class="relative w-28 h-28">
                         <svg class="w-full h-full" viewBox="0 0 100 100">
                             <circle cx="50" cy="50" r="${radius}" fill="none" stroke="var(--border-strong)" stroke-width="9"></circle>
@@ -437,7 +478,10 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
 
                 <!-- 3. Mood & Energy Selector -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <h2 class="font-display font-bold text-base">💬 Mood &amp; Energy</h2>
+                    <h2 class="font-display font-bold text-base flex items-center gap-2">
+                        ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
+                        <span>Mood &amp; Energy</span>
+                    </h2>
                     <div>
                         <p class="text-xs muted-text mb-2">How are you feeling?</p>
                         <div class="flex justify-between">
@@ -460,7 +504,10 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
                 <div class="surface-card interactive-card rounded-3xl p-5 flex flex-col justify-between gap-3 cursor-pointer" id="open-sleep-modal-card">
                     <div>
                         <div class="flex items-center justify-between">
-                            <h2 class="font-display font-bold text-base">😴 Sleep Monitor</h2>
+                            <h2 class="font-display font-bold text-base flex items-center gap-2">
+                                ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                                <span>Sleep Monitor</span>
+                            </h2>
                             <span class="text-xs font-bold accent-gradient-text">Edit →</span>
                         </div>
                         <div class="text-center py-4">
@@ -482,9 +529,12 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
             <!-- WEEKLY WELLNESS CHART (CHART.JS) -->
             <div class="surface-card rounded-3xl p-5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">📊 Weekly Wellness Trends</h2>
-                        <p class="text-xs muted-text">Click any day bar/point on the chart to update that day's mood, energy, or hydration.</p>
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Weekly Wellness Trends</h2>
+                            <p class="text-xs muted-text">Click any day bar or point on the chart to edit that day's mood, energy, or hydration.</p>
+                        </div>
                     </div>
                 </div>
                 <div class="h-64 sm:h-72 relative">
@@ -579,7 +629,9 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
     const { targets, totals, statusMap, diaryEntries, supps } = computeNutritionForDay(profile, weekId, dayKey, logData);
     const feedback = getDeterministicNutritionFeedback(statusMap);
     const meds = profile?.medications || [];
-    const medCompletions = (logData.medicationCompletions || []).slice().reverse();
+    const medCompletions = (logData.medicationCompletions || [])
+        .map((c, origIdx) => ({ ...c, _origIdx: origIdx }))
+        .reverse();
 
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -588,21 +640,27 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
             <div class="xl:col-span-7 space-y-5">
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h2 class="font-display font-bold text-lg">🍽️ Daily Nutrition (${DAY_LABELS[dayKey]})</h2>
-                            <p class="text-xs muted-text">Auto-synced from Meal Plan, Food Diary &amp; Supplements • Target scaled to ${escapeHtml(profile?.name || "profile")}</p>
+                        <div class="flex items-center gap-2.5">
+                            ${renderKawaiiIcon("meals", { size: "sm", animate: false })}
+                            <div>
+                                <h2 class="font-display font-bold text-lg">Daily Nutrition (${DAY_LABELS[dayKey]})</h2>
+                                <p class="text-xs muted-text">Auto-synced from Meal Plan, Food Diary &amp; Supplements • Target scaled to ${escapeHtml(profile?.name || "profile")}</p>
+                            </div>
                         </div>
                         <div class="flex gap-2">
-                            <button type="button" id="open-nutrition-history-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">📆 Week History</button>
-                            ${canEdit ? `<button type="button" id="log-supplement-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs">+ Supplement</button>` : ""}
+                            <button type="button" id="open-nutrition-history-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1">
+                                ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
+                                <span>Week History</span>
+                            </button>
+                            ${canEdit ? `<button type="button" id="log-supplement-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Supplement</button>` : ""}
                         </div>
                     </div>
 
                     <!-- Allergies & Diet Context -->
                     ${profile && ((profile.allergies || []).length > 0 || (profile.dietaryRestrictions || []).length > 0) ? `
                         <div class="flex flex-wrap gap-1.5">
-                            ${(profile.allergies || []).map((a) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300">⚠️ Allergy: ${escapeHtml(a)}</span>`).join("")}
-                            ${(profile.dietaryRestrictions || []).map((d) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">🥗 ${escapeHtml(d)}</span>`).join("")}
+                            ${(profile.allergies || []).map((a) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300">Allergy: ${escapeHtml(a)}</span>`).join("")}
+                            ${(profile.dietaryRestrictions || []).map((d) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">Diet: ${escapeHtml(d)}</span>`).join("")}
                         </div>
                     ` : ""}
 
@@ -627,13 +685,21 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                         `).join("")}
                     </div>
 
-                    <!-- Logged Supplements Pills -->
+                    <!-- Logged Supplements Pills (Edit + Cute Delete) -->
                     ${supps.length > 0 ? `
-                        <div class="flex flex-wrap gap-1.5 pt-2 border-t app-border">
+                        <div class="flex flex-wrap gap-2 pt-2 border-t app-border">
                             ${supps.map((s, idx) => `
-                                <span class="text-xs font-semibold px-2.5 py-1 rounded-full app-pill inline-flex items-center gap-1.5">
-                                    <span>💊 ${escapeHtml(s.name)}</span>
-                                    ${canEdit ? `<button type="button" data-rm-supp-idx="${idx}" class="hover:text-rose-500 font-bold">×</button>` : ""}
+                                <span class="text-xs font-semibold pl-1.5 pr-2 py-1 rounded-full app-pill inline-flex items-center gap-1.5">
+                                    ${renderProductIcon("medicine", { size: "xs" })}
+                                    <span>${escapeHtml(s.name)}</span>
+                                    ${canEdit ? `
+                                        <button type="button" data-edit-supp-idx="${idx}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center" title="Edit supplement">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" data-rm-supp-idx="${idx}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center" title="Remove supplement">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    ` : ""}
                                 </span>
                             `).join("")}
                         </div>
@@ -644,23 +710,38 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                     </div>
                 </div>
 
-                <!-- Food Diary -->
+                <!-- Food Diary (Edit + Cute Delete) -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg">🥗 Food Diary (${DAY_LABELS[dayKey]})</h2>
-                        ${canEdit ? `<button type="button" id="add-food-diary-btn" class="btn-primary px-3.5 py-1.5 rounded-xl text-xs">+ Log Food / Meal</button>` : ""}
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderProductIcon("broccoli", { size: "sm" })}
+                            <span>Food Diary (${DAY_LABELS[dayKey]})</span>
+                        </h2>
+                        ${canEdit ? `<button type="button" id="add-food-diary-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Food / Meal</button>` : ""}
                     </div>
                     ${diaryEntries.length === 0 ? `
                         <p class="text-xs muted-text text-center py-4">No manual food diary entries for ${DAY_LABELS[dayKey]} yet.</p>
                     ` : `
                         <div class="space-y-2">
                             ${diaryEntries.map((entry) => `
-                                <div class="subtle-card p-3 flex items-center justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <p class="text-sm font-bold truncate">${escapeHtml(entry.mealType || "Meal")}: ${escapeHtml(entry.food)}</p>
-                                        <p class="text-[11px] muted-text">${entry.calories ? `${entry.calories} kcal` : ""}${entry.notes ? ` • ${escapeHtml(entry.notes)}` : ""}</p>
+                                <div class="subtle-card p-3 flex items-center justify-between gap-2.5">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        ${renderProductIcon(entry.food, { size: "sm" })}
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-bold truncate">${escapeHtml(entry.mealType || "Meal")}: ${escapeHtml(entry.food)}</p>
+                                            <p class="text-[11px] muted-text">${entry.calories ? `${entry.calories} kcal` : ""}${entry.notes ? ` • ${escapeHtml(entry.notes)}` : ""}</p>
+                                        </div>
                                     </div>
-                                    ${canEdit ? `<button type="button" data-del-diary-id="${escapeHtml(entry.id)}" class="icon-btn p-1 text-rose-500 text-xs">✕</button>` : ""}
+                                    ${canEdit ? `
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <button type="button" data-edit-diary-idx="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit food entry">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" data-del-diary-idx="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete food entry">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        </div>
+                                    ` : ""}
                                 </div>
                             `).join("")}
                         </div>
@@ -671,9 +752,12 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
             <!-- RIGHT: MEDICATION SCHEDULE & COMPLETION LOG -->
             <aside class="xl:col-span-5 space-y-5">
                 <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg">💊 Medications &amp; Doses</h2>
-                        <button type="button" id="health-manage-meds-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">Manage in People</button>
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderProductIcon("medicine", { size: "sm" })}
+                            <span>Medications &amp; Doses</span>
+                        </h2>
+                        <button type="button" id="health-manage-meds-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Manage in People</button>
                     </div>
                     ${meds.length === 0 ? `
                         <p class="text-xs muted-text">No scheduled medications on ${escapeHtml(profile?.name || "this profile")}. Add medications in People to track dose timestamps here.</p>
@@ -681,17 +765,20 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                         <div class="space-y-2">
                             ${meds.map((m, idx) => `
                                 <div class="subtle-card p-3 flex items-center justify-between gap-2">
-                                    <div class="min-w-0">
-                                        <p class="text-sm font-bold truncate">${escapeHtml(m.name)}</p>
-                                        <p class="text-[11px] muted-text">${escapeHtml(m.dosage || "")} ${m.schedule ? `• ${escapeHtml(m.schedule)}` : ""}</p>
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        ${renderProductIcon("medicine", { size: "sm" })}
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-bold truncate">${escapeHtml(m.name)}</p>
+                                            <p class="text-[11px] muted-text">${escapeHtml(m.dosage || "")} ${m.schedule ? `• ${escapeHtml(m.schedule)}` : ""}</p>
+                                        </div>
                                     </div>
-                                    ${canEdit ? `<button type="button" data-health-take-med="${idx}" class="btn-primary px-3 py-1.5 rounded-xl text-xs flex-shrink-0">✓ Taken</button>` : ""}
+                                    ${canEdit ? `<button type="button" data-health-take-med="${idx}" class="btn-primary px-3 py-1.5 rounded-full text-xs flex-shrink-0">✓ Taken</button>` : ""}
                                 </div>
                             `).join("")}
                         </div>
                     `}
 
-                    <!-- Timestamped Completion Log -->
+                    <!-- Timestamped Completion Log (With Cute Delete) -->
                     <div class="pt-3 border-t app-border space-y-2">
                         <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Recent Dose Timestamps (${medCompletions.length})</p>
                         ${medCompletions.length === 0 ? `
@@ -701,7 +788,14 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                                 ${medCompletions.slice(0, 12).map((c) => `
                                     <div class="p-2.5 rounded-xl bg-white/60 dark:bg-black/20 border app-border text-xs flex items-center justify-between gap-2">
                                         <span class="font-semibold truncate">✓ ${escapeHtml(c.name)}</span>
-                                        <span class="muted-text flex-shrink-0">${escapeHtml(new Date(c.completedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>
+                                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                                            <span class="muted-text">${escapeHtml(new Date(c.completedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>
+                                            ${canEdit ? `
+                                                <button type="button" data-del-medlog-idx="${c._origIdx}" class="icon-btn w-6 h-6 rounded-full flex items-center justify-center" title="Delete log">
+                                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                </button>
+                                            ` : ""}
+                                        </div>
                                     </div>
                                 `).join("")}
                             </div>
@@ -739,27 +833,30 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                 <!-- 1. GENTLE BREATHING VISUALIZER -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg">🌬️ Guided Breathing</h2>
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("hydration", { size: "sm", animate: false })}
+                            <span>Guided Breathing</span>
+                        </h2>
                         <span id="breath-timer-text" class="font-mono font-extrabold text-lg accent-gradient-text">${fmtMMSS(breathSecondsLeft)}</span>
                     </div>
 
                     <div id="breath-stage" class="relative w-full h-52 rounded-2xl flex items-center justify-center overflow-hidden" style="background: linear-gradient(135deg, #1e293b, #334155);">
                         <div id="breathing-orb" class="w-28 h-28 rounded-full opacity-80" style="background:${breathEx.color};"></div>
-                        <span class="absolute text-4xl pointer-events-none">🧘</span>
+                        <span class="absolute pointer-events-none">${renderAnimatedAvatar("chibi-cloud", { size: "lg", interactive: false })}</span>
                     </div>
 
                     <div class="flex flex-wrap gap-1.5">
                         ${Object.entries(BREATHING_EXERCISES).map(([k, ex]) => `
-                            <button type="button" data-breath-key="${k}" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${k === selectedBreathKey ? "app-pill" : "btn-secondary"}">${escapeHtml(ex.name)}</button>
+                            <button type="button" data-breath-key="${k}" class="px-3 py-1.5 rounded-full text-xs font-bold ${k === selectedBreathKey ? "app-pill" : "btn-secondary"}">${escapeHtml(ex.name)}</button>
                         `).join("")}
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <input type="number" id="breath-mins-input" min="1" max="30" value="3" class="app-input w-20 px-3 py-2 rounded-xl text-xs font-bold" title="Duration in minutes">
+                        <input type="number" id="breath-mins-input" min="1" max="30" value="3" class="app-input w-20 px-3 py-2 rounded-full text-xs font-bold text-center" title="Duration in minutes">
                         <span class="text-xs muted-text">min</span>
-                        <button type="button" id="breath-start-btn" class="btn-primary px-4 py-2 rounded-xl text-xs">▶ Start</button>
-                        <button type="button" id="breath-stop-btn" class="btn-danger px-4 py-2 rounded-xl text-xs font-bold ${breathInterval ? "" : "hidden"}">■ Stop</button>
-                        <button type="button" id="breath-mute-btn" class="btn-secondary px-3 py-2 rounded-xl text-xs font-bold ml-auto">${breathSilent ? "🔇 Muted" : "🔊 Voice On"}</button>
+                        <button type="button" id="breath-start-btn" class="btn-primary px-4 py-2 rounded-full text-xs">▶ Start</button>
+                        <button type="button" id="breath-stop-btn" class="btn-danger px-4 py-2 rounded-full text-xs font-bold ${breathInterval ? "" : "hidden"}">■ Stop</button>
+                        <button type="button" id="breath-mute-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold ml-auto">${breathSilent ? "🔇 Muted" : "🔊 Voice On"}</button>
                     </div>
 
                     <div id="breath-guidance-box" class="subtle-card p-3 text-xs secondary-text">
@@ -770,7 +867,10 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                 <!-- 2. GUIDED MINDFULNESS -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg">✨ Guided Mindfulness</h2>
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
+                            <span>Guided Mindfulness</span>
+                        </h2>
                         <span id="mind-timer-text" class="font-mono font-extrabold text-lg accent-gradient-text">${fmtMMSS(mindSecondsLeft)}</span>
                     </div>
 
@@ -781,16 +881,16 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
 
                     <div class="flex flex-wrap gap-1.5">
                         ${Object.entries(MINDFULNESS_SESSIONS).map(([k, s]) => `
-                            <button type="button" data-mind-key="${k}" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${k === selectedMindKey ? "app-pill" : "btn-secondary"}">${s.emoji} ${escapeHtml(s.name)}</button>
+                            <button type="button" data-mind-key="${k}" class="px-3 py-1.5 rounded-full text-xs font-bold ${k === selectedMindKey ? "app-pill" : "btn-secondary"}">${s.emoji} ${escapeHtml(s.name)}</button>
                         `).join("")}
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <input type="number" id="mind-mins-input" min="1" max="30" value="3" class="app-input w-20 px-3 py-2 rounded-xl text-xs font-bold">
+                        <input type="number" id="mind-mins-input" min="1" max="30" value="3" class="app-input w-20 px-3 py-2 rounded-full text-xs font-bold text-center">
                         <span class="text-xs muted-text">min</span>
-                        <button type="button" id="mind-start-btn" class="btn-primary px-4 py-2 rounded-xl text-xs">▶ Begin</button>
-                        <button type="button" id="mind-stop-btn" class="btn-danger px-4 py-2 rounded-xl text-xs font-bold ${mindInterval ? "" : "hidden"}">■ Stop</button>
-                        <button type="button" id="mind-mute-btn" class="btn-secondary px-3 py-2 rounded-xl text-xs font-bold ml-auto">${mindSilent ? "🔇 Muted" : "🔊 Voice On"}</button>
+                        <button type="button" id="mind-start-btn" class="btn-primary px-4 py-2 rounded-full text-xs">▶ Begin</button>
+                        <button type="button" id="mind-stop-btn" class="btn-danger px-4 py-2 rounded-full text-xs font-bold ${mindInterval ? "" : "hidden"}">■ Stop</button>
+                        <button type="button" id="mind-mute-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold ml-auto">${mindSilent ? "🔇 Muted" : "🔊 Voice On"}</button>
                     </div>
 
                     <div id="mind-guidance-box" class="subtle-card p-3 text-xs secondary-text min-h-[52px]">
@@ -801,7 +901,10 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                 <!-- 3. GUIDED STRETCH ROUTINES -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg">🤸 Guided Stretch Routines</h2>
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                            <span>Guided Stretch Routines</span>
+                        </h2>
                         <span id="stretch-timer-text" class="font-mono font-extrabold text-lg accent-gradient-text">${fmtMMSS(stretchSecondsLeft)}</span>
                     </div>
 
@@ -813,22 +916,25 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
 
                     <div class="flex flex-wrap gap-1.5">
                         ${Object.entries(STRETCH_ROUTINES).map(([k, r]) => `
-                            <button type="button" data-stretch-key="${k}" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${k === selectedStretchKey ? "app-pill" : "btn-secondary"}">${escapeHtml(r.name)}</button>
+                            <button type="button" data-stretch-key="${k}" class="px-3 py-1.5 rounded-full text-xs font-bold ${k === selectedStretchKey ? "app-pill" : "btn-secondary"}">${escapeHtml(r.name)}</button>
                         `).join("")}
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <input type="number" id="stretch-mins-input" min="1" max="30" value="5" class="app-input w-20 px-3 py-2 rounded-xl text-xs font-bold">
-                        <button type="button" id="stretch-prev-btn" class="btn-secondary px-3 py-2 rounded-xl text-xs font-bold">‹ Prev</button>
-                        <button type="button" id="stretch-play-btn" class="btn-primary px-4 py-2 rounded-xl text-xs">${stretchPaused ? "▶ Play" : "⏸ Pause"}</button>
-                        <button type="button" id="stretch-next-btn" class="btn-secondary px-3 py-2 rounded-xl text-xs font-bold">Next ›</button>
-                        <button type="button" id="stretch-mute-btn" class="btn-secondary px-3 py-2 rounded-xl text-xs font-bold ml-auto">${stretchSilent ? "🔇" : "🔊"}</button>
+                        <input type="number" id="stretch-mins-input" min="1" max="30" value="5" class="app-input w-20 px-3 py-2 rounded-full text-xs font-bold text-center">
+                        <button type="button" id="stretch-prev-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold">‹ Prev</button>
+                        <button type="button" id="stretch-play-btn" class="btn-primary px-4 py-2 rounded-full text-xs">${stretchPaused ? "▶ Play" : "⏸ Pause"}</button>
+                        <button type="button" id="stretch-next-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold">Next ›</button>
+                        <button type="button" id="stretch-mute-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold ml-auto">${stretchSilent ? "🔇" : "🔊"}</button>
                     </div>
                 </div>
 
                 <!-- 4. INCLUSIVE ACTIVITY & MOVEMENT TIMER -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <h2 class="font-display font-bold text-lg">🏃 Activity &amp; Movement Timer</h2>
+                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                        ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                        <span>Activity &amp; Movement Timer</span>
+                    </h2>
 
                     <div class="subtle-card p-5 text-center">
                         <p id="move-timer-display" class="font-mono text-4xl font-extrabold tracking-tight">${fmtHHMMSS(moveElapsedSec)}</p>
@@ -838,7 +944,7 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold muted-text mb-1">Activity Type</label>
-                            <select id="move-activity-select" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
+                            <select id="move-activity-select" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                                 ${Object.entries(MOVEMENT_ACTIVITIES).map(([k, a]) => `
                                     <option value="${k}" ${selectedMoveActivity === k ? "selected" : ""}>${a.icon} ${escapeHtml(a.label)}</option>
                                 `).join("")}
@@ -851,20 +957,20 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                     </div>
 
                     <div class="flex flex-wrap gap-2">
-                        <button type="button" id="move-start-btn" class="btn-primary flex-1 py-2.5 rounded-xl text-xs">${moveRunning ? "⏸ Pause" : (moveElapsedSec > 0 ? "▶ Resume" : "▶ Start Timer")}</button>
-                        <button type="button" id="move-stop-btn" class="btn-danger px-4 py-2.5 rounded-xl text-xs font-bold" ${moveElapsedSec > 0 ? "" : "disabled"}>✓ Stop &amp; Log</button>
+                        <button type="button" id="move-start-btn" class="btn-primary flex-1 py-2.5 rounded-full text-xs">${moveRunning ? "⏸ Pause" : (moveElapsedSec > 0 ? "▶ Resume" : "▶ Start Timer")}</button>
+                        <button type="button" id="move-stop-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold" ${moveElapsedSec > 0 ? "" : "disabled"}>✓ Stop &amp; Log</button>
                     </div>
 
                     ${canEdit ? `
                         <form id="move-manual-form" class="flex gap-2 pt-2 border-t app-border">
-                            <input type="number" name="mins" min="1" max="360" required class="app-input flex-1 px-3 py-2 rounded-xl text-xs" placeholder="Or log minutes manually (e.g. 30)">
-                            <button type="submit" class="btn-secondary px-4 rounded-xl text-xs font-bold">Save Log</button>
+                            <input type="number" name="mins" min="1" max="360" required class="app-input flex-1 px-3.5 py-2 rounded-full text-xs" placeholder="Or log minutes manually (e.g. 30)">
+                            <button type="submit" class="btn-secondary px-4 rounded-full text-xs font-bold">Save Log</button>
                         </form>
                     ` : ""}
                 </div>
             </div>
 
-            <!-- 5. DAILY CALM & ACTIVITY SUMMARY -->
+            <!-- 5. DAILY CALM & ACTIVITY SUMMARY (NOW EDITABLE) -->
             <div class="surface-card rounded-3xl p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
                 <div class="md:col-span-4 flex flex-col items-center">
                     <div class="w-36 h-36 rounded-full p-2.5 shadow-inner" style="background: conic-gradient(var(--accent) ${deg}deg, var(--border-color) ${deg}deg);">
@@ -875,14 +981,25 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                     </div>
                 </div>
                 <div class="md:col-span-8 space-y-3">
-                    <h3 class="font-display font-bold text-lg">📅 Today's Movement &amp; Recovery Summary</h3>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">🌬️ Breathing</p><p class="font-bold text-base mt-0.5">${calmSummary.breathingMinutes || 0} min</p></div>
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">🧘 Mindful</p><p class="font-bold text-base mt-0.5">${calmSummary.meditationMinutes || 0} min</p></div>
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">🤸 Stretch</p><p class="font-bold text-base mt-0.5">${calmSummary.stretchMinutes || 0} min</p></div>
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">🏃 Movement</p><p class="font-bold text-base mt-0.5">${calmSummary.movementMinutes || 0} min</p></div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
+                            <span>Today's Movement &amp; Recovery Summary</span>
+                        </h3>
+                        ${canEdit ? `
+                            <button type="button" id="edit-calm-summary-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1">
+                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                <span>Edit Minutes</span>
+                            </button>
+                        ` : ""}
                     </div>
-                    <p class="text-xs secondary-text italic">✨ ${escapeHtml(affirmation)}</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Breathing</p><p class="font-bold text-base mt-0.5">${calmSummary.breathingMinutes || 0} min</p></div>
+                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Mindful</p><p class="font-bold text-base mt-0.5">${calmSummary.meditationMinutes || 0} min</p></div>
+                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Stretch</p><p class="font-bold text-base mt-0.5">${calmSummary.stretchMinutes || 0} min</p></div>
+                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Movement</p><p class="font-bold text-base mt-0.5">${calmSummary.movementMinutes || 0} min</p></div>
+                    </div>
+                    <p class="text-xs secondary-text italic">${escapeHtml(affirmation)}</p>
                 </div>
             </div>
         </div>
@@ -890,12 +1007,17 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
 }
 
 // ============================================================================
-// TAB 4: WEIGHT TRACKING, MEDICAL APPOINTMENTS & HEALTH RECORDS
+// TAB 4: WEIGHT TRACKING, MEDICAL APPOINTMENTS & HEALTH RECORDS (EDIT + DELETE)
 // ============================================================================
 
 function renderRecordsAndGoalsTab(profile, logData, canEdit) {
-    const weights = (profile?.weightHistory || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-    const records = (profile?.healthRecords || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const weights = (profile?.weightHistory || [])
+        .map((w, origIdx) => ({ ...w, _origIdx: origIdx }))
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+    const records = (profile?.healthRecords || [])
+        .map((r, origIdx) => ({ ...r, _origIdx: origIdx }))
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
     const upcomingAppts = state.tasks
         .filter((t) => !t.completed && t.category === "Appointment" && (!profile || t.profileId === "all" || t.profileId === profile.id))
@@ -903,45 +1025,68 @@ function renderRecordsAndGoalsTab(profile, logData, canEdit) {
 
     return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Weight Log -->
+            <!-- Weight Log (Edit + Cute Delete) -->
             <div class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-display font-bold text-lg">⚖️ Weight Tracking</h2>
-                    ${canEdit && profile ? `<button type="button" id="add-weight-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs">+ Log Weight</button>` : ""}
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                        ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                        <span>Weight Tracking</span>
+                    </h2>
+                    ${canEdit && profile ? `<button type="button" id="add-weight-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Weight</button>` : ""}
                 </div>
                 ${weights.length === 0 ? `
                     <p class="text-xs muted-text text-center py-6">No weight entries logged yet. Optional tracking for growth or wellness goals.</p>
                 ` : `
                     <div class="space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1">
-                        ${weights.slice(0, 15).map((w) => `
-                            <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between text-xs">
-                                <div>
+                        ${weights.slice(0, 20).map((w) => `
+                            <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                                <div class="min-w-0">
                                     <p class="font-bold text-sm">${escapeHtml(w.value)} ${escapeHtml(w.unit || "lbs")}</p>
-                                    ${w.note ? `<p class="muted-text">${escapeHtml(w.note)}</p>` : ""}
+                                    <p class="muted-text text-[11px]">${escapeHtml(formatDateShort(w.date))}${w.note ? ` • ${escapeHtml(w.note)}` : ""}</p>
                                 </div>
-                                <span class="muted-text font-semibold">${escapeHtml(formatDateShort(w.date))}</span>
+                                ${canEdit && profile ? `
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button type="button" data-edit-weight-idx="${w._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit weight">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" data-del-weight-idx="${w._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete weight">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    </div>
+                                ` : ""}
                             </div>
                         `).join("")}
                     </div>
                 `}
             </div>
 
-            <!-- Appointments & Health Records -->
+            <!-- Appointments & Health Records (Edit + Cute Delete) -->
             <div class="lg:col-span-7 space-y-5">
                 <div class="surface-card rounded-3xl p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg">🩺 Upcoming Medical Appointments</h2>
-                        <button type="button" id="health-add-appt-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">+ Schedule</button>
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("appointment", { size: "sm", animate: false })}
+                            <span>Upcoming Medical Appointments</span>
+                        </h2>
+                        <button type="button" id="health-add-appt-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Schedule</button>
                     </div>
                     ${upcomingAppts.length === 0 ? `
                         <p class="text-xs muted-text">No upcoming medical appointments scheduled.</p>
                     ` : `
                         <div class="space-y-2">
-                            ${upcomingAppts.slice(0, 5).map((a) => `
+                            ${upcomingAppts.slice(0, 8).map((a) => `
                                 <div class="subtle-card p-3 flex items-center justify-between gap-2 text-xs">
-                                    <div>
-                                        <p class="font-bold text-sm">${escapeHtml(a.title || a.text)}</p>
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-sm truncate">${escapeHtml(a.title || a.text)}</p>
                                         <p class="muted-text">${escapeHtml(formatDateShort(a.date))}${a.time ? ` at ${escapeHtml(formatTime12h(a.time))}` : ""}${a.location ? ` • ${escapeHtml(a.location)}` : ""}</p>
+                                    </div>
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button type="button" data-edit-happt-id="${escapeHtml(a.id)}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit appointment">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" data-del-happt-id="${escapeHtml(a.id)}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete appointment">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
                                     </div>
                                 </div>
                             `).join("")}
@@ -950,19 +1095,34 @@ function renderRecordsAndGoalsTab(profile, logData, canEdit) {
                 </div>
 
                 <div class="surface-card rounded-3xl p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg">📋 Health Records &amp; Wellness Goals</h2>
-                        ${canEdit && profile ? `<button type="button" id="add-health-record-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs">+ Add Record</button>` : ""}
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("notes", { size: "sm", animate: false })}
+                            <span>Health Records &amp; Wellness Goals</span>
+                        </h2>
+                        ${canEdit && profile ? `<button type="button" id="add-health-record-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add Record</button>` : ""}
                     </div>
                     ${records.length === 0 ? `
                         <p class="text-xs muted-text">Store checkup summaries, immunization dates, vision prescriptions, or personal wellness goals.</p>
                     ` : `
                         <div class="space-y-2">
                             ${records.map((r) => `
-                                <div class="subtle-card p-3 space-y-1">
-                                    <div class="flex justify-between text-xs">
-                                        <span class="font-bold text-sm">${escapeHtml(r.title)}</span>
-                                        <span class="muted-text">${escapeHtml(formatDateShort(r.date))}</span>
+                                <div class="subtle-card p-3.5 space-y-1.5">
+                                    <div class="flex items-start justify-between gap-2 text-xs">
+                                        <div class="min-w-0">
+                                            <span class="font-bold text-sm block">${escapeHtml(r.title)}</span>
+                                            <span class="muted-text text-[11px]">${escapeHtml(formatDateShort(r.date))}</span>
+                                        </div>
+                                        ${canEdit && profile ? `
+                                            <div class="flex items-center gap-1 flex-shrink-0">
+                                                <button type="button" data-edit-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit record">
+                                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                </button>
+                                                <button type="button" data-del-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete record">
+                                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                </button>
+                                            </div>
+                                        ` : ""}
                                     </div>
                                     <p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(r.details || "")}</p>
                                 </div>
@@ -1032,7 +1192,7 @@ function startBreathing(container, profile, dayKey) {
         if (breathSecondsLeft <= 0) {
             stopBreathing(false);
             await recordCalmMinutes(profile, dayKey, "breathingMinutes", mins);
-            showToast(`Completed ${mins} min of ${ex.name}! ✨`, "success");
+            showToast(`Completed ${mins} min of ${ex.name}!`, "success");
         }
     }, 1000);
 
@@ -1086,7 +1246,7 @@ function startMindfulness(container, profile, dayKey) {
         if (mindSecondsLeft <= 0) {
             stopMindfulness(false);
             await recordCalmMinutes(profile, dayKey, "meditationMinutes", mins);
-            showToast(`Completed ${mins} min mindfulness session! ✨`, "success");
+            showToast(`Completed ${mins} min mindfulness session!`, "success");
         }
     }, 1000);
 
@@ -1151,7 +1311,7 @@ function toggleStretch(container, profile, dayKey) {
         if (stretchSecondsLeft <= 0) {
             stopStretch(true);
             await recordCalmMinutes(profile, dayKey, "stretchMinutes", mins);
-            showToast(`Completed ${mins} min stretch routine! 🤸`, "success");
+            showToast(`Completed ${mins} min stretch routine!`, "success");
         }
     }, 1000);
 
@@ -1175,7 +1335,7 @@ function stopStretch(resetUI = true) {
 }
 
 // ============================================================================
-// MODALS (SLEEP SCHEDULE, EDIT PAST DAY, NUTRITION HISTORY, FOOD DIARY, SUPP, WEIGHT)
+// EDIT & ADD MODALS (SLEEP, DAY LOG, CALM MINUTES, SUPPS, FOOD, WEIGHT, APPTS, RECORDS)
 // ============================================================================
 
 function openSleepScheduleModal(profile, logData) {
@@ -1190,7 +1350,7 @@ function openSleepScheduleModal(profile, logData) {
         { key: "saturday", label: "Sat → Sun" }
     ];
 
-    openModal(`😴 Weekly Sleep Schedule (${formatWeekRange(healthWeekDate)})`, `
+    openModal(`Weekly Sleep Schedule (${formatWeekRange(healthWeekDate)})`, `
         <form id="sleep-sched-form" class="space-y-3">
             <p class="text-xs muted-text">Enter bedtime and wake-up time for each night.</p>
             <div class="space-y-2">
@@ -1199,16 +1359,20 @@ function openSleepScheduleModal(profile, logData) {
                     return `
                         <div class="grid grid-cols-3 items-center gap-2">
                             <span class="text-xs font-bold">${p.label}</span>
-                            <input type="time" name="sleep_${p.key}" value="${escapeHtml(cur.sleep || "")}" class="app-input px-2 py-1.5 rounded-xl text-xs">
-                            <input type="time" name="wake_${p.key}" value="${escapeHtml(cur.wake || "")}" class="app-input px-2 py-1.5 rounded-xl text-xs">
+                            <input type="time" name="sleep_${p.key}" value="${escapeHtml(cur.sleep || "")}" class="app-input px-2.5 py-1.5 rounded-2xl text-xs">
+                            <input type="time" name="wake_${p.key}" value="${escapeHtml(cur.wake || "")}" class="app-input px-2.5 py-1.5 rounded-2xl text-xs">
                         </div>
                     `;
                 }).join("")}
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm mt-2">Save Sleep Log</button>
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="sleep-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Sleep Log</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#sleep-cancel-btn")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#sleep-sched-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
@@ -1233,7 +1397,7 @@ function openEditDayLogModal(profile, logData, dayKey) {
     let energy = Number(cur.energy) || 3;
     let water = Number(cur.waterIntake) || 0;
 
-    openModal(`✏️ Edit ${DAY_LABELS[dayKey]} Wellness Log`, `
+    openModal(`Edit ${DAY_LABELS[dayKey]} Wellness Log`, `
         <div class="space-y-4">
             <div>
                 <p class="text-xs font-bold muted-text mb-2">Mood</p>
@@ -1249,9 +1413,12 @@ function openEditDayLogModal(profile, logData, dayKey) {
             </div>
             <div>
                 <p class="text-xs font-bold muted-text mb-2">Water Intake (glasses)</p>
-                <input type="number" id="ed-water-inp" min="0" max="24" value="${water}" class="app-input w-full px-3.5 py-2 rounded-xl text-sm font-bold text-center">
+                <input type="number" id="ed-water-inp" min="0" max="24" value="${water}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm font-bold text-center">
             </div>
-            <button type="button" id="ed-save-day-btn" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Day Log</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="ed-cancel-day-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="button" id="ed-save-day-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Day Log</button>
+            </div>
         </div>
     `, {
         onMount: (bodyEl) => {
@@ -1267,12 +1434,68 @@ function openEditDayLogModal(profile, logData, dayKey) {
                     bodyEl.querySelectorAll("#ed-energy-row button").forEach((x) => x.classList.toggle("selected", x === b));
                 });
             });
+            bodyEl.querySelector("#ed-cancel-day-btn")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#ed-save-day-btn")?.addEventListener("click", async () => {
                 water = Math.max(0, parseInt(bodyEl.querySelector("#ed-water-inp")?.value, 10) || 0);
                 const nextWeekly = { ...(logData.weeklyLog || {}), [dayKey]: { mood, energy, waterIntake: water } };
                 await saveHealthLogPatch(profile, { weeklyLog: nextWeekly });
                 closeModal();
                 showToast(`Updated ${DAY_LABELS[dayKey]} wellness log!`, "success");
+            });
+        }
+    });
+}
+
+function openEditCalmSummaryModal(profile, dayKey, logData) {
+    const cur = (logData.calmSummary || {})[dayKey] || {
+        breathingMinutes: 0,
+        meditationMinutes: 0,
+        stretchMinutes: 0,
+        movementMinutes: 0
+    };
+
+    openModal(`Edit ${DAY_LABELS[dayKey]} Calm & Movement Minutes`, `
+        <form id="edit-calm-form" class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Breathing (min)</label>
+                    <input type="number" name="breathingMinutes" min="0" max="600" value="${Number(cur.breathingMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Mindfulness (min)</label>
+                    <input type="number" name="meditationMinutes" min="0" max="600" value="${Number(cur.meditationMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Stretch (min)</label>
+                    <input type="number" name="stretchMinutes" min="0" max="600" value="${Number(cur.stretchMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Movement (min)</label>
+                    <input type="number" name="movementMinutes" min="0" max="600" value="${Number(cur.movementMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="edit-calm-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Minutes</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#edit-calm-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#edit-calm-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const nextDay = {
+                    breathingMinutes: Math.max(0, Number(fd.get("breathingMinutes")) || 0),
+                    meditationMinutes: Math.max(0, Number(fd.get("meditationMinutes")) || 0),
+                    stretchMinutes: Math.max(0, Number(fd.get("stretchMinutes")) || 0),
+                    movementMinutes: Math.max(0, Number(fd.get("movementMinutes")) || 0)
+                };
+                await saveHealthLogPatch(profile, {
+                    calmSummary: { ...(logData.calmSummary || {}), [dayKey]: nextDay }
+                });
+                closeModal();
+                showToast("Updated movement & recovery summary!", "success");
             });
         }
     });
@@ -1294,28 +1517,37 @@ function openNutritionHistoryModal(profile, weekId, logData) {
         `;
     }).join("");
 
-    openModal(`📆 Weekly Nutrition Summary (${formatWeekRange(healthWeekDate)})`, `
+    openModal(`Weekly Nutrition Summary (${formatWeekRange(healthWeekDate)})`, `
         <div class="space-y-2.5">${rowsHtml}</div>
     `, { maxWidth: "max-w-xl" });
 }
 
-function openAddSupplementModal(profile, dayKey, logData) {
-    openModal("💊 Log Supplement (Zero AI — Choose Nutrients)", `
+function openSupplementModal(profile, dayKey, logData, editIdx = null) {
+    const existingSupps = logData.dailySupplements || {};
+    const dayList = [...(existingSupps[dayKey] || [])];
+    const isEdit = editIdx !== null && dayList[editIdx];
+    const cur = isEdit ? dayList[editIdx] : { name: "", iron: 2, calcium: 2, folate: 2, fiber: 0, protein: 0, carbs: 0 };
+
+    openModal(isEdit ? "Edit Supplement" : "Log Supplement", `
         <form id="supp-add-form" class="space-y-3">
-            <input name="name" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Multivitamin, Iron, Vitamin D, Calcium, Omega-3">
+            <input name="name" required value="${escapeHtml(cur.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Multivitamin, Iron, Vitamin D, Calcium, Omega-3">
             <p class="text-xs muted-text">Select nutrient boost points (0 = None, 3 = High):</p>
             <div class="grid grid-cols-3 gap-2 text-xs">
                 ${["iron", "calcium", "folate", "fiber", "protein", "carbs"].map((k) => `
                     <div>
                         <label class="block capitalize font-semibold mb-1">${k}</label>
-                        <input type="number" name="${k}" min="0" max="5" value="${["iron", "calcium", "folate"].includes(k) ? 2 : 0}" class="app-input w-full px-2.5 py-1.5 rounded-lg">
+                        <input type="number" name="${k}" min="0" max="5" value="${Number(cur[k]) || 0}" class="app-input w-full px-2.5 py-1.5 rounded-xl">
                     </div>
                 `).join("")}
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Log for ${DAY_LABELS[dayKey]}</button>
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="supp-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : `Log for ${DAY_LABELS[dayKey]}`}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#supp-cancel-btn")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#supp-add-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
@@ -1328,54 +1560,203 @@ function openAddSupplementModal(profile, dayKey, logData) {
                     protein: Number(fd.get("protein")) || 0,
                     carbs: Number(fd.get("carbs")) || 0
                 };
-                const existingSupps = logData.dailySupplements || {};
-                const dayList = [...(existingSupps[dayKey] || []), entry];
+                if (isEdit) dayList[editIdx] = entry;
+                else dayList.push(entry);
+
                 await saveHealthLogPatch(profile, {
                     dailySupplements: { ...existingSupps, [dayKey]: dayList }
                 });
                 closeModal();
-                showToast(`Logged ${entry.name}!`, "success");
+                showToast(isEdit ? `Updated ${entry.name}!` : `Logged ${entry.name}!`, "success");
             });
         }
     });
 }
 
-function openAddFoodDiaryModal(profile, dayKey, logData) {
-    openModal(`🥗 Add to Food Diary (${DAY_LABELS[dayKey]})`, `
+function openFoodDiaryModal(profile, dayKey, logData, editOrigIdx = null) {
+    const allDiary = [...(logData.foodDiary || [])];
+    const isEdit = editOrigIdx !== null && allDiary[editOrigIdx];
+    const cur = isEdit ? allDiary[editOrigIdx] : { mealType: "Breakfast", food: "", calories: "", notes: "" };
+
+    openModal(isEdit ? "Edit Food Diary Entry" : `Add to Food Diary (${DAY_LABELS[dayKey]})`, `
         <form id="diary-add-form" class="space-y-3">
             <div class="grid grid-cols-2 gap-3">
-                <select name="mealType" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    <option value="Breakfast">🌅 Breakfast</option>
-                    <option value="Lunch">☀️ Lunch</option>
-                    <option value="Dinner">🌙 Dinner</option>
-                    <option value="Snack">🍎 Snack</option>
+                <select name="mealType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${["Breakfast", "Lunch", "Dinner", "Snack"].map((mt) => `<option value="${mt}" ${cur.mealType === mt ? "selected" : ""}>${mt}</option>`).join("")}
                 </select>
-                <input type="number" name="calories" min="0" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Est. kcal (optional)">
+                <input type="number" name="calories" min="0" value="${escapeHtml(String(cur.calories || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Est. kcal (optional)">
             </div>
-            <input name="food" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="What did you eat? (e.g., Grilled chicken wrap & apple)">
-            <input name="notes" class="app-input w-full px-3.5 py-2 rounded-xl text-xs" placeholder="Notes (e.g., felt energized, homemade)">
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Entry</button>
+            <input name="food" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="What did you eat? (e.g., Grilled chicken wrap & apple)">
+            <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes (e.g., felt energized, homemade)">
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="diary-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Entry"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#diary-cancel-btn")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#diary-add-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                const nextDiary = [
-                    ...(logData.foodDiary || []),
-                    {
-                        id: `fd_${Date.now()}`,
-                        dayKey,
-                        mealType: fd.get("mealType"),
-                        food: fd.get("food").trim(),
-                        calories: Number(fd.get("calories")) || 0,
-                        notes: (fd.get("notes") || "").trim(),
-                        loggedAt: new Date().toISOString()
-                    }
-                ];
-                await saveHealthLogPatch(profile, { foodDiary: nextDiary });
+                const payload = {
+                    id: isEdit ? (cur.id || `fd_${Date.now()}`) : `fd_${Date.now()}`,
+                    dayKey: isEdit ? (cur.dayKey || dayKey) : dayKey,
+                    mealType: fd.get("mealType"),
+                    food: fd.get("food").trim(),
+                    calories: Number(fd.get("calories")) || 0,
+                    notes: (fd.get("notes") || "").trim(),
+                    loggedAt: isEdit ? (cur.loggedAt || new Date().toISOString()) : new Date().toISOString()
+                };
+                if (isEdit) allDiary[editOrigIdx] = payload;
+                else allDiary.push(payload);
+
+                await saveHealthLogPatch(profile, { foodDiary: allDiary });
                 closeModal();
-                showToast("Added to Food Diary!", "success");
+                showToast(isEdit ? "Food Diary updated!" : "Added to Food Diary!", "success");
+            });
+        }
+    });
+}
+
+function openWeightModal(profile, editOrigIdx = null) {
+    if (!profile || !state.householdId) return;
+    const list = [...(profile.weightHistory || [])];
+    const isEdit = editOrigIdx !== null && list[editOrigIdx];
+    const cur = isEdit ? list[editOrigIdx] : { value: "", unit: "lbs", date: getTodayISO(), note: "" };
+
+    openModal(isEdit ? `Edit Weight — ${profile.name}` : `Log Weight — ${profile.name}`, `
+        <form id="weight-form" class="space-y-3">
+            <div class="grid grid-cols-3 gap-2">
+                <input type="number" step="0.1" name="value" required value="${escapeHtml(String(cur.value || ""))}" class="app-input col-span-2 px-3.5 py-2 rounded-2xl text-sm" placeholder="e.g., 145.5">
+                <select name="unit" class="app-input px-2.5 py-2 rounded-2xl text-sm">
+                    <option value="lbs" ${(cur.unit || "lbs") === "lbs" ? "selected" : ""}>lbs</option>
+                    <option value="kg" ${cur.unit === "kg" ? "selected" : ""}>kg</option>
+                </select>
+            </div>
+            <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" required class="app-input w-full px-3.5 py-2 rounded-2xl text-sm">
+            <input name="note" value="${escapeHtml(cur.note || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Optional note (e.g., Pediatric checkup)">
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="weight-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Entry"}</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#weight-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#weight-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const item = {
+                    value: fd.get("value"),
+                    unit: fd.get("unit"),
+                    date: fd.get("date"),
+                    note: (fd.get("note") || "").trim()
+                };
+                if (isEdit) list[editOrigIdx] = item;
+                else list.push(item);
+
+                await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                    weightHistory: list,
+                    updatedAt: serverTimestamp()
+                });
+                closeModal();
+                showToast(isEdit ? "Weight entry updated!" : "Weight logged!", "success");
+            });
+        }
+    });
+}
+
+function openHealthAppointmentModal(profile, existingAppt = null) {
+    const isEdit = Boolean(existingAppt);
+    const cur = existingAppt || { title: "", date: getTodayISO(), time: "", location: "", notes: "" };
+
+    openModal(isEdit ? "Edit Medical Appointment" : "Schedule Medical Appointment", `
+        <form id="health-appt-form" class="space-y-3">
+            <input name="title" required value="${escapeHtml(cur.title || cur.text || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Annual Physical, Dentist, Pediatrician">
+            <div class="grid grid-cols-2 gap-2">
+                <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" required class="app-input px-3 py-2 rounded-2xl text-sm">
+                <input type="time" name="time" value="${escapeHtml(cur.time || "")}" class="app-input px-3 py-2 rounded-2xl text-sm">
+            </div>
+            <input name="location" value="${escapeHtml(cur.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Doctor / Clinic / Address">
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Questions to ask or prep notes...">${escapeHtml(cur.notes || "")}</textarea>
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="happt-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add to Calendar"}</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#happt-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#health-appt-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const fd = new FormData(e.target);
+                const payload = {
+                    title: fd.get("title").trim(),
+                    date: fd.get("date"),
+                    time: fd.get("time") || "",
+                    location: (fd.get("location") || "").trim(),
+                    notes: (fd.get("notes") || "").trim(),
+                    category: "Appointment",
+                    priority: cur.priority || "high",
+                    profileId: cur.profileId || profile?.id || "all",
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "tasks", cur.id), payload);
+                    showToast("Appointment updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "tasks"), {
+                        ...payload,
+                        completed: false,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Appointment added to your Calendar!", "success");
+                }
+                closeModal();
+            });
+        }
+    });
+}
+
+function openHealthRecordModal(profile, editOrigIdx = null) {
+    if (!profile || !state.householdId) return;
+    const list = [...(profile.healthRecords || [])];
+    const isEdit = editOrigIdx !== null && list[editOrigIdx];
+    const cur = isEdit ? list[editOrigIdx] : { title: "", date: getTodayISO(), details: "" };
+
+    openModal(isEdit ? `Edit Health Record — ${profile.name}` : `Add Health Record — ${profile.name}`, `
+        <form id="health-rec-form" class="space-y-3">
+            <input name="title" required value="${escapeHtml(cur.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Vision Prescription, Blood Test Note, Wellness Goal">
+            <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm">
+            <textarea name="details" rows="3" required class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Record details...">${escapeHtml(cur.details || "")}</textarea>
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="hrec-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Record"}</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#hrec-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#health-rec-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const item = {
+                    title: fd.get("title").trim(),
+                    date: fd.get("date"),
+                    details: fd.get("details").trim()
+                };
+                if (isEdit) list[editOrigIdx] = item;
+                else list.push(item);
+
+                await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                    healthRecords: list,
+                    updatedAt: serverTimestamp()
+                });
+                closeModal();
+                showToast(isEdit ? "Health record updated!" : "Health record saved!", "success");
             });
         }
     });
@@ -1418,6 +1799,10 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         await saveHealthLogPatch(profile, { weeklyLog: weekly });
     };
 
+    container.querySelector("#edit-today-wellness-btn")?.addEventListener("click", () => {
+        if (canEdit) openEditDayLogModal(profile, logData, dayKey);
+    });
+
     container.querySelector("#water-plus-btn")?.addEventListener("click", async () => {
         const cur = Number((logData.weeklyLog || {})[dayKey]?.waterIntake) || 0;
         const cap = Math.max(targets.waterGoal || 8, 16);
@@ -1441,27 +1826,51 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         if (canEdit) openSleepScheduleModal(profile, logData);
     });
 
-    // --- Tab 2 Events ---
+    // --- Tab 2 Events (Nutrition, Supplements, Food Diary, Medication Logs) ---
     container.querySelector("#open-nutrition-history-btn")?.addEventListener("click", () => openNutritionHistoryModal(profile, weekId, logData));
-    container.querySelector("#log-supplement-btn")?.addEventListener("click", () => openAddSupplementModal(profile, dayKey, logData));
-    container.querySelector("#add-food-diary-btn")?.addEventListener("click", () => openAddFoodDiaryModal(profile, dayKey, logData));
+    container.querySelector("#log-supplement-btn")?.addEventListener("click", () => openSupplementModal(profile, dayKey, logData, null));
+    container.querySelector("#add-food-diary-btn")?.addEventListener("click", () => openFoodDiaryModal(profile, dayKey, logData, null));
+
+    container.querySelectorAll("[data-edit-supp-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => openSupplementModal(profile, dayKey, logData, Number(btn.dataset.editSuppIdx)));
+    });
 
     container.querySelectorAll("[data-rm-supp-idx]").forEach((btn) => {
         btn.addEventListener("click", async () => {
             const idx = Number(btn.dataset.rmSuppIdx);
             const existingSupps = logData.dailySupplements || {};
             const dayList = [...(existingSupps[dayKey] || [])];
+            const target = dayList[idx];
+            const ok = await confirmDeleteModal({
+                title: "Remove supplement?",
+                itemName: target?.name || "Supplement"
+            });
+            if (!ok) return;
             dayList.splice(idx, 1);
             await saveHealthLogPatch(profile, {
                 dailySupplements: { ...existingSupps, [dayKey]: dayList }
             });
+            showToast("Supplement removed.", "info");
         });
     });
 
-    container.querySelectorAll("[data-del-diary-id]").forEach((btn) => {
+    container.querySelectorAll("[data-edit-diary-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => openFoodDiaryModal(profile, dayKey, logData, Number(btn.dataset.editDiaryIdx)));
+    });
+
+    container.querySelectorAll("[data-del-diary-idx]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-            const nextDiary = (logData.foodDiary || []).filter((e) => e.id !== btn.dataset.delDiaryId);
-            await saveHealthLogPatch(profile, { foodDiary: nextDiary });
+            const idx = Number(btn.dataset.delDiaryIdx);
+            const allDiary = [...(logData.foodDiary || [])];
+            const target = allDiary[idx];
+            const ok = await confirmDeleteModal({
+                title: "Delete food entry?",
+                itemName: target?.food || "Food entry"
+            });
+            if (!ok) return;
+            allDiary.splice(idx, 1);
+            await saveHealthLogPatch(profile, { foodDiary: allDiary });
+            showToast("Food entry deleted.", "info");
         });
     });
 
@@ -1478,7 +1887,27 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
+    container.querySelectorAll("[data-del-medlog-idx]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const idx = Number(btn.dataset.delMedlogIdx);
+            const allLogs = [...(logData.medicationCompletions || [])];
+            const target = allLogs[idx];
+            const ok = await confirmDeleteModal({
+                title: "Delete dose log?",
+                itemName: target?.name || "Dose entry"
+            });
+            if (!ok) return;
+            allLogs.splice(idx, 1);
+            await saveHealthLogPatch(profile, { medicationCompletions: allLogs });
+            showToast("Dose timestamp removed.", "info");
+        });
+    });
+
     // --- Tab 3 Events (Calm Space & Movement) ---
+    container.querySelector("#edit-calm-summary-btn")?.addEventListener("click", () => {
+        if (canEdit) openEditCalmSummaryModal(profile, dayKey, logData);
+    });
+
     container.querySelectorAll("[data-breath-key]").forEach((btn) => {
         btn.addEventListener("click", () => {
             stopBreathing(false);
@@ -1537,7 +1966,6 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         if (b) b.textContent = stretchSilent ? "🔇" : "🔊";
     });
 
-    // Movement Timer
     const updateMoveDisplays = () => {
         const tEl = container.querySelector("#move-timer-display");
         const cEl = container.querySelector("#move-cal-display");
@@ -1584,7 +2012,7 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         const mins = Math.max(1, Math.round(moveElapsedSec / 60));
         moveElapsedSec = 0;
         await recordCalmMinutes(profile, dayKey, "movementMinutes", mins);
-        showToast(`Logged ${mins} min of ${MOVEMENT_ACTIVITIES[selectedMoveActivity]?.label || "activity"}! 🏃`, "success");
+        showToast(`Logged ${mins} min of ${MOVEMENT_ACTIVITIES[selectedMoveActivity]?.label || "activity"}!`, "success");
     });
 
     container.querySelector("#move-manual-form")?.addEventListener("submit", async (e) => {
@@ -1596,104 +2024,73 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         showToast(`Logged ${mins} min of movement!`, "success");
     });
 
-    // --- Tab 4 Events (Weight, Visits & Records) ---
-    container.querySelector("#add-weight-btn")?.addEventListener("click", () => {
-        if (!profile) return;
-        openModal(`⚖️ Log Weight — ${profile.name}`, `
-            <form id="weight-form" class="space-y-3">
-                <div class="grid grid-cols-3 gap-2">
-                    <input type="number" step="0.1" name="value" required class="app-input col-span-2 px-3 py-2 rounded-xl text-sm" placeholder="e.g., 145.5">
-                    <select name="unit" class="app-input px-2 py-2 rounded-xl text-sm">
-                        <option value="lbs">lbs</option>
-                        <option value="kg">kg</option>
-                    </select>
-                </div>
-                <input type="date" name="date" value="${getTodayISO()}" required class="app-input w-full px-3 py-2 rounded-xl text-sm">
-                <input name="note" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Optional note (e.g., Pediatric checkup)">
-                <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Entry</button>
-            </form>
-        `, {
-            onMount: (bodyEl) => {
-                bodyEl.querySelector("#weight-form")?.addEventListener("submit", async (e) => {
-                    e.preventDefault();
-                    const fd = new FormData(e.target);
-                    await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
-                        weightHistory: arrayUnion({
-                            value: fd.get("value"),
-                            unit: fd.get("unit"),
-                            date: fd.get("date"),
-                            note: (fd.get("note") || "").trim()
-                        }),
-                        updatedAt: serverTimestamp()
-                    });
-                    closeModal();
-                    showToast("Weight logged!", "success");
-                });
-            }
+    // --- Tab 4 Events (Weight, Visits & Health Records — Edit + Cute Delete) ---
+    container.querySelector("#add-weight-btn")?.addEventListener("click", () => openWeightModal(profile, null));
+    container.querySelector("#health-add-appt-btn")?.addEventListener("click", () => openHealthAppointmentModal(profile, null));
+    container.querySelector("#add-health-record-btn")?.addEventListener("click", () => openHealthRecordModal(profile, null));
+
+    container.querySelectorAll("[data-edit-weight-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => openWeightModal(profile, Number(btn.dataset.editWeightIdx)));
+    });
+    container.querySelectorAll("[data-del-weight-idx]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            if (!profile || !state.householdId) return;
+            const idx = Number(btn.dataset.delWeightIdx);
+            const list = [...(profile.weightHistory || [])];
+            const target = list[idx];
+            const ok = await confirmDeleteModal({
+                title: "Delete weight entry?",
+                itemName: target ? `${target.value} ${target.unit || "lbs"} (${formatDateShort(target.date)})` : "Weight entry"
+            });
+            if (!ok) return;
+            list.splice(idx, 1);
+            await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                weightHistory: list,
+                updatedAt: serverTimestamp()
+            });
+            showToast("Weight entry deleted.", "info");
         });
     });
 
-    container.querySelector("#health-add-appt-btn")?.addEventListener("click", () => {
-        openModal("🩺 Schedule Medical Appointment", `
-            <form id="health-appt-form" class="space-y-3">
-                <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Annual Physical, Dentist, Pediatrician">
-                <div class="grid grid-cols-2 gap-2">
-                    <input type="date" name="date" value="${getTodayISO()}" required class="app-input px-3 py-2 rounded-xl text-sm">
-                    <input type="time" name="time" class="app-input px-3 py-2 rounded-xl text-sm">
-                </div>
-                <input name="location" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Doctor / Clinic / Address">
-                <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Add to Calendar</button>
-            </form>
-        `, {
-            onMount: (bodyEl) => {
-                bodyEl.querySelector("#health-appt-form")?.addEventListener("submit", async (e) => {
-                    e.preventDefault();
-                    const fd = new FormData(e.target);
-                    await addDoc(householdCol(state.householdId, "tasks"), {
-                        title: fd.get("title").trim(),
-                        date: fd.get("date"),
-                        time: fd.get("time") || "",
-                        location: (fd.get("location") || "").trim(),
-                        category: "Appointment",
-                        priority: "high",
-                        profileId: profile?.id || "all",
-                        completed: false,
-                        createdBy: state.userId,
-                        createdAt: serverTimestamp()
-                    });
-                    closeModal();
-                    showToast("Appointment added to your Calendar!", "success");
-                });
-            }
+    container.querySelectorAll("[data-edit-happt-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const appt = state.tasks.find((t) => t.id === btn.dataset.editHapptId);
+            if (appt) openHealthAppointmentModal(profile, appt);
+        });
+    });
+    container.querySelectorAll("[data-del-happt-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const appt = state.tasks.find((t) => t.id === btn.dataset.delHapptId);
+            const ok = await confirmDeleteModal({
+                title: "Delete appointment?",
+                itemName: appt?.title || appt?.text || "Medical appointment"
+            });
+            if (!ok || !state.householdId) return;
+            await deleteDoc(householdDocRef(state.householdId, "tasks", btn.dataset.delHapptId));
+            showToast("Appointment deleted.", "info");
         });
     });
 
-    container.querySelector("#add-health-record-btn")?.addEventListener("click", () => {
-        if (!profile) return;
-        openModal(`📋 Add Health Record — ${profile.name}`, `
-            <form id="health-rec-form" class="space-y-3">
-                <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Vision Prescription, Blood Test Note, Wellness Goal">
-                <input type="date" name="date" value="${getTodayISO()}" class="app-input w-full px-3 py-2 rounded-xl text-sm">
-                <textarea name="details" rows="3" required class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Record details..."></textarea>
-                <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Record</button>
-            </form>
-        `, {
-            onMount: (bodyEl) => {
-                bodyEl.querySelector("#health-rec-form")?.addEventListener("submit", async (e) => {
-                    e.preventDefault();
-                    const fd = new FormData(e.target);
-                    await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
-                        healthRecords: arrayUnion({
-                            title: fd.get("title").trim(),
-                            date: fd.get("date"),
-                            details: fd.get("details").trim()
-                        }),
-                        updatedAt: serverTimestamp()
-                    });
-                    closeModal();
-                    showToast("Health record saved!", "success");
-                });
-            }
+    container.querySelectorAll("[data-edit-hrec-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => openHealthRecordModal(profile, Number(btn.dataset.editHrecIdx)));
+    });
+    container.querySelectorAll("[data-del-hrec-idx]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            if (!profile || !state.householdId) return;
+            const idx = Number(btn.dataset.delHrecIdx);
+            const list = [...(profile.healthRecords || [])];
+            const target = list[idx];
+            const ok = await confirmDeleteModal({
+                title: "Delete health record?",
+                itemName: target?.title || "Health record"
+            });
+            if (!ok) return;
+            list.splice(idx, 1);
+            await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                healthRecords: list,
+                updatedAt: serverTimestamp()
+            });
+            showToast("Health record deleted.", "info");
         });
     });
 }

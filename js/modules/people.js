@@ -1,6 +1,6 @@
 // ============================================================================
-// LumaLife — People & Household Profiles Module (Live Animated SVG Avatars)
-// Multi-Role Life Stages • Dynamic Age • Allergy Guards • Zero-Emoji Profiles
+// NestKnot — People & Household Profiles Module (Live Chibi SVG Avatars)
+// Unified avatars.js • Kawaii Icons • Cute Yes/No Delete • Full Profile & Meds Editor
 // ============================================================================
 
 import {
@@ -35,16 +35,18 @@ import {
 import {
     openModal,
     closeModal,
+    confirmDeleteModal,
     openHouseholdSettingsModal,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
 
 import {
-    ANIMATED_AVATARS,
-    resolveAvatarId,
+    CHIBI_AVATARS,
+    normalizeAvatarId,
     getAvatarMeta,
-    renderAnimatedAvatar
+    renderAnimatedAvatar,
+    renderKawaiiIcon
 } from "../avatars.js";
 
 let activeRelationFilter = "all"; // 'all' | 'adults' | 'kids' | 'pets'
@@ -73,7 +75,10 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                     <div class="space-y-2">
                         <div class="flex items-center gap-3">
                             <div class="flex -space-x-2.5">
-                                ${(profiles.length > 0 ? profiles.slice(0, 4) : [{ avatar: "mochi-bear", name: "Mochi Bear" }, { avatar: "cloud-bunny", name: "Cloud Bunny" }]).map((p) =>
+                                ${(profiles.length > 0
+                                    ? profiles.slice(0, 4)
+                                    : [{ avatar: "chibi-bear", name: "Honey Bear" }, { avatar: "chibi-bunny", name: "Mochi Bunny" }]
+                                ).map((p) =>
                                     renderAnimatedAvatar(p.avatar, {
                                         size: "md",
                                         photoUrl: p.photoUrl || "",
@@ -82,17 +87,21 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                                 ).join("")}
                             </div>
                             <div>
-                                <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">People &amp; Profiles</h1>
-                                <p class="text-xs sm:text-sm muted-text">Manage animated family avatars, life stages, allergies, dietary guards, and personal trackers.</p>
+                                <h1 class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-2">
+                                    ${renderKawaiiIcon("people", { size: "md" })}
+                                    <span>People &amp; Profiles</span>
+                                </h1>
+                                <p class="text-xs sm:text-sm muted-text">Manage animated Chibi family avatars, life stages, allergies, medications, and personal trackers.</p>
                             </div>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2.5">
-                        <button type="button" id="people-roles-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                            Family &amp; Roles
+                        <button type="button" id="people-roles-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                            ${renderKawaiiIcon("family", { size: "xs", animate: false })}
+                            <span>Family &amp; Roles</span>
                         </button>
-                        <button type="button" id="people-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                        <button type="button" id="people-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
                             <span>+</span>
                             <span>Add Profile</span>
                         </button>
@@ -103,7 +112,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
             <!-- 2. QUICK HOUSEHOLD SNAPSHOT ORBS -->
             <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 1;">
-                    ${renderAnimatedAvatar(profiles[0]?.avatar || "mochi-bear", { size: "md", photoUrl: profiles[0]?.photoUrl || "", name: "Household" })}
+                    ${renderAnimatedAvatar(profiles[0]?.avatar || "chibi-bear", { size: "md", photoUrl: profiles[0]?.photoUrl || "", name: "Household" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Profiles</p>
                         <p class="font-display text-xl font-extrabold">${profiles.length}</p>
@@ -112,7 +121,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                 </div>
 
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 2;">
-                    ${renderAnimatedAvatar("luma-sprite", { size: "md", name: "Active Focus" })}
+                    ${renderAnimatedAvatar("chibi-cloud", { size: "md", name: "Active Focus" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Active View</p>
                         <p class="font-display text-base sm:text-lg font-extrabold truncate">${escapeHtml(getActiveProfileLabel())}</p>
@@ -121,7 +130,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                 </div>
 
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 3;">
-                    ${renderAnimatedAvatar("matcha-frog", { size: "md", name: "Allergy Guards" })}
+                    ${renderAnimatedAvatar("chibi-frog", { size: "md", name: "Allergy Guards" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Allergy Guards</p>
                         <p class="font-display text-xl font-extrabold">${totalAllergies}</p>
@@ -130,7 +139,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                 </div>
 
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 4;">
-                    ${renderAnimatedAvatar("dream-unicorn", { size: "md", name: "Active Trackers" })}
+                    ${renderAnimatedAvatar("chibi-owl", { size: "md", name: "Active Trackers" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Life Trackers</p>
                         <p class="font-display text-xl font-extrabold">${totalTrackers}</p>
@@ -165,10 +174,10 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
             ${filtered.length === 0 ? `
                 <section class="surface-card rounded-[30px] p-10 text-center space-y-3 ${boxAnimClass}" style="--stagger-i: 6;">
                     <div class="flex justify-center">
-                        ${renderAnimatedAvatar("cloud-bunny", { size: "xl", name: "Add a Profile" })}
+                        ${renderAnimatedAvatar("chibi-bunny", { size: "xl", name: "Add a Profile" })}
                     </div>
                     <h2 class="font-display text-lg font-bold">${profiles.length === 0 ? "Create your first animated profile" : "No profiles match this filter"}</h2>
-                    <p class="text-sm muted-text max-w-md mx-auto">Add family members, kids, babies, parents, roommates, or pets with animated character avatars and custom life-stage trackers.</p>
+                    <p class="text-sm muted-text max-w-md mx-auto">Add family members, kids, babies, parents, roommates, or pets with animated Chibi avatars and custom life-stage trackers.</p>
                     <button type="button" id="people-empty-add-btn" class="btn-primary px-6 py-2.5 rounded-full text-sm">+ Add Profile</button>
                 </section>
             ` : `
@@ -192,10 +201,11 @@ function renderProfileCard(profile, staggerIdx, animClass) {
     const stages = Array.isArray(profile.lifeStages) ? profile.lifeStages : [];
     const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
     const diets = Array.isArray(profile.dietaryRestrictions) ? profile.dietaryRestrictions : [];
+    const meds = Array.isArray(profile.medications) ? profile.medications : [];
     const modules = Array.isArray(profile.enabledModules) ? profile.enabledModules : [];
     const isFocused = state.activeProfileId === profile.id;
     const accentColor = profile.color || "#8b5cf6";
-    const avatarMeta = getAvatarMeta(profile.avatar);
+    const avatarMeta = getAvatarMeta(profile.avatar, profile.name);
 
     const pregnancyInfo = stages.includes("pregnant") && profile.pregnancyStartDate
         ? getPregnancyWeekInfo(profile.pregnancyStartDate)
@@ -210,7 +220,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
             data-profile-card-id="${escapeHtml(profile.id)}"
         >
             <div class="space-y-4">
-                <!-- Header: Animated Avatar + Name + Relationship + Age -->
+                <!-- Header: Animated Chibi Avatar + Name + Relationship + Age -->
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex items-center gap-3.5 min-w-0">
                         <div class="relative flex-shrink-0">
@@ -232,7 +242,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                                 ${isFocused ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">Active</span>` : ""}
                             </div>
                             <p class="text-xs font-semibold muted-text truncate">
-                                ${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.name)}
+                                ${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.label)}
                             </p>
                             <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
                                 ${ageInfo.label ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full subtle-card">${escapeHtml(ageInfo.label)}</span>` : ""}
@@ -242,12 +252,12 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                     </div>
 
                     <div class="flex items-center gap-1 flex-shrink-0">
-                        <button type="button" class="prof-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold" title="Edit Profile" aria-label="Edit Profile">
-                            ✎
+                        <button type="button" class="prof-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit Profile" aria-label="Edit Profile">
+                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                         </button>
                         ${(isAdmin() || profile.relationship !== "me") ? `
-                            <button type="button" class="prof-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center text-xs text-rose-500" title="Delete Profile" aria-label="Delete Profile">
-                                ✕
+                            <button type="button" class="prof-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete Profile" aria-label="Delete Profile">
+                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
                             </button>
                         ` : ""}
                     </div>
@@ -273,8 +283,8 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                     </div>
                 ` : ""}
 
-                <!-- Allergies & Dietary Guards -->
-                ${(allergies.length > 0 || diets.length > 0) ? `
+                <!-- Allergies, Dietary Guards & Medications -->
+                ${(allergies.length > 0 || diets.length > 0 || meds.length > 0) ? `
                     <div class="space-y-1.5">
                         ${allergies.length > 0 ? `
                             <div class="flex flex-wrap items-center gap-1.5">
@@ -286,6 +296,13 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Diet:</span>
                                 ${diets.map((d) => `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(d)}</span>`).join("")}
+                            </div>
+                        ` : ""}
+                        ${meds.length > 0 ? `
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Meds:</span>
+                                ${meds.slice(0, 3).map((m) => `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(m.name)}${m.dosage ? ` (${escapeHtml(m.dosage)})` : ""}</span>`).join("")}
+                                ${meds.length > 3 ? `<span class="text-[10px] muted-text">+${meds.length - 3} more</span>` : ""}
                             </div>
                         ` : ""}
                     </div>
@@ -319,8 +336,9 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                 <button type="button" class="prof-focus-btn flex-1 py-2 rounded-full text-xs font-bold ${isFocused ? "btn-primary" : "btn-secondary"}">
                     ${isFocused ? "✓ Focused Workspace" : "Focus Workspace"}
                 </button>
-                <button type="button" class="prof-health-btn btn-secondary px-3.5 py-2 rounded-full text-xs font-bold" title="Open Health for this person">
-                    Health →
+                <button type="button" class="prof-health-btn btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1" title="Open Health for this person">
+                    ${renderKawaiiIcon("health", { size: "xs", animate: false })}
+                    <span>Health →</span>
                 </button>
             </div>
         </article>
@@ -328,12 +346,12 @@ function renderProfileCard(profile, staggerIdx, animClass) {
 }
 
 // ============================================================================
-// ADD / EDIT PROFILE MODAL WITH LIVE ANIMATED AVATAR GALLERY
+// ADD / EDIT PROFILE MODAL WITH CHIBI AVATAR GALLERY & MEDICATIONS EDITOR
 // ============================================================================
 
 export function openProfileModal(existingProfile = null) {
     const isEdit = Boolean(existingProfile);
-    let selectedAvatarId = resolveAvatarId(existingProfile?.avatar);
+    let selectedAvatarId = normalizeAvatarId(existingProfile?.avatar, existingProfile?.name || "");
     let selectedColor = existingProfile?.color || PROFILE_COLORS[0];
     let selectedStages = new Set(existingProfile?.lifeStages || (isEdit ? [] : ["adult"]));
     let selectedAllergies = new Set(existingProfile?.allergies || []);
@@ -341,6 +359,13 @@ export function openProfileModal(existingProfile = null) {
     let selectedModules = new Set(
         existingProfile?.enabledModules || getRecommendedModulesForStages(Array.from(selectedStages))
     );
+    let workingMeds = Array.isArray(existingProfile?.medications)
+        ? existingProfile.medications.map((m) => ({
+            name: String(m.name || ""),
+            dosage: String(m.dosage || ""),
+            schedule: String(m.schedule || "")
+        }))
+        : [];
 
     const modulesByGroup = TRACKABLE_MODULES.reduce((map, mod) => {
         if (!map[mod.group]) map[mod.group] = [];
@@ -351,7 +376,7 @@ export function openProfileModal(existingProfile = null) {
     openModal(isEdit ? `Edit Profile — ${existingProfile.name}` : "Create Animated Profile", `
         <form id="profile-editor-form" class="space-y-5">
 
-            <!-- 1. LIVE ANIMATED AVATAR PREVIEW & CHARACTER GALLERY (NO EMOJIS) -->
+            <!-- 1. LIVE CHIBI AVATAR PREVIEW & CHARACTER GALLERY -->
             <div class="subtle-card p-4 space-y-4">
                 <div class="flex flex-col sm:flex-row items-center gap-4">
                     <div id="prof-live-avatar-preview" class="flex-shrink-0">
@@ -362,30 +387,30 @@ export function openProfileModal(existingProfile = null) {
                         })}
                     </div>
                     <div class="flex-1 w-full space-y-2 text-center sm:text-left">
-                        <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Choose Cute Animated Character</p>
-                        <p id="prof-selected-avatar-name" class="font-display font-bold text-sm">${escapeHtml(getAvatarMeta(selectedAvatarId).name)}</p>
+                        <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Choose Cute Chibi Character</p>
+                        <p id="prof-selected-avatar-name" class="font-display font-bold text-sm">${escapeHtml(getAvatarMeta(selectedAvatarId).label)}</p>
                         <input
                             type="url"
                             name="photoUrl"
                             id="prof-photo-url-input"
                             value="${escapeHtml(existingProfile?.photoUrl || "")}"
                             class="app-input w-full px-3.5 py-2 rounded-full text-xs"
-                            placeholder="Optional: paste a custom photo URL (leave blank for animated character)"
+                            placeholder="Optional: paste a custom photo URL (leave blank for Chibi character)"
                         >
                     </div>
                 </div>
 
-                <!-- 16 Live Animated SVG Characters -->
-                <div id="prof-avatar-gallery" class="grid grid-cols-4 sm:grid-cols-8 gap-2 max-h-52 overflow-y-auto custom-scroll p-1">
-                    ${ANIMATED_AVATARS.map((av) => `
+                <!-- 12 Live Animated Chibi SVG Characters -->
+                <div id="prof-avatar-gallery" class="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-52 overflow-y-auto custom-scroll p-1">
+                    ${CHIBI_AVATARS.map((av) => `
                         <button
                             type="button"
                             data-avatar-id="${escapeHtml(av.id)}"
                             class="avatar-choice-btn ${av.id === selectedAvatarId ? "selected" : ""}"
-                            title="${escapeHtml(av.name)}"
+                            title="${escapeHtml(av.label)}"
                         >
-                            ${renderAnimatedAvatar(av.id, { size: "md", name: av.name, interactive: false })}
-                            <span class="text-[10px] font-bold truncate w-full text-center">${escapeHtml(av.name.split(" ")[0])}</span>
+                            ${renderAnimatedAvatar(av.id, { size: "md", name: av.label, interactive: false })}
+                            <span class="text-[10px] font-bold truncate w-full text-center">${escapeHtml(av.label.split(" ")[0])}</span>
                         </button>
                     `).join("")}
                 </div>
@@ -450,7 +475,7 @@ export function openProfileModal(existingProfile = null) {
                     `).join("")}
                 </div>
 
-                <!-- Optional Pregnancy Date Field (Shown only when 'pregnant' stage is selected) -->
+                <!-- Optional Pregnancy Date Field -->
                 <div id="prof-pregnancy-wrap" class="${selectedStages.has("pregnant") ? "" : "hidden"} subtle-card p-3 mt-2">
                     <label class="block text-xs font-semibold mb-1 muted-text">Pregnancy Start Date / Last Period (Optional)</label>
                     <input type="date" name="pregnancyStartDate" value="${escapeHtml(existingProfile?.pregnancyStartDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
@@ -497,7 +522,16 @@ export function openProfileModal(existingProfile = null) {
                 </div>
             </div>
 
-            <!-- 5. CUSTOM TRACKABLE MODULES -->
+            <!-- 5. SCHEDULED MEDICATIONS & SUPPLEMENTS (SYNCED WITH HEALTH TAB) -->
+            <div class="subtle-card p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold uppercase tracking-wider muted-text">Scheduled Medications &amp; Vitamins</span>
+                    <button type="button" id="prof-add-med-row-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">+ Add Med</button>
+                </div>
+                <div id="prof-meds-list" class="space-y-2"></div>
+            </div>
+
+            <!-- 6. CUSTOM TRACKABLE MODULES -->
             <details class="subtle-card p-3.5">
                 <summary class="text-xs font-extrabold uppercase tracking-wider cursor-pointer select-none flex items-center justify-between">
                     <span>Enabled Trackers (<span id="prof-mod-count">${selectedModules.size}</span> selected)</span>
@@ -520,7 +554,7 @@ export function openProfileModal(existingProfile = null) {
                 </div>
             </details>
 
-            <!-- 6. MEDICAL / SCHOOL / PET CARE NOTES -->
+            <!-- 7. MEDICAL / SCHOOL / PET CARE NOTES -->
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Important Care, School, Doctor, or Pet Notes</label>
                 <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Pediatrician Dr. Kim, blood type, school teacher, vet clinic...">${escapeHtml(existingProfile?.notes || "")}</textarea>
@@ -544,11 +578,11 @@ export function openProfileModal(existingProfile = null) {
                     previewEl.innerHTML = renderAnimatedAvatar(selectedAvatarId, {
                         size: "xl",
                         photoUrl: photoVal,
-                        name: meta.name
+                        name: meta.label
                     });
                 }
                 if (nameLabel) {
-                    nameLabel.textContent = photoVal ? "Custom Photo (Active)" : meta.name;
+                    nameLabel.textContent = photoVal ? "Custom Photo (Active)" : meta.label;
                 }
             };
 
@@ -559,6 +593,49 @@ export function openProfileModal(existingProfile = null) {
                 const countEl = bodyEl.querySelector("#prof-mod-count");
                 if (countEl) countEl.textContent = String(selectedModules.size);
             };
+
+            const renderMedsRows = () => {
+                const listEl = bodyEl.querySelector("#prof-meds-list");
+                if (!listEl) return;
+                if (workingMeds.length === 0) {
+                    listEl.innerHTML = `<p class="text-[11px] muted-text">No scheduled medications yet. Add daily vitamins or prescriptions to track doses in Health.</p>`;
+                    return;
+                }
+                listEl.innerHTML = workingMeds.map((m, idx) => `
+                    <div class="grid grid-cols-12 gap-1.5 items-center" data-med-idx="${idx}">
+                        <input type="text" class="med-name-inp app-input col-span-5 px-2.5 py-1.5 rounded-xl text-xs" value="${escapeHtml(m.name)}" placeholder="Name (e.g., Vitamin D)">
+                        <input type="text" class="med-dose-inp app-input col-span-3 px-2.5 py-1.5 rounded-xl text-xs" value="${escapeHtml(m.dosage)}" placeholder="Dosage">
+                        <input type="text" class="med-sched-inp app-input col-span-3 px-2.5 py-1.5 rounded-xl text-xs" value="${escapeHtml(m.schedule)}" placeholder="Morning">
+                        <button type="button" class="med-rm-btn icon-btn col-span-1 h-7 rounded-full flex items-center justify-center" title="Remove">
+                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                        </button>
+                    </div>
+                `).join("");
+
+                listEl.querySelectorAll("[data-med-idx]").forEach((row) => {
+                    const idx = Number(row.dataset.medIdx);
+                    row.querySelector(".med-name-inp")?.addEventListener("input", (e) => { workingMeds[idx].name = e.target.value; });
+                    row.querySelector(".med-dose-inp")?.addEventListener("input", (e) => { workingMeds[idx].dosage = e.target.value; });
+                    row.querySelector(".med-sched-inp")?.addEventListener("input", (e) => { workingMeds[idx].schedule = e.target.value; });
+                    row.querySelector(".med-rm-btn")?.addEventListener("click", async () => {
+                        const medName = workingMeds[idx]?.name?.trim() || "this medication";
+                        const ok = await confirmDeleteModal({
+                            title: "Remove medication?",
+                            itemName: medName,
+                            confirmLabel: "Yes, Remove"
+                        });
+                        if (!ok) return;
+                        workingMeds.splice(idx, 1);
+                        renderMedsRows();
+                    });
+                });
+            };
+
+            renderMedsRows();
+            bodyEl.querySelector("#prof-add-med-row-btn")?.addEventListener("click", () => {
+                workingMeds.push({ name: "", dosage: "", schedule: "Daily" });
+                renderMedsRows();
+            });
 
             // Animated Avatar Gallery Click
             bodyEl.querySelectorAll("[data-avatar-id]").forEach((btn) => {
@@ -665,6 +742,14 @@ export function openProfileModal(existingProfile = null) {
                     .map((s) => s.trim())
                     .filter(Boolean);
 
+                const cleanedMeds = workingMeds
+                    .map((m) => ({
+                        name: String(m.name || "").trim(),
+                        dosage: String(m.dosage || "").trim(),
+                        schedule: String(m.schedule || "").trim()
+                    }))
+                    .filter((m) => m.name);
+
                 const finalAllergies = Array.from(new Set([...selectedAllergies, ...customAllergies]));
                 const payload = {
                     name,
@@ -677,6 +762,7 @@ export function openProfileModal(existingProfile = null) {
                     pregnancyStartDate: selectedStages.has("pregnant") ? String(fd.get("pregnancyStartDate") || "") : "",
                     allergies: finalAllergies,
                     dietaryRestrictions: Array.from(selectedDiets),
+                    medications: cleanedMeds,
                     enabledModules: Array.from(selectedModules),
                     notes: String(fd.get("notes") || "").trim(),
                     updatedAt: serverTimestamp()
@@ -772,7 +858,12 @@ function bindPeopleEvents(container, navigate) {
 
         card.querySelector(".prof-del-btn")?.addEventListener("click", async () => {
             if (!state.householdId) return;
-            if (!confirm(`Delete ${profile.name}'s profile? Their shared tasks and notes will remain in the household.`)) return;
+            const ok = await confirmDeleteModal({
+                title: "Delete profile?",
+                itemName: profile.name,
+                message: "Their shared tasks and notes will stay safe in the household."
+            });
+            if (!ok) return;
             try {
                 await deleteDoc(householdDocRef(state.householdId, "profiles", profId));
                 if (state.activeProfileId === profId) setActiveProfile("all");

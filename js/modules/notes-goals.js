@@ -1,6 +1,7 @@
 // ============================================================================
-// LumaLife — Notes, Journal, Vault, Universal Life Timeline, Habits & Goals
+// NestKnot — Notes, Journal, Vault, Universal Life Timeline, Habits & Goals
 // Exports: renderNotes(container, navigate), renderGoals(container, navigate)
+// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
 // ============================================================================
 
 import {
@@ -33,10 +34,16 @@ import { evaluateCustomRules } from "../rules-engine.js";
 import {
     openModal,
     closeModal,
+    confirmDeleteModal,
     renderProfileSelectOptions,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
+
+import {
+    renderAnimatedAvatar,
+    renderKawaiiIcon
+} from "../avatars.js";
 
 // --- Local UI State: Notes & Timeline ---
 let activeNotesTab = "notes"; // 'notes' | 'journal' | 'vault' | 'timeline'
@@ -64,17 +71,90 @@ const NOTE_COLORS = [
 const NOTEBOOKS = ["General", "Family", "Work", "School", "Health", "Ideas", "Recipes", "Home"];
 
 const GOAL_CATEGORIES = [
-    { id: "Personal", icon: "✨" },
-    { id: "Fitness",  icon: "🏃" },
-    { id: "Family",   icon: "👨‍👩‍👧" },
-    { id: "Career",   icon: "💼" },
-    { id: "Learning", icon: "🎓" },
-    { id: "Finance",  icon: "💰" },
-    { id: "Reading",  icon: "📖" },
-    { id: "Creative", icon: "🎨" }
+    { id: "Personal", kwIcon: "sparkles" },
+    { id: "Fitness",  kwIcon: "health" },
+    { id: "Family",   kwIcon: "family" },
+    { id: "Career",   kwIcon: "school-work" },
+    { id: "Learning", kwIcon: "school-work" },
+    { id: "Finance",  kwIcon: "money" },
+    { id: "Reading",  kwIcon: "notes" },
+    { id: "Creative", kwIcon: "customize" }
 ];
 
-const HABIT_ICONS = ["💧", "🏃", "📖", "🧘", "🥗", "💊", "🧹", "✍️", "😴", "🎸", "🚶", "⭐"];
+const HABIT_KW_ICONS = [
+    { id: "hydration",   label: "Water" },
+    { id: "goals",       label: "Goal" },
+    { id: "health",      label: "Health" },
+    { id: "meals",       label: "Food" },
+    { id: "notes",       label: "Read" },
+    { id: "my-day",      label: "Morning" },
+    { id: "household",   label: "Home" },
+    { id: "school-work", label: "Study" },
+    { id: "clock",       label: "Sleep" },
+    { id: "family",      label: "Family" },
+    { id: "money",       label: "Save" },
+    { id: "sparkles",    label: "Sparkle" }
+];
+
+const LEGACY_HABIT_EMOJI_TO_KW = {
+    "💧": "hydration",
+    "🏃": "goals",
+    "📖": "notes",
+    "🧘": "health",
+    "🥗": "meals",
+    "💊": "health",
+    "🧹": "household",
+    "✍️": "notes",
+    "😴": "clock",
+    "🎸": "more",
+    "🚶": "my-day",
+    "⭐": "sparkles"
+};
+
+function resolveHabitKwIcon(rawIcon) {
+    if (HABIT_KW_ICONS.some((x) => x.id === rawIcon)) return rawIcon;
+    if (rawIcon && LEGACY_HABIT_EMOJI_TO_KW[rawIcon]) return LEGACY_HABIT_EMOJI_TO_KW[rawIcon];
+    return "sparkles";
+}
+
+function getTimelineKwIcon(catId) {
+    const map = {
+        memory:      "sparkles",
+        birthday:    "people",
+        milestone:   "goals",
+        travel:      "env",
+        school:      "school-work",
+        work:        "school-work",
+        health:      "health",
+        family:      "family",
+        home:        "home",
+        goal:        "goals",
+        anniversary: "health"
+    };
+    return map[catId] || "sparkles";
+}
+
+function safeHref(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `https://${raw}`;
+}
+
+function renderMiniPerson(person) {
+    if (!person) return "";
+    return `
+        <span class="inline-flex items-center gap-1 align-middle">
+            ${renderAnimatedAvatar(person.avatar, {
+                size: "xs",
+                photoUrl: person.photoUrl || "",
+                name: person.name,
+                interactive: false
+            })}
+            <span class="truncate">${escapeHtml(person.name)}</span>
+        </span>
+    `;
+}
 
 // ============================================================================
 // STORAGE & STREAK HELPERS
@@ -122,7 +202,6 @@ function calculateHabitStreak(completedDates = []) {
     const cursor = new Date();
     const todayStr = getTodayISO(cursor);
 
-    // If not done today yet, allow streak to continue from yesterday
     if (!set.has(todayStr)) {
         cursor.setDate(cursor.getDate() - 1);
     }
@@ -156,19 +235,25 @@ export function renderNotes(container, navigate) {
 
             <!-- HEADER BANNER -->
             <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(139,92,246,0.14), rgba(236,72,153,0.10));">
-                <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider text-violet-600 dark:text-violet-400">
-                        Notebooks, Personal Journal, Vault &amp; Family History
-                    </p>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">📓 Notes &amp; Life Timeline</h1>
-                    <p class="text-sm muted-text mt-1">Keep personal or shared notebooks, daily gratitude reflections, sensitive document references, and a searchable timeline of life milestones.</p>
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderKawaiiIcon("notes", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+                            Notebooks, Personal Journal, Vault &amp; Family History
+                        </p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Notes &amp; Life Timeline</h1>
+                        <p class="text-sm muted-text mt-0.5">Keep personal or shared notebooks, daily gratitude reflections, sensitive document references, and a searchable timeline of life milestones.</p>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" id="notes-add-milestone-btn" class="btn-secondary px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold">
-                        + Timeline Memory
+                <div class="flex flex-wrap gap-2 flex-shrink-0">
+                    <button type="button" id="notes-add-milestone-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                        ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
+                        <span>+ Timeline Memory</span>
                     </button>
-                    <button type="button" id="notes-new-btn" class="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm">
+                    <button type="button" id="notes-new-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + New Note
                     </button>
                 </div>
@@ -176,10 +261,22 @@ export function renderNotes(container, navigate) {
 
             <!-- SUBTABS -->
             <div class="subtab-bar">
-                <button type="button" data-notes-tab="notes" class="subtab-btn ${activeNotesTab === "notes" ? "active" : ""}">📓 Notebooks (${regularNotes.length})</button>
-                <button type="button" data-notes-tab="journal" class="subtab-btn ${activeNotesTab === "journal" ? "active" : ""}">💛 Journal &amp; Gratitude (${journalEntries.length})</button>
-                <button type="button" data-notes-tab="vault" class="subtab-btn ${activeNotesTab === "vault" ? "active" : ""}">🔐 Info &amp; Doc Vault (${vaultItems.length})</button>
-                <button type="button" data-notes-tab="timeline" class="subtab-btn ${activeNotesTab === "timeline" ? "active" : ""}">🕰️ Universal Life Timeline (${state.timeline.length})</button>
+                <button type="button" data-notes-tab="notes" class="subtab-btn inline-flex items-center gap-1.5 ${activeNotesTab === "notes" ? "active" : ""}">
+                    ${renderKawaiiIcon("notes", { size: "xs", animate: false })}
+                    <span>Notebooks (${regularNotes.length})</span>
+                </button>
+                <button type="button" data-notes-tab="journal" class="subtab-btn inline-flex items-center gap-1.5 ${activeNotesTab === "journal" ? "active" : ""}">
+                    ${renderKawaiiIcon("health", { size: "xs", animate: false })}
+                    <span>Journal &amp; Gratitude (${journalEntries.length})</span>
+                </button>
+                <button type="button" data-notes-tab="vault" class="subtab-btn inline-flex items-center gap-1.5 ${activeNotesTab === "vault" ? "active" : ""}">
+                    ${renderKawaiiIcon("family", { size: "xs", animate: false })}
+                    <span>Info &amp; Doc Vault (${vaultItems.length})</span>
+                </button>
+                <button type="button" data-notes-tab="timeline" class="subtab-btn inline-flex items-center gap-1.5 ${activeNotesTab === "timeline" ? "active" : ""}">
+                    ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
+                    <span>Universal Life Timeline (${state.timeline.length})</span>
+                </button>
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -212,18 +309,18 @@ function renderNotebooksTab(regularNotes) {
     return `
         <div class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <input id="notes-search-inp" type="search" value="${escapeHtml(noteSearchTerm)}" class="app-input flex-1 min-w-[200px] max-w-md px-3.5 py-2 rounded-xl text-sm" placeholder="Search notes & notebooks...">
+                <input id="notes-search-inp" type="search" value="${escapeHtml(noteSearchTerm)}" class="app-input flex-1 min-w-[200px] max-w-md px-4 py-2 rounded-full text-sm" placeholder="Search notes & notebooks...">
                 <div class="flex flex-wrap gap-1.5">
-                    <button type="button" data-nb-filter="all" class="px-3 py-1.5 rounded-xl text-xs font-bold ${noteNotebookFilter === "all" ? "app-pill" : "btn-secondary"}">All</button>
+                    <button type="button" data-nb-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${noteNotebookFilter === "all" ? "app-pill" : "btn-secondary"}">All</button>
                     ${NOTEBOOKS.slice(0, 6).map((nb) => `
-                        <button type="button" data-nb-filter="${escapeHtml(nb)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${noteNotebookFilter === nb ? "app-pill" : "btn-secondary"}">${escapeHtml(nb)}</button>
+                        <button type="button" data-nb-filter="${escapeHtml(nb)}" class="px-3 py-1.5 rounded-full text-xs font-semibold ${noteNotebookFilter === nb ? "app-pill" : "btn-secondary"}">${escapeHtml(nb)}</button>
                     `).join("")}
                 </div>
             </div>
 
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="text-4xl">📓</div>
+                    <div class="flex justify-center">${renderKawaiiIcon("notes", { size: "xl" })}</div>
                     <h3 class="font-display font-bold text-lg">No notes found</h3>
                     <p class="text-xs muted-text">Create personal private notes or shared family notebooks with images and color tags.</p>
                 </div>
@@ -237,10 +334,10 @@ function renderNotebooksTab(regularNotes) {
                                 <div class="space-y-2">
                                     ${n.imageUrl ? `<img src="${escapeHtml(n.imageUrl)}" alt="Note attachment" class="w-full h-36 object-cover rounded-xl">` : ""}
                                     <div class="flex items-center justify-between gap-2">
-                                        <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/60 dark:bg-black/25">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/60 dark:bg-black/25">
                                             ${escapeHtml(n.notebook || "General")}
                                         </span>
-                                        <span class="text-[10px] font-bold muted-text">${isPriv ? "🔒 Private" : "🏡 Shared"}</span>
+                                        <span class="text-[10px] font-bold muted-text">${isPriv ? "🔒 Private" : "Shared"}</span>
                                     </div>
                                     <h3 class="font-display font-bold text-base break-words">${escapeHtml(n.title || "Untitled Note")}</h3>
                                     <p class="text-xs secondary-text whitespace-pre-wrap line-clamp-4">${escapeHtml(n.content || "")}</p>
@@ -249,8 +346,12 @@ function renderNotebooksTab(regularNotes) {
                                     <span>${n.date ? escapeHtml(formatDateShort(n.date)) : (n.createdAtMs ? escapeHtml(new Date(n.createdAtMs).toLocaleDateString()) : "Recent")}</span>
                                     ${canEditOrDeleteNote(n) ? `
                                         <div class="flex gap-1">
-                                            <button type="button" class="note-edit-btn icon-btn p-1 rounded-lg" data-note-id="${escapeHtml(n.id)}" title="Edit">✏️</button>
-                                            <button type="button" class="note-del-btn icon-btn p-1 rounded-lg text-rose-500" data-note-id="${escapeHtml(n.id)}" title="Delete">🗑️</button>
+                                            <button type="button" class="note-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(n.id)}" title="Edit">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" class="note-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(n.id)}" title="Delete">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
                                         </div>
                                     ` : ""}
                                 </div>
@@ -263,33 +364,36 @@ function renderNotebooksTab(regularNotes) {
     `;
 }
 
-// --- SUBTAB 2: PERSONAL JOURNAL & DAILY GRATITUDE ---
+// --- SUBTAB 2: PERSONAL JOURNAL & DAILY GRATITUDE (EDIT + CUTE DELETE) ---
 
 function renderJournalGratitudeTab(entries) {
     return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <!-- Quick Gratitude & Reflection Composer -->
             <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
-                <div>
-                    <h2 class="font-display font-bold text-lg">💛 Daily Gratitude &amp; Journal</h2>
-                    <p class="text-xs muted-text">Capture today's highlights, reflections, or three things you're grateful for.</p>
+                <div class="flex items-center gap-2.5">
+                    ${renderKawaiiIcon("health", { size: "sm", animate: false })}
+                    <div>
+                        <h2 class="font-display font-bold text-lg">Daily Gratitude &amp; Journal</h2>
+                        <p class="text-xs muted-text">Capture today's highlights, reflections, or three things you're grateful for.</p>
+                    </div>
                 </div>
 
                 <form id="quick-journal-form" class="space-y-3">
                     <div class="grid grid-cols-2 gap-2">
-                        <select name="noteType" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                            <option value="gratitude">💛 Daily Gratitude</option>
-                            <option value="journal">✍️ Personal Journal</option>
+                        <select name="noteType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                            <option value="gratitude">Daily Gratitude</option>
+                            <option value="journal">Personal Journal</option>
                         </select>
-                        <input type="date" name="date" value="${getTodayISO()}" class="app-input px-3 py-2 rounded-xl text-xs">
+                        <input type="date" name="date" value="${getTodayISO()}" class="app-input px-3 py-2 rounded-2xl text-xs">
                     </div>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="Headline or Mood (e.g., Grateful for sunny family walk)">
-                    <textarea name="content" rows="4" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="1. Something that made me smile today...&#10;2. Someone I appreciate...&#10;3. A small win..."></textarea>
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Headline or Mood (e.g., Grateful for sunny family walk)">
+                    <textarea name="content" rows="4" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="1. Something that made me smile today...&#10;2. Someone I appreciate...&#10;3. A small win..."></textarea>
                     <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                         <input type="checkbox" name="isPrivate" checked class="app-checkbox">
                         <span>🔒 Keep strictly private (only visible to me)</span>
                     </label>
-                    <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Entry</button>
+                    <button type="submit" class="btn-primary w-full py-2.5 rounded-full text-sm">Save Entry</button>
                 </form>
             </section>
 
@@ -304,15 +408,23 @@ function renderJournalGratitudeTab(entries) {
                     return `
                         <article class="surface-card rounded-2xl p-4 space-y-2 border-l-4 ${isGrat ? "border-amber-400" : "border-violet-400"}">
                             <div class="flex items-start justify-between gap-2">
-                                <div>
-                                    <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full app-pill">
-                                        ${isGrat ? "💛 Gratitude" : "✍️ Journal"} • ${isPriv ? "🔒 Private" : "🏡 Shared"}
+                                <div class="min-w-0">
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1">
+                                        ${renderKawaiiIcon(isGrat ? "sparkles" : "notes", { size: "xs", animate: false })}
+                                        <span>${isGrat ? "Gratitude" : "Journal"} • ${isPriv ? "🔒 Private" : "Shared"}</span>
                                     </span>
-                                    <h4 class="font-display font-bold text-base mt-1.5">${escapeHtml(e.title)}</h4>
+                                    <h4 class="font-display font-bold text-base mt-1.5 break-words">${escapeHtml(e.title)}</h4>
                                 </div>
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[11px] muted-text">${escapeHtml(formatDateShort(e.date || getTodayISO()))}</span>
-                                    ${canEditOrDeleteNote(e) ? `<button type="button" class="note-del-btn icon-btn p-1 text-rose-500 text-xs" data-note-id="${escapeHtml(e.id)}">🗑️</button>` : ""}
+                                <div class="flex items-center gap-1.5 flex-shrink-0">
+                                    <span class="text-[11px] muted-text mr-1">${escapeHtml(formatDateShort(e.date || getTodayISO()))}</span>
+                                    ${canEditOrDeleteNote(e) ? `
+                                        <button type="button" class="journal-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(e.id)}" title="Edit entry">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="note-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(e.id)}" title="Delete entry">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    ` : ""}
                                 </div>
                             </div>
                             <p class="text-xs secondary-text whitespace-pre-wrap leading-relaxed">${escapeHtml(e.content || "")}</p>
@@ -324,13 +436,13 @@ function renderJournalGratitudeTab(entries) {
     `;
 }
 
-// --- SUBTAB 3: DIGITAL DOCUMENT STORAGE & IMPORTANT INFO VAULT ---
+// --- SUBTAB 3: DIGITAL DOCUMENT STORAGE & IMPORTANT INFO VAULT (EDIT + CUTE DELETE) ---
 
 function renderVaultTab(vaultItems, canUseVault) {
     if (!canUseVault) {
         return `
             <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                <div class="text-4xl">🔒</div>
+                <div class="flex justify-center">${renderKawaiiIcon("family", { size: "xl" })}</div>
                 <h3 class="font-display font-bold text-lg">Important Information Vault Restricted</h3>
                 <p class="text-xs muted-text">Shared vault documents are restricted for Child roles in backend security rules.</p>
             </div>
@@ -340,16 +452,19 @@ function renderVaultTab(vaultItems, canUseVault) {
     return `
         <div class="space-y-4">
             <div class="surface-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h2 class="font-display font-bold text-base">🔐 Digital Document Storage &amp; Important Info Vault</h2>
-                    <p class="text-xs muted-text">Store passport IDs, insurance policies, emergency contacts, Wi-Fi/gate codes, or cloud document links with masked viewing.</p>
+                <div class="flex items-center gap-2.5">
+                    ${renderKawaiiIcon("family", { size: "sm", animate: false })}
+                    <div>
+                        <h2 class="font-display font-bold text-base">Digital Document Storage &amp; Important Info Vault</h2>
+                        <p class="text-xs muted-text">Store passport IDs, insurance policies, emergency contacts, Wi-Fi/gate codes, or cloud document links with masked viewing.</p>
+                    </div>
                 </div>
-                <button type="button" id="vault-add-btn" class="btn-primary px-4 py-2 rounded-xl text-xs">+ Add Vault Record</button>
+                <button type="button" id="vault-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Vault Record</button>
             </div>
 
             ${vaultItems.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="text-4xl">🔐</div>
+                    <div class="flex justify-center">${renderKawaiiIcon("family", { size: "xl" })}</div>
                     <h3 class="font-display font-bold text-lg">Your vault is empty</h3>
                     <p class="text-xs muted-text">Private vault records are saved strictly to your personal Firestore path; shared vault records are admin-protected.</p>
                 </div>
@@ -361,13 +476,22 @@ function renderVaultTab(vaultItems, canUseVault) {
                         return `
                             <article class="surface-card rounded-2xl p-4 space-y-3 border-l-4 border-indigo-500">
                                 <div class="flex items-start justify-between gap-2">
-                                    <div>
-                                        <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full subtle-card">
-                                            ${escapeHtml(v.notebook || "Document")} • ${isPriv ? "🔒 Personal Only" : "🛡️ Admins & Creator"}
+                                    <div class="min-w-0">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full subtle-card">
+                                            ${escapeHtml(v.notebook || "Document")} • ${isPriv ? "🔒 Personal Only" : "Admins & Creator"}
                                         </span>
-                                        <h3 class="font-display font-bold text-base mt-1.5">${escapeHtml(v.title)}</h3>
+                                        <h3 class="font-display font-bold text-base mt-1.5 break-words">${escapeHtml(v.title)}</h3>
                                     </div>
-                                    ${canEditOrDeleteNote(v) ? `<button type="button" class="note-del-btn icon-btn p-1 text-rose-500 text-xs" data-note-id="${escapeHtml(v.id)}">🗑️</button>` : ""}
+                                    ${canEditOrDeleteNote(v) ? `
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <button type="button" class="note-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(v.id)}" title="Edit vault record">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" class="note-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(v.id)}" title="Delete vault record">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        </div>
+                                    ` : ""}
                                 </div>
 
                                 <div class="subtle-card p-3 font-mono text-xs break-words whitespace-pre-wrap">
@@ -376,12 +500,12 @@ function renderVaultTab(vaultItems, canUseVault) {
 
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <div class="flex gap-1.5">
-                                        <button type="button" class="vault-reveal-btn btn-secondary px-3 py-1 rounded-lg text-xs font-bold" data-vault-id="${escapeHtml(v.id)}">
-                                            ${isRevealed ? "🙈 Hide" : "👁️ Reveal"}
+                                        <button type="button" class="vault-reveal-btn btn-secondary px-3 py-1 rounded-full text-xs font-bold" data-vault-id="${escapeHtml(v.id)}">
+                                            ${isRevealed ? "Hide" : "Reveal"}
                                         </button>
-                                        <button type="button" class="vault-copy-btn btn-secondary px-3 py-1 rounded-lg text-xs font-bold" data-vault-id="${escapeHtml(v.id)}">📋 Copy</button>
+                                        <button type="button" class="vault-copy-btn btn-secondary px-3 py-1 rounded-full text-xs font-bold" data-vault-id="${escapeHtml(v.id)}">Copy</button>
                                     </div>
-                                    ${v.docUrl ? `<a href="${escapeHtml(v.docUrl)}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-sky-600 dark:text-sky-400 hover:underline">Open File ↗</a>` : ""}
+                                    ${v.docUrl ? `<a href="${escapeHtml(safeHref(v.docUrl))}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-sky-600 dark:text-sky-400 hover:underline">Open File ↗</a>` : ""}
                                 </div>
                             </article>
                         `;
@@ -392,12 +516,11 @@ function renderVaultTab(vaultItems, canUseVault) {
     `;
 }
 
-// --- SUBTAB 4: UNIVERSAL LIFE TIMELINE & ACTIVITY HISTORY ---
+// --- SUBTAB 4: UNIVERSAL LIFE TIMELINE (EDIT + CUTE DELETE) ---
 
 function buildCombinedTimelineEvents() {
     const events = [];
 
-    // 1. Explicit Universal Life Timeline records
     state.timeline.forEach((ev) => {
         events.push({
             id: ev.id,
@@ -411,7 +534,6 @@ function buildCombinedTimelineEvents() {
         });
     });
 
-    // 2. Auto-included Profile Birthdates
     state.profiles.forEach((p) => {
         if (p.dob) {
             events.push({
@@ -426,7 +548,6 @@ function buildCombinedTimelineEvents() {
         }
     });
 
-    // 3. Auto-included Completed Goals (if not already explicitly logged)
     state.goals.forEach((g) => {
         if (g.completed && g.completedAt) {
             events.push({
@@ -441,7 +562,6 @@ function buildCombinedTimelineEvents() {
         }
     });
 
-    // 4. Auto-included Travel Memories from Extras
     state.extras.forEach((ex) => {
         if (ex.moduleType === "travel" && ex.dueDate) {
             events.push({
@@ -479,25 +599,25 @@ function renderUniversalTimelineTab() {
             <!-- Filter Bar -->
             <div class="surface-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-2">
-                    <select id="tl-person-filter" class="app-input px-3 py-1.5 rounded-xl text-xs font-semibold">
+                    <select id="tl-person-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
                         ${renderProfileSelectOptions(effectivePerson, true)}
                     </select>
-                    <select id="tl-cat-filter" class="app-input px-3 py-1.5 rounded-xl text-xs font-semibold">
+                    <select id="tl-cat-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
                         <option value="all" ${timelineCatFilter === "all" ? "selected" : ""}>All Categories</option>
-                        ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}" ${timelineCatFilter === c.id ? "selected" : ""}>${c.icon} ${c.label}</option>`).join("")}
+                        ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}" ${timelineCatFilter === c.id ? "selected" : ""}>${c.label}</option>`).join("")}
                     </select>
-                    <select id="tl-year-filter" class="app-input px-3 py-1.5 rounded-xl text-xs font-semibold">
+                    <select id="tl-year-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
                         <option value="all" ${timelineYearFilter === "all" ? "selected" : ""}>All Years</option>
                         ${years.map((y) => `<option value="${y}" ${timelineYearFilter === y ? "selected" : ""}>${y}</option>`).join("")}
                     </select>
                 </div>
-                <button type="button" id="tl-add-btn" class="btn-primary px-4 py-2 rounded-xl text-xs">+ Add Life Milestone</button>
+                <button type="button" id="tl-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Life Milestone</button>
             </div>
 
             <!-- Timeline Rail -->
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="text-4xl">🕰️</div>
+                    <div class="flex justify-center">${renderKawaiiIcon("clock", { size: "xl" })}</div>
                     <h3 class="font-display font-bold text-lg">No timeline events match these filters</h3>
                     <p class="text-xs muted-text">Record graduations, trips, first steps, anniversaries, work milestones, and family memories.</p>
                 </div>
@@ -510,11 +630,23 @@ function renderUniversalTimelineTab() {
                             <article class="timeline-node surface-card rounded-2xl p-4 space-y-2">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full app-pill">${meta.icon} ${escapeHtml(meta.label)}</span>
-                                        <span class="text-xs font-bold muted-text">📅 ${escapeHtml(formatDateShort(ev.date))}</span>
-                                        ${person ? `<span class="text-xs font-semibold subtle-card px-2 py-0.5">${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}</span>` : ""}
+                                        <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1">
+                                            ${renderKawaiiIcon(getTimelineKwIcon(ev.category), { size: "xs", animate: false })}
+                                            <span>${escapeHtml(meta.label)}</span>
+                                        </span>
+                                        <span class="text-xs font-bold muted-text">${escapeHtml(formatDateShort(ev.date))}</span>
+                                        ${person ? `<span class="text-xs font-semibold subtle-card pl-1 pr-2.5 py-0.5 rounded-full">${renderMiniPerson(person)}</span>` : ""}
                                     </div>
-                                    ${ev.source === "timeline" ? `<button type="button" class="tl-del-btn icon-btn p-1 text-rose-500 text-xs" data-tl-id="${escapeHtml(ev.id)}" title="Delete">🗑️</button>` : `<span class="text-[10px] font-semibold muted-text">Auto-synced</span>`}
+                                    ${ev.source === "timeline" ? `
+                                        <div class="flex items-center gap-1">
+                                            <button type="button" class="tl-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-tl-id="${escapeHtml(ev.id)}" title="Edit milestone">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" class="tl-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-tl-id="${escapeHtml(ev.id)}" title="Delete milestone">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        </div>
+                                    ` : `<span class="text-[10px] font-semibold muted-text">Auto-synced</span>`}
                                 </div>
                                 <h3 class="font-display font-bold text-base">${escapeHtml(ev.title)}</h3>
                                 ${ev.description ? `<p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(ev.description)}</p>` : ""}
@@ -528,7 +660,7 @@ function renderUniversalTimelineTab() {
     `;
 }
 
-// --- NOTES, VAULT & TIMELINE MODALS ---
+// --- NOTES, JOURNAL, VAULT & TIMELINE MODALS ---
 
 function openNoteEditorModal(existing = null, { isVault = false } = {}) {
     const isEdit = Boolean(existing);
@@ -544,13 +676,15 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
     };
     let pickedColor = n.color || "lavender";
 
-    openModal(isEdit ? "✏️ Edit Note" : (isVault ? "🔐 Add Vault Document / Secret" : "📓 New Note"), `
+    openModal(
+        isEdit ? (isVault ? "Edit Vault Record" : "Edit Note") : (isVault ? "Add Vault Document / Secret" : "New Note"),
+        `
         <form id="note-editor-form" class="space-y-3.5">
-            <input name="title" required value="${escapeHtml(n.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="${isVault ? "e.g., Passport Info, Insurance Policy #, Home Wi-Fi" : "Note Title"}">
+            <input name="title" required value="${escapeHtml(n.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${isVault ? "e.g., Passport Info, Insurance Policy #, Home Wi-Fi" : "Note Title"}">
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold muted-text mb-1">${isVault ? "Category" : "Notebook"}</label>
-                    <select name="notebook" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
+                    <select name="notebook" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                         ${(isVault ? ["IDs & Policies", "Medical", "Financial", "Home & Wi-Fi", "Legal", "Other"] : NOTEBOOKS).map((nb) => `
                             <option value="${escapeHtml(nb)}" ${n.notebook === nb ? "selected" : ""}>${escapeHtml(nb)}</option>
                         `).join("")}
@@ -558,11 +692,11 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
                 </div>
                 <div>
                     <label class="block text-xs font-semibold muted-text mb-1">${isVault ? "Document Link (Optional)" : "Image URL (Optional)"}</label>
-                    <input type="url" name="${isVault ? "docUrl" : "imageUrl"}" value="${escapeHtml(isVault ? (n.docUrl || "") : (n.imageUrl || ""))}" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="https://...">
+                    <input type="url" name="${isVault ? "docUrl" : "imageUrl"}" value="${escapeHtml(isVault ? (n.docUrl || "") : (n.imageUrl || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="https://...">
                 </div>
             </div>
 
-            <textarea name="content" rows="5" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="${isVault ? "Policy numbers, notes, account details..." : "Write your note..."}">${escapeHtml(n.content || "")}</textarea>
+            <textarea name="content" rows="5" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${isVault ? "Policy numbers, notes, account details..." : "Write your note..."}">${escapeHtml(n.content || "")}</textarea>
 
             ${!isVault ? `
                 <div class="flex items-center gap-2">
@@ -582,100 +716,169 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
                 </label>
             ` : ""}
 
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">${isEdit ? "Save Changes" : "Save"}</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="note-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save"}</button>
+            </div>
+        </form>
+        `,
+        {
+            onMount: (bodyEl) => {
+                bodyEl.querySelector("#note-modal-cancel")?.addEventListener("click", closeModal);
+                bodyEl.querySelectorAll("#note-color-picker button").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        pickedColor = btn.dataset.ncol;
+                        bodyEl.querySelectorAll("#note-color-picker button").forEach((b) => {
+                            b.className = `w-6 h-6 rounded-full transition-transform ${b.dataset.ncol === pickedColor ? "scale-125 ring-2 ring-offset-2 ring-slate-400" : ""}`;
+                        });
+                    });
+                });
+
+                bodyEl.querySelector("#note-editor-form")?.addEventListener("submit", async (e) => {
+                    e.preventDefault();
+                    const fd = new FormData(e.target);
+                    const payload = {
+                        title: fd.get("title").trim(),
+                        content: fd.get("content").trim(),
+                        notebook: fd.get("notebook") || "General",
+                        color: pickedColor,
+                        imageUrl: (fd.get("imageUrl") || "").trim(),
+                        docUrl: (fd.get("docUrl") || "").trim(),
+                        updatedAt: serverTimestamp()
+                    };
+
+                    try {
+                        if (isEdit) {
+                            await updateDoc(getNoteDocRef(n), payload);
+                            showToast(isVault ? "Vault record updated!" : "Note updated!", "success");
+                        } else {
+                            const isPriv = fd.get("isPrivate") === "on";
+                            if (isVault && !isPriv && !isAdultOrCaregiver()) {
+                                showToast("Shared vault records require an adult/caregiver role—saving privately instead.", "info");
+                            }
+                            const finalPrivate = isPriv || (isVault && !isAdultOrCaregiver());
+                            await addDoc(getNoteColRef(finalPrivate), {
+                                ...payload,
+                                noteType: isVault ? "vault" : "note",
+                                isPrivate: finalPrivate,
+                                isVault: Boolean(isVault),
+                                date: getTodayISO(),
+                                createdBy: state.userId,
+                                createdAt: serverTimestamp()
+                            });
+                            showToast(isVault ? "Saved to Vault!" : "Note saved!", "success");
+                        }
+                        closeModal();
+                    } catch (err) {
+                        console.error("Save note error:", err);
+                        showToast("Could not save note. Check your permissions.", "error");
+                    }
+                });
+            }
+        }
+    );
+}
+
+function openJournalEditorModal(existing) {
+    if (!existing) return;
+    openModal("Edit Reflection / Journal Entry", `
+        <form id="journal-edit-form" class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-3">
+                <select name="noteType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    <option value="gratitude" ${existing.noteType === "gratitude" ? "selected" : ""}>Daily Gratitude</option>
+                    <option value="journal" ${existing.noteType === "journal" ? "selected" : ""}>Personal Journal</option>
+                </select>
+                <input type="date" name="date" value="${escapeHtml(existing.date || getTodayISO())}" class="app-input px-3 py-2 rounded-2xl text-xs">
+            </div>
+            <input name="title" required value="${escapeHtml(existing.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Headline or Mood">
+            <textarea name="content" rows="5" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm">${escapeHtml(existing.content || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="journal-edit-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Changes</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
-            bodyEl.querySelectorAll("#note-color-picker button").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                    pickedColor = btn.dataset.ncol;
-                    bodyEl.querySelectorAll("#note-color-picker button").forEach((b) => {
-                        b.className = `w-6 h-6 rounded-full transition-transform ${b.dataset.ncol === pickedColor ? "scale-125 ring-2 ring-offset-2 ring-slate-400" : ""}`;
-                    });
-                });
-            });
-
-            bodyEl.querySelector("#note-editor-form")?.addEventListener("submit", async (e) => {
+            bodyEl.querySelector("#journal-edit-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#journal-edit-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                const payload = {
+                const noteType = fd.get("noteType") || "gratitude";
+                await updateDoc(getNoteDocRef(existing), {
                     title: fd.get("title").trim(),
                     content: fd.get("content").trim(),
-                    notebook: fd.get("notebook") || "General",
-                    color: pickedColor,
-                    imageUrl: (fd.get("imageUrl") || "").trim(),
-                    docUrl: (fd.get("docUrl") || "").trim(),
+                    noteType,
+                    date: fd.get("date") || getTodayISO(),
+                    color: noteType === "gratitude" ? "yellow" : "lavender",
                     updatedAt: serverTimestamp()
-                };
-
-                try {
-                    if (isEdit) {
-                        await updateDoc(getNoteDocRef(n), payload);
-                        showToast("Note updated!", "success");
-                    } else {
-                        const isPriv = fd.get("isPrivate") === "on";
-                        if (isVault && !isPriv && !isAdultOrCaregiver()) {
-                            showToast("Shared vault records require an adult/caregiver role—saving privately instead.", "info");
-                        }
-                        const finalPrivate = isPriv || (isVault && !isAdultOrCaregiver());
-                        await addDoc(getNoteColRef(finalPrivate), {
-                            ...payload,
-                            noteType: isVault ? "vault" : "note",
-                            isPrivate: finalPrivate,
-                            isVault: Boolean(isVault),
-                            date: getTodayISO(),
-                            createdBy: state.userId,
-                            createdAt: serverTimestamp()
-                        });
-                        showToast(isVault ? "Saved to Vault!" : "Note saved!", "success");
-                    }
-                    closeModal();
-                } catch (err) {
-                    console.error("Save note error:", err);
-                    showToast("Could not save note. Check your permissions.", "error");
-                }
+                });
+                closeModal();
+                showToast("Reflection updated!", "success");
             });
         }
     });
 }
 
-function openAddTimelineModal() {
-    openModal("🕰️ Add Universal Life Timeline Milestone", `
+function openTimelineModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const ev = existing || {
+        title: "",
+        category: "memory",
+        date: getTodayISO(),
+        profileId: state.activeProfileId || "all",
+        imageUrl: "",
+        description: ""
+    };
+
+    openModal(isEdit ? "Edit Life Timeline Milestone" : "Add Universal Life Timeline Milestone", `
         <form id="tl-add-form" class="space-y-3.5">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., First Day of School, Bought Our First Home, Ran a 5K">
+            <input name="title" required value="${escapeHtml(ev.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., First Day of School, Bought Our First Home, Ran a 5K">
             <div class="grid grid-cols-2 gap-3">
-                <select name="category" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}">${c.icon} ${c.label}</option>`).join("")}
+                <select name="category" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}" ${(ev.category || "memory") === c.id ? "selected" : ""}>${c.label}</option>`).join("")}
                 </select>
-                <input type="date" name="date" value="${getTodayISO()}" required class="app-input px-3 py-2 rounded-xl text-xs">
+                <input type="date" name="date" value="${escapeHtml(ev.date || getTodayISO())}" required class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
             <div class="grid grid-cols-2 gap-3">
-                <select name="profileId" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
+                <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${renderProfileSelectOptions(ev.profileId || "all", true)}
                 </select>
-                <input type="url" name="imageUrl" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Photo URL (optional)">
+                <input type="url" name="imageUrl" value="${escapeHtml(ev.imageUrl || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Photo URL (optional)">
             </div>
-            <textarea name="description" rows="3" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Story, details, or reflection for your family history..."></textarea>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Add to Life Timeline</button>
+            <textarea name="description" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Story, details, or reflection for your family history...">${escapeHtml(ev.description || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="tl-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add to Life Timeline"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#tl-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#tl-add-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "timeline"), {
+                const payload = {
                     title: fd.get("title").trim(),
                     category: fd.get("category") || "memory",
                     date: fd.get("date") || getTodayISO(),
                     profileId: fd.get("profileId") || "all",
                     imageUrl: (fd.get("imageUrl") || "").trim(),
                     description: (fd.get("description") || "").trim(),
-                    isPrivate: false,
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "timeline", ev.id), payload);
+                    showToast("Timeline milestone updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "timeline"), {
+                        ...payload,
+                        isPrivate: false,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Added to Universal Life Timeline!", "success");
+                }
                 closeModal();
-                showToast("Added to Universal Life Timeline! 🕰️", "success");
             });
         }
     });
@@ -683,9 +886,9 @@ function openAddTimelineModal() {
 
 function bindNotesEvents(container, navigate, allNotes, canUseVault) {
     container.querySelector("#notes-new-btn")?.addEventListener("click", () => openNoteEditorModal(null, { isVault: false }));
-    container.querySelector("#notes-add-milestone-btn")?.addEventListener("click", openAddTimelineModal);
+    container.querySelector("#notes-add-milestone-btn")?.addEventListener("click", () => openTimelineModal(null));
     container.querySelector("#vault-add-btn")?.addEventListener("click", () => openNoteEditorModal(null, { isVault: true }));
-    container.querySelector("#tl-add-btn")?.addEventListener("click", openAddTimelineModal);
+    container.querySelector("#tl-add-btn")?.addEventListener("click", () => openTimelineModal(null));
 
     container.querySelectorAll("[data-notes-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -694,7 +897,6 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         });
     });
 
-    // Notebooks filter & search
     container.querySelector("#notes-search-inp")?.addEventListener("input", (e) => {
         noteSearchTerm = e.target.value;
         renderNotes(container, navigate);
@@ -706,33 +908,63 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         });
     });
 
-    // Open note viewer on card click
+    // Open note viewer on card click (with Edit button inside)
     container.querySelectorAll("[data-open-note-id]").forEach((card) => {
         card.addEventListener("click", (e) => {
             if (e.target.closest("button")) return;
             const n = allNotes.find((x) => x.id === card.dataset.openNoteId);
             if (!n) return;
             openModal(n.title || "Note", `
-                <div class="space-y-3">
+                <div class="space-y-4">
                     ${n.imageUrl ? `<img src="${escapeHtml(n.imageUrl)}" class="w-full max-h-64 object-cover rounded-2xl">` : ""}
-                    <p class="text-xs muted-text">${escapeHtml(n.notebook || "General")} • ${n.isPrivate ? "🔒 Private" : "🏡 Shared"}</p>
+                    <p class="text-xs muted-text">${escapeHtml(n.notebook || "General")} • ${n.isPrivate ? "🔒 Private" : "Shared"}</p>
                     <p class="text-sm secondary-text whitespace-pre-wrap leading-relaxed">${escapeHtml(n.content || "")}</p>
+                    ${canEditOrDeleteNote(n) ? `
+                        <div class="pt-2 border-t app-border flex justify-end">
+                            <button type="button" id="viewer-edit-note-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                <span>Edit Note</span>
+                            </button>
+                        </div>
+                    ` : ""}
                 </div>
-            `);
+            `, {
+                onMount: (bodyEl) => {
+                    bodyEl.querySelector("#viewer-edit-note-btn")?.addEventListener("click", () => {
+                        closeModal();
+                        setTimeout(() => openNoteEditorModal(n, { isVault: Boolean(n.isVault) }), 250);
+                    });
+                }
+            });
         });
     });
 
     container.querySelectorAll(".note-edit-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
             const n = allNotes.find((x) => x.id === btn.dataset.noteId);
             if (n) openNoteEditorModal(n, { isVault: Boolean(n.isVault) });
         });
     });
 
+    container.querySelectorAll(".journal-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const n = allNotes.find((x) => x.id === btn.dataset.noteId);
+            if (n) openJournalEditorModal(n);
+        });
+    });
+
+    // Cute Yes/No Delete for Notes, Journal & Vault
     container.querySelectorAll(".note-del-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
             const n = allNotes.find((x) => x.id === btn.dataset.noteId);
             if (!n || !canEditOrDeleteNote(n)) return;
+            const ok = await confirmDeleteModal({
+                title: n.isVault ? "Delete vault record?" : "Delete entry?",
+                itemName: n.title || "Untitled Note"
+            });
+            if (!ok) return;
             await deleteDoc(getNoteDocRef(n));
             showToast("Deleted entry.", "info");
         });
@@ -756,7 +988,7 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
             createdAt: serverTimestamp()
         });
         e.target.reset();
-        showToast("Reflection saved! 💛", "success");
+        showToast("Reflection saved!", "success");
     });
 
     // Vault Reveal & Copy
@@ -782,7 +1014,7 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         });
     });
 
-    // Timeline Filters & Delete
+    // Timeline Filters, Edit & Cute Delete
     container.querySelector("#tl-person-filter")?.addEventListener("change", (e) => {
         timelinePersonFilter = e.target.value;
         renderNotes(container, navigate);
@@ -796,8 +1028,21 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         renderNotes(container, navigate);
     });
 
+    container.querySelectorAll(".tl-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const ev = state.timeline.find((x) => x.id === btn.dataset.tlId);
+            if (ev) openTimelineModal(ev);
+        });
+    });
+
     container.querySelectorAll(".tl-del-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
+            const ev = state.timeline.find((x) => x.id === btn.dataset.tlId);
+            const ok = await confirmDeleteModal({
+                title: "Delete milestone?",
+                itemName: ev?.title || "Timeline milestone"
+            });
+            if (!ok || !state.householdId) return;
             await deleteDoc(householdDocRef(state.householdId, "timeline", btn.dataset.tlId));
             showToast("Timeline entry removed.", "info");
         });
@@ -826,19 +1071,24 @@ export function renderGoals(container, navigate) {
 
             <!-- HEADER BANNER -->
             <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(234,179,8,0.16), rgba(249,115,22,0.10));">
-                <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                        Daily Consistency, Fitness, Reading &amp; Life Milestones
-                    </p>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">🎯 Goals &amp; Habits</h1>
-                    <p class="text-sm muted-text mt-1">Build daily streaks across a 7-day habit grid and break big personal or family goals into step-by-step milestones.</p>
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderKawaiiIcon("goals", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                            Daily Consistency, Fitness, Reading &amp; Life Milestones
+                        </p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Goals &amp; Habits</h1>
+                        <p class="text-sm muted-text mt-0.5">Build daily streaks across a 7-day habit grid and break big personal or family goals into step-by-step milestones.</p>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" id="goals-add-habit-btn" class="btn-secondary px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold">
+                <div class="flex flex-wrap gap-2 flex-shrink-0">
+                    <button type="button" id="goals-add-habit-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
                         + New Habit
                     </button>
-                    <button type="button" id="goals-add-goal-btn" class="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm">
+                    <button type="button" id="goals-add-goal-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + New Goal
                     </button>
                 </div>
@@ -853,7 +1103,7 @@ export function renderGoals(container, navigate) {
                 </div>
                 <div class="surface-card rounded-2xl p-4">
                     <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Top Active Streak</p>
-                    <p class="font-display text-2xl font-extrabold text-amber-500 mt-1">🔥 ${bestStreak}d</p>
+                    <p class="font-display text-2xl font-extrabold text-amber-500 mt-1">${bestStreak}d</p>
                     <p class="text-[11px] muted-text">Consecutive days</p>
                 </div>
                 <div class="surface-card rounded-2xl p-4">
@@ -863,15 +1113,21 @@ export function renderGoals(container, navigate) {
                 </div>
                 <div class="surface-card rounded-2xl p-4">
                     <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Completed Goals</p>
-                    <p class="font-display text-2xl font-extrabold text-teal-600 dark:text-teal-400 mt-1">🏆 ${completedGoalsCount}</p>
+                    <p class="font-display text-2xl font-extrabold text-teal-600 dark:text-teal-400 mt-1">${completedGoalsCount}</p>
                     <p class="text-[11px] muted-text">Synced to Life Timeline</p>
                 </div>
             </section>
 
             <!-- SUBTABS -->
             <div class="subtab-bar">
-                <button type="button" data-goals-tab="habits" class="subtab-btn ${activeGoalsTab === "habits" ? "active" : ""}">🔥 Habit Tracker (${habits.length})</button>
-                <button type="button" data-goals-tab="goals" class="subtab-btn ${activeGoalsTab === "goals" ? "active" : ""}">🎯 Goals &amp; Milestones (${goals.length})</button>
+                <button type="button" data-goals-tab="habits" class="subtab-btn inline-flex items-center gap-1.5 ${activeGoalsTab === "habits" ? "active" : ""}">
+                    ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
+                    <span>Habit Tracker (${habits.length})</span>
+                </button>
+                <button type="button" data-goals-tab="goals" class="subtab-btn inline-flex items-center gap-1.5 ${activeGoalsTab === "goals" ? "active" : ""}">
+                    ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
+                    <span>Goals &amp; Milestones (${goals.length})</span>
+                </button>
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -894,7 +1150,7 @@ function renderHabitsTab(habits) {
     if (habits.length === 0) {
         return `
             <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                <div class="text-4xl">🔥</div>
+                <div class="flex justify-center">${renderKawaiiIcon("sparkles", { size: "xl" })}</div>
                 <h3 class="font-display font-bold text-lg">Start your first daily habit</h3>
                 <p class="text-xs muted-text">Track water, 20-minute reading, stretching, family dinner, language practice, or bedtime routines.</p>
             </div>
@@ -903,7 +1159,7 @@ function renderHabitsTab(habits) {
 
     return `
         <div class="surface-card rounded-3xl p-5 overflow-x-auto custom-scroll">
-            <table class="w-full min-w-[620px] border-separate border-spacing-y-2">
+            <table class="w-full min-w-[650px] border-separate border-spacing-y-2">
                 <thead>
                     <tr class="text-[11px] font-extrabold uppercase tracking-wider muted-text">
                         <th class="text-left pb-2 pl-2">Habit</th>
@@ -922,14 +1178,20 @@ function renderHabitsTab(habits) {
                         const doneSet = new Set(h.completedDates || []);
                         const streak = calculateHabitStreak(h.completedDates || []);
                         const person = getProfileById(h.profileId);
+                        const kwIcon = resolveHabitKwIcon(h.icon);
                         return `
                             <tr class="subtle-card">
                                 <td class="py-3 pl-3 pr-2 rounded-l-2xl">
                                     <div class="flex items-center gap-2.5">
-                                        <span class="text-xl">${escapeHtml(h.icon || "⭐")}</span>
+                                        <span class="w-9 h-9 rounded-2xl bg-white/50 dark:bg-white/10 inline-flex items-center justify-center flex-shrink-0">
+                                            ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
+                                        </span>
                                         <div class="min-w-0">
                                             <p class="font-bold text-sm truncate">${escapeHtml(h.title)}</p>
-                                            <p class="text-[11px] muted-text">${escapeHtml(h.category || "Daily")}${person ? ` • ${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}` : ""}</p>
+                                            <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
+                                                <span>${escapeHtml(h.category || "Daily")}</span>
+                                                ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
+                                            </div>
                                         </div>
                                     </div>
                                 </td>
@@ -950,10 +1212,17 @@ function renderHabitsTab(habits) {
                                     `;
                                 }).join("")}
                                 <td class="text-center py-3">
-                                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">🔥 ${streak}d</span>
+                                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${streak}d</span>
                                 </td>
                                 <td class="text-right py-3 pr-3 rounded-r-2xl">
-                                    <button type="button" class="habit-del-btn icon-btn p-1.5 text-rose-500 text-xs" data-habit-id="${escapeHtml(h.id)}" title="Delete">🗑️</button>
+                                    <div class="inline-flex items-center gap-1">
+                                        <button type="button" class="habit-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-habit-id="${escapeHtml(h.id)}" title="Edit habit">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="habit-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-habit-id="${escapeHtml(h.id)}" title="Delete habit">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         `;
@@ -974,9 +1243,12 @@ function renderGoalsListTab(goals) {
         <div class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-1.5">
-                    <button type="button" data-gcat-filter="all" class="px-3 py-1.5 rounded-xl text-xs font-bold ${goalCategoryFilter === "all" ? "app-pill" : "btn-secondary"}">All</button>
+                    <button type="button" data-gcat-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${goalCategoryFilter === "all" ? "app-pill" : "btn-secondary"}">All</button>
                     ${GOAL_CATEGORIES.map((c) => `
-                        <button type="button" data-gcat-filter="${c.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold ${goalCategoryFilter === c.id ? "app-pill" : "btn-secondary"}">${c.icon} ${c.id}</button>
+                        <button type="button" data-gcat-filter="${c.id}" class="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 ${goalCategoryFilter === c.id ? "app-pill" : "btn-secondary"}">
+                            ${renderKawaiiIcon(c.kwIcon, { size: "xs", animate: false })}
+                            <span>${c.id}</span>
+                        </button>
                     `).join("")}
                 </div>
                 <label class="flex items-center gap-2 text-xs font-semibold muted-text cursor-pointer">
@@ -987,7 +1259,7 @@ function renderGoalsListTab(goals) {
 
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="text-4xl">🎯</div>
+                    <div class="flex justify-center">${renderKawaiiIcon("goals", { size: "xl" })}</div>
                     <h3 class="font-display font-bold text-lg">No goals in this view</h3>
                     <p class="text-xs muted-text">Add fitness goals, reading goals, savings targets, or family milestones.</p>
                 </div>
@@ -1003,17 +1275,25 @@ function renderGoalsListTab(goals) {
                             <article class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-4 ${g.completed ? "border-emerald-400/60" : ""}">
                                 <div class="space-y-3">
                                     <div class="flex items-start justify-between gap-2">
-                                        <div>
-                                            <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${g.completed ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
-                                                ${g.completed ? "🏆 Achieved" : `${catMeta.icon} ${catMeta.id}`}
+                                        <div class="min-w-0">
+                                            <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${g.completed ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
+                                                ${renderKawaiiIcon(g.completed ? "sparkles" : catMeta.kwIcon, { size: "xs", animate: false })}
+                                                <span>${g.completed ? "Achieved" : catMeta.id}</span>
                                             </span>
-                                            <h3 class="font-display font-bold text-lg mt-1.5">${escapeHtml(g.title)}</h3>
-                                            <p class="text-[11px] muted-text">
-                                                ${g.targetDate ? `Target: ${escapeHtml(formatDateShort(g.targetDate))}` : "Flexible timeline"}
-                                                ${person ? ` • ${escapeHtml(person.avatar || "")} ${escapeHtml(person.name)}` : ""}
-                                            </p>
+                                            <h3 class="font-display font-bold text-lg mt-1.5 break-words">${escapeHtml(g.title)}</h3>
+                                            <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
+                                                <span>${g.targetDate ? `Target: ${escapeHtml(formatDateShort(g.targetDate))}` : "Flexible timeline"}</span>
+                                                ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
+                                            </div>
                                         </div>
-                                        <button type="button" class="goal-del-btn icon-btn p-1 text-rose-500 text-xs" data-goal-id="${escapeHtml(g.id)}">🗑️</button>
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <button type="button" class="goal-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-goal-id="${escapeHtml(g.id)}" title="Edit goal">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" class="goal-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-goal-id="${escapeHtml(g.id)}" title="Delete goal">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        </div>
                                     </div>
 
                                     <div>
@@ -1045,109 +1325,161 @@ function renderGoalsListTab(goals) {
     `;
 }
 
-// --- HABIT & GOAL MODALS ---
+// --- HABIT & GOAL ADD/EDIT MODALS ---
 
-function openAddHabitModal() {
-    let pickedIcon = "⭐";
-    openModal("🔥 Create Daily Habit", `
+function openHabitModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const h = existing || {
+        title: "",
+        icon: "sparkles",
+        category: "Wellness",
+        profileId: state.activeProfileId || "all"
+    };
+    let pickedIcon = resolveHabitKwIcon(h.icon);
+
+    openModal(isEdit ? "Edit Daily Habit" : "Create Daily Habit", `
         <form id="habit-add-form" class="space-y-3.5">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Drink 8 glasses of water, Read 20 mins, 10k steps">
+            <input name="title" required value="${escapeHtml(h.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Drink 8 glasses of water, Read 20 mins, 10k steps">
             <div>
-                <p class="text-xs font-semibold muted-text mb-1.5">Icon</p>
-                <div class="flex flex-wrap gap-1.5" id="habit-icon-grid">
-                    ${HABIT_ICONS.map((ic) => `<button type="button" data-hic="${ic}" class="w-9 h-9 rounded-xl text-lg flex items-center justify-center border ${ic === pickedIcon ? "app-pill" : "btn-secondary"}">${ic}</button>`).join("")}
+                <p class="text-xs font-semibold muted-text mb-1.5">Kawaii Icon</p>
+                <div class="grid grid-cols-4 sm:grid-cols-6 gap-1.5" id="habit-icon-grid">
+                    ${HABIT_KW_ICONS.map((ic) => `
+                        <button type="button" data-hic="${ic.id}" class="product-icon-choice ${ic.id === pickedIcon ? "selected" : ""}" title="${escapeHtml(ic.label)}">
+                            ${renderKawaiiIcon(ic.id, { size: "sm", animate: false })}
+                            <span class="text-[9px] font-bold truncate w-full text-center">${escapeHtml(ic.label)}</span>
+                        </button>
+                    `).join("")}
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
-                <input name="category" value="Wellness" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Category (Wellness, Study)">
-                <select name="profileId" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
+                <input name="category" value="${escapeHtml(h.category || "Wellness")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Category (Wellness, Study)">
+                <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${renderProfileSelectOptions(h.profileId || "all", true)}
                 </select>
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Add Habit</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="habit-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add Habit"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#habit-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelectorAll("#habit-icon-grid button").forEach((b) => {
                 b.addEventListener("click", () => {
                     pickedIcon = b.dataset.hic;
                     bodyEl.querySelectorAll("#habit-icon-grid button").forEach((x) => {
-                        x.className = `w-9 h-9 rounded-xl text-lg flex items-center justify-center border ${x.dataset.hic === pickedIcon ? "app-pill" : "btn-secondary"}`;
+                        x.classList.toggle("selected", x.dataset.hic === pickedIcon);
                     });
                 });
             });
             bodyEl.querySelector("#habit-add-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "habits"), {
+                const payload = {
                     title: fd.get("title").trim(),
                     icon: pickedIcon,
                     category: (fd.get("category") || "Daily").trim(),
                     profileId: fd.get("profileId") || "all",
-                    completedDates: [],
-                    isPrivate: false,
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "habits", h.id), payload);
+                    showToast("Habit updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "habits"), {
+                        ...payload,
+                        completedDates: [],
+                        isPrivate: false,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Habit added!", "success");
+                }
                 closeModal();
-                showToast("Habit added!", "success");
             });
         }
     });
 }
 
-function openAddGoalModal() {
-    openModal("🎯 Create Personal or Family Goal", `
+function openGoalModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const g = existing || {
+        title: "",
+        category: "Personal",
+        targetDate: "",
+        profileId: state.activeProfileId || "all",
+        milestones: [],
+        progress: 0
+    };
+    const stepsText = (g.milestones || []).map((s) => s.title).join("\n");
+
+    openModal(isEdit ? "Edit Goal" : "Create Personal or Family Goal", `
         <form id="goal-add-form" class="space-y-3.5">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Run a half-marathon, Read 24 books, Learn Piano">
+            <input name="title" required value="${escapeHtml(g.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Run a half-marathon, Read 24 books, Learn Piano">
             <div class="grid grid-cols-2 gap-3">
-                <select name="category" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${GOAL_CATEGORIES.map((c) => `<option value="${c.id}">${c.icon} ${c.id}</option>`).join("")}
+                <select name="category" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${GOAL_CATEGORIES.map((c) => `<option value="${c.id}" ${(g.category || "Personal") === c.id ? "selected" : ""}>${c.id}</option>`).join("")}
                 </select>
-                <input type="date" name="targetDate" class="app-input px-3 py-2 rounded-xl text-xs">
+                <input type="date" name="targetDate" value="${escapeHtml(g.targetDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
-            <select name="profileId" class="app-input w-full px-3 py-2 rounded-xl text-xs font-semibold">
-                ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
+            <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                ${renderProfileSelectOptions(g.profileId || "all", true)}
             </select>
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">Milestones / Steps (one per line, optional)</label>
-                <textarea name="milestones" rows="3" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Sign up for race&#10;Complete 5K training&#10;Run 10K practice"></textarea>
+                <textarea name="milestones" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Sign up for race&#10;Complete 5K training&#10;Run 10K practice">${escapeHtml(stepsText)}</textarea>
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Create Goal</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="goal-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Create Goal"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#goal-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#goal-add-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
+                const doneMap = new Map((g.milestones || []).map((s) => [s.title, Boolean(s.done)]));
                 const milestones = (fd.get("milestones") || "")
                     .split("\n")
                     .map((s) => s.trim())
                     .filter(Boolean)
-                    .map((title) => ({ title, done: false }));
+                    .map((title) => ({ title, done: Boolean(doneMap.get(title)) }));
 
-                await addDoc(householdCol(state.householdId, "goals"), {
+                const payload = {
                     title: fd.get("title").trim(),
                     category: fd.get("category") || "Personal",
                     targetDate: fd.get("targetDate") || "",
                     profileId: fd.get("profileId") || "all",
                     milestones,
-                    progress: 0,
-                    completed: false,
-                    isPrivate: false,
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "goals", g.id), payload);
+                    showToast("Goal updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "goals"), {
+                        ...payload,
+                        progress: 0,
+                        completed: false,
+                        isPrivate: false,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Goal created!", "success");
+                }
                 closeModal();
-                showToast("Goal created! 🎯", "success");
             });
         }
     });
 }
 
 function bindGoalsEvents(container, navigate, habits, goals) {
-    container.querySelector("#goals-add-habit-btn")?.addEventListener("click", openAddHabitModal);
-    container.querySelector("#goals-add-goal-btn")?.addEventListener("click", openAddGoalModal);
+    container.querySelector("#goals-add-habit-btn")?.addEventListener("click", () => openHabitModal(null));
+    container.querySelector("#goals-add-goal-btn")?.addEventListener("click", () => openGoalModal(null));
 
     container.querySelectorAll("[data-goals-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -1178,8 +1510,21 @@ function bindGoalsEvents(container, navigate, habits, goals) {
         });
     });
 
+    container.querySelectorAll(".habit-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const habit = habits.find((h) => h.id === btn.dataset.habitId);
+            if (habit) openHabitModal(habit);
+        });
+    });
+
     container.querySelectorAll(".habit-del-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
+            const habit = habits.find((h) => h.id === btn.dataset.habitId);
+            const ok = await confirmDeleteModal({
+                title: "Delete habit?",
+                itemName: habit?.title || "Daily habit"
+            });
+            if (!ok || !state.householdId) return;
             await deleteDoc(householdDocRef(state.householdId, "habits", btn.dataset.habitId));
             showToast("Habit removed.", "info");
         });
@@ -1197,7 +1542,6 @@ function bindGoalsEvents(container, navigate, habits, goals) {
         renderGoals(container, navigate);
     });
 
-    // Goal progress update (auto-triggers rules & celebration at 100%)
     const updateGoalProgress = async (goal, nextProg, milestonesPatch = null) => {
         const wasDone = Boolean(goal.completed);
         const nowDone = nextProg >= 100;
@@ -1212,7 +1556,7 @@ function bindGoalsEvents(container, navigate, habits, goals) {
         await updateDoc(householdDocRef(state.householdId, "goals", goal.id), updates);
 
         if (nowDone && !wasDone) {
-            showToast(`🏆 Goal achieved: "${goal.title}"! Logged to Life Timeline.`, "success");
+            showToast(`Goal achieved: "${goal.title}"! Logged to Life Timeline.`, "success");
             await evaluateCustomRules("goal_completed", {
                 title: goal.title,
                 category: goal.category,
@@ -1240,8 +1584,21 @@ function bindGoalsEvents(container, navigate, habits, goals) {
         });
     });
 
+    container.querySelectorAll(".goal-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const goal = goals.find((g) => g.id === btn.dataset.goalId);
+            if (goal) openGoalModal(goal);
+        });
+    });
+
     container.querySelectorAll(".goal-del-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
+            const goal = goals.find((g) => g.id === btn.dataset.goalId);
+            const ok = await confirmDeleteModal({
+                title: "Delete goal?",
+                itemName: goal?.title || "Goal"
+            });
+            if (!ok || !state.householdId) return;
             await deleteDoc(householdDocRef(state.householdId, "goals", btn.dataset.goalId));
             showToast("Goal deleted.", "info");
         });

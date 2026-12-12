@@ -1,7 +1,8 @@
 // ============================================================================
-// LumaLife — Household & Home Management Module
+// NestKnot — Household & Home Management Module
 // Chores, Cleaning Schedules, Maintenance, Appliances, Inventory & Home Docs
 // Exports: renderHomeManager(container, navigate)
+// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
 // ============================================================================
 
 import {
@@ -32,10 +33,18 @@ import {
 import {
     openModal,
     closeModal,
+    confirmDeleteModal,
     renderProfileSelectOptions,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
+
+import {
+    renderAnimatedAvatar,
+    renderKawaiiIcon,
+    renderProductIcon,
+    guessProductIcon
+} from "../avatars.js";
 
 // --- Local Module UI State ---
 let activeHomeTab = "chores"; // 'chores' | 'maintenance' | 'appliances' | 'docs'
@@ -70,6 +79,28 @@ function advanceByFrequency(isoStr, freq) {
     return getTodayISO(d);
 }
 
+function safeHref(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `https://${raw}`;
+}
+
+function renderMiniPerson(person) {
+    if (!person) return "";
+    return `
+        <span class="inline-flex items-center gap-1 align-middle">
+            ${renderAnimatedAvatar(person.avatar, {
+                size: "xs",
+                photoUrl: person.photoUrl || "",
+                name: person.name,
+                interactive: false
+            })}
+            <span class="truncate">${escapeHtml(person.name)}</span>
+        </span>
+    `;
+}
+
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
@@ -98,19 +129,25 @@ export function renderHomeManager(container, navigate) {
 
             <!-- HEADER BANNER -->
             <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(234,88,12,0.14), rgba(245,158,11,0.10));">
-                <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-                        Chores, Cleaning, Maintenance, Appliances &amp; Home Records
-                    </p>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">🏡 Home &amp; Household</h1>
-                    <p class="text-sm muted-text mt-1">Assign family chores, track cleaning schedules, repairs, warranties, home inventory, utilities, and projects.</p>
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderKawaiiIcon("household", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400">
+                            Chores, Cleaning, Maintenance, Appliances &amp; Home Records
+                        </p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Home &amp; Household</h1>
+                        <p class="text-sm muted-text mt-0.5">Assign family chores, track cleaning schedules, repairs, warranties, home inventory, utilities, and projects.</p>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" id="home-add-maint-btn" class="btn-secondary px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold">
-                        + Maintenance / Repair
+                <div class="flex flex-wrap gap-2 flex-shrink-0">
+                    <button type="button" id="home-add-maint-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                        ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
+                        <span>+ Maintenance / Repair</span>
                     </button>
-                    <button type="button" id="home-add-chore-btn" class="btn-primary px-4 py-2.5 rounded-xl text-xs sm:text-sm">
+                    <button type="button" id="home-add-chore-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + Chore / Cleaning
                     </button>
                 </div>
@@ -142,10 +179,22 @@ export function renderHomeManager(container, navigate) {
 
             <!-- SUBTABS -->
             <div class="subtab-bar">
-                <button type="button" data-home-tab="chores" class="subtab-btn ${activeHomeTab === "chores" ? "active" : ""}">🧹 Chores &amp; Cleaning (${openChoresCount})</button>
-                <button type="button" data-home-tab="maintenance" class="subtab-btn ${activeHomeTab === "maintenance" ? "active" : ""}">🔧 Maintenance &amp; Projects (${maintenance.length + projects.length})</button>
-                <button type="button" data-home-tab="appliances" class="subtab-btn ${activeHomeTab === "appliances" ? "active" : ""}">📦 Appliances &amp; Inventory (${appliances.length + inventory.length})</button>
-                <button type="button" data-home-tab="docs" class="subtab-btn ${activeHomeTab === "docs" ? "active" : ""}">📄 Utilities, Supplies &amp; Docs</button>
+                <button type="button" data-home-tab="chores" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "chores" ? "active" : ""}">
+                    ${renderKawaiiIcon("household", { size: "xs", animate: false })}
+                    <span>Chores &amp; Cleaning (${openChoresCount})</span>
+                </button>
+                <button type="button" data-home-tab="maintenance" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "maintenance" ? "active" : ""}">
+                    ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
+                    <span>Maintenance &amp; Projects (${maintenance.length + projects.length})</span>
+                </button>
+                <button type="button" data-home-tab="appliances" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "appliances" ? "active" : ""}">
+                    ${renderKawaiiIcon("home", { size: "xs", animate: false })}
+                    <span>Appliances &amp; Inventory (${appliances.length + inventory.length})</span>
+                </button>
+                <button type="button" data-home-tab="docs" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "docs" ? "active" : ""}">
+                    ${renderKawaiiIcon("notes", { size: "xs", animate: false })}
+                    <span>Utilities, Supplies &amp; Docs</span>
+                </button>
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -179,7 +228,6 @@ function renderChoresTab(chores, canDelete) {
         .filter((c) => choreRoomFilter === "all" || (c.room || "Whole House") === choreRoomFilter)
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
 
-    // Family completion scoreboard
     const scoreboard = state.profiles
         .filter((p) => p.relationship !== "pet")
         .map((p) => {
@@ -195,12 +243,15 @@ function renderChoresTab(chores, canDelete) {
             <!-- LEFT: CHORE & CLEANING LIST -->
             <section class="surface-card rounded-3xl p-5 xl:col-span-8 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="font-display font-bold text-lg">🧹 Cleaning Schedule &amp; Family Chores</h2>
+                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                        ${renderKawaiiIcon("household", { size: "sm", animate: false })}
+                        <span>Cleaning Schedule &amp; Family Chores</span>
+                    </h2>
                     <div class="flex flex-wrap gap-2">
-                        <select id="chore-person-filter" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                        <select id="chore-person-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
                             ${renderProfileSelectOptions(effectivePerson, true)}
                         </select>
-                        <select id="chore-room-filter" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                        <select id="chore-room-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
                             <option value="all" ${choreRoomFilter === "all" ? "selected" : ""}>All Rooms</option>
                             ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${choreRoomFilter === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
                         </select>
@@ -209,7 +260,7 @@ function renderChoresTab(chores, canDelete) {
 
                 ${filtered.length === 0 ? `
                     <div class="subtle-card p-8 text-center space-y-2">
-                        <div class="text-4xl">✨</div>
+                        <div class="flex justify-center">${renderKawaiiIcon("sparkles", { size: "lg" })}</div>
                         <p class="font-bold text-sm">No chores match this filter</p>
                         <p class="text-xs muted-text">Add daily, weekly, or rotating household chores and assign them to family members.</p>
                     </div>
@@ -222,20 +273,27 @@ function renderChoresTab(chores, canDelete) {
                             return `
                                 <div class="subtle-card p-3.5 flex items-center justify-between gap-3 ${c.completed ? "opacity-55" : ""} ${overdue ? "border-rose-400" : ""}">
                                     <div class="flex items-start gap-3 min-w-0 flex-1">
-                                        <input type="checkbox" class="app-checkbox mt-0.5 home-chore-cb" data-home-id="${escapeHtml(c.id)}" ${c.completed ? "checked" : ""}>
+                                        <input type="checkbox" class="app-checkbox mt-0.5 home-chore-cb flex-shrink-0" data-home-id="${escapeHtml(c.id)}" ${c.completed ? "checked" : ""}>
                                         <div class="min-w-0">
                                             <p class="font-bold text-sm break-words ${c.completed ? "line-through" : ""}">${escapeHtml(c.title)}</p>
                                             <div class="flex flex-wrap items-center gap-2 text-[11px] muted-text mt-1">
-                                                <span class="px-2 py-0.5 rounded-full bg-white/60 dark:bg-black/20 font-semibold">🚪 ${escapeHtml(c.room || "Whole House")}</span>
-                                                <span>${assignee ? `${escapeHtml(assignee.avatar || "👤")} ${escapeHtml(assignee.name)}` : "🏡 Anyone"}</span>
-                                                ${c.frequency && c.frequency !== "once" ? `<span>🔁 ${escapeHtml(c.frequency)}</span>` : ""}
-                                                ${c.dueDate ? `<span class="${overdue ? "text-rose-500 font-bold" : ""}">📅 ${escapeHtml(formatDateShort(c.dueDate))}</span>` : ""}
+                                                <span class="px-2 py-0.5 rounded-full bg-white/60 dark:bg-black/20 font-semibold">${escapeHtml(c.room || "Whole House")}</span>
+                                                ${assignee ? renderMiniPerson(assignee) : `<span>Anyone</span>`}
+                                                ${c.frequency && c.frequency !== "once" ? `<span>• 🔁 ${escapeHtml(c.frequency)}</span>` : ""}
+                                                ${c.dueDate ? `<span class="${overdue ? "text-rose-500 font-bold" : ""}">• ${escapeHtml(formatDateShort(c.dueDate))}</span>` : ""}
                                             </div>
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-1 flex-shrink-0">
-                                        ${c.completionCount ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full app-pill" title="Times completed">✓${c.completionCount}</span>` : ""}
-                                        ${canDelete ? `<button type="button" class="home-del-btn icon-btn p-1.5 text-rose-500 text-xs" data-home-id="${escapeHtml(c.id)}">🗑️</button>` : ""}
+                                        ${c.completionCount ? `<span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full app-pill mr-1" title="Times completed">✓${c.completionCount}</span>` : ""}
+                                        <button type="button" class="home-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(c.id)}" title="Edit chore">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        ${canDelete ? `
+                                            <button type="button" class="home-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(c.id)}" title="Delete chore">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        ` : ""}
                                     </div>
                                 </div>
                             `;
@@ -244,11 +302,14 @@ function renderChoresTab(chores, canDelete) {
                 `}
             </section>
 
-            <!-- RIGHT: FAMILY CHORE SCOREBOARD -->
+            <!-- RIGHT: FAMILY CHORE SCOREBOARD (CHIBI AVATARS) -->
             <aside class="surface-card rounded-3xl p-5 xl:col-span-4 space-y-4">
-                <div>
-                    <h2 class="font-display font-bold text-lg">🏆 Household Helpers</h2>
-                    <p class="text-xs muted-text">Track chore assignments and completed streaks across the family.</p>
+                <div class="flex items-center gap-2.5">
+                    ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                    <div>
+                        <h2 class="font-display font-bold text-lg">Household Helpers</h2>
+                        <p class="text-xs muted-text">Track chore assignments and completed streaks across the family.</p>
+                    </div>
                 </div>
                 ${scoreboard.length === 0 ? `
                     <p class="text-xs muted-text">Add family members in People to assign responsibilities.</p>
@@ -257,13 +318,21 @@ function renderChoresTab(chores, canDelete) {
                         ${scoreboard.map((row) => `
                             <div class="subtle-card p-3 flex items-center justify-between gap-2">
                                 <div class="flex items-center gap-2.5 min-w-0">
-                                    <span class="text-xl">${escapeHtml(row.profile.avatar || "👤")}</span>
+                                    ${renderAnimatedAvatar(row.profile.avatar, {
+                                        size: "sm",
+                                        photoUrl: row.profile.photoUrl || "",
+                                        name: row.profile.name,
+                                        interactive: false
+                                    })}
                                     <div class="min-w-0">
                                         <p class="text-sm font-bold truncate">${escapeHtml(row.profile.name)}</p>
                                         <p class="text-[11px] muted-text">${row.pending} open chore${row.pending === 1 ? "" : "s"}</p>
                                     </div>
                                 </div>
-                                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">⭐ ${row.completions} done</span>
+                                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill inline-flex items-center gap-1">
+                                    ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
+                                    <span>${row.completions} done</span>
+                                </span>
                             </div>
                         `).join("")}
                     </div>
@@ -286,11 +355,14 @@ function renderMaintenanceProjectsTab(maintenance, projects, canDelete) {
             <!-- Maintenance & Repairs -->
             <section class="surface-card rounded-3xl p-5 xl:col-span-7 space-y-4">
                 <div class="flex items-center justify-between gap-2">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">🔧 Maintenance &amp; Repair Records</h2>
-                        <p class="text-xs muted-text">HVAC filters, gutter cleaning, plumbing repairs, roof inspections &amp; vendors.</p>
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("customize", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Maintenance &amp; Repair Records</h2>
+                            <p class="text-xs muted-text">HVAC filters, gutter cleaning, plumbing repairs, roof inspections &amp; vendors.</p>
+                        </div>
                     </div>
-                    <button type="button" id="tab-add-maint-btn" class="btn-primary px-3.5 py-2 rounded-xl text-xs">+ Add Record</button>
+                    <button type="button" id="tab-add-maint-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Record</button>
                 </div>
 
                 ${sortedMaint.length === 0 ? `
@@ -300,19 +372,28 @@ function renderMaintenanceProjectsTab(maintenance, projects, canDelete) {
                         ${sortedMaint.map((m) => `
                             <div class="subtle-card p-3.5 flex items-start justify-between gap-3 ${m.completed ? "opacity-60" : ""}">
                                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                                    <input type="checkbox" class="app-checkbox mt-0.5 home-maint-cb" data-home-id="${escapeHtml(m.id)}" ${m.completed ? "checked" : ""}>
+                                    <input type="checkbox" class="app-checkbox mt-0.5 home-maint-cb flex-shrink-0" data-home-id="${escapeHtml(m.id)}" ${m.completed ? "checked" : ""}>
                                     <div class="min-w-0">
                                         <p class="font-bold text-sm ${m.completed ? "line-through" : ""}">${escapeHtml(m.title)}</p>
                                         <p class="text-[11px] muted-text mt-0.5">
-                                            ${m.dueDate ? `📅 ${escapeHtml(formatDateShort(m.dueDate))}` : ""}
+                                            ${m.dueDate ? `${escapeHtml(formatDateShort(m.dueDate))}` : ""}
                                             ${m.frequency && m.frequency !== "once" ? ` • 🔁 ${escapeHtml(m.frequency)}` : ""}
-                                            ${m.vendor ? ` • 🛠️ ${escapeHtml(m.vendor)}` : ""}
-                                            ${m.cost ? ` • 💵 ${formatCurrency(m.cost)}` : ""}
+                                            ${m.vendor ? ` • ${escapeHtml(m.vendor)}` : ""}
+                                            ${m.cost ? ` • ${formatCurrency(m.cost)}` : ""}
                                         </p>
                                         ${m.notes ? `<p class="text-xs secondary-text mt-1">${escapeHtml(m.notes)}</p>` : ""}
                                     </div>
                                 </div>
-                                ${canDelete ? `<button type="button" class="home-del-btn icon-btn p-1 text-rose-500 text-xs" data-home-id="${escapeHtml(m.id)}">🗑️</button>` : ""}
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    <button type="button" class="home-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(m.id)}" title="Edit record">
+                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                    </button>
+                                    ${canDelete ? `
+                                        <button type="button" class="home-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(m.id)}" title="Delete record">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    ` : ""}
+                                </div>
                             </div>
                         `).join("")}
                     </div>
@@ -322,8 +403,11 @@ function renderMaintenanceProjectsTab(maintenance, projects, canDelete) {
             <!-- Home Improvement Projects -->
             <section class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4">
                 <div class="flex items-center justify-between gap-2">
-                    <h2 class="font-display font-bold text-lg">🏗️ Home Improvement Projects</h2>
-                    <button type="button" id="tab-add-project-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs">+ Project</button>
+                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                        ${renderKawaiiIcon("home", { size: "sm", animate: false })}
+                        <span>Home Improvement Projects</span>
+                    </h2>
+                    <button type="button" id="tab-add-project-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Project</button>
                 </div>
 
                 ${projects.length === 0 ? `
@@ -335,15 +419,24 @@ function renderMaintenanceProjectsTab(maintenance, projects, canDelete) {
                             return `
                                 <div class="subtle-card p-4 space-y-2.5">
                                     <div class="flex items-start justify-between gap-2">
-                                        <div>
-                                            <p class="font-display font-bold text-base">${escapeHtml(p.title)}</p>
+                                        <div class="min-w-0">
+                                            <p class="font-display font-bold text-base break-words">${escapeHtml(p.title)}</p>
                                             <p class="text-[11px] muted-text">
                                                 ${escapeHtml(p.room || "Home")}
                                                 ${p.budget ? ` • Budget: ${formatCurrency(p.budget)}` : ""}
                                                 ${p.dueDate ? ` • Target: ${escapeHtml(formatDateShort(p.dueDate))}` : ""}
                                             </p>
                                         </div>
-                                        ${canDelete ? `<button type="button" class="home-del-btn icon-btn p-1 text-rose-500 text-xs" data-home-id="${escapeHtml(p.id)}">✕</button>` : ""}
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <button type="button" class="home-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(p.id)}" title="Edit project">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            ${canDelete ? `
+                                                <button type="button" class="home-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(p.id)}" title="Delete project">
+                                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                </button>
+                                            ` : ""}
+                                        </div>
                                     </div>
                                     <div>
                                         <div class="flex justify-between text-xs font-bold mb-1">
@@ -375,11 +468,14 @@ function renderAppliancesInventoryTab(appliances, inventory, canDelete) {
             <!-- Appliances & Warranties -->
             <section class="surface-card rounded-3xl p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">📦 Appliances &amp; Warranty Registry</h2>
-                        <p class="text-xs muted-text">Store model numbers, serials, purchase dates, and warranty expirations (auto-alerts 30 days ahead).</p>
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("home", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Appliances &amp; Warranty Registry</h2>
+                            <p class="text-xs muted-text">Store model numbers, serials, purchase dates, and warranty expirations (auto-alerts 30 days ahead).</p>
+                        </div>
                     </div>
-                    <button type="button" id="tab-add-appliance-btn" class="btn-primary px-3.5 py-2 rounded-xl text-xs">+ Add Appliance</button>
+                    <button type="button" id="tab-add-appliance-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Appliance</button>
                 </div>
 
                 ${appliances.length === 0 ? `
@@ -393,16 +489,26 @@ function renderAppliancesInventoryTab(appliances, inventory, canDelete) {
                                 : wDays < 0
                                     ? `Warranty expired (${formatDateShort(a.warrantyExpiry)})`
                                     : wDays <= 30
-                                        ? `⚠️ Expires in ${wDays}d (${formatDateShort(a.warrantyExpiry)})`
+                                        ? `Expires in ${wDays}d (${formatDateShort(a.warrantyExpiry)})`
                                         : `Covered until ${formatDateShort(a.warrantyExpiry)}`;
                             return `
                                 <div class="subtle-card p-4 space-y-1.5">
                                     <div class="flex items-start justify-between gap-2">
-                                        <p class="font-display font-bold text-base">${escapeHtml(a.title || a.name)}</p>
-                                        ${canDelete ? `<button type="button" class="home-del-btn icon-btn p-1 text-rose-500 text-xs" data-home-id="${escapeHtml(a.id)}">✕</button>` : ""}
+                                        <p class="font-display font-bold text-base break-words">${escapeHtml(a.title || a.name)}</p>
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <button type="button" class="home-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(a.id)}" title="Edit appliance">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            ${canDelete ? `
+                                                <button type="button" class="home-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(a.id)}" title="Delete appliance">
+                                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                </button>
+                                            ` : ""}
+                                        </div>
                                     </div>
                                     <p class="text-xs secondary-text font-semibold">${escapeHtml(a.brand || "")} ${a.model ? `• Model: ${escapeHtml(a.model)}` : ""}</p>
                                     ${a.serial ? `<p class="text-[11px] font-mono muted-text">S/N: ${escapeHtml(a.serial)}</p>` : ""}
+                                    ${a.purchaseDate ? `<p class="text-[11px] muted-text">Purchased: ${escapeHtml(formatDateShort(a.purchaseDate))}</p>` : ""}
                                     <p class="text-xs pt-1 ${wDays !== null && wDays <= 30 ? "text-rose-500 font-bold" : "muted-text"}">${escapeHtml(wStatus)}</p>
                                 </div>
                             `;
@@ -414,16 +520,19 @@ function renderAppliancesInventoryTab(appliances, inventory, canDelete) {
             <!-- Home Inventory -->
             <section class="surface-card rounded-3xl p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">🛋️ Home Inventory</h2>
-                        <p class="text-xs muted-text">Catalog furniture, electronics, tools, and valuables by room for insurance and moving.</p>
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("household", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Home Inventory</h2>
+                            <p class="text-xs muted-text">Catalog furniture, electronics, tools, and valuables by room for insurance and moving.</p>
+                        </div>
                     </div>
                     <div class="flex gap-2">
-                        <select id="inv-room-filter" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                        <select id="inv-room-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
                             <option value="all" ${inventoryRoomFilter === "all" ? "selected" : ""}>All Rooms</option>
                             ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${inventoryRoomFilter === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
                         </select>
-                        <button type="button" id="tab-add-inv-btn" class="btn-primary px-3.5 py-2 rounded-xl text-xs">+ Add Item</button>
+                        <button type="button" id="tab-add-inv-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Item</button>
                     </div>
                 </div>
 
@@ -435,10 +544,19 @@ function renderAppliancesInventoryTab(appliances, inventory, canDelete) {
                             <div class="subtle-card p-3.5 flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <p class="font-bold text-sm truncate">${escapeHtml(item.title || item.name)} <span class="text-xs font-normal muted-text">×${item.quantity || 1}</span></p>
-                                    <p class="text-[11px] muted-text">🚪 ${escapeHtml(item.room || "Whole House")}${item.value ? ` • Est. ${formatCurrency(item.value)} ea.` : ""}</p>
+                                    <p class="text-[11px] muted-text">${escapeHtml(item.room || "Whole House")}${item.value ? ` • Est. ${formatCurrency(item.value)} ea.` : ""}</p>
                                     ${item.notes ? `<p class="text-xs secondary-text mt-1">${escapeHtml(item.notes)}</p>` : ""}
                                 </div>
-                                ${canDelete ? `<button type="button" class="home-del-btn icon-btn p-1 text-rose-500 text-xs" data-home-id="${escapeHtml(item.id)}">✕</button>` : ""}
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    <button type="button" class="home-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(item.id)}" title="Edit item">
+                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                    </button>
+                                    ${canDelete ? `
+                                        <button type="button" class="home-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(item.id)}" title="Delete item">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    ` : ""}
+                                </div>
                             </div>
                         `).join("")}
                     </div>
@@ -459,9 +577,12 @@ function renderUtilitiesDocsTab(utilities, homeDocs, canDelete) {
             <!-- Utility Providers & Quick Home Shopping -->
             <div class="lg:col-span-6 space-y-5">
                 <section class="surface-card rounded-3xl p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-base">💡 Utility Bills &amp; Service Providers</h2>
-                        <button type="button" id="tab-add-utility-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs">+ Utility</button>
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-base flex items-center gap-2">
+                            ${renderKawaiiIcon("money", { size: "sm", animate: false })}
+                            <span>Utility Bills &amp; Service Providers</span>
+                        </h2>
+                        <button type="button" id="tab-add-utility-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Utility</button>
                     </div>
                     ${utilities.length === 0 ? `
                         <p class="text-xs muted-text">Store electricity, water, gas, trash, and internet account numbers, due days, and monthly estimates.</p>
@@ -473,7 +594,16 @@ function renderUtilitiesDocsTab(utilities, homeDocs, canDelete) {
                                         <p class="font-bold text-sm">${escapeHtml(u.title)} ${u.cost ? `<span class="text-teal-600 dark:text-teal-400">(${formatCurrency(u.cost)}/mo)</span>` : ""}</p>
                                         <p class="text-[11px] muted-text">${escapeHtml(u.vendor || "Provider")}${u.accountNo ? ` • Acct: ${escapeHtml(u.accountNo)}` : ""}${u.dueDate ? ` • Due: ${escapeHtml(formatDateShort(u.dueDate))}` : ""}</p>
                                     </div>
-                                    ${canDelete ? `<button type="button" class="home-del-btn icon-btn p-1 text-rose-500 text-xs" data-home-id="${escapeHtml(u.id)}">✕</button>` : ""}
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button type="button" class="home-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(u.id)}" title="Edit utility">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        ${canDelete ? `
+                                            <button type="button" class="home-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(u.id)}" title="Delete utility">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        ` : ""}
+                                    </div>
                                 </div>
                             `).join("")}
                         </div>
@@ -482,20 +612,26 @@ function renderUtilitiesDocsTab(utilities, homeDocs, canDelete) {
 
                 <!-- Quick Household Supplies -> Shared Shopping List -->
                 <section class="surface-card rounded-3xl p-5 space-y-3">
-                    <h2 class="font-display font-bold text-base">🧴 Add Household Supplies to Shopping List</h2>
+                    <h2 class="font-display font-bold text-base flex items-center gap-2">
+                        ${renderProductIcon("cleaning", { size: "sm" })}
+                        <span>Add Household Supplies to Shopping List</span>
+                    </h2>
                     <p class="text-xs muted-text">Need paper towels, detergent, light bulbs, or air filters? Add them straight to your shared shopping list.</p>
                     <form id="home-quick-supply-form" class="flex gap-2">
-                        <input name="supplyName" required class="app-input flex-1 px-3.5 py-2 rounded-xl text-xs" placeholder="e.g., Dish soap, AA batteries, trash bags...">
-                        <button type="submit" class="btn-primary px-4 rounded-xl text-xs">Add to List</button>
+                        <input name="supplyName" required class="app-input flex-1 px-4 py-2 rounded-full text-xs" placeholder="e.g., Dish soap, AA batteries, trash bags...">
+                        <button type="submit" class="btn-primary px-4 rounded-full text-xs">Add to List</button>
                     </form>
                 </section>
             </div>
 
             <!-- Important Household Documents -->
             <section class="surface-card rounded-3xl p-5 lg:col-span-6 space-y-3">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-display font-bold text-base">📄 Important Household Documents</h2>
-                    <button type="button" id="tab-add-doc-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs">+ Add Document</button>
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="font-display font-bold text-base flex items-center gap-2">
+                        ${renderKawaiiIcon("notes", { size: "sm", animate: false })}
+                        <span>Important Household Documents</span>
+                    </h2>
+                    <button type="button" id="tab-add-doc-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add Document</button>
                 </div>
                 <p class="text-xs muted-text">Keep lease agreements, home insurance policies, HOA rules, Wi-Fi info, and appliance manual links easy to find.</p>
                 ${homeDocs.length === 0 ? `
@@ -505,11 +641,23 @@ function renderUtilitiesDocsTab(utilities, homeDocs, canDelete) {
                         ${homeDocs.map((d) => `
                             <div class="subtle-card p-3.5 flex items-start justify-between gap-2">
                                 <div class="min-w-0">
-                                    <p class="font-bold text-sm">📄 ${escapeHtml(d.title)}</p>
+                                    <p class="font-bold text-sm flex items-center gap-1.5">
+                                        ${renderKawaiiIcon("notes", { size: "xs", animate: false })}
+                                        <span class="truncate">${escapeHtml(d.title)}</span>
+                                    </p>
                                     ${d.notes ? `<p class="text-xs secondary-text mt-1 whitespace-pre-wrap">${escapeHtml(d.notes)}</p>` : ""}
-                                    ${d.url ? `<a href="${escapeHtml(d.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-sky-600 dark:text-sky-400 hover:underline mt-1 inline-block">Open Document Link ↗</a>` : ""}
+                                    ${d.url ? `<a href="${escapeHtml(safeHref(d.url))}" target="_blank" rel="noopener noreferrer" class="text-xs font-bold text-sky-600 dark:text-sky-400 hover:underline mt-1 inline-block">Open Document Link ↗</a>` : ""}
                                 </div>
-                                ${canDelete ? `<button type="button" class="home-del-btn icon-btn p-1 text-rose-500 text-xs" data-home-id="${escapeHtml(d.id)}">🗑️</button>` : ""}
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    <button type="button" class="home-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(d.id)}" title="Edit document">
+                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                    </button>
+                                    ${canDelete ? `
+                                        <button type="button" class="home-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-home-id="${escapeHtml(d.id)}" title="Delete document">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    ` : ""}
+                                </div>
                             </div>
                         `).join("")}
                     </div>
@@ -520,76 +668,112 @@ function renderUtilitiesDocsTab(utilities, homeDocs, canDelete) {
 }
 
 // ============================================================================
-// MODALS FOR CREATING HOME RECORDS
+// ADD & EDIT MODALS FOR ALL 7 HOME RECORD TYPES
 // ============================================================================
 
-function openChoreModal() {
-    openModal("🧹 Add Household Chore / Cleaning Task", `
+function openChoreModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const c = existing || {
+        title: "",
+        room: HOME_ROOMS[0],
+        assignedTo: state.activeProfileId || "all",
+        frequency: "weekly",
+        dueDate: getTodayISO()
+    };
+
+    openModal(isEdit ? "Edit Household Chore" : "Add Household Chore / Cleaning Task", `
         <form id="home-chore-form" class="space-y-3.5">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Vacuum living room, Take out trash, Wash bed sheets">
+            <input name="title" required value="${escapeHtml(c.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Vacuum living room, Take out trash, Wash bed sheets">
             <div class="grid grid-cols-2 gap-3">
-                <select name="room" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("")}
+                <select name="room" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${(c.room || "Whole House") === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
                 </select>
-                <select name="assignedTo" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
+                <select name="assignedTo" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${renderProfileSelectOptions(c.assignedTo || "all", true)}
                 </select>
             </div>
             <div class="grid grid-cols-2 gap-3">
-                <select name="frequency" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${FREQUENCIES.map((f) => `<option value="${f.id}" ${f.id === "weekly" ? "selected" : ""}>${f.label}</option>`).join("")}
+                <select name="frequency" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${FREQUENCIES.map((f) => `<option value="${f.id}" ${(c.frequency || "weekly") === f.id ? "selected" : ""}>${f.label}</option>`).join("")}
                 </select>
-                <input type="date" name="dueDate" value="${getTodayISO()}" class="app-input px-3 py-2 rounded-xl text-xs">
+                <input type="date" name="dueDate" value="${escapeHtml(c.dueDate || getTodayISO())}" class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Chore</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="home-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Chore"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#home-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#home-chore-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "home"), {
+                const payload = {
                     recordType: "chore",
                     title: fd.get("title").trim(),
                     room: fd.get("room"),
                     assignedTo: fd.get("assignedTo") || "all",
                     frequency: fd.get("frequency") || "weekly",
                     dueDate: fd.get("dueDate") || getTodayISO(),
-                    completed: false,
-                    completionCount: 0,
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "home", c.id), payload);
+                    showToast("Chore updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "home"), {
+                        ...payload,
+                        completed: false,
+                        completionCount: 0,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Chore added to household schedule!", "success");
+                }
                 closeModal();
-                showToast("Chore added to household schedule!", "success");
             });
         }
     });
 }
 
-function openMaintenanceModal() {
-    openModal("🔧 Add Home Maintenance / Repair Record", `
+function openMaintenanceModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const m = existing || {
+        title: "",
+        dueDate: getTodayISO(),
+        frequency: "once",
+        vendor: "",
+        cost: "",
+        notes: ""
+    };
+
+    openModal(isEdit ? "Edit Maintenance / Repair Record" : "Add Home Maintenance / Repair Record", `
         <form id="home-maint-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Replace HVAC air filter, Fix kitchen faucet">
+            <input name="title" required value="${escapeHtml(m.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Replace HVAC air filter, Fix kitchen faucet">
             <div class="grid grid-cols-2 gap-3">
-                <input type="date" name="dueDate" value="${getTodayISO()}" class="app-input px-3 py-2 rounded-xl text-xs">
-                <select name="frequency" class="app-input px-3 py-2 rounded-xl text-xs font-semibold">
-                    ${FREQUENCIES.map((f) => `<option value="${f.id}">${f.label}</option>`).join("")}
+                <input type="date" name="dueDate" value="${escapeHtml(m.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
+                <select name="frequency" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${FREQUENCIES.map((f) => `<option value="${f.id}" ${(m.frequency || "once") === f.id ? "selected" : ""}>${f.label}</option>`).join("")}
                 </select>
             </div>
             <div class="grid grid-cols-2 gap-3">
-                <input name="vendor" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Contractor / Vendor / DIY">
-                <input type="number" step="0.01" min="0" name="cost" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Est. or Actual Cost ($)">
+                <input name="vendor" value="${escapeHtml(m.vendor || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Contractor / Vendor / DIY">
+                <input type="number" step="0.01" min="0" name="cost" value="${escapeHtml(String(m.cost || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Est. or Actual Cost ($)">
             </div>
-            <textarea name="notes" rows="2" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Filter size, warranty notes, receipt info..."></textarea>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Record</button>
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Filter size, warranty notes, receipt info...">${escapeHtml(m.notes || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="home-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Record"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#home-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#home-maint-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "home"), {
+                const payload = {
                     recordType: "maintenance",
                     title: fd.get("title").trim(),
                     dueDate: fd.get("dueDate") || "",
@@ -597,82 +781,135 @@ function openMaintenanceModal() {
                     vendor: (fd.get("vendor") || "").trim(),
                     cost: parseFloat(fd.get("cost")) || 0,
                     notes: (fd.get("notes") || "").trim(),
-                    completed: false,
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "home", m.id), payload);
+                    showToast("Maintenance record updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "home"), {
+                        ...payload,
+                        completed: false,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Maintenance record saved!", "success");
+                }
                 closeModal();
-                showToast("Maintenance record saved!", "success");
             });
         }
     });
 }
 
-function openProjectModal() {
-    openModal("🏗️ New Home Improvement Project", `
+function openProjectModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const p = existing || {
+        title: "",
+        room: HOME_ROOMS[0],
+        budget: "",
+        dueDate: "",
+        notes: "",
+        progress: 0
+    };
+
+    openModal(isEdit ? "Edit Home Improvement Project" : "New Home Improvement Project", `
         <form id="home-proj-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Repaint Nursery, Build Backyard Pergola">
+            <input name="title" required value="${escapeHtml(p.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Repaint Nursery, Build Backyard Pergola">
             <div class="grid grid-cols-3 gap-2">
-                <select name="room" class="app-input px-2 py-2 rounded-xl text-xs font-semibold">
-                    ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("")}
+                <select name="room" class="app-input px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                    ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${(p.room || "Home") === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
                 </select>
-                <input type="number" step="1" min="0" name="budget" class="app-input px-2.5 py-2 rounded-xl text-xs" placeholder="Budget ($)">
-                <input type="date" name="dueDate" class="app-input px-2 py-2 rounded-xl text-xs" title="Target Date">
+                <input type="number" step="1" min="0" name="budget" value="${escapeHtml(String(p.budget || ""))}" class="app-input px-2.5 py-2 rounded-2xl text-xs" placeholder="Budget ($)">
+                <input type="date" name="dueDate" value="${escapeHtml(p.dueDate || "")}" class="app-input px-2.5 py-2 rounded-2xl text-xs" title="Target Date">
             </div>
-            <textarea name="notes" rows="2" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Materials, measurements, contractor quotes..."></textarea>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Create Project</button>
+            ${isEdit ? `
+                <div>
+                    <label class="block text-[11px] muted-text mb-1">Progress (%)</label>
+                    <input type="number" min="0" max="100" name="progress" value="${Number(p.progress) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+            ` : ""}
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Materials, measurements, contractor quotes...">${escapeHtml(p.notes || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="home-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Create Project"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#home-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#home-proj-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "home"), {
+                const prog = isEdit ? Math.min(100, Math.max(0, Number(fd.get("progress")) || 0)) : 0;
+                const payload = {
                     recordType: "project",
                     title: fd.get("title").trim(),
                     room: fd.get("room"),
                     budget: parseFloat(fd.get("budget")) || 0,
                     dueDate: fd.get("dueDate") || "",
                     notes: (fd.get("notes") || "").trim(),
-                    progress: 0,
-                    completed: false,
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    progress: prog,
+                    completed: prog >= 100,
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "home", p.id), payload);
+                    showToast("Home project updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "home"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Home project created!", "success");
+                }
                 closeModal();
-                showToast("Home project created!", "success");
             });
         }
     });
 }
 
-function openApplianceModal() {
-    openModal("📦 Register Appliance & Warranty", `
+function openApplianceModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const a = existing || {
+        title: "",
+        brand: "",
+        model: "",
+        serial: "",
+        purchaseDate: "",
+        warrantyExpiry: ""
+    };
+
+    openModal(isEdit ? "Edit Appliance & Warranty" : "Register Appliance & Warranty", `
         <form id="home-app-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Refrigerator, Dishwasher, Central AC">
+            <input name="title" required value="${escapeHtml(a.title || a.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Refrigerator, Dishwasher, Central AC">
             <div class="grid grid-cols-2 gap-2.5">
-                <input name="brand" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Brand (e.g., LG, Bosch)">
-                <input name="model" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Model Number">
+                <input name="brand" value="${escapeHtml(a.brand || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Brand (e.g., LG, Bosch)">
+                <input name="model" value="${escapeHtml(a.model || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Model Number">
             </div>
-            <input name="serial" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Serial Number (optional)">
+            <input name="serial" value="${escapeHtml(a.serial || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Serial Number (optional)">
             <div class="grid grid-cols-2 gap-2.5">
                 <div>
                     <label class="block text-[11px] muted-text mb-1">Purchase Date</label>
-                    <input type="date" name="purchaseDate" class="app-input w-full px-2.5 py-2 rounded-xl text-xs">
+                    <input type="date" name="purchaseDate" value="${escapeHtml(a.purchaseDate || "")}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
                 </div>
                 <div>
                     <label class="block text-[11px] muted-text mb-1">Warranty Expiry</label>
-                    <input type="date" name="warrantyExpiry" class="app-input w-full px-2.5 py-2 rounded-xl text-xs">
+                    <input type="date" name="warrantyExpiry" value="${escapeHtml(a.warrantyExpiry || "")}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
                 </div>
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Appliance</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="home-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Appliance"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#home-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#home-app-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "home"), {
+                const payload = {
                     recordType: "appliance",
                     title: fd.get("title").trim(),
                     brand: (fd.get("brand") || "").trim(),
@@ -680,111 +917,180 @@ function openApplianceModal() {
                     serial: (fd.get("serial") || "").trim(),
                     purchaseDate: fd.get("purchaseDate") || "",
                     warrantyExpiry: fd.get("warrantyExpiry") || "",
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "home", a.id), payload);
+                    showToast("Appliance updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "home"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Appliance & warranty registered!", "success");
+                }
                 closeModal();
-                showToast("Appliance & warranty registered!", "success");
             });
         }
     });
 }
 
-function openInventoryModal() {
-    openModal("🛋️ Add Home Inventory Item", `
+function openInventoryModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const item = existing || {
+        title: "",
+        room: HOME_ROOMS[0],
+        quantity: 1,
+        value: "",
+        notes: ""
+    };
+
+    openModal(isEdit ? "Edit Home Inventory Item" : "Add Home Inventory Item", `
         <form id="home-inv-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="Item name (e.g., 65-inch OLED TV, Dining Table, Cordless Drill)">
+            <input name="title" required value="${escapeHtml(item.title || item.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Item name (e.g., 65-inch OLED TV, Dining Table, Cordless Drill)">
             <div class="grid grid-cols-3 gap-2">
-                <select name="room" class="app-input px-2 py-2 rounded-xl text-xs font-semibold">
-                    ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("")}
+                <select name="room" class="app-input px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                    ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${(item.room || "Whole House") === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
                 </select>
-                <input type="number" name="quantity" min="1" value="1" class="app-input px-2.5 py-2 rounded-xl text-xs" placeholder="Qty">
-                <input type="number" step="1" min="0" name="value" class="app-input px-2.5 py-2 rounded-xl text-xs" placeholder="Est. Value ($)">
+                <input type="number" name="quantity" min="1" value="${escapeHtml(String(item.quantity || 1))}" class="app-input px-2.5 py-2 rounded-2xl text-xs" placeholder="Qty">
+                <input type="number" step="1" min="0" name="value" value="${escapeHtml(String(item.value || ""))}" class="app-input px-2.5 py-2 rounded-2xl text-xs" placeholder="Est. Value ($)">
             </div>
-            <input name="notes" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Condition, receipt location, or serial note...">
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Add to Inventory</button>
+            <input name="notes" value="${escapeHtml(item.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Condition, receipt location, or serial note...">
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="home-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add to Inventory"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#home-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#home-inv-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "home"), {
+                const payload = {
                     recordType: "inventory",
                     title: fd.get("title").trim(),
                     room: fd.get("room"),
                     quantity: Number(fd.get("quantity")) || 1,
                     value: parseFloat(fd.get("value")) || 0,
                     notes: (fd.get("notes") || "").trim(),
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "home", item.id), payload);
+                    showToast("Inventory item updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "home"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Added to Home Inventory!", "success");
+                }
                 closeModal();
-                showToast("Added to Home Inventory!", "success");
             });
         }
     });
 }
 
-function openUtilityModal() {
-    openModal("💡 Add Utility Bill / Provider", `
+function openUtilityModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const u = existing || {
+        title: "",
+        vendor: "",
+        accountNo: "",
+        cost: "",
+        dueDate: ""
+    };
+
+    openModal(isEdit ? "Edit Utility Provider" : "Add Utility Bill / Provider", `
         <form id="home-util-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Electricity, Water, Fiber Internet, Trash">
+            <input name="title" required value="${escapeHtml(u.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Electricity, Water, Fiber Internet, Trash">
             <div class="grid grid-cols-2 gap-2.5">
-                <input name="vendor" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Provider Name">
-                <input name="accountNo" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Account # (optional)">
+                <input name="vendor" value="${escapeHtml(u.vendor || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Provider Name">
+                <input name="accountNo" value="${escapeHtml(u.accountNo || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Account # (optional)">
             </div>
             <div class="grid grid-cols-2 gap-2.5">
-                <input type="number" step="0.01" min="0" name="cost" class="app-input px-3 py-2 rounded-xl text-xs" placeholder="Avg Monthly ($)">
-                <input type="date" name="dueDate" class="app-input px-3 py-2 rounded-xl text-xs" title="Next Due Date">
+                <input type="number" step="0.01" min="0" name="cost" value="${escapeHtml(String(u.cost || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Avg Monthly ($)">
+                <input type="date" name="dueDate" value="${escapeHtml(u.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" title="Next Due Date">
             </div>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Utility</button>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="home-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Utility"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#home-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#home-util-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "home"), {
+                const payload = {
                     recordType: "utility",
                     title: fd.get("title").trim(),
                     vendor: (fd.get("vendor") || "").trim(),
                     accountNo: (fd.get("accountNo") || "").trim(),
                     cost: parseFloat(fd.get("cost")) || 0,
                     dueDate: fd.get("dueDate") || "",
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "home", u.id), payload);
+                    showToast("Utility provider updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "home"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Utility provider saved!", "success");
+                }
                 closeModal();
-                showToast("Utility provider saved!", "success");
             });
         }
     });
 }
 
-function openHomeDocModal() {
-    openModal("📄 Save Household Document Reference", `
+function openHomeDocModal(existing = null) {
+    const isEdit = Boolean(existing);
+    const d = existing || { title: "", url: "", notes: "" };
+
+    openModal(isEdit ? "Edit Household Document" : "Save Household Document Reference", `
         <form id="home-doc-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-xl text-sm" placeholder="e.g., Home Insurance Policy, Lease Agreement, Wi-Fi Details">
-            <input type="url" name="url" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Link to Drive / Cloud PDF (optional)">
-            <textarea name="notes" rows="3" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Key policy numbers, contact info, or storage cabinet location..."></textarea>
-            <button type="submit" class="btn-primary w-full py-2.5 rounded-xl text-sm">Save Document</button>
+            <input name="title" required value="${escapeHtml(d.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Home Insurance Policy, Lease Agreement, Wi-Fi Details">
+            <input type="url" name="url" value="${escapeHtml(d.url || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Link to Drive / Cloud PDF (optional)">
+            <textarea name="notes" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Key policy numbers, contact info, or storage cabinet location...">${escapeHtml(d.notes || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="home-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Document"}</button>
+            </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#home-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#home-doc-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                await addDoc(householdCol(state.householdId, "home"), {
+                const payload = {
                     recordType: "document",
                     title: fd.get("title").trim(),
                     url: (fd.get("url") || "").trim(),
                     notes: (fd.get("notes") || "").trim(),
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
+                    updatedAt: serverTimestamp()
+                };
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "home", d.id), payload);
+                    showToast("Household document updated!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "home"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Household document saved!", "success");
+                }
                 closeModal();
-                showToast("Household document saved!", "success");
             });
         }
     });
@@ -795,16 +1101,15 @@ function openHomeDocModal() {
 // ============================================================================
 
 function bindHomeEvents(container, navigate, allHome, canDelete) {
-    container.querySelector("#home-add-chore-btn")?.addEventListener("click", openChoreModal);
-    container.querySelector("#home-add-maint-btn")?.addEventListener("click", openMaintenanceModal);
-    container.querySelector("#tab-add-maint-btn")?.addEventListener("click", openMaintenanceModal);
-    container.querySelector("#tab-add-project-btn")?.addEventListener("click", openProjectModal);
-    container.querySelector("#tab-add-appliance-btn")?.addEventListener("click", openApplianceModal);
-    container.querySelector("#tab-add-inv-btn")?.addEventListener("click", openInventoryModal);
-    container.querySelector("#tab-add-utility-btn")?.addEventListener("click", openUtilityModal);
-    container.querySelector("#tab-add-doc-btn")?.addEventListener("click", openHomeDocModal);
+    container.querySelector("#home-add-chore-btn")?.addEventListener("click", () => openChoreModal(null));
+    container.querySelector("#home-add-maint-btn")?.addEventListener("click", () => openMaintenanceModal(null));
+    container.querySelector("#tab-add-maint-btn")?.addEventListener("click", () => openMaintenanceModal(null));
+    container.querySelector("#tab-add-project-btn")?.addEventListener("click", () => openProjectModal(null));
+    container.querySelector("#tab-add-appliance-btn")?.addEventListener("click", () => openApplianceModal(null));
+    container.querySelector("#tab-add-inv-btn")?.addEventListener("click", () => openInventoryModal(null));
+    container.querySelector("#tab-add-utility-btn")?.addEventListener("click", () => openUtilityModal(null));
+    container.querySelector("#tab-add-doc-btn")?.addEventListener("click", () => openHomeDocModal(null));
 
-    // Subtabs
     container.querySelectorAll("[data-home-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeHomeTab = btn.dataset.homeTab;
@@ -812,7 +1117,6 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         });
     });
 
-    // Filters
     container.querySelector("#chore-person-filter")?.addEventListener("change", (e) => {
         choreAssigneeFilter = e.target.value;
         renderHomeManager(container, navigate);
@@ -893,24 +1197,49 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
                 progress: val,
                 completed: val >= 100
             });
-            if (val >= 100) showToast("Home project completed! 🎉", "success");
+            if (val >= 100) showToast("Home project completed!", "success");
         });
     });
 
-    // Quick household supply -> shared shopping list
+    // Quick household supply -> shared shopping list (with Kawaii product icon)
     container.querySelector("#home-quick-supply-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = new FormData(e.target).get("supplyName").trim();
         if (!name) return;
-        const added = await syncLowStockToGrocery({ name, category: "Household" });
+        const added = await syncLowStockToGrocery({
+            name,
+            category: "Household",
+            productIcon: guessProductIcon(name, "Household")
+        });
         e.target.reset();
         showToast(added ? `Added "${name}" to Shared Shopping List!` : `"${name}" is already on your shopping list.`, "success");
     });
 
-    // Delete item
+    // Edit any home item
+    container.querySelectorAll(".home-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = allHome.find((h) => h.id === btn.dataset.homeId);
+            if (!item) return;
+            if (item.recordType === "chore") openChoreModal(item);
+            else if (item.recordType === "maintenance") openMaintenanceModal(item);
+            else if (item.recordType === "project") openProjectModal(item);
+            else if (item.recordType === "appliance") openApplianceModal(item);
+            else if (item.recordType === "inventory") openInventoryModal(item);
+            else if (item.recordType === "utility") openUtilityModal(item);
+            else if (item.recordType === "document") openHomeDocModal(item);
+        });
+    });
+
+    // Cute Yes/No Delete for any home item
     if (canDelete) {
         container.querySelectorAll(".home-del-btn").forEach((btn) => {
             btn.addEventListener("click", async () => {
+                const item = allHome.find((h) => h.id === btn.dataset.homeId);
+                const ok = await confirmDeleteModal({
+                    title: "Delete home record?",
+                    itemName: item?.title || item?.name || "Home item"
+                });
+                if (!ok || !state.householdId) return;
                 await deleteDoc(householdDocRef(state.householdId, "home", btn.dataset.homeId));
                 showToast("Removed item.", "info");
             });

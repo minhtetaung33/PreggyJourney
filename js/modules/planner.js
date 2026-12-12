@@ -1,7 +1,7 @@
 // ============================================================================
-// LumaLife — Daily Planner, Smart Schedule, Calendar & Reminders Manager
+// NestKnot — Daily Planner, Smart Schedule, Calendar & Reminders Manager
 // Exports: renderMyDay(container, navigate), renderCalendar(container, navigate)
-// Upgraded: Structured Appointments • Post-Visit Wrap-Up • Chibi Avatars
+// Kawaii Icons • Cute Yes/No Delete • Edit Everything • Structured Appointments
 // ============================================================================
 
 import {
@@ -41,13 +41,15 @@ import {
 import {
     openModal,
     closeModal,
+    confirmDeleteModal,
     renderProfileSelectOptions,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
 
 import {
-    renderAnimatedAvatar
+    renderAnimatedAvatar,
+    renderKawaiiIcon
 } from "../avatars.js";
 
 import {
@@ -83,8 +85,43 @@ function getCategoryMeta(catId) {
     return TASK_CATEGORIES.find((c) => c.id === catId) || { id: catId || "Personal", icon: "✨", color: "#8b5cf6" };
 }
 
+function getCategoryKawaiiIcon(catId) {
+    const map = {
+        Personal:    "sparkles",
+        Work:        "school-work",
+        School:      "school-work",
+        Health:      "health",
+        Medication:  "health",
+        Appointment: "appointment",
+        Family:      "people",
+        Home:        "household",
+        Errands:     "meals",
+        Finance:     "money",
+        Fitness:     "goals"
+    };
+    return map[catId] || "sparkles";
+}
+
 function getReminderMeta(typeId) {
     return REMINDER_TYPES.find((r) => r.id === typeId) || { id: "family_event", label: "Reminder", icon: "🔔", leadDays: 14 };
+}
+
+function getReminderKawaiiIcon(typeId) {
+    const map = {
+        birthday:     "people",
+        anniversary:  "health",
+        bill:         "money",
+        rent:         "home",
+        subscription: "money",
+        insurance:    "family",
+        passport:     "calendar",
+        license:      "calendar",
+        vehicle:      "household",
+        warranty:     "household",
+        medical:      "appointment",
+        family_event: "family"
+    };
+    return map[typeId] || "bell";
 }
 
 function shiftISO(isoStr, deltaDays) {
@@ -134,7 +171,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const totalCount = dayTasksAll.length;
     const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-    // Apply category, priority, and completed filters
     const visibleDayTasks = dayTasksAll.filter((t) => {
         if (!myDayShowCompleted && t.completed) return false;
         if (myDayCategoryFilter !== "all" && (t.category || "Personal") !== myDayCategoryFilter) return false;
@@ -150,7 +186,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
         .filter((t) => !t.time || !t.time.includes(":"))
         .sort((a, b) => Number(a.completed) - Number(b.completed));
 
-    // Also pull today's meals as helpful visual context
     const mealWeekId = getWeekId(new Date(myDayDateISO + "T00:00:00"));
     const mealDayKey = getDayKey(new Date(myDayDateISO + "T00:00:00"));
     const mealPlan = state.mealPlans[mealWeekId] || {};
@@ -160,7 +195,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
         { label: "Dinner",    val: mealPlan.dinner?.[mealDayKey] }
     ].filter((m) => m.val);
 
-    // Date label
     const dateObj = new Date(myDayDateISO + "T00:00:00");
     const displayDate = dateObj.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     const boxAnim = animate ? "stagger-box" : "";
@@ -170,10 +204,15 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
 
             <!-- HEADER BANNER -->
             <section class="module-banner surface-card gaze-target ${boxAnim} flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(249,115,22,0.13), rgba(245,158,11,0.10));">
-                <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400">Daily Planner &amp; Smart Schedule</p>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">☀️ My Day</h1>
-                    <p class="text-sm muted-text mt-1">${escapeHtml(displayDate)} ${myDayDateISO === todayISO ? `<span class="ml-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full app-pill">Today</span>` : ""}</p>
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderKawaiiIcon("my-day", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400">Daily Planner &amp; Smart Schedule</p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">My Day</h1>
+                        <p class="text-sm muted-text mt-0.5">${escapeHtml(displayDate)} ${myDayDateISO === todayISO ? `<span class="ml-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full app-pill">Today</span>` : ""}</p>
+                    </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
@@ -183,8 +222,9 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                         <button type="button" id="myday-today-btn" class="btn-secondary px-2.5 py-1 rounded-full text-xs font-bold">Today</button>
                         <button type="button" id="myday-next-btn" class="icon-btn w-8 h-8 rounded-full font-bold" title="Next Day">›</button>
                     </div>
-                    <button type="button" id="myday-add-appt-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                        🩺 + Appointment
+                    <button type="button" id="myday-add-appt-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                        ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
+                        <span>+ Appointment</span>
                     </button>
                     <button type="button" id="myday-add-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + Add Activity
@@ -205,24 +245,33 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                 </div>
 
                 <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-5 flex items-center justify-between gap-3" style="--stagger-i: 2;">
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">🥗 Meals Planned</p>
-                        <p class="text-xs font-semibold truncate mt-0.5">
-                            ${dayMeals.length > 0
-                                ? dayMeals.map((m) => `${m.label}: ${escapeHtml(m.val)}`).join(" • ")
-                                : "No meals scheduled for this day"
-                            }
-                        </p>
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        ${renderKawaiiIcon("meals", { size: "md", animate: false })}
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Meals Planned</p>
+                            <p class="text-xs font-semibold truncate mt-0.5">
+                                ${dayMeals.length > 0
+                                    ? dayMeals.map((m) => `${m.label}: ${escapeHtml(m.val)}`).join(" • ")
+                                    : "No meals scheduled for this day"
+                                }
+                            </p>
+                        </div>
                     </div>
-                    <button type="button" id="myday-jump-calendar" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold flex-shrink-0">🗓️ Calendar</button>
+                    <button type="button" id="myday-jump-calendar" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 flex-shrink-0">
+                        ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
+                        <span>Calendar</span>
+                    </button>
                 </div>
             </section>
 
-            <!-- OVERDUE ALERT BAR (Rule-Based Escalation) -->
+            <!-- OVERDUE ALERT BAR -->
             ${overdueTasks.length > 0 ? `
                 <section class="surface-card ${boxAnim} rounded-2xl p-4 border-l-4 border-rose-500 space-y-2.5" style="--stagger-i: 3;">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <p class="text-xs font-extrabold uppercase tracking-wider text-rose-500">⚠️ Overdue Tasks (${overdueTasks.length})</p>
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-rose-500 flex items-center gap-1.5">
+                            ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
+                            <span>Overdue Tasks (${overdueTasks.length})</span>
+                        </p>
                         <button type="button" id="reschedule-all-overdue-btn" class="btn-secondary px-3 py-1 rounded-full text-xs font-bold">Move All to Today</button>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -237,9 +286,12 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                 <!-- LEFT: DRAG-AND-DROP HOURLY TIMELINE -->
                 <section class="surface-card ${boxAnim} rounded-3xl p-4 sm:p-5 xl:col-span-7 space-y-3" style="--stagger-i: 4;">
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b app-border">
-                        <div>
-                            <h2 class="font-display font-bold text-lg">🕒 Hourly Visual Timeline</h2>
-                            <p class="text-xs muted-text">Drag any activity onto an hour slot to reschedule, or click an empty hour to add.</p>
+                        <div class="flex items-center gap-2.5">
+                            ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                            <div>
+                                <h2 class="font-display font-bold text-lg">Hourly Visual Timeline</h2>
+                                <p class="text-xs muted-text">Drag any activity onto an hour slot to reschedule, or click an empty hour to add.</p>
+                            </div>
                         </div>
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${scheduledTasks.length} timed</span>
                     </div>
@@ -276,7 +328,10 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                 <!-- RIGHT: ANYTIME TASKS, SUBTASKS & FILTERS -->
                 <aside class="surface-card ${boxAnim} rounded-3xl p-4 sm:p-5 xl:col-span-5 space-y-4" style="--stagger-i: 5;">
                     <div class="flex items-center justify-between gap-2">
-                        <h2 class="font-display font-bold text-lg">✅ Tasks &amp; Routines</h2>
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                            <span>Tasks &amp; Routines</span>
+                        </h2>
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${unscheduledTasks.length} unscheduled</span>
                     </div>
 
@@ -288,9 +343,9 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                         </select>
                         <select id="myday-prio-filter" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
                             <option value="all" ${myDayPriorityFilter === "all" ? "selected" : ""}>All Priorities</option>
-                            <option value="high" ${myDayPriorityFilter === "high" ? "selected" : ""}>🔴 High Priority</option>
-                            <option value="medium" ${myDayPriorityFilter === "medium" ? "selected" : ""}>🟡 Medium Priority</option>
-                            <option value="low" ${myDayPriorityFilter === "low" ? "selected" : ""}>🔵 Low Priority</option>
+                            <option value="high" ${myDayPriorityFilter === "high" ? "selected" : ""}>High Priority</option>
+                            <option value="medium" ${myDayPriorityFilter === "medium" ? "selected" : ""}>Medium Priority</option>
+                            <option value="low" ${myDayPriorityFilter === "low" ? "selected" : ""}>Low Priority</option>
                         </select>
                     </div>
 
@@ -303,7 +358,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     <div id="unscheduled-dropzone" class="space-y-2.5 min-h-[140px] p-2 rounded-2xl border border-dashed app-border">
                         ${unscheduledTasks.length === 0 ? `
                             <div class="text-center py-8 px-3">
-                                <p class="text-2xl mb-1">✨</p>
+                                <div class="mb-2 flex justify-center">${renderKawaiiIcon("sparkles", { size: "lg" })}</div>
                                 <p class="text-xs font-semibold">No anytime tasks for this filter</p>
                                 <p class="text-[11px] muted-text mt-0.5">Add a task or drag a timed event here to make it anytime.</p>
                             </div>
@@ -322,6 +377,7 @@ function renderTimelineEventCard(task) {
     const prio = PRIORITY_META[task.priority || "medium"] || PRIORITY_META.medium;
     const person = getProfileById(task.profileId);
     const isAppt = isAppointmentTask(task);
+    const kwIcon = isAppt ? "appointment" : getCategoryKawaiiIcon(task.category);
 
     return `
         <div
@@ -337,19 +393,26 @@ function renderTimelineEventCard(task) {
                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.label}</span>
                     ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
                 </div>
-                <p class="text-sm font-bold mt-0.5 break-words ${task.completed ? "line-through" : ""}">${cat.icon} ${escapeHtml(task.title || task.text)}</p>
+                <p class="text-sm font-bold mt-0.5 break-words flex items-center gap-1.5 ${task.completed ? "line-through" : ""}">
+                    ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
+                    <span>${escapeHtml(task.title || task.text)}</span>
+                </p>
                 <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
                     <span>${escapeHtml(task.category || "Personal")}</span>
                     ${person ? `<span>•</span>${renderMiniPersonPill(person)}` : ""}
-                    ${(!isAppt && task.location) ? `<span>• 📍 ${escapeHtml(task.location)}</span>` : ""}
+                    ${(!isAppt && task.location) ? `<span>• ${escapeHtml(task.location)}</span>` : ""}
                 </div>
                 ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: false, showWrapUpBtn: true }) : ""}
                 ${task.notes ? `<p class="text-[11px] muted-text mt-1.5 whitespace-pre-wrap">${escapeHtml(task.notes)}</p>` : ""}
                 ${renderSubtasksMini(task)}
             </div>
             <div class="flex items-center gap-1 flex-shrink-0">
-                <button type="button" class="edit-task-btn icon-btn p-1 rounded-lg text-xs" data-task-id="${escapeHtml(task.id)}" title="Edit">✏️</button>
-                <button type="button" class="del-task-btn icon-btn p-1 rounded-lg text-xs text-rose-500" data-task-id="${escapeHtml(task.id)}" title="Delete">✕</button>
+                <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
+                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                </button>
+                <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
+                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                </button>
             </div>
         </div>
     `;
@@ -360,6 +423,7 @@ function renderFullTaskCard(task) {
     const prio = PRIORITY_META[task.priority || "medium"] || PRIORITY_META.medium;
     const person = getProfileById(task.profileId);
     const isAppt = isAppointmentTask(task);
+    const kwIcon = isAppt ? "appointment" : getCategoryKawaiiIcon(task.category);
 
     return `
         <div
@@ -370,7 +434,10 @@ function renderFullTaskCard(task) {
         >
             <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
             <div class="flex-1 min-w-0">
-                <p class="text-sm font-bold break-words ${task.completed ? "line-through" : ""}">${cat.icon} ${escapeHtml(task.title || task.text)}</p>
+                <p class="text-sm font-bold break-words flex items-center gap-1.5 ${task.completed ? "line-through" : ""}">
+                    ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
+                    <span>${escapeHtml(task.title || task.text)}</span>
+                </p>
                 <div class="flex flex-wrap items-center gap-1.5 mt-1">
                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.label}</span>
                     ${person ? `<span class="inline-flex items-center gap-1 text-[10px] font-semibold pl-0.5 pr-2 py-0.5 rounded-full bg-white/60 dark:bg-black/20">${renderMiniPersonPill(person)}</span>` : ""}
@@ -381,27 +448,41 @@ function renderFullTaskCard(task) {
                 ${renderSubtasksMini(task)}
             </div>
             <div class="flex items-center gap-1 flex-shrink-0">
-                <button type="button" class="edit-task-btn icon-btn p-1 rounded-lg text-xs" data-task-id="${escapeHtml(task.id)}" title="Edit">✏️</button>
-                <button type="button" class="del-task-btn icon-btn p-1 rounded-lg text-xs text-rose-500" data-task-id="${escapeHtml(task.id)}" title="Delete">✕</button>
+                <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
+                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                </button>
+                <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
+                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                </button>
             </div>
         </div>
     `;
 }
 
 function renderCompactTaskCard(task, isOverdue = false) {
-    const cat = getCategoryMeta(task.category);
     const isAppt = isAppointmentTask(task);
+    const kwIcon = isAppt ? "appointment" : getCategoryKawaiiIcon(task.category);
     return `
         <div class="p-3 rounded-2xl bg-white/70 dark:bg-black/20 border app-border flex items-start justify-between gap-2">
             <div class="flex items-start gap-2.5 min-w-0 flex-1">
                 <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
                 <div class="min-w-0 flex-1">
-                    <p class="text-xs font-bold break-words">${cat.icon} ${escapeHtml(task.title || task.text)}</p>
+                    <p class="text-xs font-bold break-words flex items-center gap-1.5">
+                        ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
+                        <span>${escapeHtml(task.title || task.text)}</span>
+                    </p>
                     <p class="text-[10px] ${isOverdue ? "text-rose-500 font-semibold" : "muted-text"}">${escapeHtml(formatDateShort(task.date))}${task.time ? ` • ${escapeHtml(formatTime12h(task.time))}` : ""}</p>
                     ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: true, showWrapUpBtn: true }) : ""}
                 </div>
             </div>
-            <button type="button" class="edit-task-btn icon-btn p-1 rounded-lg text-xs flex-shrink-0" data-task-id="${escapeHtml(task.id)}">✏️</button>
+            <div class="flex items-center gap-1 flex-shrink-0">
+                <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
+                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                </button>
+                <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
+                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                </button>
+            </div>
         </div>
     `;
 }
@@ -457,7 +538,6 @@ function bindMyDayEvents(container, navigate) {
         renderMyDay(container, navigate, { animate: false });
     });
 
-    // Move all overdue tasks to today
     container.querySelector("#reschedule-all-overdue-btn")?.addEventListener("click", async () => {
         const overdue = getOverdueTasks(state.activeProfileId);
         const today = getTodayISO();
@@ -467,14 +547,12 @@ function bindMyDayEvents(container, navigate) {
         showToast(`Moved ${overdue.length} overdue task(s) to today!`, "success");
     });
 
-    // Click empty hour slot to create task at that hour
     container.querySelectorAll("[data-click-hour]").forEach((btn) => {
         btn.addEventListener("click", () => {
             openTaskEditorModal(null, { date: myDayDateISO, time: btn.dataset.clickHour });
         });
     });
 
-    // Drag & Drop handlers for tasks and hourly slots
     let draggedTaskId = null;
 
     container.querySelectorAll("[data-task-card]").forEach((card) => {
@@ -548,17 +626,24 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
 
             <!-- HEADER BANNER -->
             <section class="module-banner surface-card gaze-target ${boxAnim} flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(14,165,233,0.13), rgba(99,102,241,0.10));">
-                <div>
-                    <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Personal &amp; Family Schedule + Important Dates</p>
-                    <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">🗓️ Calendar &amp; Reminders</h1>
-                    <p class="text-sm muted-text mt-1">View monthly, weekly, and daily plans alongside appointments, birthdays, bills, renewals, and family milestones.</p>
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderKawaiiIcon("calendar", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Personal &amp; Family Schedule + Important Dates</p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Reminders</h1>
+                        <p class="text-sm muted-text mt-0.5">View monthly, weekly, and daily plans alongside appointments, birthdays, bills, renewals, and family milestones.</p>
+                    </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" id="cal-add-reminder-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                        + Reminder
+                    <button type="button" id="cal-add-reminder-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                        ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
+                        <span>+ Reminder</span>
                     </button>
-                    <button type="button" id="cal-add-appt-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                        🩺 + Appointment
+                    <button type="button" id="cal-add-appt-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                        ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
+                        <span>+ Appointment</span>
                     </button>
                     <button type="button" id="cal-add-task-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + Event / Task
@@ -569,10 +654,22 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
             <!-- VIEW MODE SUBTABS -->
             <div class="flex flex-wrap items-center justify-between gap-3 ${boxAnim}" style="--stagger-i: 1;">
                 <div class="subtab-bar">
-                    <button type="button" data-cal-mode="month" class="subtab-btn ${calendarMode === "month" ? "active" : ""}">📅 Month</button>
-                    <button type="button" data-cal-mode="week" class="subtab-btn ${calendarMode === "week" ? "active" : ""}">📆 Week (Drag &amp; Drop)</button>
-                    <button type="button" data-cal-mode="day" class="subtab-btn ${calendarMode === "day" ? "active" : ""}">☀️ Day Agenda</button>
-                    <button type="button" data-cal-mode="reminders" class="subtab-btn ${calendarMode === "reminders" ? "active" : ""}">🔔 Reminders &amp; Expirations (${state.reminders.length})</button>
+                    <button type="button" data-cal-mode="month" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "month" ? "active" : ""}">
+                        ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
+                        <span>Month</span>
+                    </button>
+                    <button type="button" data-cal-mode="week" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "week" ? "active" : ""}">
+                        ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
+                        <span>Week (Drag &amp; Drop)</span>
+                    </button>
+                    <button type="button" data-cal-mode="day" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "day" ? "active" : ""}">
+                        ${renderKawaiiIcon("my-day", { size: "xs", animate: false })}
+                        <span>Day Agenda</span>
+                    </button>
+                    <button type="button" data-cal-mode="reminders" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "reminders" ? "active" : ""}">
+                        ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
+                        <span>Reminders &amp; Expirations (${state.reminders.length})</span>
+                    </button>
                 </div>
             </div>
 
@@ -593,9 +690,6 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
     bindCalendarEvents(container, navigate);
 }
 
-/**
- * Collects all unified events (tasks, appointments, reminders, birthdays, school due dates) keyed by YYYY-MM-DD.
- */
 function buildCalendarEventsMap(yearForAnnual) {
     const map = {};
     const add = (iso, entry) => {
@@ -617,7 +711,7 @@ function buildCalendarEventsMap(yearForAnnual) {
             title: t.title || t.text,
             time: t.time || "",
             color: cat.color,
-            icon: isAppt ? "🩺" : cat.icon,
+            kwIcon: isAppt ? "appointment" : getCategoryKawaiiIcon(t.category),
             completed: !!t.completed,
             raw: t
         });
@@ -625,7 +719,6 @@ function buildCalendarEventsMap(yearForAnnual) {
 
     filterByActiveProfile(state.reminders).forEach((r) => {
         if (!r.date) return;
-        const meta = getReminderMeta(r.type);
         const dateToPlace = r.recurring === "yearly"
             ? `${yearForAnnual}-${r.date.slice(5, 10)}`
             : r.date;
@@ -635,7 +728,7 @@ function buildCalendarEventsMap(yearForAnnual) {
             title: r.title,
             time: r.time || "",
             color: "#ec4899",
-            icon: meta.icon,
+            kwIcon: getReminderKawaiiIcon(r.type),
             completed: !!r.completed,
             raw: r
         });
@@ -650,7 +743,7 @@ function buildCalendarEventsMap(yearForAnnual) {
             title: `${p.name}'s Birthday`,
             time: "",
             color: "#f59e0b",
-            icon: "🎂",
+            kwIcon: "people",
             completed: false
         });
     });
@@ -663,7 +756,7 @@ function buildCalendarEventsMap(yearForAnnual) {
             title: `${s.subject ? s.subject + ": " : ""}${s.title}`,
             time: "",
             color: "#2563eb",
-            icon: s.kind === "exam" ? "📝" : "📚",
+            kwIcon: "school-work",
             completed: !!s.completed
         });
     });
@@ -702,7 +795,7 @@ function renderMonthCalendarView() {
                 <div class="mt-1.5 space-y-1 overflow-hidden">
                     ${items.slice(0, 2).map((ev) => `
                         <div class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-black/25 ${ev.completed ? "line-through opacity-55" : ""}" style="border-left: 3px solid ${ev.color};">
-                            ${escapeHtml(ev.icon)} ${escapeHtml(ev.title)}
+                            ${escapeHtml(ev.title)}
                         </div>
                     `).join("")}
                     ${items.length > 2 ? `
@@ -738,7 +831,7 @@ function renderMonthCalendarView() {
                 </div>
             </div>
 
-            <!-- Selected Day Inspector (With Rich Appointment Cards & Wrap-Up) -->
+            <!-- Selected Day Inspector -->
             <aside class="surface-card rounded-3xl p-5 xl:col-span-4 space-y-4">
                 <div class="flex items-center justify-between">
                     <div>
@@ -757,13 +850,30 @@ function renderMonthCalendarView() {
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="flex items-start gap-2 min-w-0 flex-1">
                                         ${ev.kind === "task" ? `<input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>` : ""}
+                                        <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}</span>
                                         <div class="min-w-0 flex-1">
-                                            <p class="text-sm font-bold break-words ${ev.completed ? "line-through opacity-60" : ""}">${escapeHtml(ev.icon)} ${escapeHtml(ev.title)}</p>
+                                            <p class="text-sm font-bold break-words ${ev.completed ? "line-through opacity-60" : ""}">${escapeHtml(ev.title)}</p>
                                             <p class="text-[11px] muted-text capitalize">${escapeHtml(ev.isAppointment ? "Appointment" : ev.kind)}${ev.time ? ` • ${escapeHtml(formatTime12h(ev.time))}` : ""}</p>
                                         </div>
                                     </div>
-                                    ${ev.kind === "task" ? `<button type="button" class="edit-task-btn icon-btn p-1 rounded-lg text-xs flex-shrink-0" data-task-id="${escapeHtml(ev.id)}">✏️</button>` : ""}
-                                    ${ev.kind === "reminder" ? `<button type="button" class="edit-rem-btn icon-btn p-1 rounded-lg text-xs flex-shrink-0" data-rem-id="${escapeHtml(ev.id)}">✏️</button>` : ""}
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        ${ev.kind === "task" ? `
+                                            <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Edit">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Delete">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        ` : ""}
+                                        ${ev.kind === "reminder" ? `
+                                            <button type="button" class="edit-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" class="del-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Delete">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        ` : ""}
+                                    </div>
                                 </div>
                                 ${ev.kind === "task" && ev.isAppointment ? renderAppointmentDetailsSnippet(ev.raw, { compact: true, showWrapUpBtn: true }) : ""}
                             </div>
@@ -803,7 +913,7 @@ function renderWeekCalendarView() {
                 <button type="button" id="cal-prev-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev Week</button>
                 <div class="text-center">
                     <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
-                    <p class="text-[11px] muted-text">Drag any task card across days to reschedule immediately</p>
+                    <p class="text-[11px] muted-text">Drag any task card across days to reschedule, or tap Edit / Delete</p>
                 </div>
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
@@ -825,7 +935,21 @@ function renderWeekCalendarView() {
                                         class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}"
                                         style="border-left: 3px solid ${ev.color};"
                                     >
-                                        <p class="font-bold break-words">${escapeHtml(ev.icon)} ${escapeHtml(ev.title)}</p>
+                                        <div class="flex items-start justify-between gap-1">
+                                            <p class="font-bold break-words flex items-start gap-1 min-w-0">
+                                                ${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
+                                                <span class="truncate">${escapeHtml(ev.title)}</span>
+                                            </p>
+                                            ${ev.kind === "task" ? `
+                                                <button type="button" class="edit-task-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" title="Edit">
+                                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                </button>
+                                            ` : ev.kind === "reminder" ? `
+                                                <button type="button" class="edit-rem-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
+                                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                </button>
+                                            ` : ""}
+                                        </div>
                                         ${ev.isAppointment && ev.apptType ? `<p class="text-[10px] font-bold muted-text truncate mt-0.5">${escapeHtml(ev.apptType)}</p>` : ""}
                                         ${ev.time ? `<p class="text-[10px] muted-text mt-0.5">${escapeHtml(formatTime12h(ev.time))}</p>` : ""}
                                     </div>
@@ -864,15 +988,31 @@ function renderDayAgendaView() {
                             <div class="flex items-start justify-between gap-3">
                                 <div class="flex items-start gap-3 min-w-0 flex-1">
                                     ${ev.kind === "task" ? `<input type="checkbox" class="app-checkbox mt-1 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>` : ""}
-                                    <span class="text-xl flex-shrink-0">${escapeHtml(ev.icon)}</span>
+                                    <span class="flex-shrink-0 mt-0.5">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
                                     <div class="min-w-0 flex-1">
                                         <p class="font-bold text-sm break-words ${ev.completed ? "line-through opacity-60" : ""}">${escapeHtml(ev.title)}</p>
                                         <p class="text-xs muted-text capitalize">${escapeHtml(ev.isAppointment ? "Appointment" : ev.kind)}${ev.time ? ` • ${escapeHtml(formatTime12h(ev.time))}` : ""}</p>
                                         ${ev.kind === "task" && ev.isAppointment ? renderAppointmentDetailsSnippet(ev.raw, { compact: false, showWrapUpBtn: true }) : ""}
                                     </div>
                                 </div>
-                                ${ev.kind === "task" ? `<button type="button" class="edit-task-btn btn-secondary px-3 py-1.5 rounded-full text-xs font-bold flex-shrink-0" data-task-id="${escapeHtml(ev.id)}">Edit</button>` : ""}
-                                ${ev.kind === "reminder" ? `<button type="button" class="edit-rem-btn btn-secondary px-3 py-1.5 rounded-full text-xs font-bold flex-shrink-0" data-rem-id="${escapeHtml(ev.id)}">Edit</button>` : ""}
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    ${ev.kind === "task" ? `
+                                        <button type="button" class="edit-task-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Edit">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="del-task-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Delete">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    ` : ""}
+                                    ${ev.kind === "reminder" ? `
+                                        <button type="button" class="edit-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="del-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Delete">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    ` : ""}
+                                </div>
                             </div>
                         </div>
                     `).join("")}
@@ -891,7 +1031,6 @@ function renderRemindersManagerView() {
         })
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999));
 
-    // Auto-derived family birthdays for centralized visibility (with animated Chibi avatars)
     const autoBirthdays = state.profiles
         .filter((p) => p.dob)
         .map((p) => {
@@ -907,7 +1046,10 @@ function renderRemindersManagerView() {
                 <div class="flex flex-wrap gap-1.5">
                     <button type="button" data-rem-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${reminderTypeFilter === "all" ? "app-pill" : "btn-secondary"}">All (${state.reminders.length})</button>
                     ${REMINDER_TYPES.slice(0, 8).map((rt) => `
-                        <button type="button" data-rem-filter="${rt.id}" class="px-3 py-1.5 rounded-full text-xs font-semibold ${reminderTypeFilter === rt.id ? "app-pill" : "btn-secondary"}">${rt.icon} ${escapeHtml(rt.label.split(" / ")[0])}</button>
+                        <button type="button" data-rem-filter="${rt.id}" class="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 ${reminderTypeFilter === rt.id ? "app-pill" : "btn-secondary"}">
+                            ${renderKawaiiIcon(getReminderKawaiiIcon(rt.id), { size: "xs", animate: false })}
+                            <span>${escapeHtml(rt.label.split(" / ")[0])}</span>
+                        </button>
                     `).join("")}
                 </div>
                 <select id="rem-filter-select" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
@@ -919,7 +1061,10 @@ function renderRemindersManagerView() {
             <!-- Auto-Synced Profile Birthdays -->
             ${autoBirthdays.length > 0 && (reminderTypeFilter === "all" || reminderTypeFilter === "birthday") ? `
                 <div class="surface-card rounded-3xl p-4 space-y-2.5">
-                    <p class="text-xs font-extrabold uppercase tracking-wider muted-text">🎂 Family Birthdays (Auto-Synced from People Profiles)</p>
+                    <p class="text-xs font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
+                        ${renderKawaiiIcon("people", { size: "xs", animate: false })}
+                        <span>Family Birthdays (Auto-Synced from People Profiles)</span>
+                    </p>
                     <div class="flex flex-wrap gap-2">
                         ${autoBirthdays.map((b) => `
                             <div class="subtle-card pl-1.5 pr-3 py-1.5 rounded-full flex items-center gap-2 text-xs">
@@ -936,7 +1081,7 @@ function renderRemindersManagerView() {
             <!-- Reminders Grid -->
             ${reminders.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="text-4xl">🔔</div>
+                    <div class="mb-1 flex justify-center">${renderKawaiiIcon("bell", { size: "xl" })}</div>
                     <h3 class="font-display font-bold text-lg">No reminders in this category</h3>
                     <p class="text-xs muted-text">Track birthdays, anniversaries, bills, rent, insurance renewals, passports, driver's licenses, vehicle registration, and warranties.</p>
                 </div>
@@ -950,8 +1095,9 @@ function renderRemindersManagerView() {
                             <div class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${r.completed ? "opacity-55" : ""}">
                                 <div>
                                     <div class="flex items-start justify-between gap-2">
-                                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${urgent ? "bg-rose-500/15 text-rose-600 dark:text-rose-300" : "app-pill"}">
-                                            ${meta.icon} ${escapeHtml(meta.label)}
+                                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${urgent ? "bg-rose-500/15 text-rose-600 dark:text-rose-300" : "app-pill"}">
+                                            ${renderKawaiiIcon(getReminderKawaiiIcon(r.type), { size: "xs", animate: false })}
+                                            <span>${escapeHtml(meta.label)}</span>
                                         </span>
                                         <span class="text-xs font-extrabold ${urgent ? "text-rose-500" : "muted-text"}">
                                             ${r.completed ? "Done ✓" : (r.daysLeft === 0 ? "TODAY!" : r.daysLeft < 0 ? `${Math.abs(r.daysLeft)}d ago` : `In ${r.daysLeft}d`)}
@@ -959,8 +1105,8 @@ function renderRemindersManagerView() {
                                     </div>
                                     <h3 class="font-display font-bold text-base mt-2 ${r.completed ? "line-through" : ""}">${escapeHtml(r.title)}</h3>
                                     <p class="text-xs muted-text mt-1">
-                                        📅 ${escapeHtml(formatDateShort(r.effectiveDate))}
-                                        ${r.time ? ` • ⏰ ${escapeHtml(formatTime12h(r.time))}` : ""}
+                                        ${escapeHtml(formatDateShort(r.effectiveDate))}
+                                        ${r.time ? ` • ${escapeHtml(formatTime12h(r.time))}` : ""}
                                         ${r.recurring && r.recurring !== "once" ? ` • 🔁 ${escapeHtml(r.recurring)}` : ""}
                                     </p>
                                     <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-1">
@@ -974,8 +1120,12 @@ function renderRemindersManagerView() {
                                         ${r.completed ? "Reopen" : "✓ Complete"}
                                     </button>
                                     <div class="flex gap-1">
-                                        <button type="button" class="edit-rem-btn icon-btn p-1.5 rounded-lg text-xs" data-rem-id="${escapeHtml(r.id)}">✏️</button>
-                                        <button type="button" class="del-rem-btn icon-btn p-1.5 rounded-lg text-xs text-rose-500" data-rem-id="${escapeHtml(r.id)}">🗑️</button>
+                                        <button type="button" class="edit-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(r.id)}" title="Edit">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" class="del-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(r.id)}" title="Delete">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -999,7 +1149,6 @@ function bindCalendarEvents(container, navigate) {
         });
     });
 
-    // Month navigation
     container.querySelector("#cal-prev-month")?.addEventListener("click", () => {
         calendarCursorDate = new Date(calendarCursorDate.getFullYear(), calendarCursorDate.getMonth() - 1, 1);
         renderCalendar(container, navigate, { animate: false });
@@ -1030,7 +1179,6 @@ function bindCalendarEvents(container, navigate) {
         navigate("my-day");
     });
 
-    // Week navigation & Drag-and-Drop between days
     container.querySelector("#cal-prev-week")?.addEventListener("click", () => {
         calendarCursorDate.setDate(calendarCursorDate.getDate() - 7);
         renderCalendar(container, navigate, { animate: false });
@@ -1074,7 +1222,6 @@ function bindCalendarEvents(container, navigate) {
         });
     });
 
-    // Day mode nav
     container.querySelector("#cal-day-prev")?.addEventListener("click", () => {
         calendarSelectedISO = shiftISO(calendarSelectedISO, -1);
         renderCalendar(container, navigate, { animate: false });
@@ -1084,7 +1231,6 @@ function bindCalendarEvents(container, navigate) {
         renderCalendar(container, navigate, { animate: false });
     });
 
-    // Reminders filters & actions
     container.querySelectorAll("[data-rem-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
             reminderTypeFilter = btn.dataset.remFilter;
@@ -1117,15 +1263,22 @@ function bindCalendarEvents(container, navigate) {
     });
 
     container.querySelectorAll(".edit-rem-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
             const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
             if (rem) openReminderEditorModal(rem);
         });
     });
 
     container.querySelectorAll(".del-rem-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            if (!confirm("Delete this reminder?")) return;
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
+            const ok = await confirmDeleteModal({
+                title: "Delete reminder?",
+                itemName: rem?.title || "Reminder"
+            });
+            if (!ok || !state.householdId) return;
             await deleteDoc(householdDocRef(state.householdId, "reminders", btn.dataset.remId));
             showToast("Reminder deleted.", "info");
         });
@@ -1135,11 +1288,10 @@ function bindCalendarEvents(container, navigate) {
 }
 
 // ============================================================================
-// 3. SHARED TASK ACTIONS (COMPLETE + WRAP-UP + RECURRING + MED RULE + SUBTASKS)
+// 3. SHARED TASK ACTIONS (COMPLETE + WRAP-UP + RECURRING + CUTE DELETE)
 // ============================================================================
 
 function bindSharedTaskActions(container) {
-    // Post-Appointment Wrap-Up Trigger Buttons (📋 Wrap-Up / ✓ Visit Logged)
     container.querySelectorAll("[data-appt-wrapup-id]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -1160,13 +1312,11 @@ function bindSharedTaskActions(container) {
                 completedAt: nextDone ? new Date().toISOString() : null
             };
 
-            // Rule 1: Medication completion automatically logs timestamp in Health Log
             if (nextDone && task.category === "Medication") {
                 await recordMedicationCompletion(task.title || task.text, task.profileId, task.notes || "");
                 showToast(`Medication timestamp logged for "${task.title || task.text}"`, "success");
             }
 
-            // Rule 2: Recurring task auto-spawns next occurrence once when completed
             if (nextDone && task.recurring && task.recurring !== "none" && !task.nextSpawned) {
                 const nextDate = computeNextRecurrenceDate(task.date, task.recurring);
                 if (nextDate) {
@@ -1202,7 +1352,6 @@ function bindSharedTaskActions(container) {
                     profileId: task.profileId
                 }, showToast);
 
-                // Rule 3: Completing an Appointment opens the one-screen Post-Appointment Wrap-Up Modal
                 if (isAppointmentTask(task)) {
                     openAppointmentWrapUpModal({ ...task, completed: true });
                 }
@@ -1210,7 +1359,6 @@ function bindSharedTaskActions(container) {
         });
     });
 
-    // Subtask toggle
     container.querySelectorAll(".subtask-cb").forEach((cb) => {
         cb.addEventListener("change", async () => {
             const task = state.tasks.find((t) => t.id === cb.dataset.taskId);
@@ -1232,8 +1380,15 @@ function bindSharedTaskActions(container) {
     container.querySelectorAll(".del-task-btn").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
+            const task = state.tasks.find((t) => t.id === btn.dataset.taskId);
+            const isAppt = task && isAppointmentTask(task);
+            const ok = await confirmDeleteModal({
+                title: isAppt ? "Delete appointment?" : "Delete activity?",
+                itemName: task?.title || task?.text || "Activity"
+            });
+            if (!ok || !state.householdId) return;
             await deleteDoc(householdDocRef(state.householdId, "tasks", btn.dataset.taskId));
-            showToast("Activity deleted.", "info");
+            showToast(isAppt ? "Appointment deleted." : "Activity deleted.", "info");
         });
     });
 }
@@ -1264,8 +1419,8 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
 
     openModal(
         isEdit
-            ? (startsAsAppt ? "✏️ Edit Appointment" : "✏️ Edit Activity / Task")
-            : (startsAsAppt ? "🩺 New Appointment" : "➕ New Activity / Task"),
+            ? (startsAsAppt ? "Edit Appointment" : "Edit Activity / Task")
+            : (startsAsAppt ? "New Appointment" : "New Activity / Task"),
         `
         <form id="task-editor-form" class="space-y-3.5">
             <div>
@@ -1294,9 +1449,9 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Priority</label>
                     <select name="priority" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
-                        <option value="low" ${t.priority === "low" ? "selected" : ""}>🔵 Low</option>
-                        <option value="medium" ${(t.priority || "medium") === "medium" ? "selected" : ""}>🟡 Medium</option>
-                        <option value="high" ${t.priority === "high" ? "selected" : ""}>🔴 High</option>
+                        <option value="low" ${t.priority === "low" ? "selected" : ""}>Low</option>
+                        <option value="medium" ${(t.priority || "medium") === "medium" ? "selected" : ""}>Medium</option>
+                        <option value="high" ${t.priority === "high" ? "selected" : ""}>High</option>
                     </select>
                 </div>
                 <div>
@@ -1324,7 +1479,6 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                 </div>
             </div>
 
-            <!-- Conditional Structured Appointment Fields (Shown whenever Category === 'Appointment') -->
             <div id="task-appt-fields-wrap" class="${startsAsAppt ? "" : "hidden"}">
                 ${renderAppointmentFormFields(seedAppt, { prefix: "task_appt" })}
             </div>
@@ -1342,7 +1496,12 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
             <div class="flex flex-wrap gap-2.5 pt-1">
                 ${isEdit && startsAsAppt ? `
                     <button type="button" id="task-open-wrapup-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">
-                        📋 Post-Visit Wrap-Up
+                        Post-Visit Wrap-Up
+                    </button>
+                ` : ""}
+                ${isEdit ? `
+                    <button type="button" id="task-modal-delete" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">
+                        Delete
                     </button>
                 ` : ""}
                 <button type="button" id="task-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
@@ -1372,6 +1531,17 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                 bodyEl.querySelector("#task-open-wrapup-btn")?.addEventListener("click", () => {
                     closeModal();
                     setTimeout(() => openAppointmentWrapUpModal(t), 260);
+                });
+
+                bodyEl.querySelector("#task-modal-delete")?.addEventListener("click", async () => {
+                    const ok = await confirmDeleteModal({
+                        title: startsAsAppt ? "Delete appointment?" : "Delete activity?",
+                        itemName: t.title || t.text || "Activity"
+                    });
+                    if (!ok || !state.householdId) return;
+                    await deleteDoc(householdDocRef(state.householdId, "tasks", t.id));
+                    closeModal();
+                    showToast(startsAsAppt ? "Appointment deleted." : "Activity deleted.", "info");
                 });
 
                 bodyEl.querySelector("#task-modal-cancel")?.addEventListener("click", closeModal);
@@ -1441,7 +1611,7 @@ function openReminderEditorModal(existingRem = null) {
         notes: ""
     };
 
-    openModal(isEdit ? "✏️ Edit Important Date / Reminder" : "🔔 New Reminder / Expiration", `
+    openModal(isEdit ? "Edit Important Date / Reminder" : "New Reminder / Expiration", `
         <form id="rem-editor-form" class="space-y-3.5">
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Title *</label>
@@ -1502,12 +1672,28 @@ function openReminderEditorModal(existingRem = null) {
             <textarea name="notes" rows="2" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Policy number, renewal link, or details...">${escapeHtml(r.notes || "")}</textarea>
 
             <div class="flex gap-2.5 pt-1">
+                ${isEdit ? `
+                    <button type="button" id="rem-modal-delete" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">
+                        Delete
+                    </button>
+                ` : ""}
                 <button type="button" id="rem-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Reminder"}</button>
             </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#rem-modal-delete")?.addEventListener("click", async () => {
+                const ok = await confirmDeleteModal({
+                    title: "Delete reminder?",
+                    itemName: r.title || "Reminder"
+                });
+                if (!ok || !state.householdId) return;
+                await deleteDoc(householdDocRef(state.householdId, "reminders", r.id));
+                closeModal();
+                showToast("Reminder deleted.", "info");
+            });
+
             bodyEl.querySelector("#rem-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#rem-editor-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
