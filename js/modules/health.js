@@ -1,21 +1,19 @@
 // ============================================================================
-// NestKnot — Health Hub (Garmin Connect Web × Cronometer Inspired • Zero-AI)
+// NestKnot — Health Hub (Animated Snapshots • Nutrition • Activity & Goals)
 // Exports: renderHealth(container, navigate), cleanupHealthTimers()
-// 1. Live Health Snapshot (Body Readiness • Energy Balance • Active Min • Weight)
+// 1. Animated 4-Card Health Snapshot (Readiness • Energy • Activity • Vitals)
 // 2. Tab 1: Overview & Daily Vitals (Hydration, Mood, Energy, Sleep, Trends)
-// 3. Tab 2: Nutrition, Diary & Meds (2-Way Meal Planner Sync + Energy Burn)
-// 4. Tab 3: Activity, Weight & Records (Workout Timer, Weekly Intensity,
-//           Weight Trend Chart, Biometrics/Vitals, Medical Visits & Goals)
+// 3. Tab 2: Nutrition, Diary & Meds (2-Way Meal Planner Sync + Active Burn)
+// 4. Tab 3: Activity, Weight & Goals (Workout Timer, Animated Weekly Intensity,
+//           Weight Trend Chart, Biometrics, Auto-Synced Care Visits & Wrap-Ups,
+//           and Interactive Wellness Goals)
 // ============================================================================
 
 import {
-    householdCol,
     householdDocRef,
     privateDocRef,
-    addDoc,
     setDoc,
     updateDoc,
-    deleteDoc,
     serverTimestamp
 } from "../firebase.js";
 
@@ -65,11 +63,19 @@ import {
     renderProductIcon
 } from "../avatars.js";
 
+import {
+    isAppointmentTask,
+    getAppointmentTypeLabel,
+    renderAppointmentDetailsSnippet,
+    openAppointmentWrapUpModal
+} from "../appointments.js";
+
 // --- Module UI State ---
 let activeHealthTab = "daily"; // 'daily' | 'nutrition' | 'activity'
 let healthWeekDate = new Date();
 let selectedDayOverride = null; // null = auto (today in current week, monday otherwise)
 let nutritionCountMode = "planned"; // 'planned' | 'eaten'
+let careVisitFilter = "all"; // 'all' | 'upcoming' | 'wrapups'
 let showAllTrackerTabs = false;
 let privateLogMode = false;
 
@@ -102,6 +108,24 @@ const ENERGY_META = {
     4: { emoji: "🤸", label: "Good",     color: "text-emerald-500" },
     5: { emoji: "⚡", label: "High",     color: "text-purple-500" }
 };
+
+const WELLNESS_GOAL_CATEGORIES = {
+    movement:  { label: "Movement",        kwIcon: "goals",     color: "#10b981", bg: "rgba(16, 185, 129, 0.14)",  grad: "linear-gradient(90deg, #10b981, #34d399)" },
+    hydration: { label: "Hydration",       kwIcon: "hydration", color: "#38bdf8", bg: "rgba(56, 189, 248, 0.14)",  grad: "linear-gradient(90deg, #38bdf8, #818cf8)" },
+    nutrition: { label: "Nourishment",     kwIcon: "meals",     color: "#f59e0b", bg: "rgba(245, 158, 11, 0.14)",  grad: "linear-gradient(90deg, #f59e0b, #fb7185)" },
+    sleep:     { label: "Rest & Sleep",    kwIcon: "clock",     color: "#8b5cf6", bg: "rgba(139, 92, 246, 0.14)",  grad: "linear-gradient(90deg, #8b5cf6, #ec4899)" },
+    weight:    { label: "Body & Strength", kwIcon: "health",    color: "#ec4899", bg: "rgba(236, 72, 153, 0.14)",  grad: "linear-gradient(90deg, #ec4899, #f97316)" },
+    mind:      { label: "Joy & Balance",   kwIcon: "sparkles",  color: "#14b8a6", bg: "rgba(20, 184, 166, 0.14)",  grad: "linear-gradient(90deg, #14b8a6, #38bdf8)" }
+};
+
+const WELLNESS_GOAL_TEMPLATES = [
+    { title: "Walk 8,000 Steps Daily",    category: "movement",  unit: "days",     targetValue: 7,  details: "Keep a joyful daily walking rhythm all week." },
+    { title: "Hydration Hero (8 Glasses)",category: "hydration", unit: "days",     targetValue: 7,  details: "Hit daily hydration goal every day this week." },
+    { title: "Restful 8-Hour Sleep",      category: "sleep",     unit: "nights",   targetValue: 7,  details: "Unwind gently and get 7.5–8+ hours of sleep." },
+    { title: "3 Active Workouts / Week",  category: "movement",  unit: "sessions", targetValue: 3,  details: "Complete 3 energizing movement sessions." },
+    { title: "Colorful Veggie Plate",     category: "nutrition", unit: "meals",    targetValue: 10, details: "Include greens or colorful produce in 10 meals." },
+    { title: "Strength & Tone Milestone", category: "weight",    unit: "workouts", targetValue: 12, details: "Build steady energy and core strength." }
+];
 
 // ============================================================================
 // FORMATTING & CLEANUP HELPERS
@@ -142,7 +166,7 @@ export function cleanupHealthTimers() {
 }
 
 // ============================================================================
-// FIRESTORE HEALTH LOG, ACTIVITY METRICS & READINESS CALCULATORS
+// FIRESTORE HEALTH LOG, ACTIVITY, WELLNESS GOALS & SYNCED VISITS HELPERS
 // ============================================================================
 
 function getActiveHealthDocMeta(profile, dateObj = healthWeekDate) {
@@ -217,10 +241,6 @@ function getProfileHealthTrackerFlags(profile) {
     };
 }
 
-/**
- * Aggregates Garmin-style Active Minutes, Intensity Minutes, Calories Burned & Steps
- * from both structured `activityLogs` and legacy `calmSummary[dk].movementMinutes`.
- */
 function computeActivityStats(logData, dayKey) {
     const logs = (logData.activityLogs || []).map((l, origIdx) => ({ ...l, _origIdx: origIdx }));
     const vitalsMap = logData.vitals || {};
@@ -242,8 +262,8 @@ function computeActivityStats(logData, dayKey) {
     const todayBurn = byDayBurn[dayKey] || 0;
     const weeklyMins = DAYS_ORDER.reduce((sum, dk) => sum + (byDayMins[dk] || 0), 0);
     const weeklyBurn = DAYS_ORDER.reduce((sum, dk) => sum + (byDayBurn[dk] || 0), 0);
+    const activeDaysCount = DAYS_ORDER.filter((dk) => (byDayMins[dk] || 0) > 0).length;
 
-    // Intensity minutes (Garmin formula: vigorous intensity >= 4 counts 2x)
     const weeklyIntensityMins = logs.reduce((sum, l) => {
         const mult = (Number(l.intensity) || 3) >= 4 ? 2 : 1;
         return sum + (Number(l.durationMins) || 0) * mult;
@@ -262,16 +282,13 @@ function computeActivityStats(logData, dayKey) {
         todayBurn,
         weeklyMins,
         weeklyBurn,
+        activeDaysCount,
         weeklyIntensityMins,
         todaySteps,
         todayVitals: vitalsMap[dayKey] || {}
     };
 }
 
-/**
- * Deterministic Garmin-inspired Body Readiness Score (0–100)
- * Weighted from Sleep (30), Hydration (25), Energy (20), Mood (15), Active Minutes (10).
- */
 function computeBodyReadiness({ sleepHrs, water, waterGoal, energy, moodScore, activeMins }) {
     const sleepPart = sleepHrs > 0 ? Math.min(30, Math.round((Math.min(sleepHrs, 8) / 8) * 30)) : 16;
     const waterPart = Math.min(25, Math.round((Math.min(water, waterGoal) / Math.max(1, waterGoal)) * 25));
@@ -280,9 +297,9 @@ function computeBodyReadiness({ sleepHrs, water, waterGoal, energy, moodScore, a
     const activePart = Math.min(10, Math.round((Math.min(activeMins, 30) / 30) * 10));
 
     const score = Math.min(100, Math.max(15, sleepPart + waterPart + energyPart + moodPart + activePart));
-    if (score >= 80) return { score, label: "Primed", color: "#10b981", badgeClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" };
-    if (score >= 55) return { score, label: "Balanced", color: "#38bdf8", badgeClass: "bg-sky-500/15 text-sky-600 dark:text-sky-300" };
-    return { score, label: "Recharge", color: "#f59e0b", badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-300" };
+    if (score >= 80) return { score, label: "Glowing", color: "#10b981", tint: "rgba(16,185,129,0.14)", badgeClass: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" };
+    if (score >= 55) return { score, label: "Balanced", color: "#38bdf8", tint: "rgba(56,189,248,0.14)", badgeClass: "bg-sky-500/20 text-sky-600 dark:text-sky-300" };
+    return { score, label: "Cozy Rest", color: "#f59e0b", tint: "rgba(245,158,11,0.14)", badgeClass: "bg-amber-500/20 text-amber-700 dark:text-amber-300" };
 }
 
 function computeNutritionForDay(profile, weekId, dayKey, healthLogData, countMode = nutritionCountMode) {
@@ -383,6 +400,86 @@ function computeWeightSummary(profile) {
     };
 }
 
+/**
+ * Automatically pulls health/care appointments and their Post-Visit Wrap-Ups
+ * directly from state.tasks based on Appointment Type (no duplicate manual entry!).
+ */
+function getAutoSyncedCareVisits(profile) {
+    const allAppts = (state.tasks || []).filter((t) => {
+        if (!isAppointmentTask(t)) return false;
+        if (profile && t.profileId && t.profileId !== "all" && t.profileId !== profile.id) return false;
+        return true;
+    });
+
+    // Identify health/care appointment types (or keep all appointments tagged cleanly with their type)
+    const nonHealthTypes = ["car", "auto", "vehicle", "home", "repair", "salon", "hair", "school", "parent-teacher", "bank", "tax", "legal"];
+    const healthRelevant = allAppts.filter((t) => {
+        const typeStr = `${t.appointment?.type || ""} ${getAppointmentTypeLabel(t.appointment) || ""}`.toLowerCase();
+        if (!typeStr.trim()) return true;
+        return !nonHealthTypes.some((nw) => typeStr.includes(nw));
+    });
+
+    const list = healthRelevant.length > 0 ? healthRelevant : allAppts;
+
+    const hasWrapUp = (t) => Boolean(
+        t.appointment?.wrapUp?.completedAt
+        || t.appointment?.wrapUp?.summary
+        || t.appointment?.wrapUp?.notes
+        || t.appointment?.wrapUp?.diagnosis
+        || t.appointment?.wrapUp?.nextSteps
+        || t.appointment?.visitSummary
+        || t.completed
+    );
+
+    const upcoming = list
+        .filter((t) => !t.completed)
+        .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+
+    const wrapUps = list
+        .filter((t) => hasWrapUp(t))
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+    return {
+        all: [...upcoming, ...wrapUps.filter((w) => !upcoming.some((u) => u.id === w.id))],
+        upcoming,
+        wrapUps,
+        hasWrapUp
+    };
+}
+
+/**
+ * Reads Wellness Goals from `profile.wellnessGoals` + gracefully includes any
+ * legacy `recordKind === "goal"` items previously saved in `profile.healthRecords`.
+ */
+function getProfileWellnessGoals(profile) {
+    if (!profile) return [];
+    const primaryGoals = (profile.wellnessGoals || []).map((g, idx) => ({
+        ...g,
+        _source: "wellnessGoals",
+        _idx: idx,
+        id: g.id || `wg_${idx}`
+    }));
+
+    const legacyGoals = (profile.healthRecords || [])
+        .map((r, idx) => ({ ...r, _origIdx: idx }))
+        .filter((r) => r.recordKind === "goal")
+        .map((r) => ({
+            id: `legacy_hr_${r._origIdx}`,
+            title: r.title || "Wellness Goal",
+            category: "mind",
+            currentValue: Number(r.progress) || 0,
+            targetValue: 100,
+            unit: "%",
+            progress: Math.min(100, Math.max(0, Number(r.progress) || 0)),
+            targetDate: r.date || "",
+            details: r.details || "",
+            _source: "healthRecords",
+            _idx: r._origIdx
+        }));
+
+    return [...primaryGoals, ...legacyGoals].sort((a, b) => Number((a.progress || 0) >= 100) - Number((b.progress || 0) >= 100));
+}
+
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
@@ -406,7 +503,6 @@ export function renderHealth(container, navigate) {
     const targets = getNutritionTargetsForProfile(profile);
     const trackerFlags = getProfileHealthTrackerFlags(profile);
 
-    // Ensure activeHealthTab points to a valid enabled tab
     if (activeHealthTab === "calm" || activeHealthTab === "records") {
         activeHealthTab = "activity";
     }
@@ -415,7 +511,6 @@ export function renderHealth(container, navigate) {
         activeHealthTab = tabOrder.find((t) => trackerFlags[t]) || "daily";
     }
 
-    // Compute Snapshot Data (Garmin Connect × Cronometer)
     const dayLog = (logData.weeklyLog || {})[dayKey] || {};
     const mood = dayLog.mood || "🙂";
     const energy = Number(dayLog.energy) || 3;
@@ -450,14 +545,14 @@ export function renderHealth(container, navigate) {
         <div class="space-y-6 view-enter">
 
             <!-- 1. MODULE HEADER BANNER -->
-            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.10));">
+            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.11), rgba(244,114,182,0.08));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
                         ${renderKawaiiIcon("health", { size: "lg" })}
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            Health Snapshot • Nutrition • Activity &amp; Biometrics
+                            Daily Snapshot • Nourishment • Movement &amp; Goals
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
                             <span>Health Hub</span>
@@ -468,8 +563,8 @@ export function renderHealth(container, navigate) {
                                 </span>
                             ` : ""}
                         </h1>
-                        <p class="text-xs muted-text mt-1">
-                            Garmin-style readiness &amp; activity combined with Cronometer-style nutrition &amp; biometrics. Informational only—not medical advice.
+                        <p class="text-xs sm:text-sm muted-text mt-1">
+                            Your daily harmony of readiness, nourishment, movement, and family care — all in one cozy space.
                         </p>
                     </div>
                 </div>
@@ -487,7 +582,7 @@ export function renderHealth(container, navigate) {
                 </div>
             </section>
 
-            <!-- 2. ALWAYS-VISIBLE GARMIN × CRONOMETER DAILY HEALTH SNAPSHOT -->
+            <!-- 2. ANIMATED 4-CARD HEALTH SNAPSHOT DASHBOARD -->
             ${renderHealthSnapshotStrip({
                 dayKey,
                 readiness,
@@ -537,7 +632,7 @@ export function renderHealth(container, navigate) {
                     ${trackerFlags.activity ? `
                         <button type="button" data-health-tab="activity" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "activity" ? "active" : ""}">
                             ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
-                            <span>Activity, Weight &amp; Records</span>
+                            <span>Activity, Weight &amp; Goals</span>
                         </button>
                     ` : ""}
                 </div>
@@ -567,7 +662,7 @@ export function renderHealth(container, navigate) {
                     ? renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit)
                     : activeHealthTab === "nutrition"
                         ? renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit)
-                        : renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit)
+                        : renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit)
                 }
             </div>
         </div>
@@ -583,7 +678,7 @@ export function renderHealth(container, navigate) {
 }
 
 // ============================================================================
-// ALWAYS-VISIBLE GARMIN × CRONOMETER SNAPSHOT STRIP (4 INTERACTIVE ORBS)
+// ANIMATED 4-CARD HEALTH SNAPSHOT DASHBOARD (PLAYFUL, CUTE & PROFESSIONAL)
 // ============================================================================
 
 function renderHealthSnapshotStrip({
@@ -596,7 +691,7 @@ function renderHealthSnapshotStrip({
     waterGoal,
     sleepHrs
 }) {
-    const r = 21;
+    const r = 22;
     const circ = 2 * Math.PI * r;
     const readyOffset = circ - (readiness.score / 100) * circ;
 
@@ -607,9 +702,9 @@ function renderHealthSnapshotStrip({
     const energyPct = Math.min(100, Math.round((consumed / Math.max(1, calGoal)) * 100));
     const energyOffset = circ - (energyPct / 100) * circ;
 
-    const activeGoal = 30;
-    const activePct = Math.min(100, Math.round((activityStats.todayMins / activeGoal) * 100));
-    const activeOffset = circ - (activePct / 100) * circ;
+    const weeklyGoal = 150;
+    const weeklyPct = Math.min(100, Math.round((activityStats.weeklyIntensityMins / weeklyGoal) * 100));
+    const activeOffset = circ - (weeklyPct / 100) * circ;
 
     const latestW = weightSummary.latest;
     const deltaStr = weightSummary.delta !== null
@@ -617,74 +712,133 @@ function renderHealthSnapshotStrip({
         : "Log 2+ for trend";
 
     const v = activityStats.todayVitals || {};
-    const vitalsMini = v.restingHr
-        ? `RHR ${v.restingHr} bpm`
-        : (v.bpSys && v.bpDia ? `BP ${v.bpSys}/${v.bpDia}` : deltaStr);
+    const vitalsPill = v.restingHr
+        ? `❤️ ${v.restingHr} bpm`
+        : (v.bpSys && v.bpDia ? `🩺 ${v.bpSys}/${v.bpDia}` : `✨ ${deltaStr}`);
 
     return `
         <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-            <!-- 1. Body Readiness (Garmin) -->
-            <button type="button" data-snapshot-jump="daily" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
-                <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
-                    <svg class="w-14 h-14" viewBox="0 0 52 52">
-                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
-                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="${readiness.color}" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${readyOffset}"></circle>
-                    </svg>
-                    <span class="absolute font-display text-xs font-extrabold">${readiness.score}</span>
+
+            <!-- 1. Body Readiness Card -->
+            <button
+                type="button"
+                data-snapshot-jump="daily"
+                class="health-snap-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-3 w-full"
+                style="--snap-i: 0; background: linear-gradient(145deg, ${readiness.tint}, transparent 75%);"
+            >
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full health-pulse-dot" style="background:${readiness.color};"></span>
+                        <span>Body Readiness</span>
+                    </span>
+                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${readiness.badgeClass}">${escapeHtml(readiness.label)}</span>
                 </div>
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-1">
-                        <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Body Readiness</p>
-                        <span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full ${readiness.badgeClass}">${escapeHtml(readiness.label)}</span>
+
+                <div class="flex items-center gap-3.5">
+                    <div class="relative w-16 h-16 flex-shrink-0 flex items-center justify-center">
+                        <svg class="w-16 h-16" viewBox="0 0 56 56">
+                            <circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5.5"></circle>
+                            <circle cx="28" cy="28" r="${r}" fill="none" stroke="${readiness.color}" stroke-width="5.5" stroke-linecap="round" class="progress-ring-circle health-ring-glow" style="color:${readiness.color};" stroke-dasharray="${circ}" stroke-dashoffset="${readyOffset}"></circle>
+                        </svg>
+                        <div class="absolute flex flex-col items-center leading-none">
+                            <span class="font-display text-sm font-extrabold">${readiness.score}</span>
+                            <span class="text-[8.5px] font-bold muted-text">/100</span>
+                        </div>
                     </div>
-                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5">${readiness.score} <span class="text-xs font-semibold muted-text">/ 100</span></p>
-                    <p class="text-[11px] muted-text truncate mt-0.5">💧 ${water}/${waterGoal} • 😴 ${sleepHrs > 0 ? `${sleepHrs}h` : "--"}</p>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="font-display text-base font-extrabold leading-tight">Feeling ${escapeHtml(readiness.label)}</p>
+                        <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
+                            <span class="px-2 py-0.5 rounded-full subtle-card">💧 ${water}/${waterGoal}</span>
+                            <span class="px-2 py-0.5 rounded-full subtle-card">😴 ${sleepHrs > 0 ? `${sleepHrs}h` : "--"}</span>
+                        </div>
+                    </div>
                 </div>
             </button>
 
-            <!-- 2. Energy Balance (Cronometer) -->
-            <button type="button" data-snapshot-jump="nutrition" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
-                <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
-                    <svg class="w-14 h-14" viewBox="0 0 52 52">
-                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
-                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${energyOffset}"></circle>
-                    </svg>
-                    <span class="absolute flex items-center justify-center">${renderKawaiiIcon("meals", { size: "sm", animate: false })}</span>
+            <!-- 2. Daily Energy Balance Card -->
+            <button
+                type="button"
+                data-snapshot-jump="nutrition"
+                class="health-snap-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-3 w-full"
+                style="--snap-i: 1; background: linear-gradient(145deg, rgba(245,158,11,0.14), transparent 75%);"
+            >
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Energy Balance</span>
+                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">${DAY_LABELS[dayKey]} • ${energyPct}%</span>
                 </div>
-                <div class="min-w-0 flex-1">
-                    <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Energy Balance (${DAY_LABELS[dayKey]})</p>
-                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5">${consumed} <span class="text-xs font-semibold muted-text">/ ${calGoal}</span></p>
-                    <p class="text-[11px] muted-text truncate mt-0.5">🔥 Burn ${burned} • Net ${netKcal} kcal</p>
+
+                <div class="flex items-center gap-3.5">
+                    <div class="relative w-16 h-16 flex-shrink-0 flex items-center justify-center">
+                        <svg class="w-16 h-16" viewBox="0 0 56 56">
+                            <circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5.5"></circle>
+                            <circle cx="28" cy="28" r="${r}" fill="none" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round" class="progress-ring-circle health-ring-glow" style="color:#f59e0b;" stroke-dasharray="${circ}" stroke-dashoffset="${energyOffset}"></circle>
+                        </svg>
+                        <span class="absolute flex items-center justify-center">${renderKawaiiIcon("meals", { size: "sm" })}</span>
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="font-display text-lg font-extrabold leading-tight">${consumed} <span class="text-[11px] font-semibold muted-text">/ ${calGoal}</span></p>
+                        <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
+                            <span class="px-2 py-0.5 rounded-full subtle-card">🔥 -${burned}</span>
+                            <span class="px-2 py-0.5 rounded-full subtle-card">Net ${netKcal}</span>
+                        </div>
+                    </div>
                 </div>
             </button>
 
-            <!-- 3. Active & Intensity Minutes (Garmin) -->
-            <button type="button" data-snapshot-jump="activity" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
-                <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
-                    <svg class="w-14 h-14" viewBox="0 0 52 52">
-                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
-                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="#10b981" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${activeOffset}"></circle>
-                    </svg>
-                    <span class="absolute flex items-center justify-center">${renderKawaiiIcon("goals", { size: "sm", animate: false })}</span>
+            <!-- 3. Weekly Intensity & Active Spark Card -->
+            <button
+                type="button"
+                data-snapshot-jump="activity"
+                class="health-snap-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-3 w-full"
+                style="--snap-i: 2; background: linear-gradient(145deg, rgba(16,185,129,0.14), transparent 75%);"
+            >
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Active Momentum</span>
+                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">${activityStats.activeDaysCount}/7 days</span>
                 </div>
-                <div class="min-w-0 flex-1">
-                    <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Active Minutes</p>
-                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5">${activityStats.todayMins}m <span class="text-xs font-semibold muted-text">today</span></p>
-                    <p class="text-[11px] muted-text truncate mt-0.5">Week: ${activityStats.weeklyIntensityMins}/150m${activityStats.todaySteps > 0 ? ` • ${activityStats.todaySteps.toLocaleString()} steps` : ""}</p>
+
+                <div class="flex items-center gap-3.5">
+                    <div class="relative w-16 h-16 flex-shrink-0 flex items-center justify-center">
+                        <svg class="w-16 h-16" viewBox="0 0 56 56">
+                            <circle cx="28" cy="28" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5.5"></circle>
+                            <circle cx="28" cy="28" r="${r}" fill="none" stroke="#10b981" stroke-width="5.5" stroke-linecap="round" class="progress-ring-circle health-ring-glow" style="color:#10b981;" stroke-dasharray="${circ}" stroke-dashoffset="${activeOffset}"></circle>
+                        </svg>
+                        <span class="absolute flex items-center justify-center">${renderKawaiiIcon("goals", { size: "sm" })}</span>
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="font-display text-lg font-extrabold leading-tight">${activityStats.todayMins}m <span class="text-[11px] font-semibold muted-text">today</span></p>
+                        <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
+                            <span class="px-2 py-0.5 rounded-full subtle-card">⚡ ${activityStats.weeklyIntensityMins}/150m</span>
+                            ${activityStats.todaySteps > 0 ? `<span class="px-2 py-0.5 rounded-full subtle-card">👟 ${activityStats.todaySteps.toLocaleString()}</span>` : ""}
+                        </div>
+                    </div>
                 </div>
             </button>
 
-            <!-- 4. Biometrics & Weight (Garmin × Cronometer) -->
-            <button type="button" data-snapshot-jump="activity" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
-                <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
-                    ${renderKawaiiIcon("appointment", { size: "md", animate: false })}
+            <!-- 4. Weight & Biometrics Snapshot Card -->
+            <button
+                type="button"
+                data-snapshot-jump="activity"
+                class="health-snap-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-3 w-full"
+                style="--snap-i: 3; background: linear-gradient(145deg, rgba(139,92,246,0.14), transparent 75%);"
+            >
+                <div class="flex items-center justify-between gap-2 w-full">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Body &amp; Vitals</span>
+                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">${weightSummary.targetWeight?.value ? `Goal ${escapeHtml(weightSummary.targetWeight.value)}` : "Biometrics"}</span>
                 </div>
-                <div class="min-w-0 flex-1">
-                    <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Weight &amp; Vitals</p>
-                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5 truncate">
-                        ${latestW ? `${escapeHtml(latestW.value)} ${escapeHtml(latestW.unit || "lbs")}` : "Log Weight"}
-                    </p>
-                    <p class="text-[11px] muted-text truncate mt-0.5">${escapeHtml(vitalsMini)}</p>
+
+                <div class="flex items-center gap-3.5">
+                    <div class="w-16 h-16 rounded-full subtle-card flex items-center justify-center flex-shrink-0 border border-white/40">
+                        ${renderKawaiiIcon("health", { size: "lg" })}
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="font-display text-lg font-extrabold leading-tight truncate">
+                            ${latestW ? `${escapeHtml(latestW.value)} <span class="text-xs font-semibold muted-text">${escapeHtml(latestW.unit || "lbs")}</span>` : "Log Weight"}
+                        </p>
+                        <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
+                            <span class="px-2 py-0.5 rounded-full subtle-card truncate max-w-full">${escapeHtml(vitalsPill)}</span>
+                        </div>
+                    </div>
                 </div>
             </button>
         </section>
@@ -692,7 +846,7 @@ function renderHealthSnapshotStrip({
 }
 
 // ============================================================================
-// TAB 1: OVERVIEW & DAILY VITALS (HYDRATION, MOOD, SLEEP & WEEKLY TRENDS)
+// TAB 1: OVERVIEW & DAILY VITALS
 // ============================================================================
 
 function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit) {
@@ -758,7 +912,7 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                     <div class="relative w-28 h-28">
                         <svg class="w-full h-full" viewBox="0 0 100 100">
                             <circle cx="50" cy="50" r="${radius}" fill="none" stroke="var(--border-strong)" stroke-width="9"></circle>
-                            <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#38bdf8" stroke-width="9" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"></circle>
+                            <circle cx="50" cy="50" r="${radius}" fill="none" stroke="#38bdf8" stroke-width="9" stroke-linecap="round" class="progress-ring-circle health-ring-glow" style="color:#38bdf8;" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"></circle>
                         </svg>
                         <div class="absolute inset-0 flex flex-col items-center justify-center">
                             <span class="font-display text-2xl font-extrabold">${water}</span>
@@ -856,7 +1010,6 @@ function mountWeeklyWellnessChart(container, profile, logData, activityStats, ca
         const prev = DAYS_ORDER[i === 0 ? 6 : i - 1];
         return calcSleepHours(sleepMap[prev]?.sleep, sleepMap[prev]?.wake);
     });
-    // Scale active minutes (e.g., 30 min = 3.0 on 0–12 right axis) so sleep & movement compare cleanly
     const activeScaledArr = DAYS_ORDER.map((d) => Math.round(((activityStats.byDayMins[d] || 0) / 10) * 10) / 10);
 
     wellnessChartInstance = new Chart(canvas.getContext("2d"), {
@@ -927,7 +1080,7 @@ function mountWeeklyWellnessChart(container, profile, logData, activityStats, ca
 }
 
 // ============================================================================
-// TAB 2: CRONOMETER-STYLE NUTRITION, PLANNED MEALS, FOOD DIARY & MEDS
+// TAB 2: NUTRITION, PLANNED MEALS, FOOD DIARY & MEDS
 // ============================================================================
 
 function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit) {
@@ -956,10 +1109,9 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
-            <!-- LEFT: CRONOMETER ENERGY & NUTRIENTS, PLANNED MEALS & FOOD DIARY -->
+            <!-- LEFT: ENERGY & 6 NUTRIENTS, PLANNED MEALS & FOOD DIARY -->
             <div class="xl:col-span-7 space-y-5">
 
-                <!-- 1. CRONOMETER ENERGY SUMMARY & 6 NUTRIENT TARGETS -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
@@ -978,7 +1130,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         </div>
                     </div>
 
-                    <!-- Count Mode Switch -->
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         ${profile && ((profile.allergies || []).length > 0 || (profile.dietaryRestrictions || []).length > 0) ? `
                             <div class="flex flex-wrap gap-1.5">
@@ -997,7 +1148,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         </div>
                     </div>
 
-                    <!-- Cronometer 3-Way Energy Summary (Consumed / Burned / Remaining) -->
+                    <!-- 3-Way Energy Summary (Consumed / Burned / Remaining) -->
                     <div class="subtle-card p-4 space-y-3">
                         <div class="grid grid-cols-3 gap-2 text-center">
                             <div>
@@ -1011,7 +1162,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                                 <p class="text-[10px] muted-text">kcal (${activityStats.todayMins}m)</p>
                             </div>
                             <div>
-                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${remainingKcal >= 0 ? "Remaining" : "Over Budget"}</p>
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${remainingKcal >= 0 ? "Remaining" : "Over Goal"}</p>
                                 <p class="font-display text-lg sm:text-xl font-extrabold ${remainingKcal >= 0 ? "text-sky-500" : "text-rose-500"}">${Math.abs(remainingKcal)}</p>
                                 <p class="text-[10px] muted-text">of ${netTarget} goal</p>
                             </div>
@@ -1021,7 +1172,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         </div>
                     </div>
 
-                    <!-- 6 Micronutrient & Macro Target Bars -->
+                    <!-- 6 Nutrient Target Bars -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         ${NUTRIENT_KEYS.map((key) => {
                             const info = statusMap[key];
@@ -1063,7 +1214,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     </div>
                 </div>
 
-                <!-- 2. PLANNED MEALS FOR THIS DAY (DIRECT 2-WAY LINK TO MEAL PLANNER) -->
+                <!-- Planned Meals for This Day -->
                 <div class="surface-card rounded-3xl p-5 space-y-3.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
@@ -1114,7 +1265,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     </div>
                 </div>
 
-                <!-- 3. EXTRA FOOD DIARY -->
+                <!-- Extra Food Diary -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -1223,33 +1374,41 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
 }
 
 // ============================================================================
-// TAB 3: COMBINED ACTIVITY, WEIGHT, BIOMETRICS, VISITS & RECORDS (GARMIN × CRONOMETER)
+// TAB 3: COMBINED ACTIVITY, WEIGHT, BIOMETRICS, SYNCED CARE VISITS & WELLNESS GOALS
 // ============================================================================
 
-function renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit) {
+function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit) {
     const actInfo = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
     const estCals = Math.round(actInfo.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
 
-    // Weekly Garmin Intensity Ring (Target: 150 intensity mins/week)
+    // Weekly Animated Intensity Ring (Target: 150 intensity mins/week)
     const weeklyGoal = 150;
     const weeklyPct = Math.min(100, Math.round((activityStats.weeklyIntensityMins / weeklyGoal) * 100));
-    const deg = Math.round((weeklyPct / 100) * 360);
+    const ringR = 46;
+    const ringCirc = 2 * Math.PI * ringR;
+    const ringOffset = ringCirc - (weeklyPct / 100) * ringCirc;
 
     const recentActivities = activityStats.logs.slice().reverse();
     const v = activityStats.todayVitals || {};
 
-    const records = (profile?.healthRecords || [])
-        .map((r, origIdx) => ({ ...r, _origIdx: origIdx }))
-        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    // Auto-synced Appointments & Post-Visit Wrap-Ups
+    const careVisits = getAutoSyncedCareVisits(profile);
+    const visibleVisits = careVisitFilter === "upcoming"
+        ? careVisits.upcoming
+        : careVisitFilter === "wrapups"
+            ? careVisits.wrapUps
+            : careVisits.all;
 
-    const upcomingAppts = state.tasks
-        .filter((t) => !t.completed && t.category === "Appointment" && (!profile || t.profileId === "all" || t.profileId === profile.id))
-        .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+    // Dedicated Wellness Goals
+    const wellnessGoals = getProfileWellnessGoals(profile);
+    const goalsDoneCount = wellnessGoals.filter((g) => (Number(g.progress) || 0) >= 100).length;
+
+    const maxDayMins = Math.max(45, ...DAYS_ORDER.map((dk) => activityStats.byDayMins[dk] || 0));
 
     return `
         <div class="space-y-6">
 
-            <!-- ROW 1: GARMIN ACTIVITY & MOVEMENT STUDIO + WEEKLY INTENSITY & WORKOUT LOG -->
+            <!-- ROW 1: LIVE ACTIVITY TIMER + PLAYFUL ANIMATED WEEKLY INTENSITY DASHBOARD -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
                 <!-- Live Activity & Movement Timer -->
@@ -1262,7 +1421,7 @@ function renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats,
                         <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">${DAY_LABELS[dayKey]}</span>
                     </div>
 
-                    <div class="subtle-card p-5 text-center">
+                    <div class="subtle-card p-5 text-center" style="background: linear-gradient(135deg, rgba(16,185,129,0.10), rgba(56,189,248,0.10));">
                         <p id="move-timer-display" class="font-mono text-4xl font-extrabold tracking-tight">${fmtHHMMSS(moveElapsedSec)}</p>
                         <p id="move-cal-display" class="text-sm font-bold text-amber-500 mt-1">~${estCals} kcal estimated burn</p>
                     </div>
@@ -1296,65 +1455,125 @@ function renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats,
                     ` : ""}
                 </section>
 
-                <!-- Garmin Weekly Intensity Gauge + Workout Activity Feed -->
+                <!-- PLAYFUL, ANIMATED WEEKLY INTENSITY & ACTIVITY DASHBOARD -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                        <div class="flex items-center gap-2.5">
+                            ${renderKawaiiIcon("goals", { size: "md" })}
                             <div>
                                 <h2 class="font-display font-bold text-lg">Weekly Intensity &amp; Activity Log</h2>
-                                <p class="text-xs muted-text">Vigorous workouts (4–5 intensity) count 2× toward your 150-min weekly goal.</p>
+                                <p class="text-xs muted-text">Vigorous sessions (4–5 intensity) count 2× toward your weekly 150-min spark goal.</p>
                             </div>
                         </div>
-                        <span class="text-xs font-extrabold px-3 py-1 rounded-full app-pill">🔥 ${activityStats.weeklyBurn} kcal / wk</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+                                ✨ ${activityStats.activeDaysCount}/7 Active Days
+                            </span>
+                            <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full app-pill">
+                                🔥 ${activityStats.weeklyBurn} kcal
+                            </span>
+                        </div>
                     </div>
 
+                    <!-- Animated Milestone Ring + Bouncy Mon–Sun Bar Stage -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                        <!-- Intensity Ring -->
-                        <div class="sm:col-span-4 flex flex-col items-center">
-                            <div class="w-28 h-28 rounded-full p-2 shadow-inner" style="background: conic-gradient(#10b981 ${deg}deg, var(--border-color) ${deg}deg);">
-                                <div class="w-full h-full rounded-full flex flex-col items-center justify-center" style="background: var(--bg-surface-solid);">
-                                    <span class="font-display text-xl font-extrabold">${activityStats.weeklyIntensityMins}m</span>
-                                    <span class="text-[10px] muted-text">of 150m</span>
+                        <!-- Animated SVG Dual-Glow Intensity Ring -->
+                        <div class="sm:col-span-5 subtle-card p-4 flex flex-col items-center justify-center text-center gap-2" style="background: linear-gradient(145deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
+                            <div class="relative w-32 h-32 flex items-center justify-center">
+                                <svg class="w-32 h-32" viewBox="0 0 112 112">
+                                    <defs>
+                                        <linearGradient id="weeklyIntensityGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#34d399"/>
+                                            <stop offset="55%" stop-color="#38bdf8"/>
+                                            <stop offset="100%" stop-color="#a855f7"/>
+                                        </linearGradient>
+                                    </defs>
+                                    <circle cx="56" cy="56" r="${ringR}" fill="none" stroke="var(--border-color)" stroke-width="10"></circle>
+                                    <circle cx="56" cy="56" r="${ringR}" fill="none" stroke="url(#weeklyIntensityGrad)" stroke-width="10" stroke-linecap="round" class="progress-ring-circle health-ring-glow" style="color:#10b981;" stroke-dasharray="${ringCirc}" stroke-dashoffset="${ringOffset}"></circle>
+                                </svg>
+                                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span class="font-display text-2xl font-extrabold leading-none">${activityStats.weeklyIntensityMins}m</span>
+                                    <span class="text-[10px] font-bold muted-text mt-1">of 150m (${weeklyPct}%)</span>
                                 </div>
+                            </div>
+                            <!-- Milestone Stars -->
+                            <div class="flex items-center justify-center gap-2 text-[10px] font-extrabold">
+                                ${[
+                                    { m: 50,  label: "50m" },
+                                    { m: 100, label: "100m" },
+                                    { m: 150, label: "150m 🏆" }
+                                ].map((ms) => {
+                                    const hit = activityStats.weeklyIntensityMins >= ms.m;
+                                    return `<span class="px-2 py-0.5 rounded-full ${hit ? "bg-amber-400/25 text-amber-600 dark:text-amber-300" : "subtle-card muted-text opacity-65"}">${hit ? "★ " : ""}${ms.label}</span>`;
+                                }).join("")}
                             </div>
                         </div>
 
-                        <!-- Mon-Sun Mini Active Bars -->
-                        <div class="sm:col-span-8 subtle-card p-3.5 space-y-2">
-                            <div class="flex items-end justify-between gap-2 h-20 pt-2">
-                                ${DAYS_ORDER.map((dk) => {
+                        <!-- Glossy Animated Mon-Sun Activity Bars -->
+                        <div class="sm:col-span-7 subtle-card p-4 space-y-2.5">
+                            <div class="flex items-center justify-between text-[11px] font-bold">
+                                <span class="muted-text">Daily Movement Minutes</span>
+                                <span class="text-emerald-500 font-extrabold">${activityStats.weeklyMins} min total</span>
+                            </div>
+                            <div class="flex items-end justify-between gap-2 h-28 pt-2">
+                                ${DAYS_ORDER.map((dk, barIdx) => {
                                     const mins = activityStats.byDayMins[dk] || 0;
-                                    const barH = Math.max(8, Math.min(100, Math.round((mins / 60) * 100)));
+                                    const burn = activityStats.byDayBurn[dk] || 0;
+                                    const barH = mins > 0 ? Math.max(16, Math.min(100, Math.round((mins / maxDayMins) * 100))) : 8;
                                     const isCur = dk === dayKey;
+                                    const barBg = isCur
+                                        ? "linear-gradient(180deg, #34d399 0%, #0ea5e9 100%)"
+                                        : mins > 0
+                                            ? "linear-gradient(180deg, #a78bfa 0%, #38bdf8 100%)"
+                                            : "var(--border-color)";
+
                                     return `
-                                        <div class="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-                                            <span class="text-[9px] font-bold muted-text">${mins > 0 ? `${mins}m` : ""}</span>
-                                            <div class="w-full max-w-[26px] rounded-t-lg transition-all ${isCur ? "bg-emerald-500" : "bg-sky-400/70"}" style="height:${barH}%;"></div>
-                                            <span class="text-[10px] font-bold ${isCur ? "text-emerald-500" : "muted-text"}">${DAY_LABELS[dk]}</span>
-                                        </div>
+                                        <button
+                                            type="button"
+                                            data-health-day="${dk}"
+                                            class="flex-1 flex flex-col items-center gap-1 h-full justify-end group cursor-pointer"
+                                            title="${DAY_LABELS[dk]}: ${mins} min (${burn} kcal)"
+                                        >
+                                            <span class="text-[9.5px] font-extrabold ${isCur ? "text-emerald-500" : "muted-text"}">${mins > 0 ? `${mins}m` : ""}</span>
+                                            <div
+                                                class="activity-bar-fill w-full max-w-[30px] rounded-full transition-all group-hover:brightness-110 ${isCur ? "ring-2 ring-emerald-400/70" : ""}"
+                                                style="--bar-i: ${barIdx}; height:${barH}%; background:${barBg};"
+                                            ></div>
+                                            <span class="text-[10px] font-extrabold ${isCur ? "text-emerald-500" : "muted-text"}">${DAY_LABELS[dk]}</span>
+                                        </button>
                                     `;
                                 }).join("")}
                             </div>
                         </div>
                     </div>
 
-                    <!-- Logged Activities Feed -->
+                    <!-- Playful Logged Workouts Feed -->
                     <div class="space-y-2">
                         <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Workouts This Week (${recentActivities.length})</p>
                         ${recentActivities.length === 0 ? `
-                            <div class="subtle-card p-4 text-center text-xs muted-text">Start the timer or enter minutes on the left — burned calories automatically update your Cronometer Energy Balance!</div>
+                            <div class="subtle-card p-5 text-center space-y-1.5">
+                                <div class="flex justify-center">${renderKawaiiIcon("sparkles", { size: "md" })}</div>
+                                <p class="text-xs font-bold">Ready for your first movement spark this week!</p>
+                                <p class="text-[11px] muted-text">Tap Start Timer or log a quick walk, stretch, or workout on the left.</p>
+                            </div>
                         ` : `
                             <div class="space-y-1.5 max-h-48 overflow-y-auto custom-scroll pr-1">
                                 ${recentActivities.map((act) => {
                                     const meta = MOVEMENT_ACTIVITIES[act.activityKey] || { icon: "🏃", label: act.label || "Activity" };
+                                    const lvl = Math.min(5, Math.max(1, Number(act.intensity) || 3));
                                     return `
                                         <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                                             <div class="min-w-0">
-                                                <p class="font-bold text-sm truncate">${meta.icon} ${escapeHtml(act.label || meta.label)} <span class="text-[11px] font-semibold muted-text">(${DAY_LABELS[act.dayKey] || act.dayKey})</span></p>
-                                                <p class="text-[11px] muted-text">
-                                                    ${act.durationMins} min • 🔥 ${act.caloriesBurned} kcal • Intensity ${act.intensity || 3}/5${act.steps ? ` • 👟 ${Number(act.steps).toLocaleString()} steps` : ""}
+                                                <p class="font-bold text-sm truncate">
+                                                    ${meta.icon} ${escapeHtml(act.label || meta.label)}
+                                                    <span class="text-[10.5px] font-bold px-2 py-0.2 rounded-full app-pill ml-1">${DAY_LABELS[act.dayKey] || act.dayKey}</span>
                                                 </p>
+                                                <div class="flex flex-wrap items-center gap-2 text-[11px] muted-text mt-0.5">
+                                                    <span class="font-semibold">${act.durationMins} min</span>
+                                                    <span>• 🔥 ${act.caloriesBurned} kcal</span>
+                                                    <span>• ${"⚡".repeat(lvl)}</span>
+                                                    ${act.steps ? `<span>• 👟 ${Number(act.steps).toLocaleString()}</span>` : ""}
+                                                </div>
                                             </div>
                                             ${canEdit ? `
                                                 <div class="flex items-center gap-1 flex-shrink-0">
@@ -1375,7 +1594,7 @@ function renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats,
                 </section>
             </div>
 
-            <!-- ROW 2: CRONOMETER WEIGHT TREND CHART + BIOMETRICS / VITALS -->
+            <!-- ROW 2: WEIGHT TREND CHART + VITALS & BIOMETRICS -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
                 <!-- Weight Tracking + Smooth Chart.js Trend Line -->
@@ -1431,7 +1650,7 @@ function renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats,
                     `}
                 </section>
 
-                <!-- Daily Biometrics & Vitals (Garmin × Cronometer) -->
+                <!-- Daily Biometrics & Vitals -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -1460,95 +1679,193 @@ function renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats,
                         </div>
                     </div>
 
-                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature (great for kids &amp; checkups), and step counts right alongside your weight &amp; workouts.</p>
+                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature, and step counts neatly tracked alongside your workouts and weight trend.</p>
                 </section>
             </div>
 
-            <!-- ROW 3: MEDICAL VISITS + HEALTH RECORDS & WELLNESS GOALS -->
+            <!-- ROW 3: EXCITING WELLNESS GOALS STUDIO + AUTO-SYNCED CARE VISITS & WRAP-UPS -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                <!-- Upcoming Medical Appointments -->
-                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("appointment", { size: "sm", animate: false })}
-                            <span>Medical Visits</span>
-                        </h2>
-                        <button type="button" id="health-add-appt-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Schedule</button>
-                    </div>
-                    ${upcomingAppts.length === 0 ? `
-                        <p class="text-xs muted-text py-4 text-center">No upcoming medical appointments scheduled.</p>
-                    ` : `
-                        <div class="space-y-2">
-                            ${upcomingAppts.slice(0, 8).map((a) => `
-                                <div class="subtle-card p-3 flex items-center justify-between gap-2 text-xs">
-                                    <div class="min-w-0">
-                                        <p class="font-bold text-sm truncate">${escapeHtml(a.title || a.text)}</p>
-                                        <p class="muted-text">${escapeHtml(formatDateShort(a.date))}${a.time ? ` at ${escapeHtml(formatTime12h(a.time))}` : ""}${a.location ? ` • ${escapeHtml(a.location)}` : ""}</p>
-                                    </div>
-                                    <div class="flex items-center gap-1 flex-shrink-0">
-                                        <button type="button" data-edit-happt-id="${escapeHtml(a.id)}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit appointment">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" data-del-happt-id="${escapeHtml(a.id)}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete appointment">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    </div>
+                <!-- 1. UPGRADED WELLNESS GOALS STUDIO -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            ${renderKawaiiIcon("sparkles", { size: "md" })}
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h2 class="font-display font-bold text-lg">Wellness Goals</h2>
+                                    ${wellnessGoals.length > 0 ? `<span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">🏆 ${goalsDoneCount}/${wellnessGoals.length} Achieved</span>` : ""}
                                 </div>
-                            `).join("")}
+                                <p class="text-xs muted-text">Celebrate small daily wins with interactive progress rings and one-tap milestones.</p>
+                            </div>
+                        </div>
+                        ${canEdit && profile ? `<button type="button" id="add-wellness-goal-btn" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ New Goal</button>` : ""}
+                    </div>
+
+                    ${wellnessGoals.length === 0 ? `
+                        <div class="subtle-card p-5 space-y-3.5">
+                            <div class="text-center space-y-1">
+                                <div class="flex justify-center">${renderKawaiiIcon("goals", { size: "lg" })}</div>
+                                <p class="font-display font-bold text-sm">Pick a Cute Starter Goal or Create Your Own</p>
+                                <p class="text-xs muted-text">Tap any inspiration chip below to add it instantly:</p>
+                            </div>
+                            ${canEdit && profile ? `
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    ${WELLNESS_GOAL_TEMPLATES.map((tpl, tIdx) => {
+                                        const cat = WELLNESS_GOAL_CATEGORIES[tpl.category] || WELLNESS_GOAL_CATEGORIES.mind;
+                                        return `
+                                            <button type="button" data-quick-goal-preset="${tIdx}" class="subtle-card p-3 text-left flex items-center gap-2.5 hover:bg-white/25 transition-all cursor-pointer">
+                                                <span class="w-9 h-9 rounded-2xl flex items-center justify-center flex-shrink-0" style="background:${cat.bg};">
+                                                    ${renderKawaiiIcon(cat.kwIcon, { size: "sm", animate: false })}
+                                                </span>
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="text-xs font-bold truncate">${escapeHtml(tpl.title)}</p>
+                                                    <p class="text-[10px] muted-text truncate">Target: ${tpl.targetValue} ${escapeHtml(tpl.unit)} • + Add</p>
+                                                </div>
+                                            </button>
+                                        `;
+                                    }).join("")}
+                                </div>
+                            ` : ""}
+                        </div>
+                    ` : `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            ${wellnessGoals.map((g) => {
+                                const cat = WELLNESS_GOAL_CATEGORIES[g.category] || WELLNESS_GOAL_CATEGORIES.mind;
+                                const targetVal = Math.max(1, Number(g.targetValue) || 100);
+                                const curVal = Math.max(0, Number(g.currentValue) || 0);
+                                const prog = g.unit === "%" || !g.targetValue
+                                    ? Math.min(100, Math.max(0, Number(g.progress) || 0))
+                                    : Math.min(100, Math.round((curVal / targetVal) * 100));
+                                const isDone = prog >= 100;
+                                const gR = 17;
+                                const gCirc = 2 * Math.PI * gR;
+                                const gOff = gCirc - (prog / 100) * gCirc;
+                                const valueLabel = g.unit && g.unit !== "%"
+                                    ? `${curVal} / ${targetVal} ${g.unit}`
+                                    : `${prog}%`;
+
+                                return `
+                                    <article class="wellness-goal-card subtle-card p-4 flex flex-col justify-between gap-3 ${isDone ? "ring-1 ring-emerald-400/60" : ""}" style="background: linear-gradient(150deg, ${cat.bg}, transparent 75%);">
+                                        <div class="space-y-2.5">
+                                            <div class="flex items-start justify-between gap-2">
+                                                <div class="flex items-center gap-2.5 min-w-0">
+                                                    <div class="relative w-11 h-11 flex-shrink-0 flex items-center justify-center">
+                                                        <svg class="w-11 h-11" viewBox="0 0 44 44">
+                                                            <circle cx="22" cy="22" r="${gR}" fill="none" stroke="var(--border-color)" stroke-width="4.5"></circle>
+                                                            <circle cx="22" cy="22" r="${gR}" fill="none" stroke="${cat.color}" stroke-width="4.5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${gCirc}" stroke-dashoffset="${gOff}"></circle>
+                                                        </svg>
+                                                        <span class="absolute flex items-center justify-center">${renderKawaiiIcon(cat.kwIcon, { size: "xs", animate: false })}</span>
+                                                    </div>
+                                                    <div class="min-w-0">
+                                                        <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.2 rounded-full ${isDone ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
+                                                            ${isDone ? "🏆 Achieved!" : escapeHtml(cat.label)}
+                                                        </span>
+                                                        <h3 class="font-display font-bold text-sm leading-snug mt-1 break-words">${escapeHtml(g.title)}</h3>
+                                                    </div>
+                                                </div>
+
+                                                ${canEdit && profile ? `
+                                                    <div class="flex items-center gap-0.5 flex-shrink-0">
+                                                        <button type="button" data-edit-wg-id="${escapeHtml(g.id)}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit goal">
+                                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                        </button>
+                                                        <button type="button" data-del-wg-id="${escapeHtml(g.id)}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete goal">
+                                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                        </button>
+                                                    </div>
+                                                ` : ""}
+                                            </div>
+
+                                            ${g.details ? `<p class="text-[11px] secondary-text line-clamp-2">${escapeHtml(g.details)}</p>` : ""}
+
+                                            <div class="space-y-1.5">
+                                                <div class="flex justify-between text-[11px] font-bold">
+                                                    <span>${escapeHtml(valueLabel)}</span>
+                                                    <span style="color:${cat.color};">${prog}%</span>
+                                                </div>
+                                                <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                                    <div class="h-full rounded-full transition-all duration-500" style="width:${prog}%; background:${cat.grad};"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t app-border">
+                                            <span class="text-[10px] muted-text font-semibold">
+                                                ${g.targetDate ? `Target ${escapeHtml(formatDateShort(g.targetDate))}` : "Ongoing"}
+                                            </span>
+                                            ${canEdit && profile ? `
+                                                <div class="flex items-center gap-1">
+                                                    ${!isDone ? `
+                                                        <button type="button" data-goal-bump="${escapeHtml(g.id)}" data-bump-mode="step" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">
+                                                            ${g.unit && g.unit !== "%" ? `+1 ${escapeHtml(g.unit.replace(/s$/, ""))}` : "+10%"}
+                                                        </button>
+                                                        <button type="button" data-goal-bump="${escapeHtml(g.id)}" data-bump-mode="complete" class="btn-primary px-2.5 py-1 rounded-full text-[10.5px] font-bold">
+                                                            ✓ Done
+                                                        </button>
+                                                    ` : `
+                                                        <button type="button" data-goal-bump="${escapeHtml(g.id)}" data-bump-mode="reset" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">
+                                                            ↺ Restart
+                                                        </button>
+                                                    `}
+                                                </div>
+                                            ` : ""}
+                                        </div>
+                                    </article>
+                                `;
+                            }).join("")}
                         </div>
                     `}
                 </section>
 
-                <!-- Health Records & Wellness Goals -->
-                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("notes", { size: "sm", animate: false })}
-                            <span>Health Records &amp; Wellness Goals</span>
-                        </h2>
-                        ${canEdit && profile ? `<button type="button" id="add-health-record-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add Record / Goal</button>` : ""}
+                <!-- 2. AUTO-SYNCED CARE VISITS & POST-VISIT WRAP-UPS (CONNECTED TO APPOINTMENTS) -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            ${renderKawaiiIcon("appointment", { size: "sm", animate: false })}
+                            <div>
+                                <h2 class="font-display font-bold text-base">Care Visits &amp; Wrap-Up Log</h2>
+                                <p class="text-[11px] muted-text">Auto-synced from your Appointments &amp; Post-Visit Wrap-Ups.</p>
+                            </div>
+                        </div>
+                        <button type="button" id="health-open-calendar-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">
+                            Calendar →
+                        </button>
                     </div>
-                    ${records.length === 0 ? `
-                        <p class="text-xs muted-text py-4 text-center">Store checkup summaries, immunization dates, vision prescriptions, or interactive wellness goals with progress bars.</p>
+
+                    <!-- Filter Pills -->
+                    <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1 text-[11px] font-bold">
+                        <button type="button" data-care-filter="all" class="px-2.5 py-1 rounded-full ${careVisitFilter === "all" ? "btn-primary" : ""}">All (${careVisits.all.length})</button>
+                        <button type="button" data-care-filter="upcoming" class="px-2.5 py-1 rounded-full ${careVisitFilter === "upcoming" ? "btn-primary" : ""}">Upcoming (${careVisits.upcoming.length})</button>
+                        <button type="button" data-care-filter="wrapups" class="px-2.5 py-1 rounded-full ${careVisitFilter === "wrapups" ? "btn-primary" : ""}">Wrap-Ups (${careVisits.wrapUps.length})</button>
+                    </div>
+
+                    ${visibleVisits.length === 0 ? `
+                        <div class="subtle-card p-6 text-center space-y-1.5">
+                            <div class="flex justify-center">${renderKawaiiIcon("appointment", { size: "md", animate: false })}</div>
+                            <p class="text-xs font-bold">No synced care visits here yet</p>
+                            <p class="text-[11px] muted-text">Schedule any medical, dental, pediatric, or checkup appointment in Calendar or + Quick Add—it will appear here automatically along with its Post-Visit Wrap-Up!</p>
+                        </div>
                     ` : `
-                        <div class="space-y-2.5">
-                            ${records.map((r) => {
-                                const isGoal = r.recordKind === "goal";
-                                const prog = Math.min(100, Math.max(0, Number(r.progress) || 0));
+                        <div class="space-y-2.5 max-h-[420px] overflow-y-auto custom-scroll pr-1">
+                            ${visibleVisits.slice(0, 10).map((appt) => {
+                                const typeLbl = getAppointmentTypeLabel(appt.appointment) || "Care Visit";
+                                const isWrapped = careVisits.hasWrapUp(appt);
                                 return `
                                     <div class="subtle-card p-3.5 space-y-2">
-                                        <div class="flex items-start justify-between gap-2 text-xs">
+                                        <div class="flex items-start justify-between gap-2">
                                             <div class="min-w-0">
-                                                <div class="flex items-center gap-2 flex-wrap">
-                                                    <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${isGoal ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
-                                                        ${isGoal ? "Wellness Goal" : "Health Record"}
+                                                <div class="flex flex-wrap items-center gap-1.5">
+                                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(typeLbl)}</span>
+                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isWrapped ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/15 text-sky-600 dark:text-sky-300"}">
+                                                        ${isWrapped ? "✓ Wrap-Up Logged" : "Upcoming"}
                                                     </span>
-                                                    <span class="muted-text text-[11px]">${escapeHtml(formatDateShort(r.date))}</span>
                                                 </div>
-                                                <span class="font-bold text-sm block mt-1">${escapeHtml(r.title)}</span>
+                                                <p class="font-bold text-sm mt-1 break-words">${escapeHtml(appt.title || appt.text)}</p>
+                                                <p class="text-[11px] muted-text">${escapeHtml(formatDateShort(appt.date))}${appt.time ? ` • ${escapeHtml(formatTime12h(appt.time))}` : ""}</p>
                                             </div>
-                                            ${canEdit && profile ? `
-                                                <div class="flex items-center gap-1 flex-shrink-0">
-                                                    <button type="button" data-edit-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit">
-                                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                                    </button>
-                                                    <button type="button" data-del-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete">
-                                                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                                    </button>
-                                                </div>
-                                            ` : ""}
                                         </div>
-                                        ${r.details ? `<p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(r.details)}</p>` : ""}
-                                        ${isGoal ? `
-                                            <div class="pt-1">
-                                                <div class="flex justify-between text-[11px] font-bold mb-1">
-                                                    <span class="muted-text">Progress</span>
-                                                    <span class="text-emerald-500">${prog}%</span>
-                                                </div>
-                                                <input type="range" min="0" max="100" step="5" value="${prog}" class="hrec-goal-slider w-full accent-emerald-500" data-hrec-idx="${r._origIdx}" ${canEdit ? "" : "disabled"}>
-                                            </div>
-                                        ` : ""}
+                                        ${renderAppointmentDetailsSnippet(appt, { compact: false, showWrapUpBtn: true })}
                                     </div>
                                 `;
                             }).join("")}
@@ -1613,7 +1930,7 @@ function mountWeightTrendChart(container, weightSummary) {
 }
 
 // ============================================================================
-// ACTIVITY LOGGING HELPER
+// ACTIVITY LOGGING & WELLNESS GOALS PERSISTENCE HELPERS
 // ============================================================================
 
 async function logActivitySession(profile, logData, dayKey, { activityKey, durationMins, intensity = 3, steps = 0, notes = "" }) {
@@ -1653,9 +1970,125 @@ async function logActivitySession(profile, logData, dayKey, { activityKey, durat
     return { label: act.label, mins, caloriesBurned };
 }
 
+async function saveWellnessGoalList(profile, nextGoals) {
+    if (!profile || !state.householdId) return;
+    await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+        wellnessGoals: nextGoals,
+        updatedAt: serverTimestamp()
+    });
+}
+
 // ============================================================================
-// MODALS (ACTIVITY EDIT, VITALS, TARGET WEIGHT, QUICK MEAL, DIARY, SUPPS, ETC.)
+// MODALS (WELLNESS GOALS, ACTIVITY EDIT, VITALS, TARGET WEIGHT, MEALS, DIARY)
 // ============================================================================
+
+function openWellnessGoalModal(profile, existingGoal = null) {
+    if (!profile || !state.householdId) return;
+    const isEdit = Boolean(existingGoal);
+    const cur = existingGoal || {
+        title: "",
+        category: "movement",
+        currentValue: 0,
+        targetValue: 7,
+        unit: "days",
+        targetDate: "",
+        details: ""
+    };
+
+    openModal(isEdit ? "Edit Wellness Goal" : "Create Wellness Goal", `
+        <form id="wg-form" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Goal Title *</label>
+                <input name="title" required value="${escapeHtml(cur.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Walk 8,000 Steps Daily, Sleep 8 Hours, Drink 8 Glasses">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Category</label>
+                    <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        ${Object.entries(WELLNESS_GOAL_CATEGORIES).map(([k, meta]) => `
+                            <option value="${k}" ${(cur.category || "movement") === k ? "selected" : ""}>${escapeHtml(meta.label)}</option>
+                        `).join("")}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Target Date (Optional)</label>
+                    <input type="date" name="targetDate" value="${escapeHtml(cur.targetDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <div>
+                    <label class="block text-[11px] muted-text mb-1">Current</label>
+                    <input type="number" step="0.5" min="0" name="currentValue" value="${escapeHtml(String(cur.currentValue ?? 0))}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-bold">
+                </div>
+                <div>
+                    <label class="block text-[11px] muted-text mb-1">Target</label>
+                    <input type="number" step="0.5" min="1" name="targetValue" required value="${escapeHtml(String(cur.targetValue || 7))}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-bold">
+                </div>
+                <div>
+                    <label class="block text-[11px] muted-text mb-1">Unit</label>
+                    <input name="unit" value="${escapeHtml(cur.unit || "days")}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs" placeholder="days, mins, %">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Motivation / Notes (Optional)</label>
+                <textarea name="details" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Why this goal feels good for you...">${escapeHtml(cur.details || "")}</textarea>
+            </div>
+
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="wg-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Create Goal"}</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#wg-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wg-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const targetValue = Math.max(1, parseFloat(fd.get("targetValue")) || 100);
+                const currentValue = Math.max(0, parseFloat(fd.get("currentValue")) || 0);
+                const progress = Math.min(100, Math.round((currentValue / targetValue) * 100));
+
+                const nextItem = {
+                    id: isEdit && cur._source === "wellnessGoals" ? cur.id : `wg_${Date.now()}`,
+                    title: String(fd.get("title") || "").trim(),
+                    category: String(fd.get("category") || "movement"),
+                    currentValue,
+                    targetValue,
+                    unit: String(fd.get("unit") || "days").trim() || "%",
+                    progress,
+                    targetDate: String(fd.get("targetDate") || ""),
+                    details: String(fd.get("details") || "").trim()
+                };
+
+                const existingList = [...(profile.wellnessGoals || [])];
+                if (isEdit && cur._source === "wellnessGoals") {
+                    existingList[cur._idx] = nextItem;
+                    await saveWellnessGoalList(profile, existingList);
+                } else if (isEdit && cur._source === "healthRecords") {
+                    // Upgrade legacy healthRecord goal cleanly into wellnessGoals
+                    existingList.push(nextItem);
+                    const nextRecords = [...(profile.healthRecords || [])];
+                    nextRecords.splice(cur._idx, 1);
+                    await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                        wellnessGoals: existingList,
+                        healthRecords: nextRecords,
+                        updatedAt: serverTimestamp()
+                    });
+                } else {
+                    existingList.push(nextItem);
+                    await saveWellnessGoalList(profile, existingList);
+                }
+
+                closeModal();
+                showToast(isEdit ? "Wellness goal updated!" : `Added goal "${nextItem.title}"!`, "success");
+            });
+        }
+    });
+}
 
 function openEditActivityModal(profile, logData, editIdx) {
     const logs = [...(logData.activityLogs || [])];
@@ -2269,120 +2702,6 @@ function openWeightModal(profile, editOrigIdx = null) {
     });
 }
 
-function openHealthAppointmentModal(profile, existingAppt = null) {
-    const isEdit = Boolean(existingAppt);
-    const cur = existingAppt || { title: "", date: getTodayISO(), time: "", location: "", notes: "" };
-
-    openModal(isEdit ? "Edit Medical Appointment" : "Schedule Medical Appointment", `
-        <form id="health-appt-form" class="space-y-3">
-            <input name="title" required value="${escapeHtml(cur.title || cur.text || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Annual Physical, Dentist, Pediatrician">
-            <div class="grid grid-cols-2 gap-2">
-                <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" required class="app-input px-3 py-2 rounded-2xl text-sm">
-                <input type="time" name="time" value="${escapeHtml(cur.time || "")}" class="app-input px-3 py-2 rounded-2xl text-sm">
-            </div>
-            <input name="location" value="${escapeHtml(cur.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Doctor / Clinic / Address">
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Questions to ask or prep notes...">${escapeHtml(cur.notes || "")}</textarea>
-            <div class="flex gap-2.5 pt-2">
-                <button type="button" id="happt-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add to Calendar"}</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#happt-cancel-btn")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#health-appt-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const fd = new FormData(e.target);
-                const payload = {
-                    title: fd.get("title").trim(),
-                    date: fd.get("date"),
-                    time: fd.get("time") || "",
-                    location: (fd.get("location") || "").trim(),
-                    notes: (fd.get("notes") || "").trim(),
-                    category: "Appointment",
-                    priority: cur.priority || "high",
-                    profileId: cur.profileId || profile?.id || "all",
-                    updatedAt: serverTimestamp()
-                };
-                if (isEdit) {
-                    await updateDoc(householdDocRef(state.householdId, "tasks", cur.id), payload);
-                    showToast("Appointment updated!", "success");
-                } else {
-                    await addDoc(householdCol(state.householdId, "tasks"), {
-                        ...payload,
-                        completed: false,
-                        createdBy: state.userId,
-                        createdAt: serverTimestamp()
-                    });
-                    showToast("Appointment added to your Calendar!", "success");
-                }
-                closeModal();
-            });
-        }
-    });
-}
-
-function openHealthRecordModal(profile, editOrigIdx = null) {
-    if (!profile || !state.householdId) return;
-    const list = [...(profile.healthRecords || [])];
-    const isEdit = editOrigIdx !== null && list[editOrigIdx];
-    const cur = isEdit ? list[editOrigIdx] : { title: "", date: getTodayISO(), details: "", recordKind: "record", progress: 0 };
-
-    openModal(isEdit ? `Edit Record / Goal — ${profile.name}` : `Add Health Record or Wellness Goal`, `
-        <form id="health-rec-form" class="space-y-3">
-            <div class="grid grid-cols-2 gap-3">
-                <select name="recordKind" id="hrec-kind-sel" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    <option value="record" ${(cur.recordKind || "record") === "record" ? "selected" : ""}>Health Record</option>
-                    <option value="goal" ${cur.recordKind === "goal" ? "selected" : ""}>Wellness Goal (With Progress)</option>
-                </select>
-                <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" class="app-input px-3 py-2 rounded-2xl text-xs">
-            </div>
-            <input name="title" required value="${escapeHtml(cur.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Vision Prescription, Blood Test Note, Walk 10k Steps Daily">
-            <div id="hrec-prog-wrap" class="${cur.recordKind === "goal" ? "" : "hidden"}">
-                <label class="block text-xs font-semibold muted-text mb-1">Goal Progress (%)</label>
-                <input type="number" name="progress" min="0" max="100" value="${Number(cur.progress) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-            </div>
-            <textarea name="details" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Record details or goal milestones...">${escapeHtml(cur.details || "")}</textarea>
-            <div class="flex gap-2.5 pt-2">
-                <button type="button" id="hrec-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save"}</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            const kindSel = bodyEl.querySelector("#hrec-kind-sel");
-            const progWrap = bodyEl.querySelector("#hrec-prog-wrap");
-            kindSel?.addEventListener("change", () => {
-                progWrap?.classList.toggle("hidden", kindSel.value !== "goal");
-            });
-
-            bodyEl.querySelector("#hrec-cancel-btn")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#health-rec-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const fd = new FormData(e.target);
-                const recordKind = fd.get("recordKind") || "record";
-                const item = {
-                    title: fd.get("title").trim(),
-                    date: fd.get("date") || getTodayISO(),
-                    details: (fd.get("details") || "").trim(),
-                    recordKind,
-                    progress: recordKind === "goal" ? Math.min(100, Math.max(0, Number(fd.get("progress")) || 0)) : 0
-                };
-                if (isEdit) list[editOrigIdx] = item;
-                else list.push(item);
-
-                await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
-                    healthRecords: list,
-                    updatedAt: serverTimestamp()
-                });
-                closeModal();
-                showToast(isEdit ? "Saved changes!" : (recordKind === "goal" ? "Wellness goal added!" : "Health record saved!"), "success");
-            });
-        }
-    });
-}
-
 // ============================================================================
 // EVENT BINDINGS
 // ============================================================================
@@ -2407,13 +2726,13 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
     container.querySelector("#health-goto-people-preg")?.addEventListener("click", () => navigate("people"));
     container.querySelector("#health-manage-meds-btn")?.addEventListener("click", () => navigate("people"));
     container.querySelector("#health-open-meal-planner-btn")?.addEventListener("click", () => navigate("meals"));
+    container.querySelector("#health-open-calendar-btn")?.addEventListener("click", () => navigate("calendar"));
 
     container.querySelector("#health-toggle-all-tabs-btn")?.addEventListener("click", () => {
         showAllTrackerTabs = !showAllTrackerTabs;
         renderHealth(container, navigate);
     });
 
-    // Snapshot cards quick jump to their matching tab
     container.querySelectorAll("[data-snapshot-jump]").forEach((btn) => {
         btn.addEventListener("click", () => {
             const target = btn.dataset.snapshotJump;
@@ -2577,7 +2896,7 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    // --- Tab 3 Events (Combined Activity Timer, Workouts, Weight, Vitals, Visits & Records) ---
+    // --- Tab 3 Events (Activity, Weight, Biometrics, Synced Visits & Wellness Goals) ---
     const updateMoveDisplays = () => {
         const tEl = container.querySelector("#move-timer-display");
         const cEl = container.querySelector("#move-cal-display");
@@ -2677,8 +2996,6 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
     container.querySelector("#edit-vitals-btn")?.addEventListener("click", () => openVitalsModal(profile, dayKey, logData));
     container.querySelector("#set-target-weight-btn")?.addEventListener("click", () => openTargetWeightModal(profile));
     container.querySelector("#add-weight-btn")?.addEventListener("click", () => openWeightModal(profile, null));
-    container.querySelector("#health-add-appt-btn")?.addEventListener("click", () => openHealthAppointmentModal(profile, null));
-    container.querySelector("#add-health-record-btn")?.addEventListener("click", () => openHealthRecordModal(profile, null));
 
     container.querySelectorAll("[data-edit-weight-idx]").forEach((btn) => {
         btn.addEventListener("click", () => openWeightModal(profile, Number(btn.dataset.editWeightIdx)));
@@ -2703,61 +3020,127 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    container.querySelectorAll("[data-edit-happt-id]").forEach((btn) => {
+    // Auto-Synced Care Visits & Post-Visit Wrap-Up Triggers
+    container.querySelectorAll("[data-care-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            const appt = state.tasks.find((t) => t.id === btn.dataset.editHapptId);
-            if (appt) openHealthAppointmentModal(profile, appt);
-        });
-    });
-    container.querySelectorAll("[data-del-happt-id]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const appt = state.tasks.find((t) => t.id === btn.dataset.delHapptId);
-            const ok = await confirmDeleteModal({
-                title: "Delete appointment?",
-                itemName: appt?.title || appt?.text || "Medical appointment"
-            });
-            if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "tasks", btn.dataset.delHapptId));
-            showToast("Appointment deleted.", "info");
+            careVisitFilter = btn.dataset.careFilter || "all";
+            renderHealth(container, navigate);
         });
     });
 
-    container.querySelectorAll("[data-edit-hrec-idx]").forEach((btn) => {
-        btn.addEventListener("click", () => openHealthRecordModal(profile, Number(btn.dataset.editHrecIdx)));
+    container.querySelectorAll("[data-appt-wrapup-id]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const task = state.tasks.find((t) => t.id === btn.dataset.apptWrapupId);
+            if (task) openAppointmentWrapUpModal(task);
+        });
     });
-    container.querySelectorAll("[data-del-hrec-idx]").forEach((btn) => {
+
+    // Upgraded Wellness Goals Events
+    const allGoals = getProfileWellnessGoals(profile);
+
+    container.querySelector("#add-wellness-goal-btn")?.addEventListener("click", () => openWellnessGoalModal(profile, null));
+
+    container.querySelectorAll("[data-quick-goal-preset]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            if (!profile || !state.householdId) return;
+            const tpl = WELLNESS_GOAL_TEMPLATES[Number(btn.dataset.quickGoalPreset)];
+            if (!tpl) return;
+            const nextList = [
+                ...(profile.wellnessGoals || []),
+                {
+                    id: `wg_${Date.now()}`,
+                    title: tpl.title,
+                    category: tpl.category,
+                    currentValue: 0,
+                    targetValue: tpl.targetValue,
+                    unit: tpl.unit,
+                    progress: 0,
+                    targetDate: "",
+                    details: tpl.details
+                }
+            ];
+            await saveWellnessGoalList(profile, nextList);
+            const rect = e.currentTarget.getBoundingClientRect();
+            createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            showToast(`Added "${tpl.title}"!`, "success");
+        });
+    });
+
+    container.querySelectorAll("[data-edit-wg-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const g = allGoals.find((x) => x.id === btn.dataset.editWgId);
+            if (g) openWellnessGoalModal(profile, g);
+        });
+    });
+
+    container.querySelectorAll("[data-del-wg-id]").forEach((btn) => {
         btn.addEventListener("click", async () => {
             if (!profile || !state.householdId) return;
-            const idx = Number(btn.dataset.delHrecIdx);
-            const list = [...(profile.healthRecords || [])];
-            const target = list[idx];
+            const g = allGoals.find((x) => x.id === btn.dataset.delWgId);
+            if (!g) return;
             const ok = await confirmDeleteModal({
-                title: "Delete health record?",
-                itemName: target?.title || "Health record"
+                title: "Delete wellness goal?",
+                itemName: g.title || "Wellness goal"
             });
             if (!ok) return;
-            list.splice(idx, 1);
-            await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
-                healthRecords: list,
-                updatedAt: serverTimestamp()
-            });
-            showToast("Health record deleted.", "info");
+
+            if (g._source === "wellnessGoals") {
+                const nextList = [...(profile.wellnessGoals || [])];
+                nextList.splice(g._idx, 1);
+                await saveWellnessGoalList(profile, nextList);
+            } else {
+                const nextRecs = [...(profile.healthRecords || [])];
+                nextRecs.splice(g._idx, 1);
+                await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                    healthRecords: nextRecs,
+                    updatedAt: serverTimestamp()
+                });
+            }
+            showToast("Wellness goal deleted.", "info");
         });
     });
 
-    container.querySelectorAll(".hrec-goal-slider").forEach((sl) => {
-        sl.addEventListener("change", async () => {
+    container.querySelectorAll("[data-goal-bump]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
             if (!profile || !state.householdId) return;
-            const idx = Number(sl.dataset.hrecIdx);
-            const list = [...(profile.healthRecords || [])];
-            if (!list[idx]) return;
-            const val = Math.min(100, Math.max(0, Number(sl.value) || 0));
-            list[idx] = { ...list[idx], progress: val };
-            await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
-                healthRecords: list,
-                updatedAt: serverTimestamp()
-            });
-            if (val >= 100) showToast(`Wellness goal "${list[idx].title}" reached 100%!`, "success");
+            const g = allGoals.find((x) => x.id === btn.dataset.goalBump);
+            if (!g) return;
+            const mode = btn.dataset.bumpMode;
+            const targetVal = Math.max(1, Number(g.targetValue) || 100);
+            let nextCurrent = Number(g.currentValue) || 0;
+
+            if (mode === "complete") {
+                nextCurrent = targetVal;
+            } else if (mode === "reset") {
+                nextCurrent = 0;
+            } else {
+                const step = g.unit && g.unit !== "%" ? 1 : Math.max(1, Math.round(targetVal * 0.1));
+                nextCurrent = Math.min(targetVal, nextCurrent + step);
+            }
+            const nextProg = Math.min(100, Math.round((nextCurrent / targetVal) * 100));
+
+            if (g._source === "wellnessGoals") {
+                const nextList = [...(profile.wellnessGoals || [])];
+                nextList[g._idx] = { ...nextList[g._idx], currentValue: nextCurrent, progress: nextProg };
+                await saveWellnessGoalList(profile, nextList);
+            } else {
+                const nextRecs = [...(profile.healthRecords || [])];
+                nextRecs[g._idx] = { ...nextRecs[g._idx], progress: nextProg };
+                await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                    healthRecords: nextRecs,
+                    updatedAt: serverTimestamp()
+                });
+            }
+
+            if (nextProg >= 100 && mode !== "reset") {
+                const rect = e.currentTarget.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 12, rect.top + 8);
+                showToast(`Goal achieved: "${g.title}"! 🏆`, "success");
+            } else if (mode === "step") {
+                const rect = e.currentTarget.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 12, rect.top + 8);
+            }
         });
     });
 }
