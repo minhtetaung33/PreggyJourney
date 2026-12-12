@@ -1,7 +1,7 @@
 /* ============================================================================
    NestKnot — Native visionOS Spatial Glassmorphic Design System
    Animated NestKnot Family Emblem & Wordmark • Wide/Compact & Minimize Controls
-   Kawaii 3D Weather, Calendar & Pin Icons • Chibi Avatars • Appointment Engine
+   Site-Wide Kawaii Icons • Cute Yes/No Delete Modal • Product Icons & Freshness
    ============================================================================ */
 
 /* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
@@ -654,6 +654,241 @@ html[data-mode="dark"] .nk-word-knot {
     border-color: var(--accent);
     background: var(--accent-soft);
     box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+/* --- 7C. SITE-WIDE KAWAII UI ICONS, DELETE BUDDY, PRODUCT ICONS & FRESHNESS --- */
+.kw-ui-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.16));
+    transition: transform 0.34s var(--spring), filter 0.22s ease;
+}
+
+button:hover > .kw-ui-icon-live,
+button:hover .orb-bubble > .kw-ui-icon-live,
+button:hover .orb-utility-circle > .kw-ui-icon-live,
+.hero-dock-tile:hover .kw-ui-icon-live,
+.mobile-nav-item:hover .kw-ui-icon-live,
+.bento-metric-orb:hover .kw-ui-icon-live {
+    transform: scale(1.16) rotate(-6deg) translateY(-1.5px);
+    filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.24));
+}
+
+/* Reactive Kawaii Delete Confirmation Buddy */
+.kw-delete-buddy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 116px;
+    height: 112px;
+    filter: drop-shadow(0 12px 22px rgba(244, 114, 182, 0.28));
+}
+
+.kw-del-body {
+    transform-origin: 70px 96px;
+    animation: kwDelFloat 3s ease-in-out infinite;
+    transition: transform 0.32s var(--spring);
+}
+
+@keyframes kwDelFloat {
+    0%, 100% { transform: translateY(0px) rotate(0deg); }
+    50%      { transform: translateY(-5px) rotate(-1.5deg); }
+}
+
+.kw-del-sweat {
+    animation: kwDelSweatDrop 2s ease-in-out infinite;
+}
+
+@keyframes kwDelSweatDrop {
+    0%, 100% { transform: translateY(0px); opacity: 0.9; }
+    50%      { transform: translateY(4px); opacity: 0.55; }
+}
+
+.kw-del-sparkles {
+    transform-origin: 70px 44px;
+    opacity: 0.55;
+    transform: scale(0.92);
+    transition: opacity 0.28s ease, transform 0.34s var(--spring);
+}
+
+.kw-del-face-happy,
+.kw-del-face-sad {
+    display: none;
+}
+
+/* Hovering "No, Keep It!" — Buddy beams happily with sparkles */
+.delete-confirm-stage.is-keep .kw-del-face-default,
+.delete-confirm-stage.is-keep .kw-del-face-sad {
+    display: none;
+}
+
+.delete-confirm-stage.is-keep .kw-del-face-happy {
+    display: inline;
+}
+
+.delete-confirm-stage.is-keep .kw-del-sparkles {
+    opacity: 1;
+    transform: scale(1.14);
+}
+
+.delete-confirm-stage.is-keep .kw-del-body {
+    animation: kwDelHappyHop 0.65s var(--spring) infinite alternate;
+}
+
+@keyframes kwDelHappyHop {
+    0%   { transform: translateY(0px) scale(1); }
+    100% { transform: translateY(-8px) scale(1.06); }
+}
+
+/* Hovering "Yes, Delete" — Buddy wiggles nervously */
+.delete-confirm-stage.is-delete .kw-del-face-default,
+.delete-confirm-stage.is-delete .kw-del-face-happy {
+    display: none;
+}
+
+.delete-confirm-stage.is-delete .kw-del-face-sad {
+    display: inline;
+}
+
+.delete-confirm-stage.is-delete .kw-del-body {
+    animation: kwDelNervousShake 0.38s ease-in-out infinite;
+}
+
+@keyframes kwDelNervousShake {
+    0%, 100% { transform: translateX(0px) rotate(0deg); }
+    25%      { transform: translateX(-3px) rotate(-3deg); }
+    75%      { transform: translateX(3px) rotate(3deg); }
+}
+
+.btn-keep-cute {
+    background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    color: #ffffff;
+    font-weight: 800;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 10px 24px rgba(16, 185, 129, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    cursor: pointer;
+    transition: transform 0.32s var(--spring), filter 0.2s ease, box-shadow 0.22s ease;
+}
+
+.btn-keep-cute:hover {
+    transform: translateY(-2px) scale(1.03);
+    filter: brightness(1.06);
+}
+
+.btn-keep-cute:active {
+    transform: scale(0.94);
+}
+
+.btn-delete-cute {
+    background: linear-gradient(135deg, #fb7185 0%, #ef4444 100%);
+    color: #ffffff;
+    font-weight: 800;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 10px 24px rgba(239, 68, 68, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    cursor: pointer;
+    transition: transform 0.32s var(--spring), filter 0.2s ease, box-shadow 0.22s ease;
+}
+
+.btn-delete-cute:hover {
+    transform: translateY(-2px) scale(1.03);
+    filter: brightness(1.06);
+}
+
+.btn-delete-cute:active {
+    transform: scale(0.94);
+}
+
+/* Kawaii Product Icon Badges & Picker */
+.kw-product-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(255, 255, 255, 0.82);
+    box-shadow: 0 5px 14px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    transition: transform 0.32s var(--spring), box-shadow 0.22s ease;
+}
+
+.subtle-card:hover .kw-product-badge,
+.surface-card:hover .kw-product-badge {
+    transform: scale(1.08) rotate(-4deg);
+}
+
+.product-icon-choice {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.22rem;
+    padding: 0.38rem 0.25rem;
+    border-radius: 16px;
+    background: var(--glass-subtle-bg);
+    border: 1.5px solid var(--border-color);
+    cursor: pointer;
+    transition: transform 0.28s var(--spring), border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.product-icon-choice:hover {
+    transform: translateY(-2px) scale(1.05);
+    border-color: var(--specular-top);
+    background: var(--glass-card-bg);
+}
+
+.product-icon-choice.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent-ring);
+}
+
+/* Food Inventory Bought Date & Expiry Freshness Pills */
+.bought-pill,
+.freshness-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.16rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.bought-pill {
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+}
+
+.freshness-fresh {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.38);
+    color: #059669;
+}
+
+html[data-mode="dark"] .freshness-fresh {
+    color: #6ee7b7;
+}
+
+.freshness-soon {
+    background: rgba(245, 158, 11, 0.18);
+    border: 1px solid rgba(245, 158, 11, 0.44);
+    color: #b45309;
+}
+
+html[data-mode="dark"] .freshness-soon {
+    color: #fcd34d;
+}
+
+.freshness-expired {
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    color: #dc2626;
+}
+
+html[data-mode="dark"] .freshness-expired {
+    color: #fca5a5;
 }
 
 /* --- 8. SPATIAL STAGE, CENTERED MAIN WINDOW, WIDE/COMPACT & MINIMIZE BAR --- */

@@ -1,6 +1,6 @@
 // ============================================================================
-// NestKnot — Spatial Core UI Shell, Window Handle Controls & Quick Add
-// Animated NestKnot Family Logo • Wide/Compact • Minimize-to-Backdrop
+// NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
+// Animated NestKnot Family Logo • Site-Wide Kawaii Icons • Wide/Compact Bar
 // Pinned Pure-Orb Rail • Chibi SVG Avatars • Click-Safe 3D Tilt • Appointments
 // ============================================================================
 
@@ -9,6 +9,7 @@ import {
     householdDocRef,
     privateCol,
     addDoc,
+    updateDoc,
     deleteDoc,
     serverTimestamp
 } from "./firebase.js";
@@ -51,7 +52,13 @@ import {
 } from "./rules-engine.js";
 
 import {
-    renderAnimatedAvatar
+    renderAnimatedAvatar,
+    renderKawaiiIcon,
+    hydrateKawaiiIcons,
+    renderKawaiiDeleteBuddy,
+    renderProductIconPicker,
+    bindProductIconPicker,
+    guessProductIcon
 } from "./avatars.js";
 
 import {
@@ -70,6 +77,7 @@ let currentDrawerMode = null; // 'inbox' | 'notifications' | null
 let mascotQuipIndex = 0;
 let spatialPointerInitialized = false;
 let isWindowMinimized = false;
+let activeConfirmResolve = null;
 
 const NESTKNOT_QUIPS = [
     "Welcome home to NestKnot! 💛",
@@ -86,11 +94,15 @@ const NESTKNOT_QUIPS = [
 export function initUICore(onNavigate) {
     navigateHandler = onNavigate;
 
+    // Render all Kawaii SVGs in index.html immediately
+    hydrateKawaiiIcons(document);
+
     setupSidebarAndNav();
     setupTopbarControls();
     setupSpatialWindowBar();
     setupUniversalSearch();
     setupModalsAndDrawer();
+    setupConfirmDeleteModal();
     setupSpatialInteractions();
     setupNestKnotMascot();
     startLiveClock();
@@ -160,7 +172,6 @@ function setupSpatialInteractions() {
         if (el === activeTiltHero) activeTiltHero = null;
     };
 
-    // Freeze & flatten tilt during pointer press so click targets stay 100% rock-steady
     document.addEventListener("pointerdown", () => {
         isPointerDown = true;
         if (activeTiltHero) clearHeroTilt(activeTiltHero);
@@ -349,11 +360,10 @@ async function cycleSpatialEnvironment() {
         environment: nextEnv.id,
         mode: nextEnv.suggestedMode || state.userPrefs.mode
     });
-    showToast(`${nextEnv.icon} Backdrop: ${nextEnv.name}`, "info");
+    showToast(`Backdrop: ${nextEnv.name}`, "info");
 }
 
 function setupSpatialWindowBar() {
-    // 1. Center Grab Pill — Toggle Wide / Compact Spatial Window Width
     document.getElementById("window-grab-pill")?.addEventListener("click", async () => {
         const nextWide = !getPreferredWindowWide();
         try {
@@ -367,18 +377,15 @@ function setupSpatialWindowBar() {
         showToast(nextWide ? "Expanded to Wide spatial view" : "Switched to Compact spatial view", "info");
     });
 
-    // 2. Left Dot — Minimize Window to View Live Backdrop
     document.getElementById("window-minimize-btn")?.addEventListener("click", () => {
         setWindowMinimized(true);
         showToast("Backdrop view active — click Restore NestKnot or press Esc to return", "info");
     });
 
-    // 3. Restore Pill — Bring Back Spatial Window
     document.getElementById("window-restore-btn")?.addEventListener("click", () => {
         setWindowMinimized(false);
     });
 
-    // 4. Right Environment Dot (and Minimized Backdrop Pill) — Quick-Cycle Environments
     document.getElementById("window-env-cycle-btn")?.addEventListener("click", () => {
         cycleSpatialEnvironment();
     });
@@ -476,7 +483,7 @@ function syncUserAvatarBadge() {
                 className: "!border-0 !shadow-none"
             });
         } else {
-            badge.innerHTML = `<span class="workspace-all-orb !w-full !h-full !border-0 !shadow-none" title="All Household">🏡</span>`;
+            badge.innerHTML = `<span class="workspace-all-orb !w-full !h-full !border-0 !shadow-none" title="All Household">${renderKawaiiIcon("home", { size: "sm", animate: false })}</span>`;
         }
     }
 
@@ -485,9 +492,6 @@ function syncUserAvatarBadge() {
     if (activePill) activePill.textContent = displayLabel;
 }
 
-/**
- * Populates the combined Household + Family Profile workspace switcher inside the right-side Profile menu.
- */
 export function syncProfileDropdown() {
     const listEl = document.getElementById("profile-workspace-list");
     const activeId = state.activeProfileId || "all";
@@ -497,7 +501,7 @@ export function syncProfileDropdown() {
         const rows = [`
             <button type="button" data-workspace-pick="all" class="workspace-switch-item ${isAll ? "active" : ""}">
                 <span class="flex items-center gap-2.5 min-w-0">
-                    <span class="workspace-all-orb">🏡</span>
+                    <span class="workspace-all-orb">${renderKawaiiIcon("home", { size: "xs", animate: false })}</span>
                     <span class="truncate">All Household</span>
                 </span>
                 ${isAll ? `<span class="text-xs font-extrabold">✓</span>` : ""}
@@ -560,7 +564,7 @@ export function renderProfileSelectOptions(selectedId = "all", includeAll = true
 }
 
 // ============================================================================
-// 5. TOPBAR CONTROLS, LIVE CLOCK & ENVIRONMENT ICON SYNC
+// 5. TOPBAR CONTROLS, LIVE CLOCK & ENVIRONMENT TOOLTIP SYNC
 // ============================================================================
 
 function setupTopbarControls() {
@@ -629,20 +633,13 @@ function startLiveClock() {
 
 function syncAppearanceIcon() {
     const env = SPATIAL_ENVIRONMENTS.find((e) => e.id === state.userPrefs.environment) || SPATIAL_ENVIRONMENTS[0];
-    const envIcon = env?.icon || "🌄";
     const envName = env?.name || "Living Room";
 
-    const topIcon = document.getElementById("theme-mode-icon");
-    if (topIcon) topIcon.textContent = envIcon;
-
-    const barEnvIcon = document.getElementById("window-env-icon");
-    if (barEnvIcon) barEnvIcon.textContent = envIcon;
+    const topBtn = document.getElementById("theme-picker-btn");
+    if (topBtn) topBtn.title = `Environment: ${envName} — Click to customize`;
 
     const barEnvBtn = document.getElementById("window-env-cycle-btn");
     if (barEnvBtn) barEnvBtn.title = `Backdrop: ${envName} — Click to switch`;
-
-    const restoreIcon = document.getElementById("window-restore-env-icon");
-    if (restoreIcon) restoreIcon.textContent = envIcon;
 
     const restoreName = document.getElementById("window-restore-env-name");
     if (restoreName) restoreName.textContent = envName;
@@ -668,7 +665,7 @@ function setupUniversalSearch() {
         }
         container.innerHTML = results.map((r, idx) => `
             <button type="button" data-search-idx="${idx}" class="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/20 transition-colors">
-                <span class="text-lg flex-shrink-0">${escapeHtml(r.icon)}</span>
+                <span class="flex-shrink-0">${renderKawaiiIcon(r.view || "sparkles", { size: "sm", animate: false })}</span>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-semibold truncate">${escapeHtml(r.title)}</p>
                     <p class="text-xs muted-text truncate">${escapeHtml(r.subtitle || "")}</p>
@@ -718,6 +715,10 @@ function setupUniversalSearch() {
             }
         }
         if (e.key === "Escape") {
+            if (activeConfirmResolve) {
+                closeConfirmDeleteModal(false);
+                return;
+            }
             if (isWindowMinimized) {
                 setWindowMinimized(false);
                 return;
@@ -757,7 +758,120 @@ function openMobileSearchModal(renderResultsInto) {
 }
 
 // ============================================================================
-// 7. REUSABLE SPATIAL MODAL, DRAWER, TOAST & SPARKLE APIs
+// 7. CUTE KAWAII YES / NO DELETE CONFIRMATION MODAL (GLOBAL)
+// ============================================================================
+
+function setupConfirmDeleteModal() {
+    const modal = document.getElementById("confirm-delete-modal");
+    const stage = document.getElementById("confirm-delete-stage");
+    const noBtn = document.getElementById("confirm-delete-no-btn");
+    const yesBtn = document.getElementById("confirm-delete-yes-btn");
+    if (!modal || !stage || !noBtn || !yesBtn) return;
+
+    const setMood = (mood) => {
+        stage.classList.toggle("is-keep", mood === "keep");
+        stage.classList.toggle("is-delete", mood === "delete");
+    };
+
+    noBtn.addEventListener("mouseenter", () => setMood("keep"));
+    noBtn.addEventListener("focus", () => setMood("keep"));
+    noBtn.addEventListener("mouseleave", () => setMood("default"));
+    noBtn.addEventListener("blur", () => setMood("default"));
+
+    yesBtn.addEventListener("mouseenter", () => setMood("delete"));
+    yesBtn.addEventListener("focus", () => setMood("delete"));
+    yesBtn.addEventListener("mouseleave", () => setMood("default"));
+    yesBtn.addEventListener("blur", () => setMood("default"));
+
+    noBtn.addEventListener("click", (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        closeConfirmDeleteModal(false);
+    });
+
+    yesBtn.addEventListener("click", () => {
+        closeConfirmDeleteModal(true);
+    });
+
+    modal.addEventListener("click", (e) => {
+        if (e.target.id === "confirm-delete-modal") {
+            closeConfirmDeleteModal(false);
+        }
+    });
+}
+
+function closeConfirmDeleteModal(confirmed) {
+    const modal = document.getElementById("confirm-delete-modal");
+    const stage = document.getElementById("confirm-delete-stage");
+    const resolver = activeConfirmResolve;
+    activeConfirmResolve = null;
+
+    stage?.classList.remove("is-keep", "is-delete");
+    if (modal && !modal.classList.contains("hidden")) {
+        modal.classList.remove("active");
+        setTimeout(() => modal.classList.add("hidden"), 230);
+    }
+
+    if (typeof resolver === "function") {
+        resolver(Boolean(confirmed));
+    }
+}
+
+/**
+ * Opens the adorable, interactive Kawaii Yes/No delete confirmation modal.
+ * Returns a Promise that resolves to `true` (Yes, Delete) or `false` (No, Keep It!).
+ */
+export function confirmDeleteModal({
+    title = "Say bye-bye?",
+    itemName = "",
+    message = "",
+    confirmLabel = "Yes, Delete",
+    cancelLabel = "No, Keep It!"
+} = {}) {
+    const modal = document.getElementById("confirm-delete-modal");
+    const stage = document.getElementById("confirm-delete-stage");
+    const buddyEl = document.getElementById("confirm-delete-buddy");
+    const titleEl = document.getElementById("confirm-delete-title");
+    const msgEl = document.getElementById("confirm-delete-message");
+    const noBtn = document.getElementById("confirm-delete-no-btn");
+    const yesBtn = document.getElementById("confirm-delete-yes-btn");
+
+    if (!modal || !stage || !buddyEl || !titleEl || !msgEl) {
+        return Promise.resolve(window.confirm(message || `Delete "${itemName || "this item"}"?`));
+    }
+
+    if (activeConfirmResolve) {
+        activeConfirmResolve(false);
+        activeConfirmResolve = null;
+    }
+
+    stage.classList.remove("is-keep", "is-delete");
+    buddyEl.innerHTML = renderKawaiiDeleteBuddy();
+    titleEl.textContent = title;
+
+    if (message) {
+        msgEl.innerHTML = itemName
+            ? `<strong>"${escapeHtml(itemName)}"</strong> — ${escapeHtml(message)}`
+            : escapeHtml(message);
+    } else if (itemName) {
+        msgEl.innerHTML = `Are you sure you want to delete <strong>"${escapeHtml(itemName)}"</strong>? It'll fly away forever!`;
+    } else {
+        msgEl.textContent = "Are you sure you want to delete this item? It'll fly away forever!";
+    }
+
+    if (noBtn) noBtn.innerHTML = `<span>💖</span><span>${escapeHtml(cancelLabel)}</span>`;
+    if (yesBtn) yesBtn.innerHTML = `<span>🗑️</span><span>${escapeHtml(confirmLabel)}</span>`;
+
+    modal.classList.remove("hidden");
+    requestAnimationFrame(() => modal.classList.add("active"));
+
+    return new Promise((resolve) => {
+        activeConfirmResolve = resolve;
+    });
+}
+
+// ============================================================================
+// 8. REUSABLE SPATIAL MODAL, DRAWER, TOAST & SPARKLE APIs
 // ============================================================================
 
 function setupModalsAndDrawer() {
@@ -780,6 +894,7 @@ export function openModal(title, bodyHtml, { maxWidth = "max-w-lg", onMount = nu
     panel.className = `modal-panel spatial-modal-glass rounded-[30px] w-full ${maxWidth} max-h-[88vh] flex flex-col overflow-hidden`;
     titleEl.textContent = title;
     bodyEl.innerHTML = bodyHtml;
+    hydrateKawaiiIcons(bodyEl);
 
     modal.classList.remove("hidden");
     requestAnimationFrame(() => modal.classList.add("active"));
@@ -808,6 +923,7 @@ export function openDrawer(title, bodyHtml, { actionsHtml = "", mode = null, onM
     titleEl.textContent = title;
     if (actionsEl) actionsEl.innerHTML = actionsHtml;
     bodyEl.innerHTML = bodyHtml;
+    hydrateKawaiiIcons(bodyEl);
 
     backdrop.classList.remove("hidden");
     requestAnimationFrame(() => drawer.classList.add("open"));
@@ -829,10 +945,10 @@ export function showToast(message, type = "info") {
     const container = document.getElementById("toast-container");
     if (!container) return;
 
-    const iconMap = { success: "🌸", error: "⚠️", warning: "🔔", info: "✨" };
+    const iconMap = { success: "sparkles", error: "bell", warning: "bell", info: "sparkles" };
     const toast = document.createElement("div");
     toast.className = "toast-item";
-    toast.innerHTML = `<span>${iconMap[type] || "✨"}</span><span>${escapeHtml(message)}</span>`;
+    toast.innerHTML = `${renderKawaiiIcon(iconMap[type] || "sparkles", { size: "xs", animate: false })}<span>${escapeHtml(message)}</span>`;
     container.appendChild(toast);
 
     setTimeout(() => {
@@ -859,19 +975,19 @@ export function createSparkleAnimation(x, y) {
 }
 
 // ============================================================================
-// 8. UNIVERSAL QUICK ADD MODAL (WITH CONDITIONAL FULL APPOINTMENT FIELDS)
+// 9. UNIVERSAL QUICK ADD MODAL (KAWAII PILLS + APPOINTMENTS + PRODUCT ICONS)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
-    { id: "task",        label: "Task",        icon: "🌸" },
-    { id: "appointment", label: "Appointment", icon: "🩺" },
-    { id: "reminder",    label: "Reminder",    icon: "🔔" },
-    { id: "inbox",       label: "Life Inbox",  icon: "💌" },
-    { id: "expense",     label: "Expense",     icon: "🐷" },
-    { id: "grocery",     label: "Shopping",    icon: "🍓" },
-    { id: "homework",    label: "Homework",    icon: "🎒" },
-    { id: "note",        label: "Note / Doc",  icon: "📝" },
-    { id: "event",       label: "Event",       icon: "🎉" }
+    { id: "task",        label: "Task",        kwIcon: "my-day" },
+    { id: "appointment", label: "Appointment", kwIcon: "appointment" },
+    { id: "reminder",    label: "Reminder",    kwIcon: "bell" },
+    { id: "inbox",       label: "Life Inbox",  kwIcon: "inbox" },
+    { id: "expense",     label: "Expense",     kwIcon: "money" },
+    { id: "grocery",     label: "Shopping",    kwIcon: "meals" },
+    { id: "homework",    label: "Homework",    kwIcon: "school-work" },
+    { id: "note",        label: "Note / Doc",  kwIcon: "notes" },
+    { id: "event",       label: "Event",       kwIcon: "goals" }
 ];
 
 export function openQuickAddModal(initialType = "task") {
@@ -922,7 +1038,6 @@ export function openQuickAddModal(initialType = "task") {
                     </div>
                 </div>
                 ${profileSelect}
-                <!-- Conditional Structured Appointment Fields (Shown whenever Category === 'Appointment') -->
                 <div id="qa-appt-fields-wrap" class="${isAppt ? "" : "hidden"}">
                     ${renderAppointmentFormFields(null, { prefix: "qa_appt" })}
                 </div>
@@ -1005,18 +1120,26 @@ export function openQuickAddModal(initialType = "task") {
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
                         <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                            <option value="Produce">🍓 Produce</option>
-                            <option value="Dairy & Eggs">🥛 Dairy &amp; Eggs</option>
-                            <option value="Protein">🍗 Meat &amp; Protein</option>
-                            <option value="Pantry">🥫 Pantry &amp; Grains</option>
-                            <option value="Household">🫧 Household</option>
-                            <option value="Baby & Kids">🍼 Baby &amp; Kids</option>
+                            <option value="Produce">Produce</option>
+                            <option value="Dairy & Eggs">Dairy &amp; Eggs</option>
+                            <option value="Protein">Meat &amp; Protein</option>
+                            <option value="Bakery">Bakery &amp; Bread</option>
+                            <option value="Pantry">Pantry &amp; Grains</option>
+                            <option value="Frozen">Frozen</option>
+                            <option value="Snacks">Snacks &amp; Treats</option>
+                            <option value="Beverages">Beverages</option>
+                            <option value="Household">Household</option>
+                            <option value="Baby & Kids">Baby &amp; Kids</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Quantity</label>
                         <input type="number" name="quantity" value="1" min="1" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                     </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Kawaii Product Icon (Auto-Matched or Tap to Pick)</label>
+                    ${renderProductIconPicker("broccoli", { inputName: "productIcon" })}
                 </div>
             `;
         }
@@ -1090,7 +1213,7 @@ export function openQuickAddModal(initialType = "task") {
         `;
     };
 
-    const bindDynamicTaskFields = (fieldsEl) => {
+    const bindDynamicFields = (fieldsEl) => {
         if (!fieldsEl) return;
         const catSel = fieldsEl.querySelector("#qa-task-category-select");
         const apptWrap = fieldsEl.querySelector("#qa-appt-fields-wrap");
@@ -1101,14 +1224,21 @@ export function openQuickAddModal(initialType = "task") {
             const isApptCat = catSel.value === "Appointment";
             apptWrap?.classList.toggle("hidden", !isApptCat);
         });
+        if (fieldsEl.querySelector(".product-icon-picker-wrap")) {
+            bindProductIconPicker(fieldsEl, {
+                nameInputSelector: 'input[name="title"]',
+                categorySelectSelector: 'select[name="category"]'
+            });
+        }
     };
 
     openModal("✨ Quick Add", `
         <div class="space-y-4">
             <div id="qa-type-pills" class="flex flex-wrap gap-1.5">
                 ${QUICK_ADD_TYPES.map((t) => `
-                    <button type="button" data-qa-type="${t.id}" class="qa-pill px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${t.id === selectedType ? "btn-primary" : "btn-secondary"}">
-                        ${t.icon} ${t.label}
+                    <button type="button" data-qa-type="${t.id}" class="qa-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${t.id === selectedType ? "btn-primary" : "btn-secondary"}">
+                        ${renderKawaiiIcon(t.kwIcon, { size: "xs", animate: false })}
+                        <span>${t.label}</span>
                     </button>
                 `).join("")}
             </div>
@@ -1124,16 +1254,16 @@ export function openQuickAddModal(initialType = "task") {
         maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
             const fieldsEl = bodyEl.querySelector("#qa-fields");
-            bindDynamicTaskFields(fieldsEl);
+            bindDynamicFields(fieldsEl);
 
             bodyEl.querySelectorAll(".qa-pill").forEach((pill) => {
                 pill.addEventListener("click", () => {
                     selectedType = pill.dataset.qaType;
                     bodyEl.querySelectorAll(".qa-pill").forEach((p) => {
-                        p.className = `qa-pill px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${p.dataset.qaType === selectedType ? "btn-primary" : "btn-secondary"}`;
+                        p.className = `qa-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${p.dataset.qaType === selectedType ? "btn-primary" : "btn-secondary"}`;
                     });
                     fieldsEl.innerHTML = buildFormFields(selectedType);
-                    bindDynamicTaskFields(fieldsEl);
+                    bindDynamicFields(fieldsEl);
                 });
             });
 
@@ -1203,10 +1333,13 @@ export function openQuickAddModal(initialType = "task") {
                             category: data.category
                         }, showToast);
                     } else if (selectedType === "grocery") {
+                        const itemName = data.title.trim();
+                        const cat = data.category || "Pantry";
                         await addDoc(householdCol(state.householdId, "groceries"), {
-                            name: data.title.trim(),
-                            category: data.category || "Pantry",
+                            name: itemName,
+                            category: cat,
                             quantity: Number(data.quantity) || 1,
+                            productIcon: data.productIcon || guessProductIcon(itemName, cat),
                             checked: false,
                             createdBy: state.userId,
                             createdAt: serverTimestamp()
@@ -1275,7 +1408,7 @@ export function openQuickAddModal(initialType = "task") {
 }
 
 // ============================================================================
-// 9. LIFE INBOX DRAWER (CAPTURE NOW, ORGANIZE LATER)
+// 10. LIFE INBOX DRAWER (CAPTURE, EDIT EVERYTHING & CUTE YES/NO DELETE)
 // ============================================================================
 
 function syncInboxBadge() {
@@ -1287,8 +1420,46 @@ function syncInboxBadge() {
 }
 
 export function openLifeInboxDrawer() {
-    openDrawer("📥 Life Inbox", "", { mode: "inbox" });
+    openDrawer("Life Inbox", "", { mode: "inbox" });
     renderLifeInboxBody();
+}
+
+function openEditInboxItemModal(item) {
+    if (!item || !state.householdId) return;
+    openModal("Edit Inbox Item", `
+        <form id="edit-inbox-form" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold mb-1 muted-text">Title</label>
+                <input name="title" required value="${escapeHtml(item.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1 muted-text">Notes</label>
+                <textarea name="notes" rows="3" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Optional notes...">${escapeHtml(item.notes || "")}</textarea>
+            </div>
+            <div class="flex gap-2.5 pt-2">
+                <button type="button" id="edit-inbox-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Changes</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#edit-inbox-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#edit-inbox-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const title = String(fd.get("title") || "").trim();
+                const notes = String(fd.get("notes") || "").trim();
+                if (!title) return;
+                await updateDoc(householdDocRef(state.householdId, "inbox", item.id), {
+                    title,
+                    notes,
+                    updatedAt: serverTimestamp()
+                });
+                closeModal();
+                showToast("Inbox item updated!", "success");
+            });
+        }
+    });
 }
 
 function renderLifeInboxBody() {
@@ -1302,12 +1473,12 @@ function renderLifeInboxBody() {
                 <button type="submit" class="btn-primary px-4 rounded-full text-sm">Add</button>
             </form>
 
-            <p class="text-xs muted-text">Drop anything here quickly, then file each item into the right module when you're ready.</p>
+            <p class="text-xs muted-text">Drop anything here quickly, edit anytime, or file each item into the right module.</p>
 
             <div class="space-y-2.5">
                 ${state.inbox.length === 0 ? `
                     <div class="subtle-card p-6 text-center">
-                        <div class="text-3xl mb-2">🌸</div>
+                        <div class="mb-2 flex justify-center">${renderKawaiiIcon("sparkles", { size: "lg" })}</div>
                         <p class="text-sm font-semibold">Inbox Zero!</p>
                         <p class="text-xs muted-text mt-1">All captured notes and items are organized.</p>
                     </div>
@@ -1318,7 +1489,14 @@ function renderLifeInboxBody() {
                                 <p class="text-sm font-bold break-words">${escapeHtml(item.title)}</p>
                                 ${item.notes ? `<p class="text-xs muted-text mt-0.5 break-words">${escapeHtml(item.notes)}</p>` : ""}
                             </div>
-                            <button class="inbox-del-btn icon-btn w-7 h-7 rounded-full text-rose-500 text-xs flex items-center justify-center" title="Delete">✕</button>
+                            <div class="flex items-center gap-1 flex-shrink-0">
+                                <button type="button" class="inbox-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit item">
+                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                </button>
+                                <button type="button" class="inbox-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete item">
+                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                </button>
+                            </div>
                         </div>
                         <div class="flex flex-wrap gap-1.5 pt-1 border-t app-border">
                             <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="task">→ Today's Task</button>
@@ -1348,12 +1526,26 @@ function renderLifeInboxBody() {
         inp.value = "";
     });
 
+    bodyEl.querySelectorAll(".inbox-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const id = btn.closest("[data-inbox-id]")?.dataset.inboxId;
+            const item = state.inbox.find((i) => i.id === id);
+            if (item) openEditInboxItemModal(item);
+        });
+    });
+
     bodyEl.querySelectorAll(".inbox-del-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
             const id = btn.closest("[data-inbox-id]")?.dataset.inboxId;
-            if (id && state.householdId) {
-                await deleteDoc(householdDocRef(state.householdId, "inbox", id));
-            }
+            const item = state.inbox.find((i) => i.id === id);
+            if (!id || !state.householdId) return;
+            const ok = await confirmDeleteModal({
+                title: "Delete Inbox Item?",
+                itemName: item?.title || "Inbox item"
+            });
+            if (!ok) return;
+            await deleteDoc(householdDocRef(state.householdId, "inbox", id));
+            showToast("Inbox item deleted", "info");
         });
     });
 
@@ -1384,6 +1576,7 @@ function renderLifeInboxBody() {
                     name: item.title,
                     category: "Pantry",
                     quantity: 1,
+                    productIcon: guessProductIcon(item.title, "Pantry"),
                     checked: false,
                     createdBy: state.userId,
                     createdAt: serverTimestamp()
@@ -1419,7 +1612,7 @@ function renderLifeInboxBody() {
 }
 
 // ============================================================================
-// 10. NOTIFICATION CENTER DRAWER
+// 11. NOTIFICATION CENTER DRAWER
 // ============================================================================
 
 function syncNotificationBadge() {
@@ -1431,7 +1624,7 @@ function syncNotificationBadge() {
 }
 
 export function openNotificationsDrawer() {
-    openDrawer("🔔 Notifications & Alerts", "", {
+    openDrawer("Notifications & Alerts", "", {
         mode: "notifications",
         actionsHtml: state.notifications.length > 0
             ? `<button id="drawer-clear-alerts" class="text-xs font-semibold text-rose-400 hover:underline">Dismiss All</button>`
@@ -1460,7 +1653,7 @@ function renderNotificationsBody() {
     if (state.notifications.length === 0) {
         bodyEl.innerHTML = `
             <div class="subtle-card p-8 text-center">
-                <div class="text-4xl mb-2">🌈</div>
+                <div class="mb-2 flex justify-center">${renderKawaiiIcon("sparkles", { size: "lg" })}</div>
                 <p class="font-display font-bold text-base">All caught up!</p>
                 <p class="text-xs muted-text mt-1">No overdue tasks, upcoming expirations, or urgent alerts right now.</p>
             </div>
@@ -1476,7 +1669,7 @@ function renderNotificationsBody() {
                     : "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/35";
                 return `
                     <div class="subtle-card gaze-target p-3.5 flex items-start gap-3 cursor-pointer" data-alert-view="${escapeHtml(alert.targetView)}" data-alert-id="${escapeHtml(alert.id)}">
-                        <span class="text-xl flex-shrink-0 mt-0.5">${escapeHtml(alert.icon)}</span>
+                        <span class="flex-shrink-0 mt-0.5">${renderKawaiiIcon(alert.targetView || "bell", { size: "sm", animate: false })}</span>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(alert.category)}</span>
@@ -1507,7 +1700,7 @@ function renderNotificationsBody() {
 }
 
 // ============================================================================
-// 11. ENVIRONMENTS, SPATIAL GLASS CLARITY & ACCENT THEMES MODAL
+// 12. ENVIRONMENTS, SPATIAL GLASS CLARITY & ACCENT THEMES MODAL
 // ============================================================================
 
 export function openAppearanceModal() {
@@ -1517,7 +1710,7 @@ export function openAppearanceModal() {
     const currentGlass = state.userPrefs.glassIntensity || "balanced";
     const customUrl = state.userPrefs.customBgUrl || "";
 
-    openModal("🌄 Spatial Environments & Glass", `
+    openModal("Spatial Environments & Glass", `
         <div class="space-y-6">
 
             <!-- 1. Live Physical & Nature Environments -->
@@ -1533,7 +1726,6 @@ export function openAppearanceModal() {
                                 class="group relative rounded-2xl overflow-hidden text-left border transition-all h-24 p-2.5 flex flex-col justify-end ${active ? "ring-2 ring-white border-white scale-[1.02]" : "border-white/25 hover:scale-[1.02]"}"
                                 style="${env.preview ? `background-image: linear-gradient(to top, rgba(10,14,26,0.78), rgba(10,14,26,0.15)), url('${env.preview}'); background-size: cover; background-position: center;` : "background: var(--glass-subtle-bg);"}"
                             >
-                                <span class="text-base leading-none">${env.icon}</span>
                                 <span class="text-xs font-extrabold ${env.preview ? "text-white" : ""} mt-1 leading-tight">${escapeHtml(env.name)}</span>
                                 <span class="text-[10px] ${env.preview ? "text-white/75" : "muted-text"} truncate">${escapeHtml(env.desc)}</span>
                             </button>
@@ -1559,12 +1751,12 @@ export function openAppearanceModal() {
                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Spatial Glass Material</p>
                 <div class="grid grid-cols-2 gap-3">
                     <button type="button" data-mode-pick="light" class="p-3.5 rounded-2xl border text-left transition-all ${currentMode === "light" ? "app-pill ring-1 ring-white/80" : "subtle-card"}">
-                        <span class="text-xl block mb-1">🌤️</span>
+                        <span class="block mb-1.5">${renderKawaiiIcon("my-day", { size: "md", animate: false })}</span>
                         <span class="font-bold text-sm block">Daylight Frosted Glass</span>
                         <span class="text-xs muted-text">Bright translucent ceramic glass</span>
                     </button>
                     <button type="button" data-mode-pick="dark" class="p-3.5 rounded-2xl border text-left transition-all ${currentMode === "dark" ? "app-pill ring-1 ring-white/80" : "subtle-card"}">
-                        <span class="text-xl block mb-1">🌌</span>
+                        <span class="block mb-1.5">${renderKawaiiIcon("sparkles", { size: "md", animate: false })}</span>
                         <span class="font-bold text-sm block">Luminous Smoked Glass</span>
                         <span class="text-xs muted-text">Native visionOS dark glass</span>
                     </button>
@@ -1622,7 +1814,7 @@ export function openAppearanceModal() {
                 const url = bodyEl.querySelector("#custom-env-url-input")?.value.trim();
                 if (!url) return;
                 await saveUserPrefs({ environment: "custom", customBgUrl: url });
-                showToast("Custom room backdrop applied! 🪟", "success");
+                showToast("Custom room backdrop applied!", "success");
                 openAppearanceModal();
             });
 
@@ -1651,20 +1843,20 @@ export function openAppearanceModal() {
 }
 
 // ============================================================================
-// 12. CUSTOMIZE ORB RAIL MENU MODAL
+// 13. CUSTOMIZE ORB RAIL MENU MODAL (KAWAII ICONS)
 // ============================================================================
 
 export function openCustomizeNavModal() {
     const hiddenSet = new Set(state.userPrefs.hiddenNavModules || []);
 
-    openModal("🪄 Customize Spatial Orb Rail", `
+    openModal("Customize Spatial Orb Rail", `
         <div class="space-y-4">
             <p class="text-xs muted-text">Choose which module orbs appear in your floating left rail. Hidden modules keep all saved data safe.</p>
             <div class="space-y-2">
                 ${NAV_MODULES.map((m) => `
                     <label class="subtle-card px-3.5 py-2.5 flex items-center justify-between cursor-pointer">
                         <span class="flex items-center gap-2.5 text-sm font-semibold">
-                            <span>${m.icon}</span>
+                            ${renderKawaiiIcon(m.id, { size: "sm", animate: false })}
                             <span>${escapeHtml(m.label)}</span>
                         </span>
                         <input
@@ -1696,7 +1888,7 @@ export function openCustomizeNavModal() {
 }
 
 // ============================================================================
-// 13. HOUSEHOLD SHARING, INVITE CODES & ROLE PERMISSIONS MODAL
+// 14. HOUSEHOLD SHARING, LEGACY IMPORTER & CUTE DELETE FOR MEMBERS
 // ============================================================================
 
 export function openHouseholdSettingsModal() {
@@ -1707,7 +1899,7 @@ export function openHouseholdSettingsModal() {
     const memberPerms = hh?.memberPermissions || {};
     const isGoogleAccount = Boolean(state.user && !state.user.isAnonymous);
 
-    openModal("🎀 Household Sharing & Permissions", `
+    openModal("Household Sharing & Permissions", `
         <div class="space-y-5">
             <div class="subtle-card p-4 space-y-3">
                 <div class="flex items-center justify-between">
@@ -1724,8 +1916,8 @@ export function openHouseholdSettingsModal() {
                         <p id="hh-invite-code-display" class="font-mono text-lg font-extrabold tracking-widest">${escapeHtml(hh?.inviteCode || "--------")}</p>
                     </div>
                     <div class="flex gap-2">
-                        <button id="hh-copy-code-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">📋 Copy</button>
-                        ${canAdmin ? `<button id="hh-regen-code-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">🔄 New Code</button>` : ""}
+                        <button id="hh-copy-code-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">Copy</button>
+                        ${canAdmin ? `<button id="hh-regen-code-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">New Code</button>` : ""}
                     </div>
                 </div>
             </div>
@@ -1733,7 +1925,7 @@ export function openHouseholdSettingsModal() {
             <!-- One-Click Legacy Data Recovery -->
             <div class="subtle-card p-4 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
-                    <p class="text-xs font-bold uppercase tracking-wider muted-text">📥 Import Previous Saved Data</p>
+                    <p class="text-xs font-bold uppercase tracking-wider muted-text">Import Previous Saved Data</p>
                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">Safe Copy</span>
                 </div>
                 <p class="text-xs muted-text">
@@ -1747,7 +1939,7 @@ export function openHouseholdSettingsModal() {
                     class="btn-secondary w-full py-2 rounded-full text-xs font-bold"
                     ${isGoogleAccount ? "" : "disabled"}
                 >
-                    📥 Import Old Data into This Household
+                    Import Old Data into This Household
                 </button>
                 <p id="hh-import-status" class="text-xs muted-text hidden"></p>
             </div>
@@ -1771,7 +1963,7 @@ export function openHouseholdSettingsModal() {
                     const perms = memberPerms[uid] || {};
 
                     return `
-                        <div class="subtle-card p-3.5 space-y-2.5" data-member-uid="${escapeHtml(uid)}">
+                        <div class="subtle-card p-3.5 space-y-2.5" data-member-uid="${escapeHtml(uid)}" data-member-name="${escapeHtml(display)}">
                             <div class="flex items-center justify-between gap-2">
                                 <div class="flex items-center gap-2.5 min-w-0">
                                     ${renderAnimatedAvatar(linkedProfile?.avatar, {
@@ -1920,7 +2112,14 @@ export function openHouseholdSettingsModal() {
                 btn.addEventListener("click", async () => {
                     const card = btn.closest("[data-member-uid]");
                     const targetUid = card.dataset.memberUid;
-                    if (!confirm("Remove this member from the household?")) return;
+                    const memberName = card.dataset.memberName || "this member";
+                    const ok = await confirmDeleteModal({
+                        title: "Remove member?",
+                        itemName: memberName,
+                        message: "They will lose access to this shared household.",
+                        confirmLabel: "Yes, Remove"
+                    });
+                    if (!ok) return;
                     try {
                         await removeMemberFromHousehold(targetUid);
                         closeModal();

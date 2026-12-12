@@ -1,7 +1,7 @@
 // ============================================================================
-// LumaLife — Spatial Home Dashboard (Auto-Daily 3D Heroes + Kawaii 3D Weather)
-// Pure Auto-Daily 21:9 Heroes • Kawaii Calendar & Heart Location Pin SVGs
-// Kawaii 3D Weather & 7-Day Forecast • Rich Appointment Cards & Wrap-Up
+// NestKnot — Spatial Home Dashboard (Auto-Daily 3D Heroes + Kawaii Icons)
+// Pure Auto-Daily 21:9 Heroes • Kawaii Calendar, Location Pin & 3D Weather
+// Site-Wide Kawaii SVG Dock, Vital Orbs & Bento Cards • Appointment Wrap-Up
 // ============================================================================
 
 import {
@@ -55,7 +55,9 @@ import {
 } from "../ui-core.js";
 
 import {
-    renderAnimatedAvatar
+    renderAnimatedAvatar,
+    renderKawaiiIcon,
+    renderProductIcon
 } from "../avatars.js";
 
 import {
@@ -68,6 +70,25 @@ let isFetchingWeather = false;
 let lastWeatherFetchKey = "";
 let isForecastExpanded = false;
 let weatherSvgCounter = 0;
+
+const WIDGET_KW_ICON = {
+    schedule:  "my-day",
+    tasks:     "my-day",
+    reminders: "bell",
+    goals:     "goals",
+    budget:    "money",
+    meals:     "meals",
+    family:    "people",
+    events:    "calendar",
+    inbox:     "inbox"
+};
+
+const PRESET_KW_ICON = {
+    personal: "sparkles",
+    family:   "family",
+    student:  "school-work",
+    wellness: "health"
+};
 
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
@@ -175,31 +196,33 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     <!-- Arrival Specular Glass Sheen (non-blocking) -->
                     <div class="hero-sheen-sweep" aria-hidden="true"></div>
 
-                    <!-- Optional Alert & Overdue Pills (No Manual Theme Switcher — Pure Auto-Daily) -->
+                    <!-- Optional Alert & Overdue Pills (Pure Auto-Daily Hero) -->
                     ${(overdueCount > 0 || alertCount > 0) ? `
                         <div class="hero-top-controls">
                             ${overdueCount > 0 ? `
-                                <button type="button" data-dash-nav="my-day" class="px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer whitespace-nowrap">
-                                    ⚠️ ${overdueCount} Overdue
+                                <button type="button" data-dash-nav="my-day" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer whitespace-nowrap">
+                                    ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
+                                    <span>${overdueCount} Overdue</span>
                                 </button>
                             ` : ""}
                             ${alertCount > 0 ? `
-                                <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap" title="View Alerts">
-                                    <span>🔔 ${alertCount}</span>
+                                <button type="button" id="hero-alerts-btn" class="hero-switcher-pill px-2.5 inline-flex items-center gap-1 hover:brightness-110 transition-all cursor-pointer whitespace-nowrap" title="View Alerts">
+                                    ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
+                                    <span>${alertCount}</span>
                                 </button>
                             ` : ""}
                         </div>
                     ` : ""}
 
-                    <!-- Click-Safe Hero Foreground: Balanced Greeting + Tagline + Dock aligned with Clock, Date & Weather -->
+                    <!-- Click-Safe Hero Foreground -->
                     <div class="hero-foreground">
                         <div class="my-auto w-full flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-5 sm:pt-4 lg:pt-2">
 
-                            <!-- Center Column: Greeting, Tagline & 5 Dock Tiles grouped neatly and vertically balanced -->
+                            <!-- Center Column: Greeting, Tagline & 5 Kawaii Dock Tiles -->
                             <div class="flex-1 min-w-0 lg:pl-[31%] xl:pl-[33%] flex flex-col justify-center">
                                 <h1 class="hero-script-title">
                                     <span id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}">${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}</span>
-                                    <span class="inline-block ml-1 not-italic font-sans text-2xl sm:text-3xl align-middle">${heroTheme.accentIcon}</span>
+                                    <span class="inline-block ml-1.5 align-middle">${renderKawaiiIcon("sparkles", { size: "md" })}</span>
                                 </h1>
 
                                 <p class="hero-tagline mt-2 max-w-md">
@@ -215,7 +238,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                                             style="--tile-i: ${idx};"
                                             title="Open ${escapeHtml(tile.label)}"
                                         >
-                                            <span class="text-2xl leading-none pointer-events-none">${tile.icon}</span>
+                                            <span class="pointer-events-none">${renderKawaiiIcon(tile.view || "sparkles", { size: "md" })}</span>
                                             <span class="text-[11px] font-bold tracking-tight leading-none pointer-events-none">${escapeHtml(tile.label)}</span>
                                         </button>
                                     `).join("")}
@@ -247,7 +270,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     </div>
                 </section>
 
-                <!-- Smooth Frameless Expandable 7-Day Live Weather Horizon (Toggled by "7 Days" button) -->
+                <!-- Smooth Frameless Expandable 7-Day Live Weather Horizon -->
                 <div id="weather-forecast-drawer" class="weather-forecast-drawer ${isForecastExpanded ? "is-open" : ""}">
                     <div class="weather-forecast-inner">
                         <div id="dash-weather-forecast-body">
@@ -257,7 +280,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </div>
             </div>
 
-            <!-- 2. HIERARCHICAL SPATIAL BENTO VITALS STRIP (4 STAGGERED METRIC ORBS) -->
+            <!-- 2. HIERARCHICAL SPATIAL BENTO VITALS STRIP (4 KAWAII METRIC ORBS) -->
             <section class="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
                 ${renderVitalOrbCard({
                     nav: "health",
@@ -266,7 +289,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     subtitle: `glasses • Mood ${moodToday}`,
                     pct: waterPct,
                     ringColor: "#38bdf8",
-                    icon: "💧",
+                    kwIcon: "hydration",
                     staggerIdx: 0,
                     animClass: boxAnimClass
                 })}
@@ -277,7 +300,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     subtitle: todayTasksAll.length > 0 ? `${tasksPct}% tasks done` : "Open day ahead",
                     pct: tasksPct,
                     ringColor: "#fb923c",
-                    icon: "🌤️",
+                    kwIcon: "my-day",
                     staggerIdx: 1,
                     animClass: boxAnimClass
                 })}
@@ -288,7 +311,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     subtitle: habits.length > 0 ? `${habitsPct}% streak progress` : "Add daily habits",
                     pct: habitsPct,
                     ringColor: "#a855f7",
-                    icon: "🌟",
+                    kwIcon: "goals",
                     staggerIdx: 2,
                     animClass: boxAnimClass
                 })}
@@ -300,7 +323,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         subtitle: monthBudget > 0 ? `${budgetPct}% of ${formatCurrency(monthBudget)}` : "Tap to view budgets",
                         pct: budgetPct,
                         ringColor: budgetPct > 90 ? "#f43f5e" : "#14b8a6",
-                        icon: "🐷",
+                        kwIcon: "money",
                         staggerIdx: 3,
                         animClass: boxAnimClass
                     })
@@ -311,7 +334,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         subtitle: "Due this week",
                         pct: Math.min(100, getHomeworkDueSoon(7).length * 20),
                         ringColor: "#3b82f6",
-                        icon: "🎒",
+                        kwIcon: "school-work",
                         staggerIdx: 3,
                         animClass: boxAnimClass
                     })
@@ -325,15 +348,16 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         <button
                             type="button"
                             data-preset-key="${presetKey}"
-                            class="subtab-btn ${activePreset === presetKey ? "active font-bold" : ""}"
+                            class="subtab-btn inline-flex items-center gap-1.5 ${activePreset === presetKey ? "active font-bold" : ""}"
                         >
-                            ${preset.icon} ${escapeHtml(preset.label)}
+                            ${renderKawaiiIcon(PRESET_KW_ICON[presetKey] || "sparkles", { size: "xs", animate: false })}
+                            <span>${escapeHtml(preset.label)}</span>
                         </button>
                     `).join("")}
                 </div>
 
                 <button type="button" id="customize-dashboard-btn" class="btn-secondary gaze-target px-4 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
-                    <span>🪄</span>
+                    ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
                     <span>Customize Bento</span>
                 </button>
             </section>
@@ -341,7 +365,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
             <!-- 4. CUSTOMIZABLE SPATIAL BENTO WIDGET GRID (INDIVIDUAL BOX ARRIVAL) -->
             ${visibleWidgets.length === 0 ? `
                 <div class="surface-card rounded-[30px] p-10 text-center ${boxAnimClass}" style="--stagger-i: 5;">
-                    <div class="text-4xl mb-2">🪄</div>
+                    <div class="mb-2 flex justify-center">${renderKawaiiIcon("customize", { size: "xl" })}</div>
                     <h2 class="font-display text-lg font-bold">All dashboard cards are hidden</h2>
                     <p class="text-sm muted-text mt-1 mb-4">Turn cards back on or pick a preset layout above.</p>
                     <button type="button" id="empty-customize-btn" class="btn-primary px-5 py-2.5 rounded-full text-sm">Customize Bento</button>
@@ -377,23 +401,16 @@ function renderKawaiiCalendarIcon(dayNumber = new Date().getDate()) {
                         <stop offset="100%" stop-color="#fce7f3"/>
                     </linearGradient>
                 </defs>
-                <!-- Glossy Rounded Calendar Card -->
                 <rect x="11" y="18" width="78" height="72" rx="22" fill="url(#kwCalBody_${uid})" stroke="#ffffff" stroke-width="4"/>
-                <!-- Vibrant Pink Top Header -->
                 <path d="M11 38 C11 25 20 18 33 18 L67 18 C80 18 89 25 89 38 L89 45 L11 45 Z" fill="url(#kwCalTop_${uid})"/>
-                <!-- Cute Golden Binder Rings -->
                 <rect x="27" y="8" width="11" height="20" rx="5.5" fill="#fde047" stroke="#ffffff" stroke-width="2.5"/>
                 <rect x="62" y="8" width="11" height="20" rx="5.5" fill="#fde047" stroke="#ffffff" stroke-width="2.5"/>
-                <!-- Tiny Kawaii Eyes & Smile on Header -->
                 <circle cx="43" cy="33" r="3" fill="#ffffff"/>
                 <circle cx="57" cy="33" r="3" fill="#ffffff"/>
                 <path d="M46.5 37.5 Q50 41 53.5 37.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
-                <!-- Rosy Blush Cheeks -->
                 <ellipse cx="26" cy="74" rx="6" ry="3.5" fill="#f9a8d4" opacity="0.72"/>
                 <ellipse cx="74" cy="74" rx="6" ry="3.5" fill="#f9a8d4" opacity="0.72"/>
-                <!-- Real Live Day Number -->
                 <text x="50" y="77" text-anchor="middle" font-size="34" font-weight="900" fill="#1e1b4b" font-family="Plus Jakarta Sans, sans-serif">${escapeHtml(String(dayNumber))}</text>
-                <!-- Playful Twinkle Star -->
                 <path class="kw-star" d="M88 12 L90 6 L92 12 L98 14 L92 16 L90 22 L88 16 L82 14 Z" fill="#fef08a"/>
             </svg>
         </span>
@@ -412,17 +429,12 @@ function renderKawaiiLocationPinIcon(extraClass = "") {
                         <stop offset="100%" stop-color="#be123c"/>
                     </linearGradient>
                 </defs>
-                <!-- Soft Pulsing Radar Ripple Underneath -->
                 <ellipse class="kw-pin-ripple" cx="50" cy="88" rx="22" ry="7.5" fill="none" stroke="#fda4af" stroke-width="4.5"/>
                 <ellipse cx="50" cy="88" rx="13" ry="4.5" fill="rgba(15, 23, 42, 0.20)"/>
-                <!-- Bouncy 3D Teardrop Pin Body -->
                 <g class="kw-pin-body">
                     <path d="M50 8 C29 8 15 23 15 43 C15 64 41 81 47 86 C48.8 87.5 51.2 87.5 53 86 C59 81 85 64 85 43 C85 23 71 8 50 8 Z" fill="url(#kwPinGrad_${uid})" stroke="#ffffff" stroke-width="4.5"/>
-                    <!-- Specular Glass Gloss -->
                     <ellipse cx="34" cy="24" rx="9" ry="4.5" fill="rgba(255,255,255,0.52)" transform="rotate(-32 34 24)"/>
-                    <!-- Glowing Heart Center -->
                     <path d="M50 56 C50 56 34 46.5 34 36.8 C34 31.4 38.2 27.5 43 27.5 C46.2 27.5 48.7 29.3 50 31.8 C51.3 29.3 53.8 27.5 57 27.5 C61.8 27.5 66 31.4 66 36.8 C66 46.5 50 56 50 56 Z" fill="#ffffff"/>
-                    <!-- Tiny Twinkling Sparkle -->
                     <path class="kw-star" d="M84 14 L86 8 L88 14 L94 16 L88 18 L86 24 L84 18 L78 16 Z" fill="#fef08a"/>
                 </g>
             </svg>
@@ -764,7 +776,7 @@ function renderWeatherCardContent() {
                     <span>Detect City</span>
                 </button>
                 <button type="button" id="weather-change-loc-btn" class="weather-7day-btn whitespace-nowrap">
-                    🔎 Set City
+                    Set City
                 </button>
             </div>
         </div>
@@ -826,11 +838,10 @@ function renderSevenDayForecastStrip() {
             </div>
 
             <div class="relative z-10 space-y-4">
-                <!-- Header + Extra Live Weather Metrics + Single-Line Controls -->
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="flex items-center gap-2.5 flex-wrap min-w-0">
                         <span class="text-sm font-extrabold tracking-tight flex items-center gap-1.5 whitespace-nowrap">
-                            <span>🌈</span>
+                            ${renderKawaiiIcon("my-day", { size: "xs", animate: false })}
                             <span>7-Day Live Forecast • ${escapeHtml(w.city || "Local Area")}</span>
                         </span>
                         <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
@@ -855,7 +866,6 @@ function renderSevenDayForecastStrip() {
                     </div>
                 </div>
 
-                <!-- 7 Floating Forecast Day Cards -->
                 <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
                     ${days.map((d, idx) => `
                         <div class="weather-day-pill">
@@ -887,11 +897,6 @@ function formatIsoClock(isoStr) {
     return formatTime12h(timePart);
 }
 
-/**
- * Resolves the exact local town/city name from coordinates.
- * Uses OpenStreetMap Nominatim (zoom=14) first and prioritizes `locality` over `city`
- * in BigDataCloud so suburbs inside large metro counties don't collapse to the metro city name.
- */
 async function resolveCityNameFromCoords(lat, lon) {
     try {
         const res = await fetch(
@@ -918,7 +923,7 @@ async function resolveCityNameFromCoords(lat, lon) {
             if (localName) return localName;
         }
     } catch (_) {
-        // Fall through to secondary reverse geocoder
+        // Fall through
     }
 
     try {
@@ -935,7 +940,7 @@ async function resolveCityNameFromCoords(lat, lon) {
             if (localName) return localName;
         }
     } catch (_) {
-        // Ignore fallback failure
+        // Ignore
     }
 
     return "Local Area";
@@ -1048,10 +1053,11 @@ function openWeatherCityModal(container, navigate) {
         ? state.userPrefs.weatherCity
         : "";
 
-    openModal("📍 Set Weather Location", `
+    openModal("Set Weather Location", `
         <div class="space-y-4">
             <button type="button" id="modal-gps-btn" class="btn-secondary w-full py-2.5 rounded-full text-sm font-bold flex items-center justify-center gap-2">
-                <span>📡</span><span>Detect My City Automatically</span>
+                ${renderKawaiiLocationPinIcon("!w-5 !h-5")}
+                <span>Detect My City Automatically</span>
             </button>
 
             <div class="relative flex items-center py-1">
@@ -1303,10 +1309,10 @@ function renderHeroParticles(particleType) {
 }
 
 // ============================================================================
-// SPATIAL BENTO VITAL ORB CARD (STAGGERED ARRIVAL)
+// SPATIAL BENTO VITAL ORB CARD (KAWAII SVG INSIDE RING)
 // ============================================================================
 
-function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon, staggerIdx = 0, animClass = "" }) {
+function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, kwIcon, staggerIdx = 0, animClass = "" }) {
     const r = 21;
     const circ = 2 * Math.PI * r;
     const offset = circ - (Math.min(100, Math.max(0, pct)) / 100) * circ;
@@ -1323,7 +1329,7 @@ function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, icon,
                     <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
                     <circle cx="26" cy="26" r="${r}" fill="none" stroke="${ringColor}" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"></circle>
                 </svg>
-                <span class="absolute text-lg">${icon}</span>
+                <span class="absolute flex items-center justify-center">${renderKawaiiIcon(kwIcon || "sparkles", { size: "sm" })}</span>
             </div>
             <div class="min-w-0 flex-1">
                 <p class="text-[11px] font-bold uppercase tracking-wider muted-text truncate">${escapeHtml(title)}</p>
@@ -1360,6 +1366,7 @@ function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") 
     const def = DASHBOARD_WIDGETS.find((d) => d.id === widgetCfg.id);
     if (!def) return "";
     const sizeClass = widgetCfg.size === "wide" ? "widget-wide" : widgetCfg.size === "compact" ? "widget-compact" : "widget-standard";
+    const kwIcon = WIDGET_KW_ICON[widgetCfg.id] || "sparkles";
 
     let contentHtml = "";
     let actionLink = { label: "Open →", view: "home" };
@@ -1413,7 +1420,9 @@ function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") 
             <div>
                 <div class="flex items-center justify-between gap-2 mb-4">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
-                        <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center text-sm">${def.icon}</span>
+                        <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center">
+                            ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
+                        </span>
                         <span>${escapeHtml(def.title)}</span>
                     </h2>
                     ${actionLink.drawer
@@ -1427,7 +1436,7 @@ function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") 
     `;
 }
 
-// 1. Today's Schedule & Timeline (With Rich Appointment Cards + Wrap-Up Trigger)
+// 1. Today's Schedule & Timeline
 function renderScheduleWidget(todayISO) {
     const items = filterByActiveProfile(state.tasks)
         .filter((t) => t.date === todayISO)
@@ -1474,7 +1483,7 @@ function renderScheduleWidget(todayISO) {
     `;
 }
 
-// 2. Priority & Overdue Tasks (With Rich Appointment Cards + Wrap-Up Trigger)
+// 2. Priority & Overdue Tasks
 function renderTasksWidget(todayISO) {
     const overdue = getOverdueTasks(state.activeProfileId);
     const upcoming = filterByActiveProfile(state.tasks)
@@ -1485,7 +1494,12 @@ function renderTasksWidget(todayISO) {
         });
 
     if (overdue.length === 0 && upcoming.length === 0) {
-        return `<div class="subtle-card p-5 text-center text-sm muted-text">🌸 All tasks completed! Enjoy the calm space.</div>`;
+        return `
+            <div class="subtle-card p-5 text-center text-sm muted-text flex flex-col items-center gap-1.5">
+                ${renderKawaiiIcon("sparkles", { size: "md", animate: false })}
+                <span>All tasks completed! Enjoy the calm space.</span>
+            </div>
+        `;
     }
 
     return `
@@ -1538,7 +1552,7 @@ function renderRemindersWidget() {
         <div class="space-y-2">
             ${alerts.map((a) => `
                 <button type="button" data-dash-nav="${escapeHtml(a.targetView || "calendar")}" class="subtle-card gaze-target w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-all">
-                    <span class="text-lg flex-shrink-0">${escapeHtml(a.icon)}</span>
+                    <span class="flex-shrink-0">${renderKawaiiIcon(a.targetView || "bell", { size: "sm", animate: false })}</span>
                     <div class="flex-1 min-w-0">
                         <p class="text-xs font-bold truncate">${escapeHtml(a.title)}</p>
                         <p class="text-[11px] ${a.severity === "urgent" ? "text-rose-500 font-semibold" : "muted-text"} truncate">${escapeHtml(a.message)}</p>
@@ -1660,16 +1674,16 @@ function renderBudgetWidget(todayISO) {
     `;
 }
 
-// 6. Today's Meals & Nutrition Overview
+// 6. Today's Meals & Nutrition Overview (With Kawaii Product Icons)
 function renderMealsWidget() {
     const weekId = getWeekId(new Date());
     const dayKey = getDayKey(new Date());
     const plan = state.mealPlans[weekId] || {};
     const slots = [
-        { key: "breakfast", label: "Breakfast", icon: "🌅" },
-        { key: "lunch",     label: "Lunch",     icon: "☀️" },
-        { key: "snackAM",   label: "Snack",     icon: "🍓" },
-        { key: "dinner",    label: "Dinner",    icon: "🌙" }
+        { key: "breakfast", label: "Breakfast", fallbackIcon: "eggs" },
+        { key: "lunch",     label: "Lunch",     fallbackIcon: "rice" },
+        { key: "snackAM",   label: "Snack",     fallbackIcon: "strawberry" },
+        { key: "dinner",    label: "Dinner",    fallbackIcon: "soup" }
     ];
 
     let estCalories = 0;
@@ -1687,9 +1701,12 @@ function renderMealsWidget() {
         <div class="space-y-2.5">
             <div class="grid grid-cols-2 gap-2">
                 ${rows.map((r) => `
-                    <div class="subtle-card p-3">
-                        <p class="text-[10px] font-bold uppercase muted-text">${r.icon} ${r.label}</p>
-                        <p class="text-xs font-semibold mt-0.5 truncate">${r.meal ? escapeHtml(r.meal) : `<span class="italic muted-text">Not planned</span>`}</p>
+                    <div class="subtle-card p-2.5 flex items-center gap-2.5">
+                        ${renderProductIcon(r.meal || r.fallbackIcon, { size: "sm" })}
+                        <div class="min-w-0 flex-1">
+                            <p class="text-[10px] font-bold uppercase muted-text">${r.label}</p>
+                            <p class="text-xs font-semibold mt-0.5 truncate">${r.meal ? escapeHtml(r.meal) : `<span class="italic muted-text">Not planned</span>`}</p>
+                        </div>
                     </div>
                 `).join("")}
             </div>
@@ -1722,7 +1739,10 @@ function renderFamilyWidget(todayISO) {
 
             ${hwSoon.length > 0 ? `
                 <div class="p-3.5 rounded-2xl bg-blue-500/15 border border-blue-400/30 space-y-1.5">
-                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">🎒 Homework &amp; Exams Due Soon</p>
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300 flex items-center gap-1.5">
+                        ${renderKawaiiIcon("school-work", { size: "xs", animate: false })}
+                        <span>Homework &amp; Exams Due Soon</span>
+                    </p>
                     ${hwSoon.slice(0, 3).map((item) => {
                         const prof = getProfileById(item.profileId);
                         return `
@@ -1737,7 +1757,10 @@ function renderFamilyWidget(todayISO) {
 
             ${choresToday.length > 0 ? `
                 <div class="space-y-1.5">
-                    <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">🪴 Household Chores (${choresToday.length})</p>
+                    <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
+                        ${renderKawaiiIcon("household", { size: "xs", animate: false })}
+                        <span>Household Chores (${choresToday.length})</span>
+                    </p>
                     ${choresToday.slice(0, 3).map((c) => {
                         const assignee = getProfileById(c.assignedTo);
                         return `
@@ -1769,7 +1792,7 @@ function renderEventsWidget() {
             ${events.slice(0, 5).map((ev) => `
                 <div class="subtle-card px-3.5 py-2 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="text-lg">${escapeHtml(ev.icon)}</span>
+                        ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
                         <div class="min-w-0">
                             <p class="text-xs font-bold truncate">${escapeHtml(ev.title)}</p>
                             <p class="text-[11px] muted-text">${escapeHtml(formatDateShort(ev.date))}</p>
@@ -1797,7 +1820,10 @@ function renderInboxWidget() {
                 : `
                     <div class="space-y-1.5">
                         ${state.inbox.slice(0, 3).map((item) => `
-                            <div class="subtle-card px-3.5 py-2 text-xs font-semibold truncate">💌 ${escapeHtml(item.title)}</div>
+                            <div class="subtle-card px-3.5 py-2 text-xs font-semibold truncate flex items-center gap-2">
+                                ${renderKawaiiIcon("inbox", { size: "xs", animate: false })}
+                                <span class="truncate">${escapeHtml(item.title)}</span>
+                            </div>
                         `).join("")}
                         ${state.inbox.length > 3 ? `<p class="text-[11px] muted-text text-right">+${state.inbox.length - 3} more in Life Inbox</p>` : ""}
                     </div>
@@ -1819,11 +1845,12 @@ function openCustomizeDashboardModal(container, navigate) {
         if (!listEl) return;
         listEl.innerHTML = working.map((w, idx) => {
             const def = DASHBOARD_WIDGETS.find((d) => d.id === w.id);
+            const kwIcon = WIDGET_KW_ICON[w.id] || "sparkles";
             return `
                 <div class="subtle-card p-3 flex items-center justify-between gap-2" data-w-idx="${idx}">
                     <label class="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
                         <input type="checkbox" class="app-checkbox w-vis-cb" ${w.visible ? "checked" : ""}>
-                        <span class="text-base">${def?.icon || "🧁"}</span>
+                        ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
                         <span class="text-xs sm:text-sm font-bold truncate">${escapeHtml(def?.title || w.id)}</span>
                     </label>
                     <div class="flex items-center gap-1.5 flex-shrink-0">
@@ -1860,7 +1887,7 @@ function openCustomizeDashboardModal(container, navigate) {
         });
     };
 
-    openModal("🪄 Customize Spatial Bento Grid", `
+    openModal("Customize Spatial Bento Grid", `
         <div class="space-y-4">
             <p class="text-xs muted-text">Show or hide bento cards, adjust card spans, or reorder your layout.</p>
             <div id="custom-widgets-list" class="space-y-2 max-h-[55vh] overflow-y-auto custom-scroll pr-1"></div>
@@ -1951,7 +1978,7 @@ function bindDashboardEvents(container, navigate, todayISO) {
     container.querySelector("#customize-dashboard-btn")?.addEventListener("click", () => openCustomizeDashboardModal(container, navigate));
     container.querySelector("#empty-customize-btn")?.addEventListener("click", () => openCustomizeDashboardModal(container, navigate));
 
-    // Post-Appointment Wrap-Up Modal Trigger Buttons (📋 Wrap-Up / ✓ Visit Logged)
+    // Post-Appointment Wrap-Up Modal Trigger Buttons
     container.querySelectorAll("[data-appt-wrapup-id]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
