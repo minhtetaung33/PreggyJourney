@@ -1443,9 +1443,14 @@ html[data-mode="dark"] .freshness-expired {
     opacity: 1;
 }
 
-.gaze-target:not(.daily-hero) > * {
+.gaze-target:not(.daily-hero) > *:not(.badge-dot) {
     position: relative;
     z-index: 2;
+}
+
+#inbox-btn,
+#notification-bell-btn {
+    overflow: visible;
 }
 
 .spatial-modal-glass {
@@ -1592,26 +1597,28 @@ html[data-mode="dark"] .btn-danger {
 
 .badge-dot {
     position: absolute;
-    top: -3px;
-    right: -3px;
-    min-width: 19px;
-    height: 19px;
-    padding: 0 4px;
+    top: -5px;
+    right: -5px;
+    z-index: 10;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
     border-radius: 9999px;
     background: var(--accent);
     color: #ffffff;
-    font-size: 10px;
+    font-size: 10.5px;
     font-weight: 800;
-    display: flex;
+    line-height: 1;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1.5px solid rgba(255, 255, 255, 0.85);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+    border: 2px solid rgba(255, 255, 255, 0.92);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+    pointer-events: none;
 }
 
-.badge-dot.badge-urgent {
-    background: #ef4444;
-    animation: badgePulse 1.8s infinite;
+.badge-dot.hidden {
+    display: none;
 }
 
 @keyframes badgePulse {
