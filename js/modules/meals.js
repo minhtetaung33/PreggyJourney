@@ -2,7 +2,7 @@
 // NestKnot — Meals, Smart Groceries, Food Inventory & Recipes Module
 // Slot-Aware Meal Picker • Live Daily Nutrition Sync • Zero-AI Estimator
 // Bought Date + Expiry Tracking • Kawaii Product Icons • Auto Grocery→Inventory
-// Edit Everything • Cute Yes/No Delete Confirmation • Household Allergy Guard
+// Smart Restock (Unchecks Checked Items) • Qty-0 Choice Modal • Smooth Search
 // ============================================================================
 
 import {
@@ -245,6 +245,64 @@ function computePlannedDayNutrition(plan, dayKey, profile) {
     });
 
     return { targets, totals, statusMap, plannedCount };
+}
+
+/**
+ * Smart Restock to Groceries (Zero Duplicates):
+ * 1) If already under "Checked & Stocked in Food Inventory" -> unchecks it back to "To Buy"
+ *    and clears `pantryItemId` so the next purchase stocks a fresh Bought/Expiry batch.
+ * 2) If already unchecked in "To Buy" -> increments quantity by +1.
+ * 3) Otherwise -> adds a new unchecked item to Groceries.
+ */
+async function smartRestockToGroceries({ name, category = "Pantry", unit = "", productIcon = "", sourceGroceryId = "" }) {
+    if (!state.householdId) return { action: "none" };
+    const cleanName = String(name || "").trim();
+    if (!cleanName) return { action: "none" };
+    const lowerName = cleanName.toLowerCase();
+
+    const existing =
+        (sourceGroceryId && state.groceries.find((g) => g.id === sourceGroceryId))
+        || state.groceries.find((g) => String(g.name || "").trim().toLowerCase() === lowerName);
+
+    if (existing) {
+        if (existing.checked) {
+            await updateDoc(householdDocRef(state.householdId, "groceries", existing.id), {
+                checked: false,
+                pantryItemId: "",
+                updatedAt: serverTimestamp()
+            });
+            return { action: "unchecked", name: existing.name };
+        }
+        const nextQty = (Number(existing.quantity) || 1) + 1;
+        await updateDoc(householdDocRef(state.householdId, "groceries", existing.id), {
+            quantity: nextQty,
+            updatedAt: serverTimestamp()
+        });
+        return { action: "incremented", name: existing.name, quantity: nextQty };
+    }
+
+    await addDoc(householdCol(state.householdId, "groceries"), {
+        name: cleanName,
+        category: category || "Pantry",
+        quantity: 1,
+        unit: unit || "",
+        productIcon: productIcon || guessProductIcon(cleanName, category),
+        checked: false,
+        createdBy: state.userId,
+        createdAt: serverTimestamp()
+    });
+    return { action: "added", name: cleanName };
+}
+
+function showRestockToast(result) {
+    if (!result || result.action === "none") return;
+    if (result.action === "unchecked") {
+        showToast(`Unchecked "${result.name}" — moved back to To Buy in Groceries!`, "success");
+    } else if (result.action === "incremented") {
+        showToast(`"${result.name}" is already in Groceries — updated to Qty ${result.quantity}!`, "info");
+    } else if (result.action === "added") {
+        showToast(`Added "${result.name}" back to Groceries!`, "success");
+    }
 }
 
 // ============================================================================
@@ -506,21 +564,52 @@ function renderMealPlannerTab() {
 }
 
 // ============================================================================
-// SUBTAB 2: SMART GROCERIES (CHECK → AUTO-ADD TO FOOD INVENTORY)
+// SUBTAB 2: SMART GROCERIES (SMOOTH LIVE SEARCH + AUTO-ADD TO FOOD INVENTORY)
 // ============================================================================
 
-function renderGroceriesTab() {
+function renderGroceriesListMarkup() {
     const q = grocerySearch.trim().toLowerCase();
     const filtered = state.groceries
         .filter((g) => {
             if (groceryCategoryFilter !== "all" && (g.category || "Pantry") !== groceryCategoryFilter) return false;
-            if (q && !(g.name || "").toLowerCase().includes(q) && !(g.category || "").toLowerCase().includes(q)) return false;
+            if (q) {
+                const hay = `${g.name || ""} ${g.category || ""} ${g.notes || ""} ${g.unit || ""}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
             return true;
         })
         .sort((a, b) => Number(Boolean(a.checked)) - Number(Boolean(b.checked)) || (a.name || "").localeCompare(b.name || ""));
 
     const unbought = filtered.filter((g) => !g.checked);
     const bought = filtered.filter((g) => g.checked);
+    const isFiltering = Boolean(q || groceryCategoryFilter !== "all");
+
+    return `
+        <h2 class="font-display font-bold text-base">To Buy (${unbought.length})</h2>
+        ${unbought.length === 0 ? `
+            <div class="subtle-card p-6 text-center">
+                <div class="mb-2 flex justify-center">${renderProductIcon("strawberry", { size: "lg" })}</div>
+                <p class="text-sm font-bold">${isFiltering ? `No unbought items match "${escapeHtml(grocerySearch || groceryCategoryFilter)}"` : "Your shopping list is empty!"}</p>
+                <p class="text-xs muted-text mt-1">${isFiltering ? "Try clearing your search or check the stocked items below." : "Add items above — when you check them off at the store, they automatically land in Food Inventory with today's purchase date."}</p>
+            </div>
+        ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                ${unbought.map((g) => renderGroceryRow(g)).join("")}
+            </div>
+        `}
+
+        ${bought.length > 0 ? `
+            <div class="pt-4 border-t app-border space-y-2.5">
+                <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Checked &amp; Stocked in Food Inventory (${bought.length})</p>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    ${bought.map((g) => renderGroceryRow(g)).join("")}
+                </div>
+            </div>
+        ` : ""}
+    `;
+}
+
+function renderGroceriesTab() {
     const totalChecked = state.groceries.filter((g) => g.checked).length;
 
     return `
@@ -557,28 +646,8 @@ function renderGroceriesTab() {
                 ` : ""}
             </div>
 
-            <div class="surface-card p-5 space-y-3">
-                <h2 class="font-display font-bold text-base">To Buy (${unbought.length})</h2>
-                ${unbought.length === 0 ? `
-                    <div class="subtle-card p-6 text-center">
-                        <div class="mb-2 flex justify-center">${renderProductIcon("strawberry", { size: "lg" })}</div>
-                        <p class="text-sm font-bold">Your shopping list is empty!</p>
-                        <p class="text-xs muted-text mt-1">Add items above — when you check them off at the store, they automatically land in Food Inventory with today's purchase date.</p>
-                    </div>
-                ` : `
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                        ${unbought.map((g) => renderGroceryRow(g)).join("")}
-                    </div>
-                `}
-
-                ${bought.length > 0 ? `
-                    <div class="pt-4 border-t app-border space-y-2.5">
-                        <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Checked &amp; Stocked in Food Inventory (${bought.length})</p>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                            ${bought.map((g) => renderGroceryRow(g)).join("")}
-                        </div>
-                    </div>
-                ` : ""}
+            <div id="groceries-list-mount" class="surface-card p-5 space-y-3">
+                ${renderGroceriesListMarkup()}
             </div>
         </div>
     `;
@@ -616,14 +685,17 @@ function renderGroceryRow(g) {
 }
 
 // ============================================================================
-// SUBTAB 3: FOOD INVENTORY (BOUGHT DATE + EXPIRY DATE + KAWAII PRODUCT ICONS)
+// SUBTAB 3: FOOD INVENTORY (BOUGHT DATE + EXPIRY + SMART RESTOCK + QTY-0 MODAL)
 // ============================================================================
 
-function renderPantryTab() {
+function renderPantryListMarkup() {
     const q = pantrySearch.trim().toLowerCase();
     const filtered = state.pantry
         .filter((item) => {
-            if (q && !(item.name || "").toLowerCase().includes(q) && !(item.category || "").toLowerCase().includes(q)) return false;
+            if (q) {
+                const hay = `${item.name || ""} ${item.category || ""} ${item.storage || ""} ${item.notes || ""}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
             if (pantryFilter === "soon") {
                 const d = diffDaysFromToday(item.expiryDate);
                 return d !== null && d >= 0 && d <= 5;
@@ -645,6 +717,84 @@ function renderPantryTab() {
             return ea.localeCompare(eb);
         });
 
+    if (filtered.length === 0) {
+        return `
+            <div class="surface-card p-10 text-center">
+                <div class="mb-3 flex justify-center">${renderProductIcon("pantry", { size: "lg" })}</div>
+                <p class="font-display font-bold text-base">${q || pantryFilter !== "all" ? "No matching Food Inventory items" : "No items in Food Inventory yet"}</p>
+                <p class="text-xs muted-text mt-1 mb-4">Add items directly with Bought &amp; Expiry dates, or check off items in Groceries to stock them automatically.</p>
+                <button type="button" id="pantry-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add Food Item</button>
+            </div>
+        `;
+    }
+
+    return `
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            ${filtered.map((item) => {
+                const iconId = item.productIcon || guessProductIcon(item.name, item.category);
+                const qty = Math.max(0, Number(item.quantity) || 1);
+                const unitStr = item.unit ? ` ${item.unit}` : "";
+                const freshness = getFreshnessInfo(item.expiryDate);
+
+                // Check if already in Groceries (checked or unchecked) to label button accurately
+                const lowerName = String(item.name || "").trim().toLowerCase();
+                const linkedGrocery =
+                    (item.sourceGroceryId && state.groceries.find((g) => g.id === item.sourceGroceryId))
+                    || state.groceries.find((g) => String(g.name || "").trim().toLowerCase() === lowerName);
+                const restockLabel = linkedGrocery
+                    ? (linkedGrocery.checked ? "↺ Uncheck Grocery" : "✓ In Groceries (+1)")
+                    : "+ Groceries";
+
+                return `
+                    <article class="surface-card p-4 flex flex-col justify-between gap-3" data-pantry-id="${escapeHtml(item.id)}">
+                        <div class="flex items-start gap-3">
+                            ${renderProductIcon(iconId, { category: item.category, size: "lg" })}
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-start justify-between gap-2">
+                                    <h3 class="font-display font-extrabold text-sm sm:text-base leading-tight break-words">${escapeHtml(item.name)}</h3>
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(item.storage || "Pantry")}</span>
+                                </div>
+                                <p class="text-[11px] muted-text mt-0.5">${escapeHtml(item.category || "Pantry")} • Qty: <strong>${qty}${escapeHtml(unitStr)}</strong></p>
+
+                                <div class="flex flex-wrap gap-1.5 mt-2">
+                                    <span class="bought-pill" title="Date Purchased">
+                                        🛍️ Bought: ${item.boughtDate ? escapeHtml(formatDateShort(item.boughtDate)) : "Not set"}
+                                    </span>
+                                    <span class="${freshness.cls}" title="Expiration Status">
+                                        ⏳ ${escapeHtml(freshness.label)}
+                                    </span>
+                                </div>
+                                ${item.notes ? `<p class="text-[11px] muted-text mt-1.5 break-words">${escapeHtml(item.notes)}</p>` : ""}
+                            </div>
+                        </div>
+
+                        <div class="pt-2.5 border-t app-border flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1">
+                                <button type="button" class="pantry-qty-minus icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Decrease quantity">−</button>
+                                <span class="text-xs font-extrabold px-1.5">${qty}</span>
+                                <button type="button" class="pantry-qty-plus icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Increase quantity">+</button>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" class="pantry-restock-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold" title="Restock in Groceries (unchecks if already listed)">
+                                    ${escapeHtml(restockLabel)}
+                                </button>
+                                <button type="button" class="pantry-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit item">
+                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                </button>
+                                <button type="button" class="pantry-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete item">
+                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join("")}
+        </div>
+    `;
+}
+
+function renderPantryTab() {
     const expiredCount = state.pantry.filter((i) => {
         const d = diffDaysFromToday(i.expiryDate);
         return d !== null && d < 0;
@@ -677,77 +827,18 @@ function renderPantryTab() {
                 </button>
             </div>
 
-            ${filtered.length === 0 ? `
-                <div class="surface-card p-10 text-center">
-                    <div class="mb-3 flex justify-center">${renderProductIcon("pantry", { size: "lg" })}</div>
-                    <p class="font-display font-bold text-base">No items in Food Inventory yet</p>
-                    <p class="text-xs muted-text mt-1 mb-4">Add items directly with Bought &amp; Expiry dates, or check off items in Groceries to stock them automatically.</p>
-                    <button type="button" id="pantry-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add First Food Item</button>
-                </div>
-            ` : `
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                    ${filtered.map((item) => {
-                        const iconId = item.productIcon || guessProductIcon(item.name, item.category);
-                        const qty = Math.max(0, Number(item.quantity) || 1);
-                        const unitStr = item.unit ? ` ${item.unit}` : "";
-                        const freshness = getFreshnessInfo(item.expiryDate);
-
-                        return `
-                            <article class="surface-card p-4 flex flex-col justify-between gap-3" data-pantry-id="${escapeHtml(item.id)}">
-                                <div class="flex items-start gap-3">
-                                    ${renderProductIcon(iconId, { category: item.category, size: "lg" })}
-                                    <div class="flex-1 min-w-0">
-                                        <div class="flex items-start justify-between gap-2">
-                                            <h3 class="font-display font-extrabold text-sm sm:text-base leading-tight break-words">${escapeHtml(item.name)}</h3>
-                                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(item.storage || "Pantry")}</span>
-                                        </div>
-                                        <p class="text-[11px] muted-text mt-0.5">${escapeHtml(item.category || "Pantry")} • Qty: <strong>${qty}${escapeHtml(unitStr)}</strong></p>
-
-                                        <div class="flex flex-wrap gap-1.5 mt-2">
-                                            <span class="bought-pill" title="Date Purchased">
-                                                🛍️ Bought: ${item.boughtDate ? escapeHtml(formatDateShort(item.boughtDate)) : "Not set"}
-                                            </span>
-                                            <span class="${freshness.cls}" title="Expiration Status">
-                                                ⏳ ${escapeHtml(freshness.label)}
-                                            </span>
-                                        </div>
-                                        ${item.notes ? `<p class="text-[11px] muted-text mt-1.5 break-words">${escapeHtml(item.notes)}</p>` : ""}
-                                    </div>
-                                </div>
-
-                                <div class="pt-2.5 border-t app-border flex items-center justify-between gap-2">
-                                    <div class="flex items-center gap-1">
-                                        <button type="button" class="pantry-qty-minus icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Decrease quantity">−</button>
-                                        <span class="text-xs font-extrabold px-1.5">${qty}</span>
-                                        <button type="button" class="pantry-qty-plus icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Increase quantity">+</button>
-                                    </div>
-
-                                    <div class="flex items-center gap-1.5">
-                                        <button type="button" class="pantry-restock-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold" title="Add back to Groceries list">
-                                            + Groceries
-                                        </button>
-                                        <button type="button" class="pantry-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit item">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" class="pantry-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete item">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    </div>
-                                </div>
-                            </article>
-                        `;
-                    }).join("")}
-                </div>
-            `}
+            <div id="pantry-list-mount">
+                ${renderPantryListMarkup()}
+            </div>
         </div>
     `;
 }
 
 // ============================================================================
-// SUBTAB 4: RECIPES (AUTO-NUTRITION + STARTER PACK + SEND TO GROCERIES)
+// SUBTAB 4: RECIPES (SMOOTH LIVE SEARCH + AUTO-NUTRITION + SMART GROCERIES)
 // ============================================================================
 
-function renderRecipesTab() {
+function renderRecipesListMarkup() {
     const q = recipeSearch.trim().toLowerCase();
     const list = state.recipes.filter((r) => {
         if (!q) return true;
@@ -756,6 +847,85 @@ function renderRecipesTab() {
             || (r.mealType || "").toLowerCase().includes(q);
     });
 
+    if (list.length === 0) {
+        return `
+            <div class="surface-card p-10 text-center">
+                <div class="mb-3 flex justify-center">${renderProductIcon("soup", { size: "lg" })}</div>
+                <p class="font-display font-bold text-base">${q ? `No recipes match "${escapeHtml(recipeSearch)}"` : "No saved recipes yet"}</p>
+                <p class="text-xs muted-text mt-1 mb-4">Save family favorites with auto-calculated nutrition, edit them anytime, or send their ingredients straight to Groceries.</p>
+                <div class="flex flex-wrap justify-center gap-2">
+                    ${state.recipes.length === 0 ? `<button type="button" id="recipe-empty-starters-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Load 3 Starter Recipes</button>` : ""}
+                    <button type="button" id="recipe-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add Recipe</button>
+                </div>
+            </div>
+        `;
+    }
+
+    return `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${list.map((r) => {
+                const iconId = r.productIcon || guessProductIcon(r.title, r.mealType);
+                const allergyHits = findAllergyMatches(`${r.title} ${r.ingredients}`);
+                const nutrInfo = resolveMealNutrition(r.title, { recipes: [r], slot: r.mealType || "dinner" });
+                const tags = getNutrientHighlightTags(nutrInfo.nutrients);
+                const displayCal = Number(r.calories) || nutrInfo.calories;
+
+                return `
+                    <article class="surface-card p-5 flex flex-col justify-between gap-3" data-recipe-id="${escapeHtml(r.id)}">
+                        <div class="space-y-2.5">
+                            <div class="flex items-start gap-3">
+                                ${renderProductIcon(iconId, { size: "lg" })}
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <h3 class="font-display font-extrabold text-base leading-snug break-words">${escapeHtml(r.title)}</h3>
+                                        <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(r.mealType || "Meal")}</span>
+                                    </div>
+                                    <p class="text-xs muted-text mt-0.5">
+                                        ${r.prepTime ? `⏱️ ${escapeHtml(r.prepTime)}` : ""}${r.prepTime && displayCal ? " • " : ""}${displayCal ? `🔥 ${escapeHtml(String(displayCal))} kcal` : ""}
+                                    </p>
+                                    ${tags.length > 0 ? `
+                                        <div class="flex flex-wrap gap-1 mt-1.5">
+                                            ${tags.map((t) => `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
+                                        </div>
+                                    ` : ""}
+                                    ${allergyHits.length > 0 ? `<p class="text-[11px] font-bold text-rose-500 mt-1">⚠️ Allergy Alert: ${allergyHits.map((a) => escapeHtml(a.allergen)).join(", ")}</p>` : ""}
+                                </div>
+                            </div>
+                            ${r.ingredients ? `
+                                <div class="subtle-card p-3">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-1">Ingredients</p>
+                                    <p class="text-xs whitespace-pre-line break-words">${escapeHtml(r.ingredients)}</p>
+                                </div>
+                            ` : ""}
+                            ${r.instructions ? `
+                                <div class="subtle-card p-3">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-1">Steps</p>
+                                    <p class="text-xs whitespace-pre-line break-words line-clamp-5">${escapeHtml(r.instructions)}</p>
+                                </div>
+                            ` : ""}
+                        </div>
+
+                        <div class="pt-2.5 border-t app-border flex flex-wrap items-center justify-between gap-2">
+                            <button type="button" class="recipe-to-groceries-btn btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">
+                                + Send Ingredients to Groceries
+                            </button>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" class="recipe-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit recipe">
+                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                </button>
+                                <button type="button" class="recipe-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete recipe">
+                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join("")}
+        </div>
+    `;
+}
+
+function renderRecipesTab() {
     return `
         <div class="space-y-4">
             <div class="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
@@ -774,84 +944,91 @@ function renderRecipesTab() {
                 </div>
             </div>
 
-            ${list.length === 0 ? `
-                <div class="surface-card p-10 text-center">
-                    <div class="mb-3 flex justify-center">${renderProductIcon("soup", { size: "lg" })}</div>
-                    <p class="font-display font-bold text-base">No saved recipes yet</p>
-                    <p class="text-xs muted-text mt-1 mb-4">Save family favorites with auto-calculated nutrition, edit them anytime, or send their ingredients straight to Groceries.</p>
-                    <div class="flex flex-wrap justify-center gap-2">
-                        <button type="button" id="recipe-empty-starters-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Load 3 Starter Recipes</button>
-                        <button type="button" id="recipe-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add First Recipe</button>
-                    </div>
-                </div>
-            ` : `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    ${list.map((r) => {
-                        const iconId = r.productIcon || guessProductIcon(r.title, r.mealType);
-                        const allergyHits = findAllergyMatches(`${r.title} ${r.ingredients}`);
-                        const nutrInfo = resolveMealNutrition(r.title, { recipes: [r], slot: r.mealType || "dinner" });
-                        const tags = getNutrientHighlightTags(nutrInfo.nutrients);
-                        const displayCal = Number(r.calories) || nutrInfo.calories;
-
-                        return `
-                            <article class="surface-card p-5 flex flex-col justify-between gap-3" data-recipe-id="${escapeHtml(r.id)}">
-                                <div class="space-y-2.5">
-                                    <div class="flex items-start gap-3">
-                                        ${renderProductIcon(iconId, { size: "lg" })}
-                                        <div class="flex-1 min-w-0">
-                                            <div class="flex items-start justify-between gap-2">
-                                                <h3 class="font-display font-extrabold text-base leading-snug break-words">${escapeHtml(r.title)}</h3>
-                                                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(r.mealType || "Meal")}</span>
-                                            </div>
-                                            <p class="text-xs muted-text mt-0.5">
-                                                ${r.prepTime ? `⏱️ ${escapeHtml(r.prepTime)}` : ""}${r.prepTime && displayCal ? " • " : ""}${displayCal ? `🔥 ${escapeHtml(String(displayCal))} kcal` : ""}
-                                            </p>
-                                            ${tags.length > 0 ? `
-                                                <div class="flex flex-wrap gap-1 mt-1.5">
-                                                    ${tags.map((t) => `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
-                                                </div>
-                                            ` : ""}
-                                            ${allergyHits.length > 0 ? `<p class="text-[11px] font-bold text-rose-500 mt-1">⚠️ Allergy Alert: ${allergyHits.map((a) => escapeHtml(a.allergen)).join(", ")}</p>` : ""}
-                                        </div>
-                                    </div>
-                                    ${r.ingredients ? `
-                                        <div class="subtle-card p-3">
-                                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-1">Ingredients</p>
-                                            <p class="text-xs whitespace-pre-line break-words">${escapeHtml(r.ingredients)}</p>
-                                        </div>
-                                    ` : ""}
-                                    ${r.instructions ? `
-                                        <div class="subtle-card p-3">
-                                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-1">Steps</p>
-                                            <p class="text-xs whitespace-pre-line break-words line-clamp-5">${escapeHtml(r.instructions)}</p>
-                                        </div>
-                                    ` : ""}
-                                </div>
-
-                                <div class="pt-2.5 border-t app-border flex flex-wrap items-center justify-between gap-2">
-                                    <button type="button" class="recipe-to-groceries-btn btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">
-                                        + Send Ingredients to Groceries
-                                    </button>
-                                    <div class="flex items-center gap-1.5">
-                                        <button type="button" class="recipe-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit recipe">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" class="recipe-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete recipe">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    </div>
-                                </div>
-                            </article>
-                        `;
-                    }).join("")}
-                </div>
-            `}
+            <div id="recipes-list-mount">
+                ${renderRecipesListMarkup()}
+            </div>
         </div>
     `;
 }
 
 // ============================================================================
-// UPGRADED SLOT-AWARE MEAL PICKER MODAL (LIVE NUTRITION + CURATED + RECIPES)
+// QUANTITY-0 FINISHED ITEM MODAL (ADD TO GROCERIES OR DELETE)
+// ============================================================================
+
+function openFinishedInventoryChoiceModal(item) {
+    if (!item || !state.householdId) return;
+    const iconId = item.productIcon || guessProductIcon(item.name, item.category);
+    const lowerName = String(item.name || "").trim().toLowerCase();
+    const linkedGrocery =
+        (item.sourceGroceryId && state.groceries.find((g) => g.id === item.sourceGroceryId))
+        || state.groceries.find((g) => String(g.name || "").trim().toLowerCase() === lowerName);
+
+    const restockBtnText = linkedGrocery?.checked
+        ? "Uncheck in Groceries & Remove"
+        : linkedGrocery
+            ? "Keep in Groceries (+1) & Remove"
+            : "+ Add to Groceries & Remove";
+
+    openModal("All Finished?", `
+        <div class="text-center space-y-4">
+            <div class="flex justify-center">
+                ${renderProductIcon(iconId, { category: item.category, size: "lg" })}
+            </div>
+            <div class="space-y-1">
+                <h3 class="font-display text-lg font-extrabold">${escapeHtml(item.name)} reached Qty 0</h3>
+                <p class="text-xs muted-text">Would you like to add it back to your Grocery List or just remove it from Food Inventory?</p>
+            </div>
+            <div class="flex flex-col gap-2 pt-1">
+                <button type="button" id="fin-add-grocery-btn" class="btn-primary w-full py-2.5 rounded-full text-sm font-bold">
+                    ${escapeHtml(restockBtnText)}
+                </button>
+                <div class="flex gap-2">
+                    <button type="button" id="fin-keep-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-xs font-bold">
+                        Keep (Qty 1)
+                    </button>
+                    <button type="button" id="fin-delete-only-btn" class="btn-delete-cute flex-1 py-2.5 rounded-full text-xs">
+                        Delete Only
+                    </button>
+                </div>
+            </div>
+        </div>
+    `, {
+        maxWidth: "max-w-sm",
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#fin-keep-btn")?.addEventListener("click", closeModal);
+
+            bodyEl.querySelector("#fin-delete-only-btn")?.addEventListener("click", async () => {
+                await deleteDoc(householdDocRef(state.householdId, "pantry", item.id));
+                closeModal();
+                showToast(`Removed "${item.name}" from Food Inventory.`, "info");
+            });
+
+            bodyEl.querySelector("#fin-add-grocery-btn")?.addEventListener("click", async (e) => {
+                const res = await smartRestockToGroceries({
+                    name: item.name,
+                    category: item.category,
+                    unit: item.unit,
+                    productIcon: item.productIcon,
+                    sourceGroceryId: item.sourceGroceryId
+                });
+                await deleteDoc(householdDocRef(state.householdId, "pantry", item.id));
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                closeModal();
+                if (res.action === "unchecked") {
+                    showToast(`Removed from Inventory & unchecked "${res.name}" in Groceries!`, "success");
+                } else if (res.action === "incremented") {
+                    showToast(`Removed from Inventory & bumped "${res.name}" to Qty ${res.quantity} in Groceries!`, "success");
+                } else {
+                    showToast(`Removed from Inventory & added "${item.name}" to Groceries!`, "success");
+                }
+            });
+        }
+    });
+}
+
+// ============================================================================
+// SLOT-AWARE MEAL PICKER MODAL (LIVE NUTRITION + CURATED + RECIPES)
 // ============================================================================
 
 function openMealSlotEditorModal(slotKey, dayKey) {
@@ -873,7 +1050,6 @@ function openMealSlotEditorModal(slotKey, dayKey) {
     const buildCandidateCards = () => {
         const q = pickerQuery.trim().toLowerCase();
 
-        // 1. Saved Recipes matching this slot (or all)
         const recipeItems = state.recipes
             .filter((r) => {
                 if (!r.title) return false;
@@ -892,7 +1068,6 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                 };
             });
 
-        // 2. Curated MEAL_CATALOG matching this slot (or all)
         const catalogItems = MEAL_CATALOG
             .filter((m) => {
                 if (!showAllCategories && m.category !== slotMeta.catalogCat) return false;
@@ -947,13 +1122,11 @@ function openMealSlotEditorModal(slotKey, dayKey) {
 
     openModal(`${slotMeta.label} — ${dayMeta.full}`, `
         <form id="meal-slot-form" class="space-y-4">
-            <!-- Custom Meal Name Input -->
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Meal Name (Type Anything or Pick a ${escapeHtml(slotMeta.label)} Idea Below)</label>
                 <input name="mealName" id="slot-meal-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Grilled Salmon, Rice & Spinach">
             </div>
 
-            <!-- Live Zero-AI Nutrition Preview + Optional Fine-Tune -->
             <div class="subtle-card p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
@@ -983,7 +1156,6 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                 </details>
             </div>
 
-            <!-- Curated Slot-Specific Ideas & Saved Recipes -->
             <div class="space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-extrabold muted-text">${escapeHtml(slotMeta.label)} Ideas &amp; Saved Recipes</span>
@@ -1122,7 +1294,6 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                     updatedAt: serverTimestamp()
                 };
 
-                // Persist calculated or tweaked nutrition so Health Hub & Meal Planner stay 100% synced
                 if (val) {
                     const finalCal = Math.max(0, Number(calInp?.value) || 0);
                     const finalNuts = {};
@@ -1145,7 +1316,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
 }
 
 // ============================================================================
-// MODALS: FOOD INVENTORY, GROCERY & RECIPES (WITH AUTO-NUTRITION)
+// MODALS: FOOD INVENTORY, GROCERY & RECIPES
 // ============================================================================
 
 function openFoodInventoryModal(existingItem = null) {
@@ -1546,7 +1717,6 @@ async function handleAutoFillBalancedWeek() {
         const existingSlot = { ...(currentPlan[slot.key] || {}) };
         WEEK_DAYS.forEach((day, dIdx) => {
             if (!existingSlot[day.key] && pool.length > 0) {
-                // Stagger index so AM & PM snacks don't repeat the same item on the same day
                 const pick = pool[(dIdx + sIdx * 2) % pool.length];
                 existingSlot[day.key] = pick;
                 filledCount += 1;
@@ -1588,7 +1758,138 @@ async function handleLoadStarterRecipes() {
 }
 
 // ============================================================================
-// EVENT BINDINGS
+// PARTIAL LIST EVENT BINDERS (KEEP SEARCH INPUT FOCUS INTACT WHILE TYPING)
+// ============================================================================
+
+function bindGroceryListEvents(listRoot) {
+    if (!listRoot) return;
+    listRoot.querySelectorAll("[data-grocery-id]").forEach((row) => {
+        const id = row.dataset.groceryId;
+        const item = state.groceries.find((g) => g.id === id);
+        if (!item) return;
+
+        row.querySelector(".grocery-check-toggle")?.addEventListener("change", (e) => {
+            handleGroceryCheckToggle(item, e.target.checked, e);
+        });
+
+        row.querySelector(".grocery-edit-btn")?.addEventListener("click", () => {
+            openGroceryModal(item);
+        });
+
+        row.querySelector(".grocery-del-btn")?.addEventListener("click", async () => {
+            const ok = await confirmDeleteModal({
+                title: "Delete Grocery Item?",
+                itemName: item.name
+            });
+            if (!ok || !state.householdId) return;
+            await deleteDoc(householdDocRef(state.householdId, "groceries", id));
+            showToast(`Deleted "${item.name}"`, "info");
+        });
+    });
+}
+
+function bindPantryListEvents(listRoot) {
+    if (!listRoot) return;
+
+    listRoot.querySelector("#pantry-empty-add-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
+
+    listRoot.querySelectorAll("[data-pantry-id]").forEach((card) => {
+        const id = card.dataset.pantryId;
+        const item = state.pantry.find((p) => p.id === id);
+        if (!item) return;
+
+        card.querySelector(".pantry-qty-minus")?.addEventListener("click", async () => {
+            const nextQty = Math.max(0, (Number(item.quantity) || 1) - 1);
+            if (nextQty === 0) {
+                openFinishedInventoryChoiceModal(item);
+                return;
+            }
+            await updateDoc(householdDocRef(state.householdId, "pantry", id), { quantity: nextQty });
+        });
+
+        card.querySelector(".pantry-qty-plus")?.addEventListener("click", async () => {
+            const nextQty = (Number(item.quantity) || 1) + 1;
+            await updateDoc(householdDocRef(state.householdId, "pantry", id), { quantity: nextQty });
+        });
+
+        card.querySelector(".pantry-restock-btn")?.addEventListener("click", async (e) => {
+            const res = await smartRestockToGroceries({
+                name: item.name,
+                category: item.category,
+                unit: item.unit,
+                productIcon: item.productIcon,
+                sourceGroceryId: item.sourceGroceryId
+            });
+            const rect = e.target.getBoundingClientRect();
+            createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            showRestockToast(res);
+        });
+
+        card.querySelector(".pantry-edit-btn")?.addEventListener("click", () => {
+            openFoodInventoryModal(item);
+        });
+
+        card.querySelector(".pantry-del-btn")?.addEventListener("click", async () => {
+            const ok = await confirmDeleteModal({
+                title: "Remove from Inventory?",
+                itemName: item.name
+            });
+            if (!ok || !state.householdId) return;
+            await deleteDoc(householdDocRef(state.householdId, "pantry", id));
+            showToast(`Deleted "${item.name}"`, "info");
+        });
+    });
+}
+
+function bindRecipesListEvents(listRoot) {
+    if (!listRoot) return;
+
+    listRoot.querySelector("#recipe-empty-add-btn")?.addEventListener("click", () => openRecipeModal(null));
+    listRoot.querySelector("#recipe-empty-starters-btn")?.addEventListener("click", handleLoadStarterRecipes);
+
+    listRoot.querySelectorAll("[data-recipe-id]").forEach((card) => {
+        const id = card.dataset.recipeId;
+        const recipe = state.recipes.find((r) => r.id === id);
+        if (!recipe) return;
+
+        card.querySelector(".recipe-to-groceries-btn")?.addEventListener("click", async () => {
+            if (!state.householdId) return;
+            const lines = String(recipe.ingredients || "")
+                .split(/\r?\n|,/)
+                .map((l) => l.trim())
+                .filter(Boolean);
+            if (lines.length === 0) {
+                showToast("Add ingredients to this recipe first (click Edit).", "info");
+                return;
+            }
+            for (const line of lines) {
+                await smartRestockToGroceries({
+                    name: line,
+                    category: "Produce",
+                    productIcon: guessProductIcon(line, "Produce")
+                });
+            }
+            showToast(`Synced ${lines.length} ingredients to Groceries!`, "success");
+        });
+
+        card.querySelector(".recipe-edit-btn")?.addEventListener("click", () => {
+            openRecipeModal(recipe);
+        });
+
+        card.querySelector(".recipe-del-btn")?.addEventListener("click", async () => {
+            const ok = await confirmDeleteModal({
+                title: "Delete Recipe?",
+                itemName: recipe.title
+            });
+            if (!ok || !state.householdId) return;
+            await deleteDoc(householdDocRef(state.householdId, "recipes", id));
+            showToast(`Deleted "${recipe.title}"`, "info");
+        });
+    });
+}
+
+// ============================================================================
+// MAIN EVENT BINDINGS
 // ============================================================================
 
 function bindMealsEvents(container, navigate) {
@@ -1657,7 +1958,15 @@ function bindMealsEvents(container, navigate) {
         });
     });
 
-    // --- Groceries Bindings ---
+    // --- Groceries Bindings (Partial List Update Preserves Search Focus!) ---
+    const groceriesMount = container.querySelector("#groceries-list-mount");
+    const refreshGroceriesList = () => {
+        if (!groceriesMount) return;
+        groceriesMount.innerHTML = renderGroceriesListMarkup();
+        bindGroceryListEvents(groceriesMount);
+    };
+    bindGroceryListEvents(groceriesMount);
+
     container.querySelector("#inline-add-grocery-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         if (!state.householdId) return;
@@ -1665,26 +1974,50 @@ function bindMealsEvents(container, navigate) {
         const name = String(fd.get("name") || "").trim();
         if (!name) return;
         const category = String(fd.get("category") || "Produce");
-        await addDoc(householdCol(state.householdId, "groceries"), {
-            name,
-            category,
-            quantity: Math.max(1, Number(fd.get("quantity")) || 1),
-            productIcon: guessProductIcon(name, category),
-            checked: false,
-            createdBy: state.userId,
-            createdAt: serverTimestamp()
-        });
+        const qty = Math.max(1, Number(fd.get("quantity")) || 1);
+
+        // If already in Groceries as checked, uncheck it and update quantity; if unchecked, bump quantity
+        const lowerName = name.toLowerCase();
+        const existing = state.groceries.find((g) => String(g.name || "").trim().toLowerCase() === lowerName);
+        if (existing) {
+            if (existing.checked) {
+                await updateDoc(householdDocRef(state.householdId, "groceries", existing.id), {
+                    checked: false,
+                    pantryItemId: "",
+                    quantity: qty,
+                    updatedAt: serverTimestamp()
+                });
+                showToast(`Moved "${existing.name}" back to To Buy!`, "success");
+            } else {
+                const nextQty = (Number(existing.quantity) || 1) + qty;
+                await updateDoc(householdDocRef(state.householdId, "groceries", existing.id), {
+                    quantity: nextQty,
+                    updatedAt: serverTimestamp()
+                });
+                showToast(`Updated "${existing.name}" to Qty ${nextQty}!`, "info");
+            }
+        } else {
+            await addDoc(householdCol(state.householdId, "groceries"), {
+                name,
+                category,
+                quantity: qty,
+                productIcon: guessProductIcon(name, category),
+                checked: false,
+                createdBy: state.userId,
+                createdAt: serverTimestamp()
+            });
+            showToast(`Added "${name}" to Groceries!`, "success");
+        }
         e.target.reset();
-        showToast(`Added "${name}" to Groceries!`, "success");
     });
 
     container.querySelector("#grocery-search-input")?.addEventListener("input", (e) => {
         grocerySearch = e.target.value;
-        renderMeals(container, navigate);
+        refreshGroceriesList();
     });
     container.querySelector("#grocery-cat-filter")?.addEventListener("change", (e) => {
         groceryCategoryFilter = e.target.value;
-        renderMeals(container, navigate);
+        refreshGroceriesList();
     });
 
     container.querySelector("#grocery-clear-checked-btn")?.addEventListener("click", async () => {
@@ -1701,153 +2034,42 @@ function bindMealsEvents(container, navigate) {
         showToast("Cleared checked grocery items!", "info");
     });
 
-    container.querySelectorAll("[data-grocery-id]").forEach((row) => {
-        const id = row.dataset.groceryId;
-        const item = state.groceries.find((g) => g.id === id);
-        if (!item) return;
+    // --- Food Inventory Bindings (Partial List Update Preserves Search Focus!) ---
+    const pantryMount = container.querySelector("#pantry-list-mount");
+    const refreshPantryList = () => {
+        if (!pantryMount) return;
+        pantryMount.innerHTML = renderPantryListMarkup();
+        bindPantryListEvents(pantryMount);
+    };
+    bindPantryListEvents(pantryMount);
 
-        row.querySelector(".grocery-check-toggle")?.addEventListener("change", (e) => {
-            handleGroceryCheckToggle(item, e.target.checked, e);
-        });
-
-        row.querySelector(".grocery-edit-btn")?.addEventListener("click", () => {
-            openGroceryModal(item);
-        });
-
-        row.querySelector(".grocery-del-btn")?.addEventListener("click", async () => {
-            const ok = await confirmDeleteModal({
-                title: "Delete Grocery Item?",
-                itemName: item.name
-            });
-            if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "groceries", id));
-            showToast(`Deleted "${item.name}"`, "info");
-        });
-    });
-
-    // --- Food Inventory Bindings ---
     container.querySelector("#pantry-search-input")?.addEventListener("input", (e) => {
         pantrySearch = e.target.value;
-        renderMeals(container, navigate);
+        refreshPantryList();
     });
     container.querySelector("#pantry-filter-select")?.addEventListener("change", (e) => {
         pantryFilter = e.target.value;
-        renderMeals(container, navigate);
+        refreshPantryList();
     });
     container.querySelector("#pantry-sort-select")?.addEventListener("change", (e) => {
         pantrySort = e.target.value;
-        renderMeals(container, navigate);
+        refreshPantryList();
     });
     container.querySelector("#pantry-open-add-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
-    container.querySelector("#pantry-empty-add-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
 
-    container.querySelectorAll("[data-pantry-id]").forEach((card) => {
-        const id = card.dataset.pantryId;
-        const item = state.pantry.find((p) => p.id === id);
-        if (!item) return;
+    // --- Recipes Bindings (Partial List Update Preserves Search Focus!) ---
+    const recipesMount = container.querySelector("#recipes-list-mount");
+    const refreshRecipesList = () => {
+        if (!recipesMount) return;
+        recipesMount.innerHTML = renderRecipesListMarkup();
+        bindRecipesListEvents(recipesMount);
+    };
+    bindRecipesListEvents(recipesMount);
 
-        card.querySelector(".pantry-qty-minus")?.addEventListener("click", async () => {
-            const nextQty = Math.max(0, (Number(item.quantity) || 1) - 1);
-            if (nextQty === 0) {
-                const ok = await confirmDeleteModal({
-                    title: "All finished?",
-                    itemName: item.name,
-                    message: "Quantity reached 0 — delete this item from Food Inventory?",
-                    confirmLabel: "Yes, Remove"
-                });
-                if (ok && state.householdId) {
-                    await deleteDoc(householdDocRef(state.householdId, "pantry", id));
-                    showToast(`Removed "${item.name}" from Food Inventory`, "info");
-                }
-                return;
-            }
-            await updateDoc(householdDocRef(state.householdId, "pantry", id), { quantity: nextQty });
-        });
-
-        card.querySelector(".pantry-qty-plus")?.addEventListener("click", async () => {
-            const nextQty = (Number(item.quantity) || 1) + 1;
-            await updateDoc(householdDocRef(state.householdId, "pantry", id), { quantity: nextQty });
-        });
-
-        card.querySelector(".pantry-restock-btn")?.addEventListener("click", async () => {
-            if (!state.householdId) return;
-            await addDoc(householdCol(state.householdId, "groceries"), {
-                name: item.name,
-                category: item.category || "Pantry",
-                quantity: 1,
-                unit: item.unit || "",
-                productIcon: item.productIcon || guessProductIcon(item.name, item.category),
-                checked: false,
-                createdBy: state.userId,
-                createdAt: serverTimestamp()
-            });
-            showToast(`Added "${item.name}" back to Groceries!`, "success");
-        });
-
-        card.querySelector(".pantry-edit-btn")?.addEventListener("click", () => {
-            openFoodInventoryModal(item);
-        });
-
-        card.querySelector(".pantry-del-btn")?.addEventListener("click", async () => {
-            const ok = await confirmDeleteModal({
-                title: "Remove from Inventory?",
-                itemName: item.name
-            });
-            if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "pantry", id));
-            showToast(`Deleted "${item.name}"`, "info");
-        });
-    });
-
-    // --- Recipes Bindings ---
     container.querySelector("#recipe-search-input")?.addEventListener("input", (e) => {
         recipeSearch = e.target.value;
-        renderMeals(container, navigate);
+        refreshRecipesList();
     });
     container.querySelector("#recipe-add-btn")?.addEventListener("click", () => openRecipeModal(null));
-    container.querySelector("#recipe-empty-add-btn")?.addEventListener("click", () => openRecipeModal(null));
     container.querySelector("#recipe-load-starters-btn")?.addEventListener("click", handleLoadStarterRecipes);
-    container.querySelector("#recipe-empty-starters-btn")?.addEventListener("click", handleLoadStarterRecipes);
-
-    container.querySelectorAll("[data-recipe-id]").forEach((card) => {
-        const id = card.dataset.recipeId;
-        const recipe = state.recipes.find((r) => r.id === id);
-        if (!recipe) return;
-
-        card.querySelector(".recipe-to-groceries-btn")?.addEventListener("click", async () => {
-            if (!state.householdId) return;
-            const lines = String(recipe.ingredients || "")
-                .split(/\r?\n|,/)
-                .map((l) => l.trim())
-                .filter(Boolean);
-            if (lines.length === 0) {
-                showToast("Add ingredients to this recipe first (click Edit).", "info");
-                return;
-            }
-            await Promise.all(lines.map((line) => addDoc(householdCol(state.householdId, "groceries"), {
-                name: line,
-                category: "Produce",
-                quantity: 1,
-                productIcon: guessProductIcon(line, "Produce"),
-                checked: false,
-                createdBy: state.userId,
-                createdAt: serverTimestamp()
-            })));
-            showToast(`Added ${lines.length} ingredients to Groceries!`, "success");
-        });
-
-        card.querySelector(".recipe-edit-btn")?.addEventListener("click", () => {
-            openRecipeModal(recipe);
-        });
-
-        card.querySelector(".recipe-del-btn")?.addEventListener("click", async () => {
-            const ok = await confirmDeleteModal({
-                title: "Delete Recipe?",
-                itemName: recipe.title
-            });
-            if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "recipes", id));
-            showToast(`Deleted "${recipe.title}"`, "info");
-        });
-    });
 }
