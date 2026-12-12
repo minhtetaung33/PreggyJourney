@@ -5,8 +5,8 @@
 // 2. Tab 1: Overview & Daily Vitals (Hydration, Mood, Energy, Sleep, Trends)
 // 3. Tab 2: Nutrition, Diary & Meds (2-Way Meal Planner Sync + Active Burn)
 // 4. Tab 3: Activity, Weight & Goals (Workout Timer, Animated Weekly Intensity,
-//           Weight Trend Chart, Biometrics, Auto-Synced Care Visits & Wrap-Ups,
-//           and Interactive Wellness Goals)
+//           Weight Trend Chart, Biometrics, Auto-Synced Care Visits & Wrap-Ups
+//           across Tasks + Medical Reminders + Household Scope, Wellness Goals)
 // ============================================================================
 
 import {
@@ -32,9 +32,11 @@ import {
 import {
     state,
     getPrimaryProfile,
+    getProfileById,
     getTodayISO,
     getWeekId,
     getDayKey,
+    getNextAnnualDate,
     formatWeekRange,
     formatDateShort,
     formatTime12h,
@@ -401,56 +403,114 @@ function computeWeightSummary(profile) {
 }
 
 /**
- * Automatically pulls health/care appointments and their Post-Visit Wrap-Ups
- * directly from state.tasks based on Appointment Type (no duplicate manual entry!).
+ * Automatically pulls health/care appointments & Post-Visit Wrap-Ups from BOTH:
+ * 1) `state.tasks` (Appointments + Health visit tasks)
+ * 2) `state.reminders` (Medical Appointment reminders)
+ * Respects `state.activeProfileId`: shows ALL family visits when set to "all"!
  */
-function getAutoSyncedCareVisits(profile) {
-    const allAppts = (state.tasks || []).filter((t) => {
-        if (!isAppointmentTask(t)) return false;
-        if (profile && t.profileId && t.profileId !== "all" && t.profileId !== profile.id) return false;
-        return true;
+function getAutoSyncedCareVisits() {
+    const activeScope = state.activeProfileId || "all";
+    const matchesScope = (pid) => {
+        if (activeScope === "all") return true;
+        return !pid || pid === "all" || pid === activeScope;
+    };
+
+    const nonHealthTypes = [
+        "car", "auto", "vehicle", "home", "repair", "salon", "hair",
+        "school", "parent-teacher", "bank", "tax", "legal"
+    ];
+    const healthVisitKeywords = [
+        "doctor", "dr.", "dr ", "dentist", "dental", "clinic", "checkup", "check-up",
+        "visit", "appointment", "appt", "hospital", "pediatric", "obgyn", "ob-gyn",
+        "prenatal", "ultrasound", "lab", "blood", "vaccine", "therapy", "physical",
+        "eye", "optometrist", "vet", "dermatolog", "specialist", "medical"
+    ];
+
+    const unified = [];
+
+    // 1. Appointments & Health Visits from Tasks
+    const taskAppts = (state.tasks || []).filter((t) => {
+        if (!matchesScope(t.profileId)) return false;
+        if (isAppointmentTask(t)) return true;
+        if (t.category === "Health") {
+            const txt = `${t.title || t.text || ""} ${t.notes || ""}`.toLowerCase();
+            return healthVisitKeywords.some((kw) => txt.includes(kw));
+        }
+        return false;
     });
 
-    // Identify health/care appointment types (or keep all appointments tagged cleanly with their type)
-    const nonHealthTypes = ["car", "auto", "vehicle", "home", "repair", "salon", "hair", "school", "parent-teacher", "bank", "tax", "legal"];
-    const healthRelevant = allAppts.filter((t) => {
+    const healthTasks = taskAppts.filter((t) => {
         const typeStr = `${t.appointment?.type || ""} ${getAppointmentTypeLabel(t.appointment) || ""}`.toLowerCase();
         if (!typeStr.trim()) return true;
         return !nonHealthTypes.some((nw) => typeStr.includes(nw));
     });
+    const chosenTasks = healthTasks.length > 0 ? healthTasks : taskAppts;
 
-    const list = healthRelevant.length > 0 ? healthRelevant : allAppts;
+    chosenTasks.forEach((t) => {
+        const hasWrapUp = Boolean(
+            t.appointment?.wrapUp?.completedAt
+            || t.appointment?.wrapUp?.summary
+            || t.appointment?.wrapUp?.notes
+            || t.appointment?.wrapUp?.diagnosis
+            || t.appointment?.wrapUp?.nextSteps
+            || t.appointment?.visitSummary
+            || t.completed
+        );
 
-    const hasWrapUp = (t) => Boolean(
-        t.appointment?.wrapUp?.completedAt
-        || t.appointment?.wrapUp?.summary
-        || t.appointment?.wrapUp?.notes
-        || t.appointment?.wrapUp?.diagnosis
-        || t.appointment?.wrapUp?.nextSteps
-        || t.appointment?.visitSummary
-        || t.completed
-    );
+        unified.push({
+            id: `task_${t.id}`,
+            rawId: t.id,
+            source: "task",
+            title: t.title || t.text || "Appointment",
+            typeLabel: getAppointmentTypeLabel(t.appointment) || (t.category === "Health" ? "Health Visit" : "Care Visit"),
+            date: t.date || "",
+            time: t.time || "",
+            profileId: t.profileId || "all",
+            completed: Boolean(t.completed),
+            hasWrapUp,
+            notes: t.notes || "",
+            raw: t
+        });
+    });
 
-    const upcoming = list
-        .filter((t) => !t.completed)
-        .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+    // 2. Medical Appointment Reminders from Calendar Reminders
+    (state.reminders || []).forEach((r) => {
+        if (!matchesScope(r.profileId)) return;
+        const txt = `${r.title || ""} ${r.notes || ""}`.toLowerCase();
+        const isMedicalRem = r.type === "medical"
+            || (r.type !== "bill" && r.type !== "birthday" && r.type !== "anniversary" && healthVisitKeywords.some((kw) => txt.includes(kw)));
+        if (!isMedicalRem) return;
 
-    const wrapUps = list
-        .filter((t) => hasWrapUp(t))
+        const effDate = r.recurring === "yearly" && r.date ? getNextAnnualDate(r.date) : (r.date || "");
+        unified.push({
+            id: `rem_${r.id}`,
+            rawId: r.id,
+            source: "reminder",
+            title: r.title || "Medical Reminder",
+            typeLabel: "Medical Reminder",
+            date: effDate,
+            time: r.time || "",
+            profileId: r.profileId || "all",
+            completed: Boolean(r.completed),
+            hasWrapUp: Boolean(r.completed),
+            notes: r.notes || "",
+            raw: r
+        });
+    });
+
+    const upcoming = unified
+        .filter((item) => !item.completed)
+        .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.time || "").localeCompare(b.time || ""));
+
+    const wrapUps = unified
+        .filter((item) => item.hasWrapUp)
         .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
-    return {
-        all: [...upcoming, ...wrapUps.filter((w) => !upcoming.some((u) => u.id === w.id))],
-        upcoming,
-        wrapUps,
-        hasWrapUp
-    };
+    const all = [...upcoming, ...wrapUps.filter((w) => !upcoming.some((u) => u.id === w.id))];
+
+    return { all, upcoming, wrapUps };
 }
 
-/**
- * Reads Wellness Goals from `profile.wellnessGoals` + gracefully includes any
- * legacy `recordKind === "goal"` items previously saved in `profile.healthRecords`.
- */
 function getProfileWellnessGoals(profile) {
     if (!profile) return [];
     const primaryGoals = (profile.wellnessGoals || []).map((g, idx) => ({
@@ -678,7 +738,7 @@ export function renderHealth(container, navigate) {
 }
 
 // ============================================================================
-// ANIMATED 4-CARD HEALTH SNAPSHOT DASHBOARD (PLAYFUL, CUTE & PROFESSIONAL)
+// ANIMATED 4-CARD HEALTH SNAPSHOT DASHBOARD
 // ============================================================================
 
 function renderHealthSnapshotStrip({
@@ -728,7 +788,7 @@ function renderHealthSnapshotStrip({
             >
                 <div class="flex items-center justify-between gap-2 w-full">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full health-pulse-dot" style="background:${readiness.color};"></span>
+                        <span class="w-2 h-2 rounded-full health-pulse-dot" style="background:${readiness.color}; color:${readiness.color};"></span>
                         <span>Body Readiness</span>
                     </span>
                     <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${readiness.badgeClass}">${escapeHtml(readiness.label)}</span>
@@ -785,7 +845,7 @@ function renderHealthSnapshotStrip({
                 </div>
             </button>
 
-            <!-- 3. Weekly Intensity & Active Spark Card -->
+            <!-- 3. Weekly Intensity & Active Momentum Card -->
             <button
                 type="button"
                 data-snapshot-jump="activity"
@@ -1381,7 +1441,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
     const actInfo = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
     const estCals = Math.round(actInfo.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
 
-    // Weekly Animated Intensity Ring (Target: 150 intensity mins/week)
     const weeklyGoal = 150;
     const weeklyPct = Math.min(100, Math.round((activityStats.weeklyIntensityMins / weeklyGoal) * 100));
     const ringR = 46;
@@ -1391,18 +1450,16 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
     const recentActivities = activityStats.logs.slice().reverse();
     const v = activityStats.todayVitals || {};
 
-    // Auto-synced Appointments & Post-Visit Wrap-Ups
-    const careVisits = getAutoSyncedCareVisits(profile);
+    // Auto-synced Appointments & Medical Reminders (Respects All Household vs Focused Person)
+    const careVisits = getAutoSyncedCareVisits();
     const visibleVisits = careVisitFilter === "upcoming"
         ? careVisits.upcoming
         : careVisitFilter === "wrapups"
             ? careVisits.wrapUps
             : careVisits.all;
 
-    // Dedicated Wellness Goals
     const wellnessGoals = getProfileWellnessGoals(profile);
     const goalsDoneCount = wellnessGoals.filter((g) => (Number(g.progress) || 0) >= 100).length;
-
     const maxDayMins = Math.max(45, ...DAYS_ORDER.map((dk) => activityStats.byDayMins[dk] || 0));
 
     return `
@@ -1475,7 +1532,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </div>
                     </div>
 
-                    <!-- Animated Milestone Ring + Bouncy Mon–Sun Bar Stage -->
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
                         <!-- Animated SVG Dual-Glow Intensity Ring -->
                         <div class="sm:col-span-5 subtle-card p-4 flex flex-col items-center justify-center text-center gap-2" style="background: linear-gradient(145deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
@@ -1496,7 +1552,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                     <span class="text-[10px] font-bold muted-text mt-1">of 150m (${weeklyPct}%)</span>
                                 </div>
                             </div>
-                            <!-- Milestone Stars -->
                             <div class="flex items-center justify-center gap-2 text-[10px] font-extrabold">
                                 ${[
                                     { m: 50,  label: "50m" },
@@ -1547,7 +1602,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </div>
                     </div>
 
-                    <!-- Playful Logged Workouts Feed -->
+                    <!-- Logged Workouts Feed -->
                     <div class="space-y-2">
                         <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Workouts This Week (${recentActivities.length})</p>
                         ${recentActivities.length === 0 ? `
@@ -1683,10 +1738,10 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                 </section>
             </div>
 
-            <!-- ROW 3: EXCITING WELLNESS GOALS STUDIO + AUTO-SYNCED CARE VISITS & WRAP-UPS -->
+            <!-- ROW 3: WELLNESS GOALS STUDIO + AUTO-SYNCED CARE VISITS & WRAP-UPS -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                <!-- 1. UPGRADED WELLNESS GOALS STUDIO -->
+                <!-- 1. WELLNESS GOALS STUDIO -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
@@ -1818,14 +1873,16 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     `}
                 </section>
 
-                <!-- 2. AUTO-SYNCED CARE VISITS & POST-VISIT WRAP-UPS (CONNECTED TO APPOINTMENTS) -->
+                <!-- 2. AUTO-SYNCED CARE VISITS & POST-VISIT WRAP-UPS (ALL HOUSEHOLD + REMINDERS) -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-3.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             ${renderKawaiiIcon("appointment", { size: "sm", animate: false })}
                             <div>
                                 <h2 class="font-display font-bold text-base">Care Visits &amp; Wrap-Up Log</h2>
-                                <p class="text-[11px] muted-text">Auto-synced from your Appointments &amp; Post-Visit Wrap-Ups.</p>
+                                <p class="text-[11px] muted-text">
+                                    Auto-synced from Appointments &amp; Medical Reminders (${state.activeProfileId === "all" ? "All Household" : escapeHtml(profile?.name || "Focused")}).
+                                </p>
                             </div>
                         </div>
                         <button type="button" id="health-open-calendar-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">
@@ -1833,7 +1890,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </button>
                     </div>
 
-                    <!-- Filter Pills -->
                     <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1 text-[11px] font-bold">
                         <button type="button" data-care-filter="all" class="px-2.5 py-1 rounded-full ${careVisitFilter === "all" ? "btn-primary" : ""}">All (${careVisits.all.length})</button>
                         <button type="button" data-care-filter="upcoming" class="px-2.5 py-1 rounded-full ${careVisitFilter === "upcoming" ? "btn-primary" : ""}">Upcoming (${careVisits.upcoming.length})</button>
@@ -1847,25 +1903,39 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                             <p class="text-[11px] muted-text">Schedule any medical, dental, pediatric, or checkup appointment in Calendar or + Quick Add—it will appear here automatically along with its Post-Visit Wrap-Up!</p>
                         </div>
                     ` : `
-                        <div class="space-y-2.5 max-h-[420px] overflow-y-auto custom-scroll pr-1">
-                            ${visibleVisits.slice(0, 10).map((appt) => {
-                                const typeLbl = getAppointmentTypeLabel(appt.appointment) || "Care Visit";
-                                const isWrapped = careVisits.hasWrapUp(appt);
+                        <div class="space-y-2.5 max-h-[440px] overflow-y-auto custom-scroll pr-1">
+                            ${visibleVisits.slice(0, 12).map((visit) => {
+                                const assignedPerson = getProfileById(visit.profileId);
                                 return `
                                     <div class="subtle-card p-3.5 space-y-2">
                                         <div class="flex items-start justify-between gap-2">
-                                            <div class="min-w-0">
+                                            <div class="min-w-0 flex-1">
                                                 <div class="flex flex-wrap items-center gap-1.5">
-                                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(typeLbl)}</span>
-                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${isWrapped ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/15 text-sky-600 dark:text-sky-300"}">
-                                                        ${isWrapped ? "✓ Wrap-Up Logged" : "Upcoming"}
+                                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(visit.typeLabel)}</span>
+                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${visit.hasWrapUp ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/15 text-sky-600 dark:text-sky-300"}">
+                                                        ${visit.hasWrapUp ? "✓ Wrap-Up Logged" : "Upcoming"}
                                                     </span>
+                                                    ${assignedPerson ? `
+                                                        <span class="inline-flex items-center gap-1 pl-0.5 pr-2 py-0.2 rounded-full bg-white/50 dark:bg-white/10 text-[10px] font-bold">
+                                                            ${renderAnimatedAvatar(assignedPerson.avatar, { size: "xs", photoUrl: assignedPerson.photoUrl || "", name: assignedPerson.name, interactive: false })}
+                                                            <span>${escapeHtml(assignedPerson.name)}</span>
+                                                        </span>
+                                                    ` : ""}
                                                 </div>
-                                                <p class="font-bold text-sm mt-1 break-words">${escapeHtml(appt.title || appt.text)}</p>
-                                                <p class="text-[11px] muted-text">${escapeHtml(formatDateShort(appt.date))}${appt.time ? ` • ${escapeHtml(formatTime12h(appt.time))}` : ""}</p>
+                                                <p class="font-bold text-sm mt-1.5 break-words">${escapeHtml(visit.title)}</p>
+                                                <p class="text-[11px] muted-text">${visit.date ? escapeHtml(formatDateShort(visit.date)) : "No date"}${visit.time ? ` • ${escapeHtml(formatTime12h(visit.time))}` : ""}</p>
                                             </div>
                                         </div>
-                                        ${renderAppointmentDetailsSnippet(appt, { compact: false, showWrapUpBtn: true })}
+
+                                        ${visit.source === "task"
+                                            ? renderAppointmentDetailsSnippet(visit.raw, { compact: false, showWrapUpBtn: true })
+                                            : `
+                                                <div class="appt-detail-box space-y-1">
+                                                    ${visit.notes ? `<p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(visit.notes)}</p>` : ""}
+                                                    <p class="text-[10.5px] muted-text">Synced from Calendar → Reminders</p>
+                                                </div>
+                                            `
+                                        }
                                     </div>
                                 `;
                             }).join("")}
@@ -2069,7 +2139,6 @@ function openWellnessGoalModal(profile, existingGoal = null) {
                     existingList[cur._idx] = nextItem;
                     await saveWellnessGoalList(profile, existingList);
                 } else if (isEdit && cur._source === "healthRecords") {
-                    // Upgrade legacy healthRecord goal cleanly into wellnessGoals
                     existingList.push(nextItem);
                     const nextRecords = [...(profile.healthRecords || [])];
                     nextRecords.splice(cur._idx, 1);
@@ -3036,7 +3105,7 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    // Upgraded Wellness Goals Events
+    // Wellness Goals Events
     const allGoals = getProfileWellnessGoals(profile);
 
     container.querySelector("#add-wellness-goal-btn")?.addEventListener("click", () => openWellnessGoalModal(profile, null));
