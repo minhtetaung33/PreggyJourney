@@ -60,6 +60,10 @@ import {
     extractAppointmentFormData
 } from "./appointments.js";
 
+import {
+    runLegacyDataImport
+} from "./legacy-importer.js";
+
 let navigateHandler = null;
 let clockInterval = null;
 let currentDrawerMode = null; // 'inbox' | 'notifications' | null
@@ -1701,6 +1705,7 @@ export function openHouseholdSettingsModal() {
     const memberRoles = hh?.memberRoles || {};
     const memberNames = hh?.memberNames || {};
     const memberPerms = hh?.memberPermissions || {};
+    const isGoogleAccount = Boolean(state.user && !state.user.isAnonymous);
 
     openModal("🎀 Household Sharing & Permissions", `
         <div class="space-y-5">
@@ -1723,6 +1728,28 @@ export function openHouseholdSettingsModal() {
                         ${canAdmin ? `<button id="hh-regen-code-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">🔄 New Code</button>` : ""}
                     </div>
                 </div>
+            </div>
+
+            <!-- One-Click Legacy Data Recovery -->
+            <div class="subtle-card p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="text-xs font-bold uppercase tracking-wider muted-text">📥 Import Previous Saved Data</p>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">Safe Copy</span>
+                </div>
+                <p class="text-xs muted-text">
+                    ${isGoogleAccount
+                        ? "Recover tasks, appointments, recipes, wishes, meal plans, reflections, and health logs from your previous account without deleting original records."
+                        : "Sign in with your Google account first to import data saved under your previous account ID."}
+                </p>
+                <button
+                    type="button"
+                    id="hh-import-legacy-btn"
+                    class="btn-secondary w-full py-2 rounded-full text-xs font-bold"
+                    ${isGoogleAccount ? "" : "disabled"}
+                >
+                    📥 Import Old Data into This Household
+                </button>
+                <p id="hh-import-status" class="text-xs muted-text hidden"></p>
             </div>
 
             <div class="subtle-card p-4 space-y-2.5">
@@ -1818,6 +1845,50 @@ export function openHouseholdSettingsModal() {
                 const nextCode = await regenerateHouseholdInviteCode();
                 const el = bodyEl.querySelector("#hh-invite-code-display");
                 if (el && nextCode) el.textContent = nextCode;
+            });
+
+            bodyEl.querySelector("#hh-import-legacy-btn")?.addEventListener("click", async (e) => {
+                const btn = e.currentTarget;
+                const statusEl = bodyEl.querySelector("#hh-import-status");
+                btn.disabled = true;
+                const prevText = btn.textContent;
+                btn.textContent = "Importing...";
+                if (statusEl) {
+                    statusEl.classList.remove("hidden");
+                    statusEl.textContent = "Reading old collections...";
+                }
+
+                try {
+                    const counts = await runLegacyDataImport({
+                        onProgress: (msg) => {
+                            if (statusEl) statusEl.textContent = msg;
+                        }
+                    });
+                    const summaryParts = [
+                        counts.appointments ? `${counts.appointments} appointments` : "",
+                        counts.tasks ? `${counts.tasks} tasks` : "",
+                        counts.recipes ? `${counts.recipes} recipes` : "",
+                        counts.wishes ? `${counts.wishes} wishes/pantry` : "",
+                        counts.notes ? `${counts.notes} notes` : "",
+                        counts.mealPlans ? `${counts.mealPlans} meal weeks` : "",
+                        counts.healthLogs ? `${counts.healthLogs} health logs` : "",
+                        counts.favoriteNames ? `${counts.favoriteNames} names` : ""
+                    ].filter(Boolean);
+
+                    const resultText = summaryParts.length > 0
+                        ? `Imported: ${summaryParts.join(", ")}${counts.skippedDuplicates ? ` (${counts.skippedDuplicates} duplicates skipped)` : ""}.`
+                        : "No new legacy records found to import.";
+
+                    if (statusEl) statusEl.textContent = resultText;
+                    showToast(resultText, "success");
+                } catch (err) {
+                    const errText = err?.message || "Import failed.";
+                    if (statusEl) statusEl.textContent = errText;
+                    showToast(errText, "error");
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = prevText;
+                }
             });
 
             bodyEl.querySelector("#hh-join-form")?.addEventListener("submit", async (e) => {
