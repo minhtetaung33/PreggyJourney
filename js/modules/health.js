@@ -1,8 +1,11 @@
 // ============================================================================
-// NestKnot — Health, Wellness, Nutrition, Movement & Calm Space Module
+// NestKnot — Health Hub (Garmin Connect Web × Cronometer Inspired • Zero-AI)
 // Exports: renderHealth(container, navigate), cleanupHealthTimers()
-// 2-Way Meal Planner Sync • Auto-Nutrition Diary • Active Enabled Trackers
-// Original Chibi Avatars • Kawaii Icons • Edit Everything • Cute Yes/No Delete
+// 1. Live Health Snapshot (Body Readiness • Energy Balance • Active Min • Weight)
+// 2. Tab 1: Overview & Daily Vitals (Hydration, Mood, Energy, Sleep, Trends)
+// 3. Tab 2: Nutrition, Diary & Meds (2-Way Meal Planner Sync + Energy Burn)
+// 4. Tab 3: Activity, Weight & Records (Workout Timer, Weekly Intensity,
+//           Weight Trend Chart, Biometrics/Vitals, Medical Visits & Goals)
 // ============================================================================
 
 import {
@@ -17,12 +20,8 @@ import {
 } from "../firebase.js";
 
 import {
-    BREATHING_EXERCISES,
-    MINDFULNESS_SESSIONS,
-    STRETCH_ROUTINES,
     MOVEMENT_ACTIVITIES,
     INTENSITY_MULTIPLIERS,
-    CALM_AFFIRMATIONS,
     MEAL_CATALOG,
     getNutritionTargetsForProfile,
     getPregnancyWeekInfo,
@@ -67,37 +66,17 @@ import {
 } from "../avatars.js";
 
 // --- Module UI State ---
-let activeHealthTab = "daily"; // 'daily' | 'nutrition' | 'calm' | 'records'
+let activeHealthTab = "daily"; // 'daily' | 'nutrition' | 'activity'
 let healthWeekDate = new Date();
-let selectedDayOverride = null; // null = auto (today in current week, monday in past/future weeks)
+let selectedDayOverride = null; // null = auto (today in current week, monday otherwise)
 let nutritionCountMode = "planned"; // 'planned' | 'eaten'
 let showAllTrackerTabs = false;
 let privateLogMode = false;
+
 let wellnessChartInstance = null;
+let weightChartInstance = null;
 
-// --- Calm Space & Movement Active Timers ---
-let selectedBreathKey = "4-7-8";
-let breathInterval = null;
-let breathStepTimeout = null;
-let breathSecondsLeft = 0;
-let breathStepIdx = 0;
-let breathSilent = false;
-
-let selectedMindKey = "grounding";
-let mindInterval = null;
-let mindStepTimeout = null;
-let mindSecondsLeft = 0;
-let mindStepIdx = 0;
-let mindSilent = false;
-
-let selectedStretchKey = "morning-flow";
-let stretchInterval = null;
-let stretchPoseTimeout = null;
-let stretchSecondsLeft = 0;
-let stretchPoseIdx = 0;
-let stretchPaused = true;
-let stretchSilent = false;
-
+// --- Live Activity & Movement Stopwatch State ---
 let moveInterval = null;
 let moveElapsedSec = 0;
 let moveRunning = false;
@@ -125,26 +104,8 @@ const ENERGY_META = {
 };
 
 // ============================================================================
-// SPEECH SYNTHESIS & FORMATTING HELPERS
+// FORMATTING & CLEANUP HELPERS
 // ============================================================================
-
-function speakCalm(text, isSilent) {
-    if (isSilent || !text || typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        u.rate = 0.85;
-        u.pitch = 1.05;
-        window.speechSynthesis.speak(u);
-    } catch (_) {
-        // Ignore speech API issues on unsupported devices
-    }
-}
-
-function fmtMMSS(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
 
 function fmtHHMMSS(sec) {
     const s = Math.max(0, Math.floor(sec));
@@ -165,9 +126,6 @@ function calcSleepHours(sleepStr, wakeStr) {
 }
 
 export function cleanupHealthTimers() {
-    stopBreathing(false);
-    stopMindfulness(false);
-    stopStretch(false);
     if (moveInterval) {
         clearInterval(moveInterval);
         moveInterval = null;
@@ -177,10 +135,14 @@ export function cleanupHealthTimers() {
         wellnessChartInstance.destroy();
         wellnessChartInstance = null;
     }
+    if (weightChartInstance) {
+        weightChartInstance.destroy();
+        weightChartInstance = null;
+    }
 }
 
 // ============================================================================
-// FIRESTORE HEALTH LOG & ACTIVE TRACKER HELPERS
+// FIRESTORE HEALTH LOG, ACTIVITY METRICS & READINESS CALCULATORS
 // ============================================================================
 
 function getActiveHealthDocMeta(profile, dateObj = healthWeekDate) {
@@ -227,8 +189,7 @@ function getProfileHealthTrackerFlags(profile) {
             daily: true,
             nutrition: true,
             meds: true,
-            calm: true,
-            records: true,
+            activity: true,
             hiddenCount: 0
         };
     }
@@ -237,30 +198,93 @@ function getProfileHealthTrackerFlags(profile) {
     const nutrition = hasEnabledTracker(profile, ["meal_planning", "toddler_meals", "baby_feeding", "medications", "health_wellness", "pregnancy_tracker", "pet_feeding"], { fallbackWhenEmpty: true });
     const meds = hasEnabledTracker(profile, ["medications", "pet_meds", "pregnancy_tracker"], { fallbackWhenEmpty: true })
         || (Array.isArray(profile.medications) && profile.medications.length > 0);
-    const calm = hasEnabledTracker(profile, ["calm_space", "health_fitness", "elder_mobility", "health_wellness", "pregnancy_tracker"], { fallbackWhenEmpty: true });
-    const records = hasEnabledTracker(profile, ["health_appointments", "health_records", "baby_milestones", "baby_vaccines", "pet_vet", "health_wellness", "pregnancy_tracker"], { fallbackWhenEmpty: true });
+    const activity = hasEnabledTracker(profile, [
+        "health_fitness", "elder_mobility", "health_appointments", "health_records",
+        "baby_milestones", "baby_vaccines", "pet_vet", "health_wellness", "pregnancy_tracker"
+    ], { fallbackWhenEmpty: true });
 
-    const enabledCount = [daily, nutrition, calm, records].filter(Boolean).length;
+    const enabledCount = [daily, nutrition, activity].filter(Boolean).length;
     if (enabledCount === 0) {
-        return { hasCustomList, daily: true, nutrition: true, meds: true, calm: true, records: true, hiddenCount: 0 };
+        return { hasCustomList, daily: true, nutrition: true, meds: true, activity: true, hiddenCount: 0 };
     }
     return {
         hasCustomList,
         daily,
         nutrition,
         meds,
-        calm,
-        records,
-        hiddenCount: 4 - enabledCount
+        activity,
+        hiddenCount: 3 - enabledCount
     };
 }
 
 /**
- * Unified 2-way Nutrition Calculator combining:
- * 1) Meal Planner slots (with zero-AI auto-estimation via resolveMealNutrition)
- * 2) Food Diary entries (with saved or auto-estimated calories + 6 nutrients)
- * 3) Daily Supplements
+ * Aggregates Garmin-style Active Minutes, Intensity Minutes, Calories Burned & Steps
+ * from both structured `activityLogs` and legacy `calmSummary[dk].movementMinutes`.
  */
+function computeActivityStats(logData, dayKey) {
+    const logs = (logData.activityLogs || []).map((l, origIdx) => ({ ...l, _origIdx: origIdx }));
+    const vitalsMap = logData.vitals || {};
+    const byDayMins = {};
+    const byDayBurn = {};
+
+    DAYS_ORDER.forEach((dk) => {
+        const dayEntries = logs.filter((l) => l.dayKey === dk);
+        const loggedMins = dayEntries.reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
+        const loggedBurn = dayEntries.reduce((s, l) => s + (Number(l.caloriesBurned) || 0), 0);
+        const legacyMins = Number((logData.calmSummary || {})[dk]?.movementMinutes) || 0;
+
+        byDayMins[dk] = Math.max(loggedMins, legacyMins);
+        byDayBurn[dk] = loggedBurn > 0 ? loggedBurn : Math.round(legacyMins * 4.5);
+    });
+
+    const todayLogs = logs.filter((l) => l.dayKey === dayKey);
+    const todayMins = byDayMins[dayKey] || 0;
+    const todayBurn = byDayBurn[dayKey] || 0;
+    const weeklyMins = DAYS_ORDER.reduce((sum, dk) => sum + (byDayMins[dk] || 0), 0);
+    const weeklyBurn = DAYS_ORDER.reduce((sum, dk) => sum + (byDayBurn[dk] || 0), 0);
+
+    // Intensity minutes (Garmin formula: vigorous intensity >= 4 counts 2x)
+    const weeklyIntensityMins = logs.reduce((sum, l) => {
+        const mult = (Number(l.intensity) || 3) >= 4 ? 2 : 1;
+        return sum + (Number(l.durationMins) || 0) * mult;
+    }, 0) || weeklyMins;
+
+    const workoutSteps = todayLogs.reduce((s, l) => s + (Number(l.steps) || 0), 0);
+    const vitalsSteps = Number(vitalsMap[dayKey]?.steps) || 0;
+    const todaySteps = Math.max(vitalsSteps, workoutSteps);
+
+    return {
+        logs,
+        todayLogs,
+        byDayMins,
+        byDayBurn,
+        todayMins,
+        todayBurn,
+        weeklyMins,
+        weeklyBurn,
+        weeklyIntensityMins,
+        todaySteps,
+        todayVitals: vitalsMap[dayKey] || {}
+    };
+}
+
+/**
+ * Deterministic Garmin-inspired Body Readiness Score (0–100)
+ * Weighted from Sleep (30), Hydration (25), Energy (20), Mood (15), Active Minutes (10).
+ */
+function computeBodyReadiness({ sleepHrs, water, waterGoal, energy, moodScore, activeMins }) {
+    const sleepPart = sleepHrs > 0 ? Math.min(30, Math.round((Math.min(sleepHrs, 8) / 8) * 30)) : 16;
+    const waterPart = Math.min(25, Math.round((Math.min(water, waterGoal) / Math.max(1, waterGoal)) * 25));
+    const energyPart = Math.round(((Math.min(5, Math.max(1, energy)) - 1) / 4) * 20);
+    const moodPart = Math.round(((Math.min(5, Math.max(1, moodScore)) - 1) / 4) * 15);
+    const activePart = Math.min(10, Math.round((Math.min(activeMins, 30) / 30) * 10));
+
+    const score = Math.min(100, Math.max(15, sleepPart + waterPart + energyPart + moodPart + activePart));
+    if (score >= 80) return { score, label: "Primed", color: "#10b981", badgeClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" };
+    if (score >= 55) return { score, label: "Balanced", color: "#38bdf8", badgeClass: "bg-sky-500/15 text-sky-600 dark:text-sky-300" };
+    return { score, label: "Recharge", color: "#f59e0b", badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-300" };
+}
+
 function computeNutritionForDay(profile, weekId, dayKey, healthLogData, countMode = nutritionCountMode) {
     const targets = getNutritionTargetsForProfile(profile);
     const totals = { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0, calories: 0 };
@@ -339,6 +363,26 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData, countMod
     return { targets, totals, statusMap, plannedMeals, plannedCount, eatenCount, diaryEntries, supps };
 }
 
+function computeWeightSummary(profile) {
+    const sortedAsc = (profile?.weightHistory || [])
+        .map((w, origIdx) => ({ ...w, _origIdx: origIdx, numVal: parseFloat(w.value) }))
+        .filter((w) => !Number.isNaN(w.numVal))
+        .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+
+    const latest = sortedAsc.length > 0 ? sortedAsc[sortedAsc.length - 1] : null;
+    const first = sortedAsc.length > 1 ? sortedAsc[0] : null;
+    const delta = latest && first ? Math.round((latest.numVal - first.numVal) * 10) / 10 : null;
+    const targetWeight = profile?.targetWeight || null;
+
+    return {
+        sortedAsc,
+        sortedDesc: sortedAsc.slice().reverse(),
+        latest,
+        delta,
+        targetWeight
+    };
+}
+
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
@@ -350,6 +394,10 @@ export function renderHealth(container, navigate) {
         wellnessChartInstance.destroy();
         wellnessChartInstance = null;
     }
+    if (weightChartInstance) {
+        weightChartInstance.destroy();
+        weightChartInstance = null;
+    }
 
     const profile = getPrimaryProfile();
     const canEdit = canEditModule("health");
@@ -358,11 +406,37 @@ export function renderHealth(container, navigate) {
     const targets = getNutritionTargetsForProfile(profile);
     const trackerFlags = getProfileHealthTrackerFlags(profile);
 
-    // Ensure activeHealthTab points to an enabled tab for this profile
-    const tabOrder = ["daily", "nutrition", "calm", "records"];
+    // Ensure activeHealthTab points to a valid enabled tab
+    if (activeHealthTab === "calm" || activeHealthTab === "records") {
+        activeHealthTab = "activity";
+    }
+    const tabOrder = ["daily", "nutrition", "activity"];
     if (!trackerFlags[activeHealthTab]) {
         activeHealthTab = tabOrder.find((t) => trackerFlags[t]) || "daily";
     }
+
+    // Compute Snapshot Data (Garmin Connect × Cronometer)
+    const dayLog = (logData.weeklyLog || {})[dayKey] || {};
+    const mood = dayLog.mood || "🙂";
+    const energy = Number(dayLog.energy) || 3;
+    const water = Number(dayLog.waterIntake) || 0;
+    const waterGoal = Number(logData.waterGoal) || targets.waterGoal || 8;
+    const idx = DAYS_ORDER.indexOf(dayKey);
+    const prevKey = DAYS_ORDER[idx === 0 ? 6 : idx - 1];
+    const sleepPair = (logData.sleep || {})[prevKey] || { sleep: "", wake: "" };
+    const sleepHrs = calcSleepHours(sleepPair.sleep, sleepPair.wake);
+
+    const activityStats = computeActivityStats(logData, dayKey);
+    const nutritionStats = computeNutritionForDay(profile, weekId, dayKey, logData, nutritionCountMode);
+    const weightSummary = computeWeightSummary(profile);
+    const readiness = computeBodyReadiness({
+        sleepHrs,
+        water,
+        waterGoal,
+        energy,
+        moodScore: MOOD_TO_SCORE[mood] || 3,
+        activeMins: activityStats.todayMins
+    });
 
     const showPregnancyCard = Boolean(
         profile && (
@@ -375,15 +449,15 @@ export function renderHealth(container, navigate) {
     container.innerHTML = `
         <div class="space-y-6 view-enter">
 
-            <!-- MODULE HEADER BANNER -->
-            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.13), rgba(20,184,166,0.10));">
+            <!-- 1. MODULE HEADER BANNER -->
+            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.10));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
                         ${renderKawaiiIcon("health", { size: "lg" })}
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            Health, Wellness, Nutrition &amp; Mindfulness
+                            Health Snapshot • Nutrition • Activity &amp; Biometrics
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
                             <span>Health Hub</span>
@@ -395,7 +469,7 @@ export function renderHealth(container, navigate) {
                             ` : ""}
                         </h1>
                         <p class="text-xs muted-text mt-1">
-                            Connected to your Meal Planner &amp; Profile Trackers. Informational tracking only—not medical advice.
+                            Garmin-style readiness &amp; activity combined with Cronometer-style nutrition &amp; biometrics. Informational only—not medical advice.
                         </p>
                     </div>
                 </div>
@@ -413,7 +487,19 @@ export function renderHealth(container, navigate) {
                 </div>
             </section>
 
-            <!-- OPTIONAL PREGNANCY CONTEXT BANNER (CONTROLLED BY PROFILE ENABLED TRACKERS) -->
+            <!-- 2. ALWAYS-VISIBLE GARMIN × CRONOMETER DAILY HEALTH SNAPSHOT -->
+            ${renderHealthSnapshotStrip({
+                dayKey,
+                readiness,
+                nutritionStats,
+                activityStats,
+                weightSummary,
+                water,
+                waterGoal,
+                sleepHrs
+            })}
+
+            <!-- OPTIONAL PREGNANCY CONTEXT BANNER -->
             ${showPregnancyCard ? `
                 <section class="surface-card rounded-2xl p-4 border-l-4 border-pink-400 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
@@ -433,13 +519,13 @@ export function renderHealth(container, navigate) {
                 </section>
             ` : ""}
 
-            <!-- SUBTAB NAVIGATION (CUSTOMIZED BY ENABLED TRACKERS) -->
+            <!-- 3. 3 CLEAN TABS + DAY SWITCHER -->
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="subtab-bar">
                     ${trackerFlags.daily ? `
                         <button type="button" data-health-tab="daily" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "daily" ? "active" : ""}">
                             ${renderKawaiiIcon("hydration", { size: "xs", animate: false })}
-                            <span>Daily Wellness &amp; Trends</span>
+                            <span>Overview &amp; Daily Vitals</span>
                         </button>
                     ` : ""}
                     ${trackerFlags.nutrition ? `
@@ -448,36 +534,40 @@ export function renderHealth(container, navigate) {
                             <span>Nutrition, Diary &amp; Meds</span>
                         </button>
                     ` : ""}
-                    ${trackerFlags.calm ? `
-                        <button type="button" data-health-tab="calm" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "calm" ? "active" : ""}">
-                            ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
-                            <span>Movement &amp; Calm Space</span>
-                        </button>
-                    ` : ""}
-                    ${trackerFlags.records ? `
-                        <button type="button" data-health-tab="records" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "records" ? "active" : ""}">
-                            ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
-                            <span>Weight, Visits &amp; Records</span>
+                    ${trackerFlags.activity ? `
+                        <button type="button" data-health-tab="activity" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "activity" ? "active" : ""}">
+                            ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
+                            <span>Activity, Weight &amp; Records</span>
                         </button>
                     ` : ""}
                 </div>
 
-                ${(trackerFlags.hiddenCount > 0 || showAllTrackerTabs) ? `
-                    <button type="button" id="health-toggle-all-tabs-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">
-                        ${showAllTrackerTabs ? "Apply Profile Trackers" : `Show All Tabs (+${trackerFlags.hiddenCount})`}
-                    </button>
-                ` : ""}
+                <div class="flex flex-wrap items-center gap-1.5">
+                    ${DAYS_ORDER.map((dk) => `
+                        <button
+                            type="button"
+                            data-health-day="${dk}"
+                            class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${dk === dayKey ? "btn-primary" : "btn-secondary"}"
+                            title="Inspect ${DAY_LABELS[dk]}'s health data"
+                        >
+                            ${DAY_LABELS[dk]}
+                        </button>
+                    `).join("")}
+                    ${(trackerFlags.hiddenCount > 0 || showAllTrackerTabs) ? `
+                        <button type="button" id="health-toggle-all-tabs-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold ml-1">
+                            ${showAllTrackerTabs ? "Profile Trackers" : `All Tabs (+${trackerFlags.hiddenCount})`}
+                        </button>
+                    ` : ""}
+                </div>
             </div>
 
-            <!-- ACTIVE TAB CONTENT -->
+            <!-- 4. ACTIVE TAB CONTENT -->
             <div id="health-tab-mount">
                 ${activeHealthTab === "daily"
-                    ? renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit)
+                    ? renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit)
                     : activeHealthTab === "nutrition"
-                        ? renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlags, canEdit)
-                        : activeHealthTab === "calm"
-                            ? renderCalmAndMovementTab(profile, logData, dayKey, canEdit)
-                            : renderRecordsAndGoalsTab(profile, logData, canEdit)
+                        ? renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit)
+                        : renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit)
                 }
             </div>
         </div>
@@ -486,15 +576,126 @@ export function renderHealth(container, navigate) {
     bindHealthEvents(container, navigate, profile, weekId, dayKey, logData, targets, canEdit);
 
     if (activeHealthTab === "daily") {
-        mountWeeklyWellnessChart(container, profile, logData, canEdit);
+        mountWeeklyWellnessChart(container, profile, logData, activityStats, canEdit);
+    } else if (activeHealthTab === "activity") {
+        mountWeightTrendChart(container, weightSummary);
     }
 }
 
 // ============================================================================
-// TAB 1: DAILY WELLNESS, HYDRATION, MOOD, SLEEP & CHART.JS TRENDS
+// ALWAYS-VISIBLE GARMIN × CRONOMETER SNAPSHOT STRIP (4 INTERACTIVE ORBS)
 // ============================================================================
 
-function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
+function renderHealthSnapshotStrip({
+    dayKey,
+    readiness,
+    nutritionStats,
+    activityStats,
+    weightSummary,
+    water,
+    waterGoal,
+    sleepHrs
+}) {
+    const r = 21;
+    const circ = 2 * Math.PI * r;
+    const readyOffset = circ - (readiness.score / 100) * circ;
+
+    const consumed = nutritionStats.totals.calories;
+    const burned = activityStats.todayBurn;
+    const netKcal = Math.max(0, consumed - burned);
+    const calGoal = nutritionStats.targets.calories || 2000;
+    const energyPct = Math.min(100, Math.round((consumed / Math.max(1, calGoal)) * 100));
+    const energyOffset = circ - (energyPct / 100) * circ;
+
+    const activeGoal = 30;
+    const activePct = Math.min(100, Math.round((activityStats.todayMins / activeGoal) * 100));
+    const activeOffset = circ - (activePct / 100) * circ;
+
+    const latestW = weightSummary.latest;
+    const deltaStr = weightSummary.delta !== null
+        ? `${weightSummary.delta > 0 ? "+" : ""}${weightSummary.delta} ${latestW?.unit || "lbs"}`
+        : "Log 2+ for trend";
+
+    const v = activityStats.todayVitals || {};
+    const vitalsMini = v.restingHr
+        ? `RHR ${v.restingHr} bpm`
+        : (v.bpSys && v.bpDia ? `BP ${v.bpSys}/${v.bpDia}` : deltaStr);
+
+    return `
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            <!-- 1. Body Readiness (Garmin) -->
+            <button type="button" data-snapshot-jump="daily" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
+                <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
+                    <svg class="w-14 h-14" viewBox="0 0 52 52">
+                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
+                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="${readiness.color}" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${readyOffset}"></circle>
+                    </svg>
+                    <span class="absolute font-display text-xs font-extrabold">${readiness.score}</span>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-1">
+                        <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Body Readiness</p>
+                        <span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full ${readiness.badgeClass}">${escapeHtml(readiness.label)}</span>
+                    </div>
+                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5">${readiness.score} <span class="text-xs font-semibold muted-text">/ 100</span></p>
+                    <p class="text-[11px] muted-text truncate mt-0.5">💧 ${water}/${waterGoal} • 😴 ${sleepHrs > 0 ? `${sleepHrs}h` : "--"}</p>
+                </div>
+            </button>
+
+            <!-- 2. Energy Balance (Cronometer) -->
+            <button type="button" data-snapshot-jump="nutrition" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
+                <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
+                    <svg class="w-14 h-14" viewBox="0 0 52 52">
+                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
+                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${energyOffset}"></circle>
+                    </svg>
+                    <span class="absolute flex items-center justify-center">${renderKawaiiIcon("meals", { size: "sm", animate: false })}</span>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Energy Balance (${DAY_LABELS[dayKey]})</p>
+                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5">${consumed} <span class="text-xs font-semibold muted-text">/ ${calGoal}</span></p>
+                    <p class="text-[11px] muted-text truncate mt-0.5">🔥 Burn ${burned} • Net ${netKcal} kcal</p>
+                </div>
+            </button>
+
+            <!-- 3. Active & Intensity Minutes (Garmin) -->
+            <button type="button" data-snapshot-jump="activity" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
+                <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
+                    <svg class="w-14 h-14" viewBox="0 0 52 52">
+                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
+                        <circle cx="26" cy="26" r="${r}" fill="none" stroke="#10b981" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${activeOffset}"></circle>
+                    </svg>
+                    <span class="absolute flex items-center justify-center">${renderKawaiiIcon("goals", { size: "sm", animate: false })}</span>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Active Minutes</p>
+                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5">${activityStats.todayMins}m <span class="text-xs font-semibold muted-text">today</span></p>
+                    <p class="text-[11px] muted-text truncate mt-0.5">Week: ${activityStats.weeklyIntensityMins}/150m${activityStats.todaySteps > 0 ? ` • ${activityStats.todaySteps.toLocaleString()} steps` : ""}</p>
+                </div>
+            </button>
+
+            <!-- 4. Biometrics & Weight (Garmin × Cronometer) -->
+            <button type="button" data-snapshot-jump="activity" class="bento-metric-orb gaze-target p-4 text-left flex items-center gap-3.5 w-full">
+                <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                    ${renderKawaiiIcon("appointment", { size: "md", animate: false })}
+                </div>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text truncate">Weight &amp; Vitals</p>
+                    <p class="font-display text-lg font-extrabold leading-tight mt-0.5 truncate">
+                        ${latestW ? `${escapeHtml(latestW.value)} ${escapeHtml(latestW.unit || "lbs")}` : "Log Weight"}
+                    </p>
+                    <p class="text-[11px] muted-text truncate mt-0.5">${escapeHtml(vitalsMini)}</p>
+                </div>
+            </button>
+        </section>
+    `;
+}
+
+// ============================================================================
+// TAB 1: OVERVIEW & DAILY VITALS (HYDRATION, MOOD, SLEEP & WEEKLY TRENDS)
+// ============================================================================
+
+function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit) {
     const dayLog = (logData.weeklyLog || {})[dayKey] || {};
     const mood = dayLog.mood || "🙂";
     const energy = Number(dayLog.energy) || 3;
@@ -541,6 +742,7 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
                         <div class="flex justify-between text-sm"><span class="muted-text">Energy</span><span class="font-bold ${energyInfo.color}">${energyInfo.emoji} ${energyInfo.label}</span></div>
                         <div class="flex justify-between text-sm"><span class="muted-text">Water</span><span class="font-bold">${water} / ${waterGoal} glasses</span></div>
                         <div class="flex justify-between text-sm"><span class="muted-text">Sleep</span><span class="font-bold">${sleepHrs > 0 ? `${sleepHrs} hrs` : "Not logged"}</span></div>
+                        <div class="flex justify-between text-sm"><span class="muted-text">Active Time</span><span class="font-bold text-emerald-500">${activityStats.todayMins} min</span></div>
                     </div>
                     <div class="subtle-card p-3 text-xs secondary-text border-l-4 border-emerald-500">
                         ${escapeHtml(summaryText)}
@@ -614,19 +816,19 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
                         </div>
                     </div>
                     <p class="text-xs muted-text text-center">
-                        ${sleepHrs === 0 ? "Consistent sleep supports focus and recovery." : sleepHrs < 7 ? "Under 7 hours—aim for a calmer wind-down tonight." : "Solid rest logged for recovery!"}
+                        ${sleepHrs === 0 ? "Consistent sleep boosts your Body Readiness score." : sleepHrs < 7 ? "Under 7 hours—aim for an earlier wind-down tonight." : "Solid rest logged for recovery!"}
                     </p>
                 </div>
             </div>
 
-            <!-- WEEKLY WELLNESS CHART (CHART.JS) -->
+            <!-- WEEKLY WELLNESS & ACTIVITY TRENDS CHART -->
             <div class="surface-card rounded-3xl p-5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
                         ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
                         <div>
-                            <h2 class="font-display font-bold text-lg">Weekly Wellness Trends</h2>
-                            <p class="text-xs muted-text">Click any day bar or point on the chart to edit that day's mood, energy, or hydration.</p>
+                            <h2 class="font-display font-bold text-lg">Weekly Wellness &amp; Activity Trends</h2>
+                            <p class="text-xs muted-text">Click any day on the chart to edit mood, energy, or hydration.</p>
                         </div>
                     </div>
                 </div>
@@ -638,7 +840,7 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit) {
     `;
 }
 
-function mountWeeklyWellnessChart(container, profile, logData, canEdit) {
+function mountWeeklyWellnessChart(container, profile, logData, activityStats, canEdit) {
     const canvas = container.querySelector("#health-wellness-chart");
     if (!canvas || typeof Chart === "undefined") return;
 
@@ -654,6 +856,8 @@ function mountWeeklyWellnessChart(container, profile, logData, canEdit) {
         const prev = DAYS_ORDER[i === 0 ? 6 : i - 1];
         return calcSleepHours(sleepMap[prev]?.sleep, sleepMap[prev]?.wake);
     });
+    // Scale active minutes (e.g., 30 min = 3.0 on 0–12 right axis) so sleep & movement compare cleanly
+    const activeScaledArr = DAYS_ORDER.map((d) => Math.round(((activityStats.byDayMins[d] || 0) / 10) * 10) / 10);
 
     wellnessChartInstance = new Chart(canvas.getContext("2d"), {
         type: "bar",
@@ -684,7 +888,15 @@ function mountWeeklyWellnessChart(container, profile, logData, canEdit) {
                     label: "Sleep (hrs)",
                     data: sleepArr,
                     type: "bar",
-                    backgroundColor: "rgba(56, 189, 248, 0.65)",
+                    backgroundColor: "rgba(56, 189, 248, 0.62)",
+                    borderRadius: 8,
+                    yAxisID: "y1"
+                },
+                {
+                    label: "Active (×10 min)",
+                    data: activeScaledArr,
+                    type: "bar",
+                    backgroundColor: "rgba(16, 185, 129, 0.62)",
                     borderRadius: 8,
                     yAxisID: "y1"
                 }
@@ -715,10 +927,10 @@ function mountWeeklyWellnessChart(container, profile, logData, canEdit) {
 }
 
 // ============================================================================
-// TAB 2: NUTRITION TRACKER (2-WAY SYNCED WITH MEAL PLANNER), FOOD DIARY & MEDS
+// TAB 2: CRONOMETER-STYLE NUTRITION, PLANNED MEALS, FOOD DIARY & MEDS
 // ============================================================================
 
-function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlags, canEdit) {
+function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit) {
     const {
         targets,
         totals,
@@ -728,10 +940,14 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
         eatenCount,
         diaryEntries,
         supps
-    } = computeNutritionForDay(profile, weekId, dayKey, logData, nutritionCountMode);
+    } = nutritionStats;
 
     const feedback = getDeterministicNutritionFeedback(statusMap);
-    const calPct = targets.calories > 0 ? Math.min(100, Math.round((totals.calories / targets.calories) * 100)) : 0;
+    const burned = activityStats.todayBurn;
+    const netTarget = targets.calories + burned;
+    const remainingKcal = netTarget - totals.calories;
+    const calPct = netTarget > 0 ? Math.min(100, Math.round((totals.calories / netTarget) * 100)) : 0;
+
     const meds = profile?.medications || [];
     const medCompletions = (logData.medicationCompletions || [])
         .map((c, origIdx) => ({ ...c, _origIdx: origIdx }))
@@ -740,17 +956,17 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
-            <!-- LEFT: DAILY NUTRITION BARS, PLANNED MEALS CHECK-IN & FOOD DIARY -->
+            <!-- LEFT: CRONOMETER ENERGY & NUTRIENTS, PLANNED MEALS & FOOD DIARY -->
             <div class="xl:col-span-7 space-y-5">
 
-                <!-- 1. DAILY NUTRITION CARD -->
+                <!-- 1. CRONOMETER ENERGY SUMMARY & 6 NUTRIENT TARGETS -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
                             ${renderKawaiiIcon("meals", { size: "sm", animate: false })}
                             <div>
                                 <h2 class="font-display font-bold text-lg">Daily Nutrition (${DAY_LABELS[dayKey]})</h2>
-                                <p class="text-xs muted-text">Live-synced from Meal Planner, Food Diary &amp; Supplements • Scaled to ${escapeHtml(profile?.name || "profile")}</p>
+                                <p class="text-xs muted-text">Synced with Meal Planner, Food Diary, Supplements &amp; Active Burn</p>
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
@@ -762,50 +978,50 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                         </div>
                     </div>
 
-                    <!-- Day Switcher + Count Mode Toggle -->
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                        <div class="flex flex-wrap gap-1">
-                            ${DAYS_ORDER.map((dk) => `
-                                <button
-                                    type="button"
-                                    data-health-day="${dk}"
-                                    class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${dk === dayKey ? "btn-primary" : "btn-secondary"}"
-                                >
-                                    ${DAY_LABELS[dk]}
-                                </button>
-                            `).join("")}
-                        </div>
+                    <!-- Count Mode Switch -->
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        ${profile && ((profile.allergies || []).length > 0 || (profile.dietaryRestrictions || []).length > 0) ? `
+                            <div class="flex flex-wrap gap-1.5">
+                                ${(profile.allergies || []).map((a) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300">Allergy: ${escapeHtml(a)}</span>`).join("")}
+                                ${(profile.dietaryRestrictions || []).map((d) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">Diet: ${escapeHtml(d)}</span>`).join("")}
+                            </div>
+                        ` : `<span></span>`}
 
                         <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[11px] font-bold">
-                            <button type="button" data-nutr-mode="planned" class="px-2.5 py-1 rounded-full ${nutritionCountMode === "planned" ? "btn-primary" : ""}" title="Count all meals scheduled in Meal Planner + Food Diary">
+                            <button type="button" data-nutr-mode="planned" class="px-2.5 py-1 rounded-full ${nutritionCountMode === "planned" ? "btn-primary" : ""}">
                                 All Planned
                             </button>
-                            <button type="button" data-nutr-mode="eaten" class="px-2.5 py-1 rounded-full ${nutritionCountMode === "eaten" ? "btn-primary" : ""}" title="Count only planned meals checked off as Eaten + Food Diary">
+                            <button type="button" data-nutr-mode="eaten" class="px-2.5 py-1 rounded-full ${nutritionCountMode === "eaten" ? "btn-primary" : ""}">
                                 Only Eaten (${eatenCount}/${plannedCount})
                             </button>
                         </div>
                     </div>
 
-                    <!-- Allergies & Diet Context -->
-                    ${profile && ((profile.allergies || []).length > 0 || (profile.dietaryRestrictions || []).length > 0) ? `
-                        <div class="flex flex-wrap gap-1.5">
-                            ${(profile.allergies || []).map((a) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300">Allergy: ${escapeHtml(a)}</span>`).join("")}
-                            ${(profile.dietaryRestrictions || []).map((d) => `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">Diet: ${escapeHtml(d)}</span>`).join("")}
-                        </div>
-                    ` : ""}
-
-                    <!-- Calories Banner with Live Progress Bar -->
-                    <div class="subtle-card p-3.5 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="text-xs font-bold muted-text">Estimated Energy Intake (${calPct}%)</span>
-                            <span class="font-display font-extrabold text-base">${totals.calories} <span class="text-xs font-semibold muted-text">/ ${targets.calories} kcal</span></span>
+                    <!-- Cronometer 3-Way Energy Summary (Consumed / Burned / Remaining) -->
+                    <div class="subtle-card p-4 space-y-3">
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div>
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Consumed</p>
+                                <p class="font-display text-lg sm:text-xl font-extrabold text-amber-500">${totals.calories}</p>
+                                <p class="text-[10px] muted-text">kcal</p>
+                            </div>
+                            <div class="border-x app-border">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Active Burn</p>
+                                <p class="font-display text-lg sm:text-xl font-extrabold text-emerald-500">-${burned}</p>
+                                <p class="text-[10px] muted-text">kcal (${activityStats.todayMins}m)</p>
+                            </div>
+                            <div>
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${remainingKcal >= 0 ? "Remaining" : "Over Budget"}</p>
+                                <p class="font-display text-lg sm:text-xl font-extrabold ${remainingKcal >= 0 ? "text-sky-500" : "text-rose-500"}">${Math.abs(remainingKcal)}</p>
+                                <p class="text-[10px] muted-text">of ${netTarget} goal</p>
+                            </div>
                         </div>
                         <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                             <div class="h-full rounded-full transition-all duration-500" style="width:${calPct}%; background: var(--accent-gradient);"></div>
                         </div>
                     </div>
 
-                    <!-- 6 Nutrient Progress Bars -->
+                    <!-- 6 Micronutrient & Macro Target Bars -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         ${NUTRIENT_KEYS.map((key) => {
                             const info = statusMap[key];
@@ -823,7 +1039,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                         }).join("")}
                     </div>
 
-                    <!-- Logged Supplements Pills (Edit + Cute Delete) -->
                     ${supps.length > 0 ? `
                         <div class="flex flex-wrap gap-2 pt-2 border-t app-border">
                             ${supps.map((s, idx) => `
@@ -855,7 +1070,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                             ${renderProductIcon("rice", { size: "sm" })}
                             <div>
                                 <h2 class="font-display font-bold text-base">Planned Meals • ${DAY_LABELS[dayKey]} (${eatenCount}/${plannedCount} eaten)</h2>
-                                <p class="text-[11px] muted-text">Check off meals as you eat, or tap Edit to update your Meal Planner right here.</p>
+                                <p class="text-[11px] muted-text">Check off meals as you eat, or tap Change to update your Meal Planner directly.</p>
                             </div>
                         </div>
                         <button type="button" id="health-open-meal-planner-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">
@@ -899,7 +1114,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                     </div>
                 </div>
 
-                <!-- 3. FOOD DIARY (AUTO-CALCULATING 6 NUTRIENTS + EDIT + CUTE DELETE) -->
+                <!-- 3. EXTRA FOOD DIARY -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -909,7 +1124,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                         ${canEdit ? `<button type="button" id="add-food-diary-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Food / Snack</button>` : ""}
                     </div>
                     ${diaryEntries.length === 0 ? `
-                        <p class="text-xs muted-text text-center py-4">Log extra snacks, drinks, or restaurant meals here — calories &amp; all 6 nutrients auto-calculate as you type.</p>
+                        <p class="text-xs muted-text text-center py-4">Log extra snacks, drinks, or restaurant meals — calories &amp; all 6 nutrients auto-calculate as you type.</p>
                     ` : `
                         <div class="space-y-2">
                             ${diaryEntries.map((entry) => {
@@ -948,7 +1163,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                 </div>
             </div>
 
-            <!-- RIGHT: MEDICATION SCHEDULE & COMPLETION LOG -->
+            <!-- RIGHT: MEDICATIONS & DOSES -->
             <aside class="xl:col-span-5 space-y-5">
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
@@ -959,9 +1174,9 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                         <button type="button" id="health-manage-meds-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Manage in People</button>
                     </div>
                     ${!trackerFlags.meds && meds.length === 0 ? `
-                        <p class="text-xs muted-text">Medication tracking is currently unchecked in ${escapeHtml(profile?.name || "this profile")}'s Enabled Trackers. Turn it on in People → Edit Profile whenever needed.</p>
+                        <p class="text-xs muted-text">Medication tracking is unchecked in ${escapeHtml(profile?.name || "this profile")}'s Enabled Trackers. Enable it anytime in People → Edit Profile.</p>
                     ` : meds.length === 0 ? `
-                        <p class="text-xs muted-text">No scheduled medications on ${escapeHtml(profile?.name || "this profile")}. Add vitamins or prescriptions in People → Edit Profile to log doses here.</p>
+                        <p class="text-xs muted-text">No scheduled medications on ${escapeHtml(profile?.name || "this profile")}. Add vitamins or prescriptions in People → Edit Profile.</p>
                     ` : `
                         <div class="space-y-2">
                             ${meds.map((m, idx) => `
@@ -979,7 +1194,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
                         </div>
                     `}
 
-                    <!-- Timestamped Completion Log -->
                     <div class="pt-3 border-t app-border space-y-2">
                         <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Recent Dose Timestamps (${medCompletions.length})</p>
                         ${medCompletions.length === 0 ? `
@@ -1009,137 +1223,48 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlag
 }
 
 // ============================================================================
-// TAB 3: MOVEMENT TIMER & CALM SPACE (BREATHING, MINDFULNESS, STRETCHES)
+// TAB 3: COMBINED ACTIVITY, WEIGHT, BIOMETRICS, VISITS & RECORDS (GARMIN × CRONOMETER)
 // ============================================================================
 
-function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
-    const calmSummary = (logData.calmSummary || {})[dayKey] || { breathingMinutes: 0, stretchMinutes: 0, meditationMinutes: 0, movementMinutes: 0 };
-    const totalCalmMins = (calmSummary.breathingMinutes || 0) + (calmSummary.stretchMinutes || 0) + (calmSummary.meditationMinutes || 0) + (calmSummary.movementMinutes || 0);
-    const gaugePct = Math.min(100, Math.round((totalCalmMins / 45) * 100));
-    const deg = Math.round((gaugePct / 100) * 360);
-    const affirmation = CALM_AFFIRMATIONS[new Date().getDate() % CALM_AFFIRMATIONS.length];
-
-    const breathEx = BREATHING_EXERCISES[selectedBreathKey] || BREATHING_EXERCISES["4-7-8"];
-    const mindEx = MINDFULNESS_SESSIONS[selectedMindKey] || MINDFULNESS_SESSIONS.grounding;
-    const stretchEx = STRETCH_ROUTINES[selectedStretchKey] || STRETCH_ROUTINES["morning-flow"];
-    const curPose = stretchEx.poses[stretchPoseIdx] || stretchEx.poses[0];
-
+function renderActivityWeightRecordsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit) {
     const actInfo = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
     const estCals = Math.round(actInfo.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
 
+    // Weekly Garmin Intensity Ring (Target: 150 intensity mins/week)
+    const weeklyGoal = 150;
+    const weeklyPct = Math.min(100, Math.round((activityStats.weeklyIntensityMins / weeklyGoal) * 100));
+    const deg = Math.round((weeklyPct / 100) * 360);
+
+    const recentActivities = activityStats.logs.slice().reverse();
+    const v = activityStats.todayVitals || {};
+
+    const records = (profile?.healthRecords || [])
+        .map((r, origIdx) => ({ ...r, _origIdx: origIdx }))
+        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+    const upcomingAppts = state.tasks
+        .filter((t) => !t.completed && t.category === "Appointment" && (!profile || t.profileId === "all" || t.profileId === profile.id))
+        .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
+
     return `
         <div class="space-y-6">
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-                <!-- 1. GENTLE BREATHING VISUALIZER -->
-                <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <div class="flex items-center justify-between">
+            <!-- ROW 1: GARMIN ACTIVITY & MOVEMENT STUDIO + WEEKLY INTENSITY & WORKOUT LOG -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                <!-- Live Activity & Movement Timer -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("hydration", { size: "sm", animate: false })}
-                            <span>Guided Breathing</span>
+                            ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                            <span>Activity &amp; Movement Timer</span>
                         </h2>
-                        <span id="breath-timer-text" class="font-mono font-extrabold text-lg accent-gradient-text">${fmtMMSS(breathSecondsLeft)}</span>
+                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">${DAY_LABELS[dayKey]}</span>
                     </div>
-
-                    <div id="breath-stage" class="relative w-full h-52 rounded-2xl flex items-center justify-center overflow-hidden" style="background: linear-gradient(135deg, #1e293b, #334155);">
-                        <div id="breathing-orb" class="w-28 h-28 rounded-full opacity-80" style="background:${breathEx.color};"></div>
-                        <span class="absolute pointer-events-none">${renderAnimatedAvatar(profile?.avatar || "chibi-star", { size: "lg", photoUrl: profile?.photoUrl || "", interactive: false })}</span>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                        ${Object.entries(BREATHING_EXERCISES).map(([k, ex]) => `
-                            <button type="button" data-breath-key="${k}" class="px-3 py-1.5 rounded-full text-xs font-bold ${k === selectedBreathKey ? "app-pill" : "btn-secondary"}">${escapeHtml(ex.name)}</button>
-                        `).join("")}
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <input type="number" id="breath-mins-input" min="1" max="30" value="3" class="app-input w-20 px-3 py-2 rounded-full text-xs font-bold text-center" title="Duration in minutes">
-                        <span class="text-xs muted-text">min</span>
-                        <button type="button" id="breath-start-btn" class="btn-primary px-4 py-2 rounded-full text-xs">▶ Start</button>
-                        <button type="button" id="breath-stop-btn" class="btn-danger px-4 py-2 rounded-full text-xs font-bold ${breathInterval ? "" : "hidden"}">■ Stop</button>
-                        <button type="button" id="breath-mute-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold ml-auto">${breathSilent ? "🔇 Muted" : "🔊 Voice On"}</button>
-                    </div>
-
-                    <div id="breath-guidance-box" class="subtle-card p-3 text-xs secondary-text">
-                        ${escapeHtml(breathEx.tips)}
-                    </div>
-                </div>
-
-                <!-- 2. GUIDED MINDFULNESS -->
-                <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
-                            <span>Guided Mindfulness</span>
-                        </h2>
-                        <span id="mind-timer-text" class="font-mono font-extrabold text-lg accent-gradient-text">${fmtMMSS(mindSecondsLeft)}</span>
-                    </div>
-
-                    <div class="w-full h-40 rounded-2xl flex flex-col items-center justify-center relative overflow-hidden" style="background: ${mindEx.color}22; border: 1px solid ${mindEx.color}55;">
-                        <span class="text-5xl mb-1">${mindEx.emoji}</span>
-                        <p class="font-display font-bold text-sm">${escapeHtml(mindEx.name)}</p>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                        ${Object.entries(MINDFULNESS_SESSIONS).map(([k, s]) => `
-                            <button type="button" data-mind-key="${k}" class="px-3 py-1.5 rounded-full text-xs font-bold ${k === selectedMindKey ? "app-pill" : "btn-secondary"}">${s.emoji} ${escapeHtml(s.name)}</button>
-                        `).join("")}
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <input type="number" id="mind-mins-input" min="1" max="30" value="3" class="app-input w-20 px-3 py-2 rounded-full text-xs font-bold text-center">
-                        <span class="text-xs muted-text">min</span>
-                        <button type="button" id="mind-start-btn" class="btn-primary px-4 py-2 rounded-full text-xs">▶ Begin</button>
-                        <button type="button" id="mind-stop-btn" class="btn-danger px-4 py-2 rounded-full text-xs font-bold ${mindInterval ? "" : "hidden"}">■ Stop</button>
-                        <button type="button" id="mind-mute-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold ml-auto">${mindSilent ? "🔇 Muted" : "🔊 Voice On"}</button>
-                    </div>
-
-                    <div id="mind-guidance-box" class="subtle-card p-3 text-xs secondary-text min-h-[52px]">
-                        ${escapeHtml(mindEx.instructions[0])}
-                    </div>
-                </div>
-
-                <!-- 3. GUIDED STRETCH ROUTINES -->
-                <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
-                            <span>Guided Stretch Routines</span>
-                        </h2>
-                        <span id="stretch-timer-text" class="font-mono font-extrabold text-lg accent-gradient-text">${fmtMMSS(stretchSecondsLeft)}</span>
-                    </div>
-
-                    <div class="subtle-card p-5 text-center space-y-2">
-                        <div id="stretch-pose-emoji" class="text-5xl">${curPose.emoji}</div>
-                        <p id="stretch-pose-name" class="font-display font-bold text-base">${escapeHtml(curPose.name)} (${stretchPoseIdx + 1}/${stretchEx.poses.length})</p>
-                        <p id="stretch-pose-inst" class="text-xs secondary-text">${escapeHtml(curPose.instruction)}</p>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                        ${Object.entries(STRETCH_ROUTINES).map(([k, r]) => `
-                            <button type="button" data-stretch-key="${k}" class="px-3 py-1.5 rounded-full text-xs font-bold ${k === selectedStretchKey ? "app-pill" : "btn-secondary"}">${escapeHtml(r.name)}</button>
-                        `).join("")}
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <input type="number" id="stretch-mins-input" min="1" max="30" value="5" class="app-input w-20 px-3 py-2 rounded-full text-xs font-bold text-center">
-                        <button type="button" id="stretch-prev-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold">‹ Prev</button>
-                        <button type="button" id="stretch-play-btn" class="btn-primary px-4 py-2 rounded-full text-xs">${stretchPaused ? "▶ Play" : "⏸ Pause"}</button>
-                        <button type="button" id="stretch-next-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold">Next ›</button>
-                        <button type="button" id="stretch-mute-btn" class="btn-secondary px-3 py-2 rounded-full text-xs font-bold ml-auto">${stretchSilent ? "🔇" : "🔊"}</button>
-                    </div>
-                </div>
-
-                <!-- 4. INCLUSIVE ACTIVITY & MOVEMENT TIMER -->
-                <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                        ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
-                        <span>Activity &amp; Movement Timer</span>
-                    </h2>
 
                     <div class="subtle-card p-5 text-center">
                         <p id="move-timer-display" class="font-mono text-4xl font-extrabold tracking-tight">${fmtHHMMSS(moveElapsedSec)}</p>
-                        <p id="move-cal-display" class="text-sm font-bold text-amber-500 mt-1">~${estCals} kcal estimated</p>
+                        <p id="move-cal-display" class="text-sm font-bold text-amber-500 mt-1">~${estCals} kcal estimated burn</p>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1152,7 +1277,7 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                             </select>
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold muted-text mb-1">Intensity (<span id="move-int-val">${selectedMoveIntensity}</span>/5)</label>
+                            <label class="block text-xs font-semibold muted-text mb-1">Intensity (<span id="move-int-val">${selectedMoveIntensity}</span>/5${selectedMoveIntensity >= 4 ? " • 2×" : ""})</label>
                             <input type="range" id="move-intensity-slider" min="1" max="5" value="${selectedMoveIntensity}" class="w-full accent-emerald-500 mt-2">
                         </div>
                     </div>
@@ -1163,114 +1288,196 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                     </div>
 
                     ${canEdit ? `
-                        <form id="move-manual-form" class="flex gap-2 pt-2 border-t app-border">
-                            <input type="number" name="mins" min="1" max="360" required class="app-input flex-1 px-3.5 py-2 rounded-full text-xs" placeholder="Or log minutes manually (e.g. 30)">
-                            <button type="submit" class="btn-secondary px-4 rounded-full text-xs font-bold">Save Log</button>
+                        <form id="move-manual-form" class="grid grid-cols-12 gap-2 pt-2 border-t app-border">
+                            <input type="number" name="mins" min="1" max="360" required class="app-input col-span-5 px-3 py-2 rounded-full text-xs" placeholder="Mins (e.g. 30)">
+                            <input type="number" name="steps" min="0" max="100000" class="app-input col-span-4 px-3 py-2 rounded-full text-xs" placeholder="Steps (opt)">
+                            <button type="submit" class="btn-secondary col-span-3 rounded-full text-xs font-bold">Log</button>
                         </form>
                     ` : ""}
-                </div>
-            </div>
+                </section>
 
-            <!-- 5. DAILY CALM & ACTIVITY SUMMARY (EDITABLE) -->
-            <div class="surface-card rounded-3xl p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
-                <div class="md:col-span-4 flex flex-col items-center">
-                    <div class="w-36 h-36 rounded-full p-2.5 shadow-inner" style="background: conic-gradient(var(--accent) ${deg}deg, var(--border-color) ${deg}deg);">
-                        <div class="w-full h-full rounded-full flex flex-col items-center justify-center" style="background: var(--bg-surface-solid);">
-                            <span class="font-display text-2xl font-extrabold">${totalCalmMins}m</span>
-                            <span class="text-[11px] muted-text">of 45m goal</span>
+                <!-- Garmin Weekly Intensity Gauge + Workout Activity Feed -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                            <div>
+                                <h2 class="font-display font-bold text-lg">Weekly Intensity &amp; Activity Log</h2>
+                                <p class="text-xs muted-text">Vigorous workouts (4–5 intensity) count 2× toward your 150-min weekly goal.</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-extrabold px-3 py-1 rounded-full app-pill">🔥 ${activityStats.weeklyBurn} kcal / wk</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                        <!-- Intensity Ring -->
+                        <div class="sm:col-span-4 flex flex-col items-center">
+                            <div class="w-28 h-28 rounded-full p-2 shadow-inner" style="background: conic-gradient(#10b981 ${deg}deg, var(--border-color) ${deg}deg);">
+                                <div class="w-full h-full rounded-full flex flex-col items-center justify-center" style="background: var(--bg-surface-solid);">
+                                    <span class="font-display text-xl font-extrabold">${activityStats.weeklyIntensityMins}m</span>
+                                    <span class="text-[10px] muted-text">of 150m</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Mon-Sun Mini Active Bars -->
+                        <div class="sm:col-span-8 subtle-card p-3.5 space-y-2">
+                            <div class="flex items-end justify-between gap-2 h-20 pt-2">
+                                ${DAYS_ORDER.map((dk) => {
+                                    const mins = activityStats.byDayMins[dk] || 0;
+                                    const barH = Math.max(8, Math.min(100, Math.round((mins / 60) * 100)));
+                                    const isCur = dk === dayKey;
+                                    return `
+                                        <div class="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                                            <span class="text-[9px] font-bold muted-text">${mins > 0 ? `${mins}m` : ""}</span>
+                                            <div class="w-full max-w-[26px] rounded-t-lg transition-all ${isCur ? "bg-emerald-500" : "bg-sky-400/70"}" style="height:${barH}%;"></div>
+                                            <span class="text-[10px] font-bold ${isCur ? "text-emerald-500" : "muted-text"}">${DAY_LABELS[dk]}</span>
+                                        </div>
+                                    `;
+                                }).join("")}
+                            </div>
                         </div>
                     </div>
-                </div>
-                <div class="md:col-span-8 space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
-                            <span>Today's Movement &amp; Recovery Summary</span>
-                        </h3>
-                        ${canEdit ? `
-                            <button type="button" id="edit-calm-summary-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1">
-                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                <span>Edit Minutes</span>
-                            </button>
-                        ` : ""}
-                    </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Breathing</p><p class="font-bold text-base mt-0.5">${calmSummary.breathingMinutes || 0} min</p></div>
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Mindful</p><p class="font-bold text-base mt-0.5">${calmSummary.meditationMinutes || 0} min</p></div>
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Stretch</p><p class="font-bold text-base mt-0.5">${calmSummary.stretchMinutes || 0} min</p></div>
-                        <div class="subtle-card p-3"><p class="text-[11px] muted-text">Movement</p><p class="font-bold text-base mt-0.5">${calmSummary.movementMinutes || 0} min</p></div>
-                    </div>
-                    <p class="text-xs secondary-text italic">${escapeHtml(affirmation)}</p>
-                </div>
-            </div>
-        </div>
-    `;
-}
 
-// ============================================================================
-// TAB 4: WEIGHT TRACKING, MEDICAL APPOINTMENTS & HEALTH RECORDS (EDIT + DELETE)
-// ============================================================================
-
-function renderRecordsAndGoalsTab(profile, logData, canEdit) {
-    const weights = (profile?.weightHistory || [])
-        .map((w, origIdx) => ({ ...w, _origIdx: origIdx }))
-        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-
-    const records = (profile?.healthRecords || [])
-        .map((r, origIdx) => ({ ...r, _origIdx: origIdx }))
-        .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-
-    const upcomingAppts = state.tasks
-        .filter((t) => !t.completed && t.category === "Appointment" && (!profile || t.profileId === "all" || t.profileId === profile.id))
-        .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
-
-    return `
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
-                <div class="flex items-center justify-between gap-2">
-                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                        ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
-                        <span>Weight Tracking</span>
-                    </h2>
-                    ${canEdit && profile ? `<button type="button" id="add-weight-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Weight</button>` : ""}
-                </div>
-                ${weights.length === 0 ? `
-                    <p class="text-xs muted-text text-center py-6">No weight entries logged yet. Optional tracking for growth or wellness goals.</p>
-                ` : `
-                    <div class="space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1">
-                        ${weights.slice(0, 20).map((w) => `
-                            <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                                <div class="min-w-0">
-                                    <p class="font-bold text-sm">${escapeHtml(w.value)} ${escapeHtml(w.unit || "lbs")}</p>
-                                    <p class="muted-text text-[11px]">${escapeHtml(formatDateShort(w.date))}${w.note ? ` • ${escapeHtml(w.note)}` : ""}</p>
-                                </div>
-                                ${canEdit && profile ? `
-                                    <div class="flex items-center gap-1 flex-shrink-0">
-                                        <button type="button" data-edit-weight-idx="${w._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit weight">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" data-del-weight-idx="${w._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete weight">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    </div>
-                                ` : ""}
+                    <!-- Logged Activities Feed -->
+                    <div class="space-y-2">
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Workouts This Week (${recentActivities.length})</p>
+                        ${recentActivities.length === 0 ? `
+                            <div class="subtle-card p-4 text-center text-xs muted-text">Start the timer or enter minutes on the left — burned calories automatically update your Cronometer Energy Balance!</div>
+                        ` : `
+                            <div class="space-y-1.5 max-h-48 overflow-y-auto custom-scroll pr-1">
+                                ${recentActivities.map((act) => {
+                                    const meta = MOVEMENT_ACTIVITIES[act.activityKey] || { icon: "🏃", label: act.label || "Activity" };
+                                    return `
+                                        <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                                            <div class="min-w-0">
+                                                <p class="font-bold text-sm truncate">${meta.icon} ${escapeHtml(act.label || meta.label)} <span class="text-[11px] font-semibold muted-text">(${DAY_LABELS[act.dayKey] || act.dayKey})</span></p>
+                                                <p class="text-[11px] muted-text">
+                                                    ${act.durationMins} min • 🔥 ${act.caloriesBurned} kcal • Intensity ${act.intensity || 3}/5${act.steps ? ` • 👟 ${Number(act.steps).toLocaleString()} steps` : ""}
+                                                </p>
+                                            </div>
+                                            ${canEdit ? `
+                                                <div class="flex items-center gap-1 flex-shrink-0">
+                                                    <button type="button" data-edit-act-idx="${act._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit workout">
+                                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                    </button>
+                                                    <button type="button" data-del-act-idx="${act._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete workout">
+                                                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                    </button>
+                                                </div>
+                                            ` : ""}
+                                        </div>
+                                    `;
+                                }).join("")}
                             </div>
-                        `).join("")}
+                        `}
                     </div>
-                `}
+                </section>
             </div>
 
-            <div class="lg:col-span-7 space-y-5">
-                <div class="surface-card rounded-3xl p-5 space-y-3">
+            <!-- ROW 2: CRONOMETER WEIGHT TREND CHART + BIOMETRICS / VITALS -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                <!-- Weight Tracking + Smooth Chart.js Trend Line -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                            <div>
+                                <h2 class="font-display font-bold text-lg">Weight Tracking &amp; Trend</h2>
+                                <p class="text-xs muted-text">
+                                    ${weightSummary.latest
+                                        ? `Current: <strong>${escapeHtml(weightSummary.latest.value)} ${escapeHtml(weightSummary.latest.unit || "lbs")}</strong>${weightSummary.targetWeight?.value ? ` • Target: <strong>${escapeHtml(weightSummary.targetWeight.value)} ${escapeHtml(weightSummary.targetWeight.unit || "lbs")}</strong>` : ""}`
+                                        : "Track growth or wellness weight trends over time."
+                                    }
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex gap-1.5">
+                            ${canEdit && profile ? `<button type="button" id="set-target-weight-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Goal Weight</button>` : ""}
+                            ${canEdit && profile ? `<button type="button" id="add-weight-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Weight</button>` : ""}
+                        </div>
+                    </div>
+
+                    ${weightSummary.sortedAsc.length >= 2 ? `
+                        <div class="h-48 relative subtle-card p-3">
+                            <canvas id="health-weight-chart"></canvas>
+                        </div>
+                    ` : ""}
+
+                    ${weightSummary.sortedDesc.length === 0 ? `
+                        <div class="subtle-card p-6 text-center text-xs muted-text">No weight entries logged yet. Log 2+ entries to unlock the live trend line chart!</div>
+                    ` : `
+                        <div class="space-y-2 max-h-52 overflow-y-auto custom-scroll pr-1">
+                            ${weightSummary.sortedDesc.slice(0, 20).map((w) => `
+                                <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                                    <div class="min-w-0">
+                                        <p class="font-bold text-sm">${escapeHtml(w.value)} ${escapeHtml(w.unit || "lbs")}</p>
+                                        <p class="muted-text text-[11px]">${escapeHtml(formatDateShort(w.date))}${w.note ? ` • ${escapeHtml(w.note)}` : ""}</p>
+                                    </div>
+                                    ${canEdit && profile ? `
+                                        <div class="flex items-center gap-1 flex-shrink-0">
+                                            <button type="button" data-edit-weight-idx="${w._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit weight">
+                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                            </button>
+                                            <button type="button" data-del-weight-idx="${w._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete weight">
+                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                            </button>
+                                        </div>
+                                    ` : ""}
+                                </div>
+                            `).join("")}
+                        </div>
+                    `}
+                </section>
+
+                <!-- Daily Biometrics & Vitals (Garmin × Cronometer) -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("health", { size: "sm", animate: false })}
+                            <span>Vitals &amp; Biometrics (${DAY_LABELS[dayKey]})</span>
+                        </h2>
+                        ${canEdit ? `<button type="button" id="edit-vitals-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">Log Vitals</button>` : ""}
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="subtle-card p-3.5 space-y-1">
+                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Resting HR</p>
+                            <p class="font-display text-2xl font-extrabold text-rose-500">${v.restingHr ? `${escapeHtml(v.restingHr)}` : "--"} <span class="text-xs font-semibold muted-text">bpm</span></p>
+                        </div>
+                        <div class="subtle-card p-3.5 space-y-1">
+                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Blood Pressure</p>
+                            <p class="font-display text-2xl font-extrabold text-indigo-500">${v.bpSys && v.bpDia ? `${escapeHtml(v.bpSys)}/${escapeHtml(v.bpDia)}` : "--/--"}</p>
+                        </div>
+                        <div class="subtle-card p-3.5 space-y-1">
+                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Daily Steps</p>
+                            <p class="font-display text-2xl font-extrabold text-emerald-500">${activityStats.todaySteps > 0 ? activityStats.todaySteps.toLocaleString() : "--"}</p>
+                        </div>
+                        <div class="subtle-card p-3.5 space-y-1">
+                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Body Temp</p>
+                            <p class="font-display text-2xl font-extrabold text-amber-500">${v.tempF ? `${escapeHtml(v.tempF)}°F` : "--"}</p>
+                        </div>
+                    </div>
+
+                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature (great for kids &amp; checkups), and step counts right alongside your weight &amp; workouts.</p>
+                </section>
+            </div>
+
+            <!-- ROW 3: MEDICAL VISITS + HEALTH RECORDS & WELLNESS GOALS -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                <!-- Upcoming Medical Appointments -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
                             ${renderKawaiiIcon("appointment", { size: "sm", animate: false })}
-                            <span>Upcoming Medical Appointments</span>
+                            <span>Medical Visits</span>
                         </h2>
                         <button type="button" id="health-add-appt-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Schedule</button>
                     </div>
                     ${upcomingAppts.length === 0 ? `
-                        <p class="text-xs muted-text">No upcoming medical appointments scheduled.</p>
+                        <p class="text-xs muted-text py-4 text-center">No upcoming medical appointments scheduled.</p>
                     ` : `
                         <div class="space-y-2">
                             ${upcomingAppts.slice(0, 8).map((a) => `
@@ -1291,251 +1498,328 @@ function renderRecordsAndGoalsTab(profile, logData, canEdit) {
                             `).join("")}
                         </div>
                     `}
-                </div>
+                </section>
 
-                <div class="surface-card rounded-3xl p-5 space-y-3">
+                <!-- Health Records & Wellness Goals -->
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
                             ${renderKawaiiIcon("notes", { size: "sm", animate: false })}
                             <span>Health Records &amp; Wellness Goals</span>
                         </h2>
-                        ${canEdit && profile ? `<button type="button" id="add-health-record-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add Record</button>` : ""}
+                        ${canEdit && profile ? `<button type="button" id="add-health-record-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add Record / Goal</button>` : ""}
                     </div>
                     ${records.length === 0 ? `
-                        <p class="text-xs muted-text">Store checkup summaries, immunization dates, vision prescriptions, or personal wellness goals.</p>
+                        <p class="text-xs muted-text py-4 text-center">Store checkup summaries, immunization dates, vision prescriptions, or interactive wellness goals with progress bars.</p>
                     ` : `
-                        <div class="space-y-2">
-                            ${records.map((r) => `
-                                <div class="subtle-card p-3.5 space-y-1.5">
-                                    <div class="flex items-start justify-between gap-2 text-xs">
-                                        <div class="min-w-0">
-                                            <span class="font-bold text-sm block">${escapeHtml(r.title)}</span>
-                                            <span class="muted-text text-[11px]">${escapeHtml(formatDateShort(r.date))}</span>
+                        <div class="space-y-2.5">
+                            ${records.map((r) => {
+                                const isGoal = r.recordKind === "goal";
+                                const prog = Math.min(100, Math.max(0, Number(r.progress) || 0));
+                                return `
+                                    <div class="subtle-card p-3.5 space-y-2">
+                                        <div class="flex items-start justify-between gap-2 text-xs">
+                                            <div class="min-w-0">
+                                                <div class="flex items-center gap-2 flex-wrap">
+                                                    <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${isGoal ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
+                                                        ${isGoal ? "Wellness Goal" : "Health Record"}
+                                                    </span>
+                                                    <span class="muted-text text-[11px]">${escapeHtml(formatDateShort(r.date))}</span>
+                                                </div>
+                                                <span class="font-bold text-sm block mt-1">${escapeHtml(r.title)}</span>
+                                            </div>
+                                            ${canEdit && profile ? `
+                                                <div class="flex items-center gap-1 flex-shrink-0">
+                                                    <button type="button" data-edit-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit">
+                                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                    </button>
+                                                    <button type="button" data-del-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete">
+                                                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                    </button>
+                                                </div>
+                                            ` : ""}
                                         </div>
-                                        ${canEdit && profile ? `
-                                            <div class="flex items-center gap-1 flex-shrink-0">
-                                                <button type="button" data-edit-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit record">
-                                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                                </button>
-                                                <button type="button" data-del-hrec-idx="${r._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete record">
-                                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                                </button>
+                                        ${r.details ? `<p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(r.details)}</p>` : ""}
+                                        ${isGoal ? `
+                                            <div class="pt-1">
+                                                <div class="flex justify-between text-[11px] font-bold mb-1">
+                                                    <span class="muted-text">Progress</span>
+                                                    <span class="text-emerald-500">${prog}%</span>
+                                                </div>
+                                                <input type="range" min="0" max="100" step="5" value="${prog}" class="hrec-goal-slider w-full accent-emerald-500" data-hrec-idx="${r._origIdx}" ${canEdit ? "" : "disabled"}>
                                             </div>
                                         ` : ""}
                                     </div>
-                                    <p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(r.details || "")}</p>
-                                </div>
-                            `).join("")}
+                                `;
+                            }).join("")}
                         </div>
                     `}
-                </div>
+                </section>
             </div>
         </div>
     `;
 }
 
-// ============================================================================
-// CALM SPACE & MOVEMENT TIMER CONTROLLERS
-// ============================================================================
+function mountWeightTrendChart(container, weightSummary) {
+    const canvas = container.querySelector("#health-weight-chart");
+    if (!canvas || typeof Chart === "undefined" || weightSummary.sortedAsc.length < 2) return;
 
-async function recordCalmMinutes(profile, dayKey, field, mins) {
-    if (!mins || mins <= 0) return;
-    const { data } = getActiveHealthDocMeta(profile);
-    const existingDay = (data.calmSummary || {})[dayKey] || {
-        breathingMinutes: 0,
-        stretchMinutes: 0,
-        meditationMinutes: 0,
-        movementMinutes: 0
-    };
-    const nextDay = { ...existingDay, [field]: (Number(existingDay[field]) || 0) + mins };
-    await saveHealthLogPatch(profile, {
-        calmSummary: { ...(data.calmSummary || {}), [dayKey]: nextDay }
+    const isDark = document.documentElement.getAttribute("data-mode") === "dark";
+    const tickColor = isDark ? "#94a3b8" : "#64748b";
+    const gridColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.07)";
+
+    const labels = weightSummary.sortedAsc.map((w) => formatDateShort(w.date));
+    const values = weightSummary.sortedAsc.map((w) => w.numVal);
+    const datasets = [{
+        label: `Weight (${weightSummary.latest?.unit || "lbs"})`,
+        data: values,
+        borderColor: "#10b981",
+        backgroundColor: "rgba(16, 185, 129, 0.16)",
+        fill: true,
+        tension: 0.35,
+        borderWidth: 2.5,
+        pointRadius: 4,
+        pointBackgroundColor: "#10b981"
+    }];
+
+    const goalNum = parseFloat(weightSummary.targetWeight?.value);
+    if (!Number.isNaN(goalNum) && goalNum > 0) {
+        datasets.push({
+            label: `Goal (${goalNum})`,
+            data: labels.map(() => goalNum),
+            borderColor: "#8b5cf6",
+            borderDash: [6, 5],
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false
+        });
+    }
+
+    weightChartInstance = new Chart(canvas.getContext("2d"), {
+        type: "line",
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: { ticks: { color: tickColor }, grid: { display: false } },
+                y: { ticks: { color: tickColor }, grid: { color: gridColor } }
+            },
+            plugins: {
+                legend: { labels: { color: tickColor, usePointStyle: true } }
+            }
+        }
     });
 }
 
-function startBreathing(container, profile, dayKey) {
-    stopBreathing(false);
-    const mins = Math.max(1, parseInt(container.querySelector("#breath-mins-input")?.value, 10) || 3);
-    const ex = BREATHING_EXERCISES[selectedBreathKey];
-    breathSecondsLeft = mins * 60;
-    breathStepIdx = 0;
+// ============================================================================
+// ACTIVITY LOGGING HELPER
+// ============================================================================
 
-    container.querySelector("#breath-stop-btn")?.classList.remove("hidden");
+async function logActivitySession(profile, logData, dayKey, { activityKey, durationMins, intensity = 3, steps = 0, notes = "" }) {
+    const mins = Math.max(1, Number(durationMins) || 0);
+    const act = MOVEMENT_ACTIVITIES[activityKey] || MOVEMENT_ACTIVITIES.walking;
+    const caloriesBurned = Math.round(act.calPerMin * (INTENSITY_MULTIPLIERS[intensity] || 1) * mins);
 
-    const runStep = () => {
-        if (!breathInterval) return;
-        const step = ex.steps[breathStepIdx % ex.steps.length];
-        const orb = container.querySelector("#breathing-orb");
-        const box = container.querySelector("#breath-guidance-box");
-        if (box) box.textContent = step.instruction;
-        speakCalm(step.instruction, breathSilent);
-
-        if (orb) {
-            orb.style.transitionDuration = `${step.duration}ms`;
-            orb.classList.toggle("heartbeat-active", ex.visual === "heartbeat");
-            orb.classList.toggle("wave-active", ex.visual === "wave");
-            if (step.type === "inhale") orb.style.transform = "scale(1.45)";
-            else if (step.type === "exhale") orb.style.transform = "scale(0.88)";
+    const nextLogs = [
+        ...(logData.activityLogs || []),
+        {
+            id: `act_${Date.now()}`,
+            dayKey,
+            activityKey,
+            label: act.label,
+            durationMins: mins,
+            intensity: Number(intensity) || 3,
+            caloriesBurned,
+            steps: Math.max(0, Number(steps) || 0),
+            notes: String(notes || "").trim(),
+            loggedAt: new Date().toISOString()
         }
+    ];
 
-        breathStepTimeout = setTimeout(() => {
-            breathStepIdx++;
-            runStep();
-        }, step.duration);
-    };
+    const dayTotalMins = nextLogs
+        .filter((l) => l.dayKey === dayKey)
+        .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
 
-    breathInterval = setInterval(async () => {
-        breathSecondsLeft--;
-        const tEl = container.querySelector("#breath-timer-text");
-        if (tEl) tEl.textContent = fmtMMSS(breathSecondsLeft);
-        if (breathSecondsLeft <= 0) {
-            stopBreathing(false);
-            await recordCalmMinutes(profile, dayKey, "breathingMinutes", mins);
-            showToast(`Completed ${mins} min of ${ex.name}!`, "success");
+    const existingCalmDay = (logData.calmSummary || {})[dayKey] || {};
+    await saveHealthLogPatch(profile, {
+        activityLogs: nextLogs,
+        calmSummary: {
+            ...(logData.calmSummary || {}),
+            [dayKey]: { ...existingCalmDay, movementMinutes: dayTotalMins }
         }
-    }, 1000);
+    });
 
-    runStep();
-}
-
-function stopBreathing(resetUI = true) {
-    clearInterval(breathInterval);
-    clearTimeout(breathStepTimeout);
-    breathInterval = null;
-    breathStepTimeout = null;
-    breathSecondsLeft = 0;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    if (resetUI) {
-        const tEl = document.getElementById("breath-timer-text");
-        if (tEl) tEl.textContent = "0:00";
-        document.getElementById("breath-stop-btn")?.classList.add("hidden");
-        const orb = document.getElementById("breathing-orb");
-        if (orb) {
-            orb.style.transform = "scale(1)";
-            orb.classList.remove("heartbeat-active", "wave-active");
-        }
-    }
-}
-
-function startMindfulness(container, profile, dayKey) {
-    stopMindfulness(false);
-    const mins = Math.max(1, parseInt(container.querySelector("#mind-mins-input")?.value, 10) || 3);
-    const session = MINDFULNESS_SESSIONS[selectedMindKey];
-    mindSecondsLeft = mins * 60;
-    mindStepIdx = 0;
-
-    container.querySelector("#mind-stop-btn")?.classList.remove("hidden");
-
-    const runCue = () => {
-        if (!mindInterval) return;
-        const cue = session.instructions[mindStepIdx % session.instructions.length];
-        const box = container.querySelector("#mind-guidance-box");
-        if (box) box.textContent = cue;
-        speakCalm(cue, mindSilent);
-        mindStepTimeout = setTimeout(() => {
-            mindStepIdx++;
-            runCue();
-        }, 12000);
-    };
-
-    mindInterval = setInterval(async () => {
-        mindSecondsLeft--;
-        const tEl = container.querySelector("#mind-timer-text");
-        if (tEl) tEl.textContent = fmtMMSS(mindSecondsLeft);
-        if (mindSecondsLeft <= 0) {
-            stopMindfulness(false);
-            await recordCalmMinutes(profile, dayKey, "meditationMinutes", mins);
-            showToast(`Completed ${mins} min mindfulness session!`, "success");
-        }
-    }, 1000);
-
-    runCue();
-}
-
-function stopMindfulness(resetUI = true) {
-    clearInterval(mindInterval);
-    clearTimeout(mindStepTimeout);
-    mindInterval = null;
-    mindStepTimeout = null;
-    mindSecondsLeft = 0;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    if (resetUI) {
-        const tEl = document.getElementById("mind-timer-text");
-        if (tEl) tEl.textContent = "0:00";
-        document.getElementById("mind-stop-btn")?.classList.add("hidden");
-    }
-}
-
-function toggleStretch(container, profile, dayKey) {
-    const routine = STRETCH_ROUTINES[selectedStretchKey];
-    if (!routine) return;
-
-    stretchPaused = !stretchPaused;
-    const playBtn = container.querySelector("#stretch-play-btn");
-
-    if (stretchPaused) {
-        clearInterval(stretchInterval);
-        clearTimeout(stretchPoseTimeout);
-        stretchInterval = null;
-        if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-        if (playBtn) playBtn.textContent = "▶ Play";
-        return;
-    }
-
-    const mins = Math.max(1, parseInt(container.querySelector("#stretch-mins-input")?.value, 10) || 5);
-    if (stretchSecondsLeft <= 0) stretchSecondsLeft = mins * 60;
-    if (playBtn) playBtn.textContent = "⏸ Pause";
-
-    const runPose = () => {
-        if (stretchPaused || !stretchInterval) return;
-        const pose = routine.poses[stretchPoseIdx % routine.poses.length];
-        const emEl = container.querySelector("#stretch-pose-emoji");
-        const nmEl = container.querySelector("#stretch-pose-name");
-        const inEl = container.querySelector("#stretch-pose-inst");
-        if (emEl) emEl.textContent = pose.emoji;
-        if (nmEl) nmEl.textContent = `${pose.name} (${(stretchPoseIdx % routine.poses.length) + 1}/${routine.poses.length})`;
-        if (inEl) inEl.textContent = pose.instruction;
-        speakCalm(pose.instruction, stretchSilent);
-
-        stretchPoseTimeout = setTimeout(() => {
-            stretchPoseIdx = (stretchPoseIdx + 1) % routine.poses.length;
-            runPose();
-        }, pose.duration || 20000);
-    };
-
-    stretchInterval = setInterval(async () => {
-        stretchSecondsLeft--;
-        const tEl = container.querySelector("#stretch-timer-text");
-        if (tEl) tEl.textContent = fmtMMSS(stretchSecondsLeft);
-        if (stretchSecondsLeft <= 0) {
-            stopStretch(true);
-            await recordCalmMinutes(profile, dayKey, "stretchMinutes", mins);
-            showToast(`Completed ${mins} min stretch routine!`, "success");
-        }
-    }, 1000);
-
-    runPose();
-}
-
-function stopStretch(resetUI = true) {
-    clearInterval(stretchInterval);
-    clearTimeout(stretchPoseTimeout);
-    stretchInterval = null;
-    stretchPoseTimeout = null;
-    stretchSecondsLeft = 0;
-    stretchPaused = true;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    if (resetUI) {
-        const tEl = document.getElementById("stretch-timer-text");
-        if (tEl) tEl.textContent = "0:00";
-        const playBtn = document.getElementById("stretch-play-btn");
-        if (playBtn) playBtn.textContent = "▶ Play";
-    }
+    return { label: act.label, mins, caloriesBurned };
 }
 
 // ============================================================================
-// MODALS (QUICK MEAL SLOT EDITOR, AUTO-NUTRITION FOOD DIARY, SUPPS, ETC.)
+// MODALS (ACTIVITY EDIT, VITALS, TARGET WEIGHT, QUICK MEAL, DIARY, SUPPS, ETC.)
 // ============================================================================
+
+function openEditActivityModal(profile, logData, editIdx) {
+    const logs = [...(logData.activityLogs || [])];
+    const cur = logs[editIdx];
+    if (!cur) return;
+
+    openModal("Edit Activity Session", `
+        <form id="edit-act-form" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+                <select name="activityKey" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${Object.entries(MOVEMENT_ACTIVITIES).map(([k, a]) => `<option value="${k}" ${cur.activityKey === k ? "selected" : ""}>${a.icon} ${escapeHtml(a.label)}</option>`).join("")}
+                </select>
+                <select name="dayKey" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${DAYS_ORDER.map((dk) => `<option value="${dk}" ${cur.dayKey === dk ? "selected" : ""}>${DAY_LABELS[dk]}</option>`).join("")}
+                </select>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+                <div>
+                    <label class="block text-[10px] font-bold muted-text mb-1">Minutes</label>
+                    <input type="number" name="durationMins" min="1" max="600" required value="${Number(cur.durationMins) || 15}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold muted-text mb-1">Intensity (1-5)</label>
+                    <input type="number" name="intensity" min="1" max="5" value="${Number(cur.intensity) || 3}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold muted-text mb-1">Steps</label>
+                    <input type="number" name="steps" min="0" value="${Number(cur.steps) || 0}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="edit-act-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Changes</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#edit-act-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#edit-act-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const activityKey = fd.get("activityKey") || "walking";
+                const dayKey = fd.get("dayKey") || cur.dayKey;
+                const durationMins = Math.max(1, Number(fd.get("durationMins")) || 1);
+                const intensity = Math.min(5, Math.max(1, Number(fd.get("intensity")) || 3));
+                const act = MOVEMENT_ACTIVITIES[activityKey] || MOVEMENT_ACTIVITIES.walking;
+
+                logs[editIdx] = {
+                    ...cur,
+                    activityKey,
+                    dayKey,
+                    label: act.label,
+                    durationMins,
+                    intensity,
+                    caloriesBurned: Math.round(act.calPerMin * (INTENSITY_MULTIPLIERS[intensity] || 1) * durationMins),
+                    steps: Math.max(0, Number(fd.get("steps")) || 0)
+                };
+
+                const nextCalm = { ...(logData.calmSummary || {}) };
+                DAYS_ORDER.forEach((dk) => {
+                    const tot = logs.filter((l) => l.dayKey === dk).reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
+                    nextCalm[dk] = { ...(nextCalm[dk] || {}), movementMinutes: tot };
+                });
+
+                await saveHealthLogPatch(profile, { activityLogs: logs, calmSummary: nextCalm });
+                closeModal();
+                showToast("Workout updated!", "success");
+            });
+        }
+    });
+}
+
+function openVitalsModal(profile, dayKey, logData) {
+    const cur = (logData.vitals || {})[dayKey] || {};
+    openModal(`Log Vitals & Biometrics (${DAY_LABELS[dayKey]})`, `
+        <form id="vitals-form" class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Resting Heart Rate (bpm)</label>
+                    <input type="number" name="restingHr" min="30" max="220" value="${escapeHtml(String(cur.restingHr || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., 64">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Daily Steps</label>
+                    <input type="number" name="steps" min="0" max="100000" value="${escapeHtml(String(cur.steps || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., 8500">
+                </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2.5">
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">BP Systolic</label>
+                    <input type="number" name="bpSys" min="60" max="240" value="${escapeHtml(String(cur.bpSys || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="118">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">BP Diastolic</label>
+                    <input type="number" name="bpDia" min="40" max="150" value="${escapeHtml(String(cur.bpDia || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="76">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Temp (°F)</label>
+                    <input type="number" step="0.1" name="tempF" min="90" max="110" value="${escapeHtml(String(cur.tempF || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="98.6">
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="vitals-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Vitals</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#vitals-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#vitals-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const nextVitals = {
+                    ...(logData.vitals || {}),
+                    [dayKey]: {
+                        restingHr: String(fd.get("restingHr") || "").trim(),
+                        steps: Number(fd.get("steps")) || 0,
+                        bpSys: String(fd.get("bpSys") || "").trim(),
+                        bpDia: String(fd.get("bpDia") || "").trim(),
+                        tempF: String(fd.get("tempF") || "").trim()
+                    }
+                };
+                await saveHealthLogPatch(profile, { vitals: nextVitals });
+                closeModal();
+                showToast("Vitals & biometrics saved!", "success");
+            });
+        }
+    });
+}
+
+function openTargetWeightModal(profile) {
+    if (!profile || !state.householdId) return;
+    const cur = profile.targetWeight || { value: "", unit: "lbs" };
+    openModal(`Target Weight Goal — ${profile.name}`, `
+        <form id="target-weight-form" class="space-y-3.5">
+            <p class="text-xs muted-text">Adds a dashed goal line to your Weight Trend chart (leave blank to clear).</p>
+            <div class="grid grid-cols-3 gap-2">
+                <input type="number" step="0.1" name="value" value="${escapeHtml(String(cur.value || ""))}" class="app-input col-span-2 px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., 140">
+                <select name="unit" class="app-input px-2.5 py-2.5 rounded-2xl text-sm">
+                    <option value="lbs" ${(cur.unit || "lbs") === "lbs" ? "selected" : ""}>lbs</option>
+                    <option value="kg" ${cur.unit === "kg" ? "selected" : ""}>kg</option>
+                </select>
+            </div>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="tw-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Target</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#tw-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#target-weight-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const val = String(fd.get("value") || "").trim();
+                await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                    targetWeight: val ? { value: val, unit: fd.get("unit") || "lbs" } : null,
+                    updatedAt: serverTimestamp()
+                });
+                closeModal();
+                showToast(val ? `Target weight set to ${val} ${fd.get("unit")}!` : "Target weight cleared.", "success");
+            });
+        }
+    });
+}
 
 function openQuickPlannedMealModal(weekId, dayKey, slotKey) {
     const plan = state.mealPlans[weekId] || {};
@@ -1744,61 +2028,6 @@ function openEditDayLogModal(profile, logData, dayKey) {
     });
 }
 
-function openEditCalmSummaryModal(profile, dayKey, logData) {
-    const cur = (logData.calmSummary || {})[dayKey] || {
-        breathingMinutes: 0,
-        meditationMinutes: 0,
-        stretchMinutes: 0,
-        movementMinutes: 0
-    };
-
-    openModal(`Edit ${DAY_LABELS[dayKey]} Calm & Movement Minutes`, `
-        <form id="edit-calm-form" class="space-y-3.5">
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Breathing (min)</label>
-                    <input type="number" name="breathingMinutes" min="0" max="600" value="${Number(cur.breathingMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Mindfulness (min)</label>
-                    <input type="number" name="meditationMinutes" min="0" max="600" value="${Number(cur.meditationMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Stretch (min)</label>
-                    <input type="number" name="stretchMinutes" min="0" max="600" value="${Number(cur.stretchMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Movement (min)</label>
-                    <input type="number" name="movementMinutes" min="0" max="600" value="${Number(cur.movementMinutes) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                </div>
-            </div>
-            <div class="flex gap-2.5 pt-2">
-                <button type="button" id="edit-calm-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Minutes</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#edit-calm-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#edit-calm-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                const fd = new FormData(e.target);
-                const nextDay = {
-                    breathingMinutes: Math.max(0, Number(fd.get("breathingMinutes")) || 0),
-                    meditationMinutes: Math.max(0, Number(fd.get("meditationMinutes")) || 0),
-                    stretchMinutes: Math.max(0, Number(fd.get("stretchMinutes")) || 0),
-                    movementMinutes: Math.max(0, Number(fd.get("movementMinutes")) || 0)
-                };
-                await saveHealthLogPatch(profile, {
-                    calmSummary: { ...(logData.calmSummary || {}), [dayKey]: nextDay }
-                });
-                closeModal();
-                showToast("Updated movement & recovery summary!", "success");
-            });
-        }
-    });
-}
-
 function openNutritionHistoryModal(profile, weekId, logData) {
     const rowsHtml = DAYS_ORDER.map((dk) => {
         const { totals, statusMap } = computeNutritionForDay(profile, weekId, dk, logData, nutritionCountMode);
@@ -1894,7 +2123,6 @@ function openFoodDiaryModal(profile, dayKey, logData, editOrigIdx = null) {
             </div>
             <input name="food" id="diary-food-inp" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="What did you eat? (e.g., Grilled chicken wrap & apple)">
 
-            <!-- Auto-Estimated 6 Nutrients Preview + Fine-Tune -->
             <div class="subtle-card p-3 space-y-2">
                 <div class="flex items-center justify-between text-[11px] font-bold">
                     <span class="muted-text uppercase tracking-wider">Auto-Estimated Nutrients</span>
@@ -2009,7 +2237,7 @@ function openWeightModal(profile, editOrigIdx = null) {
                 </select>
             </div>
             <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" required class="app-input w-full px-3.5 py-2 rounded-2xl text-sm">
-            <input name="note" value="${escapeHtml(cur.note || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Optional note (e.g., Pediatric checkup)">
+            <input name="note" value="${escapeHtml(cur.note || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Optional note (e.g., Morning weigh-in, Pediatric checkup)">
             <div class="flex gap-2.5 pt-2">
                 <button type="button" id="weight-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Entry"}</button>
@@ -2099,28 +2327,47 @@ function openHealthRecordModal(profile, editOrigIdx = null) {
     if (!profile || !state.householdId) return;
     const list = [...(profile.healthRecords || [])];
     const isEdit = editOrigIdx !== null && list[editOrigIdx];
-    const cur = isEdit ? list[editOrigIdx] : { title: "", date: getTodayISO(), details: "" };
+    const cur = isEdit ? list[editOrigIdx] : { title: "", date: getTodayISO(), details: "", recordKind: "record", progress: 0 };
 
-    openModal(isEdit ? `Edit Health Record — ${profile.name}` : `Add Health Record — ${profile.name}`, `
+    openModal(isEdit ? `Edit Record / Goal — ${profile.name}` : `Add Health Record or Wellness Goal`, `
         <form id="health-rec-form" class="space-y-3">
-            <input name="title" required value="${escapeHtml(cur.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Vision Prescription, Blood Test Note, Wellness Goal">
-            <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm">
-            <textarea name="details" rows="3" required class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Record details...">${escapeHtml(cur.details || "")}</textarea>
+            <div class="grid grid-cols-2 gap-3">
+                <select name="recordKind" id="hrec-kind-sel" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    <option value="record" ${(cur.recordKind || "record") === "record" ? "selected" : ""}>Health Record</option>
+                    <option value="goal" ${cur.recordKind === "goal" ? "selected" : ""}>Wellness Goal (With Progress)</option>
+                </select>
+                <input type="date" name="date" value="${escapeHtml(cur.date || getTodayISO())}" class="app-input px-3 py-2 rounded-2xl text-xs">
+            </div>
+            <input name="title" required value="${escapeHtml(cur.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Vision Prescription, Blood Test Note, Walk 10k Steps Daily">
+            <div id="hrec-prog-wrap" class="${cur.recordKind === "goal" ? "" : "hidden"}">
+                <label class="block text-xs font-semibold muted-text mb-1">Goal Progress (%)</label>
+                <input type="number" name="progress" min="0" max="100" value="${Number(cur.progress) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+            </div>
+            <textarea name="details" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Record details or goal milestones...">${escapeHtml(cur.details || "")}</textarea>
             <div class="flex gap-2.5 pt-2">
                 <button type="button" id="hrec-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Record"}</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save"}</button>
             </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            const kindSel = bodyEl.querySelector("#hrec-kind-sel");
+            const progWrap = bodyEl.querySelector("#hrec-prog-wrap");
+            kindSel?.addEventListener("change", () => {
+                progWrap?.classList.toggle("hidden", kindSel.value !== "goal");
+            });
+
             bodyEl.querySelector("#hrec-cancel-btn")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#health-rec-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
+                const recordKind = fd.get("recordKind") || "record";
                 const item = {
                     title: fd.get("title").trim(),
-                    date: fd.get("date"),
-                    details: fd.get("details").trim()
+                    date: fd.get("date") || getTodayISO(),
+                    details: (fd.get("details") || "").trim(),
+                    recordKind,
+                    progress: recordKind === "goal" ? Math.min(100, Math.max(0, Number(fd.get("progress")) || 0)) : 0
                 };
                 if (isEdit) list[editOrigIdx] = item;
                 else list.push(item);
@@ -2130,7 +2377,7 @@ function openHealthRecordModal(profile, editOrigIdx = null) {
                     updatedAt: serverTimestamp()
                 });
                 closeModal();
-                showToast(isEdit ? "Health record updated!" : "Health record saved!", "success");
+                showToast(isEdit ? "Saved changes!" : (recordKind === "goal" ? "Wellness goal added!" : "Health record saved!"), "success");
             });
         }
     });
@@ -2166,15 +2413,32 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         renderHealth(container, navigate);
     });
 
+    // Snapshot cards quick jump to their matching tab
+    container.querySelectorAll("[data-snapshot-jump]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const target = btn.dataset.snapshotJump;
+            if (target && target !== activeHealthTab) {
+                activeHealthTab = target;
+                renderHealth(container, navigate);
+            }
+        });
+    });
+
     container.querySelectorAll("[data-health-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            cleanupHealthTimers();
             activeHealthTab = btn.dataset.healthTab;
             renderHealth(container, navigate);
         });
     });
 
-    // --- Tab 1 Events ---
+    container.querySelectorAll("[data-health-day]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            selectedDayOverride = btn.dataset.healthDay;
+            renderHealth(container, navigate);
+        });
+    });
+
+    // --- Tab 1 Events (Daily Vitals) ---
     const updateDayField = async (patch) => {
         const weekly = { ...(logData.weeklyLog || {}) };
         weekly[dayKey] = { ...(weekly[dayKey] || {}), ...patch };
@@ -2208,14 +2472,7 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         if (canEdit) openSleepScheduleModal(profile, logData);
     });
 
-    // --- Tab 2 Events (2-Way Nutrition, Planned Meals, Supplements, Food Diary, Meds) ---
-    container.querySelectorAll("[data-health-day]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            selectedDayOverride = btn.dataset.healthDay;
-            renderHealth(container, navigate);
-        });
-    });
-
+    // --- Tab 2 Events (Nutrition, Planned Meals, Diary & Meds) ---
     container.querySelectorAll("[data-nutr-mode]").forEach((btn) => {
         btn.addEventListener("click", () => {
             nutritionCountMode = btn.dataset.nutrMode === "eaten" ? "eaten" : "planned";
@@ -2320,76 +2577,14 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    // --- Tab 3 Events (Calm Space & Movement) ---
-    container.querySelector("#edit-calm-summary-btn")?.addEventListener("click", () => {
-        if (canEdit) openEditCalmSummaryModal(profile, dayKey, logData);
-    });
-
-    container.querySelectorAll("[data-breath-key]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            stopBreathing(false);
-            selectedBreathKey = btn.dataset.breathKey;
-            renderHealth(container, navigate);
-        });
-    });
-    container.querySelector("#breath-start-btn")?.addEventListener("click", () => startBreathing(container, profile, dayKey));
-    container.querySelector("#breath-stop-btn")?.addEventListener("click", () => stopBreathing(true));
-    container.querySelector("#breath-mute-btn")?.addEventListener("click", () => {
-        breathSilent = !breathSilent;
-        if (breathSilent && "speechSynthesis" in window) window.speechSynthesis.cancel();
-        const b = container.querySelector("#breath-mute-btn");
-        if (b) b.textContent = breathSilent ? "🔇 Muted" : "🔊 Voice On";
-    });
-
-    container.querySelectorAll("[data-mind-key]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            stopMindfulness(false);
-            selectedMindKey = btn.dataset.mindKey;
-            renderHealth(container, navigate);
-        });
-    });
-    container.querySelector("#mind-start-btn")?.addEventListener("click", () => startMindfulness(container, profile, dayKey));
-    container.querySelector("#mind-stop-btn")?.addEventListener("click", () => stopMindfulness(true));
-    container.querySelector("#mind-mute-btn")?.addEventListener("click", () => {
-        mindSilent = !mindSilent;
-        if (mindSilent && "speechSynthesis" in window) window.speechSynthesis.cancel();
-        const b = container.querySelector("#mind-mute-btn");
-        if (b) b.textContent = mindSilent ? "🔇 Muted" : "🔊 Voice On";
-    });
-
-    container.querySelectorAll("[data-stretch-key]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            stopStretch(false);
-            selectedStretchKey = btn.dataset.stretchKey;
-            stretchPoseIdx = 0;
-            renderHealth(container, navigate);
-        });
-    });
-    container.querySelector("#stretch-play-btn")?.addEventListener("click", () => toggleStretch(container, profile, dayKey));
-    container.querySelector("#stretch-next-btn")?.addEventListener("click", () => {
-        const len = STRETCH_ROUTINES[selectedStretchKey].poses.length;
-        stretchPoseIdx = (stretchPoseIdx + 1) % len;
-        if (stretchPaused) renderHealth(container, navigate);
-    });
-    container.querySelector("#stretch-prev-btn")?.addEventListener("click", () => {
-        const len = STRETCH_ROUTINES[selectedStretchKey].poses.length;
-        stretchPoseIdx = (stretchPoseIdx - 1 + len) % len;
-        if (stretchPaused) renderHealth(container, navigate);
-    });
-    container.querySelector("#stretch-mute-btn")?.addEventListener("click", () => {
-        stretchSilent = !stretchSilent;
-        if (stretchSilent && "speechSynthesis" in window) window.speechSynthesis.cancel();
-        const b = container.querySelector("#stretch-mute-btn");
-        if (b) b.textContent = stretchSilent ? "🔇" : "🔊";
-    });
-
+    // --- Tab 3 Events (Combined Activity Timer, Workouts, Weight, Vitals, Visits & Records) ---
     const updateMoveDisplays = () => {
         const tEl = container.querySelector("#move-timer-display");
         const cEl = container.querySelector("#move-cal-display");
         const act = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
         const cals = Math.round(act.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
         if (tEl) tEl.textContent = fmtHHMMSS(moveElapsedSec);
-        if (cEl) cEl.textContent = `~${cals} kcal estimated`;
+        if (cEl) cEl.textContent = `~${cals} kcal estimated burn`;
     };
 
     container.querySelector("#move-activity-select")?.addEventListener("change", (e) => {
@@ -2422,26 +2617,65 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         }
     });
 
-    container.querySelector("#move-stop-btn")?.addEventListener("click", async () => {
+    container.querySelector("#move-stop-btn")?.addEventListener("click", async (e) => {
         clearInterval(moveInterval);
         moveInterval = null;
         moveRunning = false;
         const mins = Math.max(1, Math.round(moveElapsedSec / 60));
         moveElapsedSec = 0;
-        await recordCalmMinutes(profile, dayKey, "movementMinutes", mins);
-        showToast(`Logged ${mins} min of ${MOVEMENT_ACTIVITIES[selectedMoveActivity]?.label || "activity"}!`, "success");
+        const res = await logActivitySession(profile, logData, dayKey, {
+            activityKey: selectedMoveActivity,
+            durationMins: mins,
+            intensity: selectedMoveIntensity
+        });
+        const rect = e.target.getBoundingClientRect();
+        createSparkleAnimation(rect.left + 15, rect.top + 10);
+        showToast(`Logged ${res.mins}m ${res.label} (−${res.caloriesBurned} kcal)!`, "success");
     });
 
     container.querySelector("#move-manual-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const mins = parseInt(new FormData(e.target).get("mins"), 10);
+        const fd = new FormData(e.target);
+        const mins = parseInt(fd.get("mins"), 10);
+        const steps = parseInt(fd.get("steps"), 10) || 0;
         if (!mins || mins <= 0) return;
-        await recordCalmMinutes(profile, dayKey, "movementMinutes", mins);
+        const res = await logActivitySession(profile, logData, dayKey, {
+            activityKey: selectedMoveActivity,
+            durationMins: mins,
+            intensity: selectedMoveIntensity,
+            steps
+        });
         e.target.reset();
-        showToast(`Logged ${mins} min of movement!`, "success");
+        showToast(`Logged ${res.mins}m ${res.label} (−${res.caloriesBurned} kcal)!`, "success");
     });
 
-    // --- Tab 4 Events (Weight, Visits & Health Records — Edit + Cute Delete) ---
+    container.querySelectorAll("[data-edit-act-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => openEditActivityModal(profile, logData, Number(btn.dataset.editActIdx)));
+    });
+
+    container.querySelectorAll("[data-del-act-idx]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const idx = Number(btn.dataset.delActIdx);
+            const logs = [...(logData.activityLogs || [])];
+            const target = logs[idx];
+            const ok = await confirmDeleteModal({
+                title: "Delete workout?",
+                itemName: target ? `${target.label} (${target.durationMins} min)` : "Workout"
+            });
+            if (!ok) return;
+            logs.splice(idx, 1);
+            const nextCalm = { ...(logData.calmSummary || {}) };
+            DAYS_ORDER.forEach((dk) => {
+                const tot = logs.filter((l) => l.dayKey === dk).reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
+                nextCalm[dk] = { ...(nextCalm[dk] || {}), movementMinutes: tot };
+            });
+            await saveHealthLogPatch(profile, { activityLogs: logs, calmSummary: nextCalm });
+            showToast("Workout removed.", "info");
+        });
+    });
+
+    container.querySelector("#edit-vitals-btn")?.addEventListener("click", () => openVitalsModal(profile, dayKey, logData));
+    container.querySelector("#set-target-weight-btn")?.addEventListener("click", () => openTargetWeightModal(profile));
     container.querySelector("#add-weight-btn")?.addEventListener("click", () => openWeightModal(profile, null));
     container.querySelector("#health-add-appt-btn")?.addEventListener("click", () => openHealthAppointmentModal(profile, null));
     container.querySelector("#add-health-record-btn")?.addEventListener("click", () => openHealthRecordModal(profile, null));
@@ -2508,6 +2742,22 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
                 updatedAt: serverTimestamp()
             });
             showToast("Health record deleted.", "info");
+        });
+    });
+
+    container.querySelectorAll(".hrec-goal-slider").forEach((sl) => {
+        sl.addEventListener("change", async () => {
+            if (!profile || !state.householdId) return;
+            const idx = Number(sl.dataset.hrecIdx);
+            const list = [...(profile.healthRecords || [])];
+            if (!list[idx]) return;
+            const val = Math.min(100, Math.max(0, Number(sl.value) || 0));
+            list[idx] = { ...list[idx], progress: val };
+            await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                healthRecords: list,
+                updatedAt: serverTimestamp()
+            });
+            if (val >= 100) showToast(`Wellness goal "${list[idx].title}" reached 100%!`, "success");
         });
     });
 }
