@@ -1,5 +1,6 @@
 // ============================================================================
 // NestKnot — Meals, Smart Groceries, Food Inventory & Recipes Module
+// Slot-Aware Meal Picker • Live Daily Nutrition Sync • Zero-AI Estimator
 // Bought Date + Expiry Tracking • Kawaii Product Icons • Auto Grocery→Inventory
 // Edit Everything • Cute Yes/No Delete Confirmation • Household Allergy Guard
 // ============================================================================
@@ -16,7 +17,12 @@ import {
 
 import {
     MEAL_CATALOG,
-    getNutritionTargetsForProfile
+    STARTER_RECIPES,
+    getNutritionTargetsForProfile,
+    estimateMealNutrition,
+    resolveMealNutrition,
+    getNutrientHighlightTags,
+    normalizeMealSlotKey
 } from "../data-catalog.js";
 
 import {
@@ -24,6 +30,7 @@ import {
     getPrimaryProfile,
     getTodayISO,
     getWeekId,
+    getDayKey,
     formatDateShort,
     escapeHtml
 } from "../state.js";
@@ -37,6 +44,7 @@ import {
 } from "../ui-core.js";
 
 import {
+    renderAnimatedAvatar,
     renderKawaiiIcon,
     renderProductIcon,
     renderProductIconPicker,
@@ -45,11 +53,11 @@ import {
 } from "../avatars.js";
 
 const MEAL_SLOTS = [
-    { key: "breakfast", label: "Breakfast", kwIcon: "my-day" },
-    { key: "snackAM",   label: "AM Snack",  kwIcon: "meals" },
-    { key: "lunch",     label: "Lunch",     kwIcon: "meals" },
-    { key: "snackPM",   label: "PM Snack",  kwIcon: "more" },
-    { key: "dinner",    label: "Dinner",    kwIcon: "home" }
+    { key: "breakfast", label: "Breakfast", catalogCat: "breakfast", kwIcon: "my-day" },
+    { key: "snackAM",   label: "AM Snack",  catalogCat: "snack",     kwIcon: "meals" },
+    { key: "lunch",     label: "Lunch",     catalogCat: "lunch",     kwIcon: "meals" },
+    { key: "snackPM",   label: "PM Snack",  catalogCat: "snack",     kwIcon: "more" },
+    { key: "dinner",    label: "Dinner",    catalogCat: "dinner",    kwIcon: "home" }
 ];
 
 const WEEK_DAYS = [
@@ -61,6 +69,8 @@ const WEEK_DAYS = [
     { key: "saturday",  short: "Sat", full: "Saturday" },
     { key: "sunday",    short: "Sun", full: "Sunday" }
 ];
+
+const NUTRIENT_KEYS = ["iron", "calcium", "folate", "fiber", "protein", "carbs"];
 
 const PRODUCT_CATEGORIES = [
     "Produce",
@@ -108,6 +118,7 @@ const DEFAULT_STORAGE_BY_CATEGORY = {
 
 let activeSubtab = "planner"; // 'planner' | 'groceries' | 'pantry' | 'recipes'
 let currentWeekDate = new Date();
+let selectedNutritionDayKey = getDayKey(new Date());
 let grocerySearch = "";
 let groceryCategoryFilter = "all";
 let pantrySearch = "";
@@ -116,7 +127,7 @@ let pantrySort = "expiry"; // 'expiry' | 'bought' | 'name'
 let recipeSearch = "";
 
 // ============================================================================
-// DATE, FRESHNESS & ALLERGY HELPERS
+// DATE, FRESHNESS, NUTRITION & ALLERGY HELPERS
 // ============================================================================
 
 function addDaysISO(baseIso, days) {
@@ -191,17 +202,56 @@ function getHouseholdAllergies() {
     return list;
 }
 
-function findAllergyMatches(text) {
+function findAllergyMatches(text, explicitAllergens = []) {
     const hay = String(text || "").toLowerCase();
-    if (!hay) return [];
-    return getHouseholdAllergies().filter((a) => hay.includes(a.lower));
+    const expLower = (explicitAllergens || []).map((x) => String(x || "").toLowerCase());
+    return getHouseholdAllergies().filter((a) => {
+        if (expLower.some((e) => e.includes(a.lower) || a.lower.includes(e))) return true;
+        return hay && hay.includes(a.lower);
+    });
+}
+
+function computePlannedDayNutrition(plan, dayKey, profile) {
+    const targets = getNutritionTargetsForProfile(profile);
+    const customNutrients = plan?.customNutrients || {};
+    const totals = { calories: 0, iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 };
+    let plannedCount = 0;
+
+    MEAL_SLOTS.forEach((slot) => {
+        const mealName = plan?.[slot.key]?.[dayKey] || "";
+        if (!mealName) return;
+        plannedCount += 1;
+        const info = resolveMealNutrition(mealName, {
+            customNutrients,
+            recipes: state.recipes,
+            slot: slot.catalogCat
+        });
+        totals.calories += Number(info.calories) || 0;
+        NUTRIENT_KEYS.forEach((k) => {
+            totals[k] += Number(info.nutrients?.[k]) || 0;
+        });
+    });
+
+    const evalBar = (val, goal) => {
+        const pct = goal > 0 ? Math.min(100, Math.round((val / goal) * 100)) : 0;
+        if (pct >= 80) return { status: "Good", pct, textClass: "text-emerald-500", barClass: "bg-emerald-500" };
+        if (pct >= 40) return { status: "Okay", pct, textClass: "text-amber-500", barClass: "bg-amber-500" };
+        return { status: "Low", pct, textClass: "text-rose-500", barClass: "bg-rose-500" };
+    };
+
+    const statusMap = {};
+    NUTRIENT_KEYS.forEach((k) => {
+        statusMap[k] = evalBar(totals[k], targets[k]);
+    });
+
+    return { targets, totals, statusMap, plannedCount };
 }
 
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
 
-export function renderMeals(container) {
+export function renderMeals(container, navigate) {
     if (!container) return;
 
     const allergies = getHouseholdAllergies();
@@ -217,7 +267,7 @@ export function renderMeals(container) {
         <div class="space-y-6 view-enter">
 
             <!-- Module Header Banner -->
-            <section class="module-banner surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <section class="module-banner surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(244,114,182,0.10));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
                         ${renderKawaiiIcon("meals", { size: "lg" })}
@@ -225,7 +275,7 @@ export function renderMeals(container) {
                     <div class="min-w-0">
                         <h1 class="font-display text-2xl font-extrabold tracking-tight">Meals, Groceries &amp; Food Inventory</h1>
                         <p class="text-xs sm:text-sm muted-text mt-0.5">
-                            Plan weekly meals, check groceries to auto-stock your Food Inventory, and track purchase &amp; expiry dates.
+                            Plan weekly meals with live nutrition tracking synced to Health Hub, and auto-stock Food Inventory when you check off groceries.
                         </p>
                     </div>
                 </div>
@@ -280,86 +330,175 @@ export function renderMeals(container) {
         </div>
     `;
 
-    bindMealsEvents(container);
+    bindMealsEvents(container, navigate);
 }
 
 // ============================================================================
-// SUBTAB 1: WEEKLY MEAL PLANNER
+// SUBTAB 1: WEEKLY MEAL PLANNER (WITH LIVE DAILY NUTRITION SYNC TO HEALTH)
 // ============================================================================
 
 function renderMealPlannerTab() {
     const weekId = getWeekId(currentWeekDate);
     const plan = state.mealPlans[weekId] || {};
+    const customNutrients = plan.customNutrients || {};
     const primary = getPrimaryProfile();
-    const targets = getNutritionTargetsForProfile(primary);
-
-    // Estimate calories per day
-    const catalogList = Array.isArray(MEAL_CATALOG) ? MEAL_CATALOG : [];
-    const calMap = new Map();
-    catalogList.forEach((m) => calMap.set(m.name, Number(m.calories) || 0));
-    state.recipes.forEach((r) => {
-        if (r.title) calMap.set(r.title, Number(r.calories) || 0);
-    });
+    const dayStats = computePlannedDayNutrition(plan, selectedNutritionDayKey, primary);
+    const calPct = dayStats.targets.calories > 0
+        ? Math.min(100, Math.round((dayStats.totals.calories / dayStats.targets.calories) * 100))
+        : 0;
+    const activeDayMeta = WEEK_DAYS.find((d) => d.key === selectedNutritionDayKey) || WEEK_DAYS[0];
 
     return `
-        <div class="surface-card p-5 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2">
-                    <button type="button" id="mp-prev-week" class="icon-btn w-9 h-9 rounded-full flex items-center justify-center font-bold" title="Previous Week">‹</button>
-                    <span class="font-display font-extrabold text-sm sm:text-base px-2">${escapeHtml(formatWeekRangeLabel(currentWeekDate))}</span>
-                    <button type="button" id="mp-next-week" class="icon-btn w-9 h-9 rounded-full flex items-center justify-center font-bold" title="Next Week">›</button>
-                    <button type="button" id="mp-today-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">This Week</button>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="text-xs muted-text font-semibold">Daily Target (${escapeHtml(primary?.name || "Default")}): ${targets.calories} kcal</span>
-                    <button type="button" id="mp-clear-week-btn" class="btn-danger px-3 py-1.5 rounded-full text-xs font-bold">Clear Week</button>
-                </div>
-            </div>
+        <div class="space-y-4">
 
-            <div class="overflow-x-auto custom-scroll pb-1">
-                <div class="min-w-[820px] grid grid-cols-8 gap-2">
-                    <div></div>
-                    ${WEEK_DAYS.map((d) => {
-                        let dayCal = 0;
-                        MEAL_SLOTS.forEach((s) => {
-                            const val = plan[s.key]?.[d.key];
-                            if (val) dayCal += calMap.get(val) || 0;
-                        });
-                        return `
-                            <div class="text-center pb-1">
-                                <p class="font-display font-extrabold text-xs">${d.short}</p>
-                                <p class="text-[10px] muted-text">${dayCal > 0 ? `${dayCal} kcal` : "—"}</p>
-                            </div>
-                        `;
-                    }).join("")}
-
-                    ${MEAL_SLOTS.map((slot) => `
-                        <div class="flex items-center gap-1.5 pr-1 text-xs font-extrabold muted-text">
-                            ${renderKawaiiIcon(slot.kwIcon, { size: "xs", animate: false })}
-                            <span>${slot.label}</span>
+            <!-- LIVE DAILY NUTRITION PREVIEW STRIP (CONNECTED 1:1 WITH HEALTH HUB) -->
+            <section class="surface-card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        ${primary
+                            ? renderAnimatedAvatar(primary.avatar, { size: "sm", photoUrl: primary.photoUrl || "", name: primary.name, interactive: false })
+                            : renderKawaiiIcon("health", { size: "sm", animate: false })
+                        }
+                        <div class="min-w-0">
+                            <h2 class="font-display font-extrabold text-sm sm:text-base flex flex-wrap items-center gap-1.5">
+                                <span>Live Nutrition Preview • ${escapeHtml(activeDayMeta.full)}</span>
+                                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">Synced to Health Hub</span>
+                            </h2>
+                            <p class="text-[11px] muted-text">
+                                Auto-calculates Calories &amp; 6 key nutrients for ${escapeHtml(primary?.name || "your profile")} as you plan meals below.
+                            </p>
                         </div>
-                        ${WEEK_DAYS.map((day) => {
-                            const mealVal = plan[slot.key]?.[day.key] || "";
-                            const allergyHits = mealVal ? findAllergyMatches(mealVal) : [];
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        ${WEEK_DAYS.map((d) => `
+                            <button
+                                type="button"
+                                data-nutr-day="${d.key}"
+                                class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${d.key === selectedNutritionDayKey ? "btn-primary" : "btn-secondary"}"
+                            >
+                                ${d.short}
+                            </button>
+                        `).join("")}
+                        <button type="button" id="mp-open-health-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 ml-1">
+                            ${renderKawaiiIcon("health", { size: "xs", animate: false })}
+                            <span>Health →</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Energy Bar + 6 Mini Nutrient Meters -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                    <div class="subtle-card p-3.5 lg:col-span-4 space-y-2">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span class="muted-text">Planned Energy (${dayStats.plannedCount}/5 meals)</span>
+                            <span class="font-display font-extrabold text-sm">${dayStats.totals.calories} <span class="text-[11px] font-semibold muted-text">/ ${dayStats.targets.calories} kcal</span></span>
+                        </div>
+                        <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-500" style="width:${calPct}%; background: var(--accent-gradient);"></div>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                        ${NUTRIENT_KEYS.map((k) => {
+                            const info = dayStats.statusMap[k];
+                            return `
+                                <div class="subtle-card p-2.5 space-y-1">
+                                    <div class="flex items-center justify-between text-[11px] font-bold capitalize">
+                                        <span>${escapeHtml(k)}</span>
+                                        <span class="${info.textClass}">${info.pct}%</span>
+                                    </div>
+                                    <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                        <div class="h-full rounded-full ${info.barClass}" style="width:${info.pct}%"></div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join("")}
+                    </div>
+                </div>
+            </section>
+
+            <!-- WEEKLY MEAL PLANNER GRID -->
+            <div class="surface-card p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="mp-prev-week" class="icon-btn w-9 h-9 rounded-full flex items-center justify-center font-bold" title="Previous Week">‹</button>
+                        <span class="font-display font-extrabold text-sm sm:text-base px-2">${escapeHtml(formatWeekRangeLabel(currentWeekDate))}</span>
+                        <button type="button" id="mp-next-week" class="icon-btn w-9 h-9 rounded-full flex items-center justify-center font-bold" title="Next Week">›</button>
+                        <button type="button" id="mp-today-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">This Week</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="mp-autofill-week-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5" title="Fill empty meal slots with allergy-safe balanced meals">
+                            ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
+                            <span>Auto-Fill Empty Slots</span>
+                        </button>
+                        <button type="button" id="mp-clear-week-btn" class="btn-danger px-3 py-1.5 rounded-full text-xs font-bold">Clear Week</button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto custom-scroll pb-1">
+                    <div class="min-w-[840px] grid grid-cols-8 gap-2">
+                        <div></div>
+                        ${WEEK_DAYS.map((d) => {
+                            let dayCal = 0;
+                            MEAL_SLOTS.forEach((s) => {
+                                const val = plan[s.key]?.[d.key];
+                                if (val) {
+                                    const info = resolveMealNutrition(val, { customNutrients, recipes: state.recipes, slot: s.catalogCat });
+                                    dayCal += Number(info.calories) || 0;
+                                }
+                            });
+                            const isFocusDay = d.key === selectedNutritionDayKey;
                             return `
                                 <button
                                     type="button"
-                                    data-meal-slot="${slot.key}"
-                                    data-meal-day="${day.key}"
-                                    class="meal-slot-card ${mealVal ? "filled" : ""} ${allergyHits.length > 0 ? "!border-rose-500" : ""}"
-                                    title="Tap to edit ${slot.label} for ${day.full}"
+                                    data-nutr-day="${d.key}"
+                                    class="text-center py-1.5 px-2 rounded-2xl transition-all cursor-pointer ${isFocusDay ? "app-pill ring-1 ring-white/70" : "hover:bg-white/15"}"
+                                    title="Click to inspect ${d.full}'s nutrition above"
                                 >
-                                    ${mealVal ? `
-                                        <div class="flex flex-col items-center gap-1">
-                                            ${renderProductIcon(mealVal, { size: "xs" })}
-                                            <span class="text-[11px] font-bold leading-snug line-clamp-2">${escapeHtml(mealVal)}</span>
-                                            ${allergyHits.length > 0 ? `<span class="text-[9px] font-extrabold text-rose-500">⚠️ ${escapeHtml(allergyHits[0].allergen)}</span>` : ""}
-                                        </div>
-                                    ` : `<span class="text-[11px] muted-text">+ Plan</span>`}
+                                    <p class="font-display font-extrabold text-xs">${d.short}</p>
+                                    <p class="text-[10px] ${dayCal > 0 ? "font-bold" : "muted-text"}">${dayCal > 0 ? `${dayCal} kcal` : "—"}</p>
                                 </button>
                             `;
                         }).join("")}
-                    `).join("")}
+
+                        ${MEAL_SLOTS.map((slot) => `
+                            <div class="flex items-center gap-1.5 pr-1 text-xs font-extrabold muted-text">
+                                ${renderKawaiiIcon(slot.kwIcon, { size: "xs", animate: false })}
+                                <span>${slot.label}</span>
+                            </div>
+                            ${WEEK_DAYS.map((day) => {
+                                const mealVal = plan[slot.key]?.[day.key] || "";
+                                const catalogHit = mealVal
+                                    ? MEAL_CATALOG.find((m) => m.name.toLowerCase() === mealVal.toLowerCase())
+                                    : null;
+                                const allergyHits = mealVal ? findAllergyMatches(mealVal, catalogHit?.allergens || []) : [];
+                                const info = mealVal
+                                    ? resolveMealNutrition(mealVal, { customNutrients, recipes: state.recipes, slot: slot.catalogCat })
+                                    : null;
+                                const isFocusDay = day.key === selectedNutritionDayKey;
+
+                                return `
+                                    <button
+                                        type="button"
+                                        data-meal-slot="${slot.key}"
+                                        data-meal-day="${day.key}"
+                                        class="meal-slot-card ${mealVal ? "filled" : ""} ${isFocusDay ? "ring-1 ring-violet-400/55" : ""} ${allergyHits.length > 0 ? "!border-rose-500" : ""}"
+                                        title="Tap to pick or customize ${slot.label} for ${day.full}"
+                                    >
+                                        ${mealVal ? `
+                                            <div class="flex flex-col items-center gap-1">
+                                                ${renderProductIcon(mealVal, { size: "xs" })}
+                                                <span class="text-[11px] font-bold leading-snug line-clamp-2">${escapeHtml(mealVal)}</span>
+                                                ${info?.calories ? `<span class="text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full subtle-card">${info.calories} kcal</span>` : ""}
+                                                ${allergyHits.length > 0 ? `<span class="text-[9px] font-extrabold text-rose-500">⚠️ ${escapeHtml(allergyHits[0].allergen)}</span>` : ""}
+                                            </div>
+                                        ` : `<span class="text-[11px] muted-text">+ Plan</span>`}
+                                    </button>
+                                `;
+                            }).join("")}
+                        `).join("")}
+                    </div>
                 </div>
             </div>
         </div>
@@ -386,7 +525,6 @@ function renderGroceriesTab() {
 
     return `
         <div class="space-y-4">
-            <!-- Quick Inline Add Grocery Card -->
             <form id="inline-add-grocery-form" class="surface-card p-4 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Add to Shopping List</p>
@@ -404,7 +542,6 @@ function renderGroceriesTab() {
                 </div>
             </form>
 
-            <!-- Search & Category Filter Bar -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
                 <div class="flex flex-wrap items-center gap-2 flex-1">
                     <input type="search" id="grocery-search-input" value="${escapeHtml(grocerySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-64" placeholder="Search groceries...">
@@ -420,7 +557,6 @@ function renderGroceriesTab() {
                 ` : ""}
             </div>
 
-            <!-- Unchecked (To Buy) List -->
             <div class="surface-card p-5 space-y-3">
                 <h2 class="font-display font-bold text-base">To Buy (${unbought.length})</h2>
                 ${unbought.length === 0 ? `
@@ -504,7 +640,6 @@ function renderPantryTab() {
         .sort((a, b) => {
             if (pantrySort === "name") return (a.name || "").localeCompare(b.name || "");
             if (pantrySort === "bought") return (b.boughtDate || "").localeCompare(a.boughtDate || "");
-            // Default: soonest expiry first, no-expiry last
             const ea = a.expiryDate || "9999-12-31";
             const eb = b.expiryDate || "9999-12-31";
             return ea.localeCompare(eb);
@@ -521,7 +656,6 @@ function renderPantryTab() {
 
     return `
         <div class="space-y-4">
-            <!-- Filter, Search & Sort Controls -->
             <div class="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <input type="search" id="pantry-search-input" value="${escapeHtml(pantrySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-56" placeholder="Search food inventory...">
@@ -543,7 +677,6 @@ function renderPantryTab() {
                 </button>
             </div>
 
-            <!-- Inventory Grid -->
             ${filtered.length === 0 ? `
                 <div class="surface-card p-10 text-center">
                     <div class="mb-3 flex justify-center">${renderProductIcon("pantry", { size: "lg" })}</div>
@@ -570,7 +703,6 @@ function renderPantryTab() {
                                         </div>
                                         <p class="text-[11px] muted-text mt-0.5">${escapeHtml(item.category || "Pantry")} • Qty: <strong>${qty}${escapeHtml(unitStr)}</strong></p>
 
-                                        <!-- Bought Date & Expiry Freshness Badges -->
                                         <div class="flex flex-wrap gap-1.5 mt-2">
                                             <span class="bought-pill" title="Date Purchased">
                                                 🛍️ Bought: ${item.boughtDate ? escapeHtml(formatDateShort(item.boughtDate)) : "Not set"}
@@ -612,7 +744,7 @@ function renderPantryTab() {
 }
 
 // ============================================================================
-// SUBTAB 4: RECIPES (ADD, EDIT EVERYTHING, ADD TO GROCERIES & CUTE DELETE)
+// SUBTAB 4: RECIPES (AUTO-NUTRITION + STARTER PACK + SEND TO GROCERIES)
 // ============================================================================
 
 function renderRecipesTab() {
@@ -628,24 +760,39 @@ function renderRecipesTab() {
         <div class="space-y-4">
             <div class="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
                 <input type="search" id="recipe-search-input" value="${escapeHtml(recipeSearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-64" placeholder="Search recipes or ingredients...">
-                <button type="button" id="recipe-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
-                    ${renderProductIcon("soup", { size: "xs" })}
-                    <span>+ New Recipe</span>
-                </button>
+                <div class="flex flex-wrap gap-2">
+                    ${state.recipes.length === 0 ? `
+                        <button type="button" id="recipe-load-starters-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+                            ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
+                            <span>Load Starter Recipes</span>
+                        </button>
+                    ` : ""}
+                    <button type="button" id="recipe-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+                        ${renderProductIcon("soup", { size: "xs" })}
+                        <span>+ New Recipe</span>
+                    </button>
+                </div>
             </div>
 
             ${list.length === 0 ? `
                 <div class="surface-card p-10 text-center">
                     <div class="mb-3 flex justify-center">${renderProductIcon("soup", { size: "lg" })}</div>
                     <p class="font-display font-bold text-base">No saved recipes yet</p>
-                    <p class="text-xs muted-text mt-1 mb-4">Save family favorites, edit them anytime, or send their ingredients straight to Groceries.</p>
-                    <button type="button" id="recipe-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add First Recipe</button>
+                    <p class="text-xs muted-text mt-1 mb-4">Save family favorites with auto-calculated nutrition, edit them anytime, or send their ingredients straight to Groceries.</p>
+                    <div class="flex flex-wrap justify-center gap-2">
+                        <button type="button" id="recipe-empty-starters-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Load 3 Starter Recipes</button>
+                        <button type="button" id="recipe-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add First Recipe</button>
+                    </div>
                 </div>
             ` : `
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     ${list.map((r) => {
                         const iconId = r.productIcon || guessProductIcon(r.title, r.mealType);
                         const allergyHits = findAllergyMatches(`${r.title} ${r.ingredients}`);
+                        const nutrInfo = resolveMealNutrition(r.title, { recipes: [r], slot: r.mealType || "dinner" });
+                        const tags = getNutrientHighlightTags(nutrInfo.nutrients);
+                        const displayCal = Number(r.calories) || nutrInfo.calories;
+
                         return `
                             <article class="surface-card p-5 flex flex-col justify-between gap-3" data-recipe-id="${escapeHtml(r.id)}">
                                 <div class="space-y-2.5">
@@ -657,8 +804,13 @@ function renderRecipesTab() {
                                                 <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(r.mealType || "Meal")}</span>
                                             </div>
                                             <p class="text-xs muted-text mt-0.5">
-                                                ${r.prepTime ? `⏱️ ${escapeHtml(r.prepTime)}` : ""}${r.prepTime && r.calories ? " • " : ""}${r.calories ? `🔥 ${escapeHtml(String(r.calories))} kcal` : ""}
+                                                ${r.prepTime ? `⏱️ ${escapeHtml(r.prepTime)}` : ""}${r.prepTime && displayCal ? " • " : ""}${displayCal ? `🔥 ${escapeHtml(String(displayCal))} kcal` : ""}
                                             </p>
+                                            ${tags.length > 0 ? `
+                                                <div class="flex flex-wrap gap-1 mt-1.5">
+                                                    ${tags.map((t) => `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
+                                                </div>
+                                            ` : ""}
                                             ${allergyHits.length > 0 ? `<p class="text-[11px] font-bold text-rose-500 mt-1">⚠️ Allergy Alert: ${allergyHits.map((a) => escapeHtml(a.allergen)).join(", ")}</p>` : ""}
                                         </div>
                                     </div>
@@ -699,7 +851,301 @@ function renderRecipesTab() {
 }
 
 // ============================================================================
-// MODALS: ADD/EDIT FOOD INVENTORY, ADD/EDIT GROCERY, EDIT MEAL SLOT & RECIPES
+// UPGRADED SLOT-AWARE MEAL PICKER MODAL (LIVE NUTRITION + CURATED + RECIPES)
+// ============================================================================
+
+function openMealSlotEditorModal(slotKey, dayKey) {
+    const weekId = getWeekId(currentWeekDate);
+    const currentPlan = state.mealPlans[weekId] || {};
+    const customNutrients = currentPlan.customNutrients || {};
+    const currentVal = currentPlan[slotKey]?.[dayKey] || "";
+    const slotMeta = MEAL_SLOTS.find((s) => s.key === slotKey) || MEAL_SLOTS[0];
+    const dayMeta = WEEK_DAYS.find((d) => d.key === dayKey) || WEEK_DAYS[0];
+
+    const initialInfo = currentVal
+        ? resolveMealNutrition(currentVal, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat })
+        : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
+
+    let showAllCategories = false;
+    let pickerQuery = "";
+    let manualNutrientsTouched = Boolean(currentVal && customNutrients[currentVal]);
+
+    const buildCandidateCards = () => {
+        const q = pickerQuery.trim().toLowerCase();
+
+        // 1. Saved Recipes matching this slot (or all)
+        const recipeItems = state.recipes
+            .filter((r) => {
+                if (!r.title) return false;
+                if (!showAllCategories && r.mealType && normalizeMealSlotKey(r.mealType) !== slotMeta.catalogCat) return false;
+                if (q && !r.title.toLowerCase().includes(q) && !(r.ingredients || "").toLowerCase().includes(q)) return false;
+                return true;
+            })
+            .map((r) => {
+                const info = resolveMealNutrition(r.title, { recipes: [r], slot: slotMeta.catalogCat });
+                return {
+                    name: r.title,
+                    calories: Number(r.calories) || info.calories,
+                    nutrients: info.nutrients,
+                    badge: "My Recipe",
+                    allergens: findAllergyMatches(`${r.title} ${r.ingredients || ""}`)
+                };
+            });
+
+        // 2. Curated MEAL_CATALOG matching this slot (or all)
+        const catalogItems = MEAL_CATALOG
+            .filter((m) => {
+                if (!showAllCategories && m.category !== slotMeta.catalogCat) return false;
+                if (q && !m.name.toLowerCase().includes(q)) return false;
+                return true;
+            })
+            .map((m) => ({
+                name: m.name,
+                calories: m.calories,
+                nutrients: m.nutrients,
+                badge: m.category,
+                allergens: findAllergyMatches(m.name, m.allergens || [])
+            }));
+
+        const seen = new Set();
+        const combined = [...recipeItems, ...catalogItems].filter((item) => {
+            const key = item.name.toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+
+        if (combined.length === 0) {
+            return `<p class="text-xs muted-text text-center py-4">No suggestions match "${escapeHtml(pickerQuery)}" — type any custom meal above and we'll auto-estimate its nutrition!</p>`;
+        }
+
+        return combined.map((item) => {
+            const tags = getNutrientHighlightTags(item.nutrients);
+            const hasAllergy = item.allergens.length > 0;
+            return `
+                <button
+                    type="button"
+                    data-pick-meal="${escapeHtml(item.name)}"
+                    class="subtle-card w-full text-left px-3 py-2.5 flex items-center gap-2.5 hover:bg-white/25 transition-all ${hasAllergy ? "border-rose-400/70" : ""}"
+                >
+                    ${renderProductIcon(item.name, { size: "sm" })}
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold truncate">${escapeHtml(item.name)}</span>
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${item.calories} kcal</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1 mt-1">
+                            <span class="text-[9.5px] font-bold uppercase px-1.5 py-0.2 rounded-full subtle-card">${escapeHtml(item.badge)}</span>
+                            ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
+                            ${hasAllergy ? `<span class="text-[9.5px] font-extrabold text-rose-500">⚠️ ${escapeHtml(item.allergens[0].allergen)}</span>` : ""}
+                        </div>
+                    </div>
+                </button>
+            `;
+        }).join("");
+    };
+
+    openModal(`${slotMeta.label} — ${dayMeta.full}`, `
+        <form id="meal-slot-form" class="space-y-4">
+            <!-- Custom Meal Name Input -->
+            <div>
+                <label class="block text-xs font-semibold mb-1 muted-text">Meal Name (Type Anything or Pick a ${escapeHtml(slotMeta.label)} Idea Below)</label>
+                <input name="mealName" id="slot-meal-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Grilled Salmon, Rice & Spinach">
+            </div>
+
+            <!-- Live Zero-AI Nutrition Preview + Optional Fine-Tune -->
+            <div class="subtle-card p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
+                        ${renderKawaiiIcon("health", { size: "xs", animate: false })}
+                        <span>Auto-Tracked Nutrition (Syncs to Health)</span>
+                    </span>
+                    <span id="slot-live-kcal-badge" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full app-pill">
+                        ${initialInfo.calories || 0} kcal
+                    </span>
+                </div>
+                <div id="slot-live-nutrients-pills" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+
+                <details class="pt-1 border-t app-border">
+                    <summary class="text-[11px] font-bold muted-text cursor-pointer select-none">Fine-Tune Calories &amp; 6 Nutrients (Optional) ▾</summary>
+                    <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-2.5 text-xs">
+                        <div class="col-span-3 sm:col-span-4">
+                            <label class="block text-[10px] font-bold uppercase muted-text mb-1">Calories (kcal)</label>
+                            <input type="number" name="calories" id="slot-cal-input" min="0" max="2500" step="10" value="${Number(initialInfo.calories) || 0}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-bold">
+                        </div>
+                        ${NUTRIENT_KEYS.map((k) => `
+                            <div>
+                                <label class="block text-[10px] font-bold capitalize muted-text mb-1">${k} (0–5)</label>
+                                <input type="number" name="nut_${k}" id="slot-nut-${k}" min="0" max="5" value="${Number(initialInfo.nutrients?.[k]) || 0}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs text-center font-bold">
+                            </div>
+                        `).join("")}
+                    </div>
+                </details>
+            </div>
+
+            <!-- Curated Slot-Specific Ideas & Saved Recipes -->
+            <div class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold muted-text">${escapeHtml(slotMeta.label)} Ideas &amp; Saved Recipes</span>
+                    <button type="button" id="slot-toggle-all-cats" class="text-[11px] font-bold accent-gradient-text hover:underline">
+                        Show All Meal Types
+                    </button>
+                </div>
+                <input type="search" id="slot-picker-search" class="app-input w-full px-3.5 py-2 rounded-full text-xs" placeholder="Filter ideas (e.g., salmon, egg, yogurt, soup)...">
+                <div id="slot-ideas-list" class="max-h-52 overflow-y-auto custom-scroll space-y-1.5 pr-1">
+                    ${buildCandidateCards()}
+                </div>
+            </div>
+
+            <div class="flex gap-2 pt-2">
+                ${currentVal ? `<button type="button" id="slot-clear-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Clear</button>` : ""}
+                <button type="button" id="slot-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Meal</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-xl",
+        onMount: (bodyEl) => {
+            const inp = bodyEl.querySelector("#slot-meal-input");
+            const calInp = bodyEl.querySelector("#slot-cal-input");
+            const kcalBadge = bodyEl.querySelector("#slot-live-kcal-badge");
+            const pillsBox = bodyEl.querySelector("#slot-live-nutrients-pills");
+            const ideasList = bodyEl.querySelector("#slot-ideas-list");
+
+            const renderPreviewPills = () => {
+                const cVal = Number(calInp?.value) || 0;
+                if (kcalBadge) kcalBadge.textContent = `${cVal} kcal`;
+                if (!pillsBox) return;
+                pillsBox.innerHTML = NUTRIENT_KEYS.map((k) => {
+                    const v = Number(bodyEl.querySelector(`#slot-nut-${k}`)?.value) || 0;
+                    const cls = v >= 3 ? "freshness-pill freshness-fresh" : v >= 1 ? "bought-pill" : "bought-pill opacity-55";
+                    return `<span class="${cls} capitalize">${k}: ${v}</span>`;
+                }).join("");
+            };
+
+            const applyNutritionToInputs = (info) => {
+                if (calInp) calInp.value = String(Number(info.calories) || 0);
+                NUTRIENT_KEYS.forEach((k) => {
+                    const el = bodyEl.querySelector(`#slot-nut-${k}`);
+                    if (el) el.value = String(Number(info.nutrients?.[k]) || 0);
+                });
+                renderPreviewPills();
+            };
+
+            const bindIdeaButtons = () => {
+                ideasList?.querySelectorAll("[data-pick-meal]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const chosen = btn.dataset.pickMeal || "";
+                        if (inp) inp.value = chosen;
+                        manualNutrientsTouched = false;
+                        const info = resolveMealNutrition(chosen, {
+                            customNutrients,
+                            recipes: state.recipes,
+                            slot: slotMeta.catalogCat
+                        });
+                        applyNutritionToInputs(info);
+                    });
+                });
+            };
+
+            renderPreviewPills();
+            bindIdeaButtons();
+
+            inp?.addEventListener("input", () => {
+                if (manualNutrientsTouched) return;
+                const val = inp.value.trim();
+                const info = val
+                    ? resolveMealNutrition(val, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat })
+                    : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
+                applyNutritionToInputs(info);
+            });
+
+            calInp?.addEventListener("input", () => {
+                manualNutrientsTouched = true;
+                renderPreviewPills();
+            });
+            NUTRIENT_KEYS.forEach((k) => {
+                bodyEl.querySelector(`#slot-nut-${k}`)?.addEventListener("input", () => {
+                    manualNutrientsTouched = true;
+                    renderPreviewPills();
+                });
+            });
+
+            bodyEl.querySelector("#slot-picker-search")?.addEventListener("input", (e) => {
+                pickerQuery = e.target.value;
+                if (ideasList) {
+                    ideasList.innerHTML = buildCandidateCards();
+                    bindIdeaButtons();
+                }
+            });
+
+            bodyEl.querySelector("#slot-toggle-all-cats")?.addEventListener("click", (e) => {
+                showAllCategories = !showAllCategories;
+                e.currentTarget.textContent = showAllCategories
+                    ? `Show Only ${slotMeta.label} Ideas`
+                    : "Show All Meal Types";
+                if (ideasList) {
+                    ideasList.innerHTML = buildCandidateCards();
+                    bindIdeaButtons();
+                }
+            });
+
+            bodyEl.querySelector("#slot-cancel-btn")?.addEventListener("click", closeModal);
+
+            bodyEl.querySelector("#slot-clear-btn")?.addEventListener("click", async () => {
+                const ok = await confirmDeleteModal({
+                    title: "Clear this meal?",
+                    itemName: currentVal,
+                    confirmLabel: "Yes, Clear"
+                });
+                if (!ok || !state.householdId) return;
+                const nextSlotMap = { ...(currentPlan[slotKey] || {}), [dayKey]: "" };
+                await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
+                    weekId,
+                    [slotKey]: nextSlotMap,
+                    updatedBy: state.userId,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+                closeModal();
+                showToast("Meal slot cleared", "info");
+            });
+
+            bodyEl.querySelector("#meal-slot-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const val = String(inp?.value || "").trim();
+                const nextSlotMap = { ...(currentPlan[slotKey] || {}), [dayKey]: val };
+                const payload = {
+                    weekId,
+                    [slotKey]: nextSlotMap,
+                    updatedBy: state.userId,
+                    updatedAt: serverTimestamp()
+                };
+
+                // Persist calculated or tweaked nutrition so Health Hub & Meal Planner stay 100% synced
+                if (val) {
+                    const finalCal = Math.max(0, Number(calInp?.value) || 0);
+                    const finalNuts = {};
+                    NUTRIENT_KEYS.forEach((k) => {
+                        finalNuts[k] = Math.max(0, Math.min(5, Number(bodyEl.querySelector(`#slot-nut-${k}`)?.value) || 0));
+                    });
+                    payload.customNutrients = {
+                        ...customNutrients,
+                        [val]: { calories: finalCal, ...finalNuts }
+                    };
+                }
+
+                await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), payload, { merge: true });
+                selectedNutritionDayKey = dayKey;
+                closeModal();
+                showToast(val ? `Saved "${val}" & synced nutrition!` : "Meal slot cleared", "success");
+            });
+        }
+    });
+}
+
+// ============================================================================
+// MODALS: FOOD INVENTORY, GROCERY & RECIPES (WITH AUTO-NUTRITION)
 // ============================================================================
 
 function openFoodInventoryModal(existingItem = null) {
@@ -744,7 +1190,6 @@ function openFoodInventoryModal(existingItem = null) {
                 </div>
             </div>
 
-            <!-- Bought Date & Expiry Date -->
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">🛍️ Bought Date</label>
@@ -756,7 +1201,6 @@ function openFoodInventoryModal(existingItem = null) {
                 </div>
             </div>
 
-            <!-- Quick Expiry Presets -->
             <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[10px] font-bold uppercase tracking-wider muted-text mr-1">Quick Expiry:</span>
                 ${[
@@ -951,17 +1395,17 @@ function openRecipeModal(existingRecipe = null) {
                     <input name="prepTime" value="${escapeHtml(existingRecipe?.prepTime || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="25 min">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Calories</label>
-                    <input type="number" name="calories" value="${escapeHtml(String(existingRecipe?.calories || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="480">
+                    <label class="block text-xs font-semibold mb-1 muted-text">Calories (Auto if blank)</label>
+                    <input type="number" name="calories" value="${escapeHtml(String(existingRecipe?.calories || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="Auto">
                 </div>
             </div>
             <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">Ingredients (One per line)</label>
-                <textarea name="ingredients" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="2 salmon fillets&#10;1 cup steamed rice&#10;1 cup broccoli">${escapeHtml(existingRecipe?.ingredients || "")}</textarea>
+                <label class="block text-xs font-semibold mb-1 muted-text">Ingredients (One per line — auto-calculates nutrients)</label>
+                <textarea name="ingredients" rows="3" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="2 salmon fillets&#10;1 cup steamed rice&#10;1 cup broccoli">${escapeHtml(existingRecipe?.ingredients || "")}</textarea>
             </div>
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Cooking Steps</label>
-                <textarea name="instructions" rows="4" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="1. Season salmon...&#10;2. Bake at 400°F for 15 min...">${escapeHtml(existingRecipe?.instructions || "")}</textarea>
+                <textarea name="instructions" rows="4" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="1. Season salmon...&#10;2. Bake at 400°F for 15 min...">${escapeHtml(existingRecipe?.instructions || "")}</textarea>
             </div>
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Kawaii Dish Icon</label>
@@ -984,12 +1428,18 @@ function openRecipeModal(existingRecipe = null) {
                 const fd = new FormData(form);
                 const title = String(fd.get("title") || "").trim();
                 if (!title) return;
+                const mealType = String(fd.get("mealType") || "Dinner");
+                const ingredients = String(fd.get("ingredients") || "").trim();
+                const autoEst = estimateMealNutrition(`${title} ${ingredients}`, mealType);
+                const typedCal = Number(fd.get("calories")) || 0;
+
                 const payload = {
                     title,
-                    mealType: String(fd.get("mealType") || "Dinner"),
+                    mealType,
                     prepTime: String(fd.get("prepTime") || "").trim(),
-                    calories: Number(fd.get("calories")) || "",
-                    ingredients: String(fd.get("ingredients") || "").trim(),
+                    calories: typedCal > 0 ? typedCal : autoEst.calories,
+                    nutrients: autoEst.nutrients,
+                    ingredients,
                     instructions: String(fd.get("instructions") || "").trim(),
                     productIcon: String(fd.get("productIcon") || guessProductIcon(title, "soup")),
                     updatedAt: serverTimestamp()
@@ -1012,90 +1462,8 @@ function openRecipeModal(existingRecipe = null) {
     });
 }
 
-function openMealSlotEditorModal(slotKey, dayKey) {
-    const weekId = getWeekId(currentWeekDate);
-    const currentPlan = state.mealPlans[weekId] || {};
-    const currentVal = currentPlan[slotKey]?.[dayKey] || "";
-    const slotMeta = MEAL_SLOTS.find((s) => s.key === slotKey);
-    const dayMeta = WEEK_DAYS.find((d) => d.key === dayKey);
-
-    const catalogOptions = (Array.isArray(MEAL_CATALOG) ? MEAL_CATALOG : []).map((m) => m.name);
-    const recipeOptions = state.recipes.map((r) => r.title).filter(Boolean);
-    const combinedOptions = Array.from(new Set([...recipeOptions, ...catalogOptions]));
-
-    openModal(`${slotMeta?.label || "Meal"} — ${dayMeta?.full || dayKey}`, `
-        <form id="meal-slot-form" class="space-y-4">
-            <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">Meal Name (Type Anything or Pick Below)</label>
-                <input name="mealName" id="slot-meal-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Avocado Toast & Boiled Eggs">
-            </div>
-
-            ${combinedOptions.length > 0 ? `
-                <div>
-                    <label class="block text-xs font-semibold mb-1.5 muted-text">Quick Pick from Saved Recipes &amp; Ideas</label>
-                    <div class="max-h-48 overflow-y-auto custom-scroll space-y-1.5 pr-1">
-                        ${combinedOptions.map((opt) => `
-                            <button type="button" data-pick-meal="${escapeHtml(opt)}" class="subtle-card w-full text-left px-3 py-2 flex items-center gap-2.5 text-xs font-semibold hover:bg-white/25 transition-all">
-                                ${renderProductIcon(opt, { size: "xs" })}
-                                <span class="truncate">${escapeHtml(opt)}</span>
-                            </button>
-                        `).join("")}
-                    </div>
-                </div>
-            ` : ""}
-
-            <div class="flex gap-2 pt-2">
-                ${currentVal ? `<button type="button" id="slot-clear-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Clear</button>` : ""}
-                <button type="button" id="slot-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Meal</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            const inp = bodyEl.querySelector("#slot-meal-input");
-            bodyEl.querySelectorAll("[data-pick-meal]").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                    if (inp) inp.value = btn.dataset.pickMeal || "";
-                });
-            });
-
-            bodyEl.querySelector("#slot-cancel-btn")?.addEventListener("click", closeModal);
-
-            bodyEl.querySelector("#slot-clear-btn")?.addEventListener("click", async () => {
-                const ok = await confirmDeleteModal({
-                    title: "Clear this meal?",
-                    itemName: currentVal,
-                    confirmLabel: "Yes, Clear"
-                });
-                if (!ok || !state.householdId) return;
-                await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
-                    weekId,
-                    [slotKey]: { [dayKey]: "" },
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
-                closeModal();
-                showToast("Meal slot cleared", "info");
-            });
-
-            bodyEl.querySelector("#meal-slot-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const val = String(inp?.value || "").trim();
-                await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
-                    weekId,
-                    [slotKey]: { [dayKey]: val },
-                    updatedBy: state.userId,
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
-                closeModal();
-                showToast(val ? `Saved "${val}"!` : "Meal slot cleared", "success");
-            });
-        }
-    });
-}
-
 // ============================================================================
-// CHECK GROCERY → AUTO-ADD TO FOOD INVENTORY LOGIC
+// CHECK GROCERY → AUTO-ADD TO FOOD INVENTORY & AUTO-FILL WEEK HELPERS
 // ============================================================================
 
 async function handleGroceryCheckToggle(groceryItem, nextChecked, sourceEvent) {
@@ -1146,36 +1514,121 @@ async function handleGroceryCheckToggle(groceryItem, nextChecked, sourceEvent) {
     await updateDoc(householdDocRef(state.householdId, "groceries", groceryItem.id), updates);
 }
 
+async function handleAutoFillBalancedWeek() {
+    if (!state.householdId) return;
+    const weekId = getWeekId(currentWeekDate);
+    const currentPlan = state.mealPlans[weekId] || {};
+
+    const getSafePool = (catalogCat) => {
+        const safeCatalog = MEAL_CATALOG
+            .filter((m) => m.category === catalogCat && findAllergyMatches(m.name, m.allergens || []).length === 0)
+            .map((m) => m.name);
+        const safeRecipes = state.recipes
+            .filter((r) => r.title && normalizeMealSlotKey(r.mealType) === catalogCat && findAllergyMatches(`${r.title} ${r.ingredients || ""}`).length === 0)
+            .map((r) => r.title);
+        const merged = Array.from(new Set([...safeRecipes, ...safeCatalog]));
+        if (merged.length > 0) return merged;
+        return MEAL_CATALOG.filter((m) => m.category === catalogCat).map((m) => m.name);
+    };
+
+    const pools = {
+        breakfast: getSafePool("breakfast"),
+        snack:     getSafePool("snack"),
+        lunch:     getSafePool("lunch"),
+        dinner:    getSafePool("dinner")
+    };
+
+    const nextPatch = { weekId, updatedBy: state.userId, updatedAt: serverTimestamp() };
+    let filledCount = 0;
+
+    MEAL_SLOTS.forEach((slot, sIdx) => {
+        const pool = pools[slot.catalogCat] || [];
+        const existingSlot = { ...(currentPlan[slot.key] || {}) };
+        WEEK_DAYS.forEach((day, dIdx) => {
+            if (!existingSlot[day.key] && pool.length > 0) {
+                // Stagger index so AM & PM snacks don't repeat the same item on the same day
+                const pick = pool[(dIdx + sIdx * 2) % pool.length];
+                existingSlot[day.key] = pick;
+                filledCount += 1;
+            }
+        });
+        nextPatch[slot.key] = existingSlot;
+    });
+
+    if (filledCount === 0) {
+        showToast("Every meal slot this week is already planned!", "info");
+        return;
+    }
+
+    await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), nextPatch, { merge: true });
+    showToast(`Filled ${filledCount} empty slots with allergy-safe meals! Synced to Health Hub.`, "success");
+}
+
+async function handleLoadStarterRecipes() {
+    if (!state.householdId) return;
+    const starters = Array.isArray(STARTER_RECIPES) ? STARTER_RECIPES : [];
+    await Promise.all(starters.map((r) => {
+        const ingredientsText = Array.isArray(r.ingredients) ? r.ingredients.join("\n") : String(r.ingredients || "");
+        const autoEst = estimateMealNutrition(`${r.title} ${ingredientsText}`, r.category || "dinner");
+        const mealTypeLabel = (r.category || "dinner").replace(/^\w/, (c) => c.toUpperCase());
+        return addDoc(householdCol(state.householdId, "recipes"), {
+            title: r.title,
+            mealType: mealTypeLabel,
+            prepTime: r.prepTime || "",
+            calories: Number(r.calories) || autoEst.calories,
+            nutrients: autoEst.nutrients,
+            ingredients: ingredientsText,
+            instructions: r.instructions || "",
+            productIcon: guessProductIcon(r.title, r.category),
+            createdBy: state.userId,
+            createdAt: serverTimestamp()
+        });
+    }));
+    showToast("Added 3 family starter recipes!", "success");
+}
+
 // ============================================================================
 // EVENT BINDINGS
 // ============================================================================
 
-function bindMealsEvents(container) {
-    // Header Action Buttons
+function bindMealsEvents(container, navigate) {
     container.querySelector("#meals-add-grocery-btn")?.addEventListener("click", () => openGroceryModal(null));
     container.querySelector("#meals-add-pantry-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
 
-    // Subtab Switching
     container.querySelectorAll("[data-meals-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeSubtab = btn.dataset.mealsTab || "planner";
-            renderMeals(container);
+            renderMeals(container, navigate);
         });
     });
 
     // --- Meal Planner Bindings ---
+    container.querySelectorAll("[data-nutr-day]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            selectedNutritionDayKey = btn.dataset.nutrDay || "monday";
+            renderMeals(container, navigate);
+        });
+    });
+
+    container.querySelector("#mp-open-health-btn")?.addEventListener("click", () => {
+        if (typeof navigate === "function") navigate("health");
+    });
+
     container.querySelector("#mp-prev-week")?.addEventListener("click", () => {
         currentWeekDate = new Date(currentWeekDate.getFullYear(), currentWeekDate.getMonth(), currentWeekDate.getDate() - 7);
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
     container.querySelector("#mp-next-week")?.addEventListener("click", () => {
         currentWeekDate = new Date(currentWeekDate.getFullYear(), currentWeekDate.getMonth(), currentWeekDate.getDate() + 7);
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
     container.querySelector("#mp-today-week")?.addEventListener("click", () => {
         currentWeekDate = new Date();
-        renderMeals(container);
+        selectedNutritionDayKey = getDayKey(new Date());
+        renderMeals(container, navigate);
     });
+    container.querySelector("#mp-autofill-week-btn")?.addEventListener("click", handleAutoFillBalancedWeek);
+
     container.querySelector("#mp-clear-week-btn")?.addEventListener("click", async () => {
         const weekId = getWeekId(currentWeekDate);
         const ok = await confirmDeleteModal({
@@ -1227,11 +1680,11 @@ function bindMealsEvents(container) {
 
     container.querySelector("#grocery-search-input")?.addEventListener("input", (e) => {
         grocerySearch = e.target.value;
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
     container.querySelector("#grocery-cat-filter")?.addEventListener("change", (e) => {
         groceryCategoryFilter = e.target.value;
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
 
     container.querySelector("#grocery-clear-checked-btn")?.addEventListener("click", async () => {
@@ -1275,15 +1728,15 @@ function bindMealsEvents(container) {
     // --- Food Inventory Bindings ---
     container.querySelector("#pantry-search-input")?.addEventListener("input", (e) => {
         pantrySearch = e.target.value;
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
     container.querySelector("#pantry-filter-select")?.addEventListener("change", (e) => {
         pantryFilter = e.target.value;
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
     container.querySelector("#pantry-sort-select")?.addEventListener("change", (e) => {
         pantrySort = e.target.value;
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
     container.querySelector("#pantry-open-add-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
     container.querySelector("#pantry-empty-add-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
@@ -1349,10 +1802,12 @@ function bindMealsEvents(container) {
     // --- Recipes Bindings ---
     container.querySelector("#recipe-search-input")?.addEventListener("input", (e) => {
         recipeSearch = e.target.value;
-        renderMeals(container);
+        renderMeals(container, navigate);
     });
     container.querySelector("#recipe-add-btn")?.addEventListener("click", () => openRecipeModal(null));
     container.querySelector("#recipe-empty-add-btn")?.addEventListener("click", () => openRecipeModal(null));
+    container.querySelector("#recipe-load-starters-btn")?.addEventListener("click", handleLoadStarterRecipes);
+    container.querySelector("#recipe-empty-starters-btn")?.addEventListener("click", handleLoadStarterRecipes);
 
     container.querySelectorAll("[data-recipe-id]").forEach((card) => {
         const id = card.dataset.recipeId;

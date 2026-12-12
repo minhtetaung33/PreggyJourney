@@ -1,6 +1,6 @@
 // ============================================================================
-// LumaLife — Predefined Knowledge Catalog, 10 Daily Hero Themes & Rule Tables
-// Zero AI: 100% deterministic lookup tables and user-customizable presets.
+// NestKnot — Predefined Knowledge Catalog, 10 Daily Hero Themes & Rule Tables
+// Zero AI: 100% deterministic lookup tables, Smart Nutrition Estimator & presets
 // ============================================================================
 
 // --- 1. NAVIGATION, SPATIAL ENVIRONMENTS, GLASS CLARITY & ACCENT THEMES ---
@@ -28,10 +28,6 @@ export const THEMES = [
     { id: "berry",    name: "Berry Pop",      swatch: "linear-gradient(135deg, #f472b6, #8b5cf6)" }
 ];
 
-/**
- * Live Physical & Nature Environments (visionOS Passthrough Backdrops)
- * IDs map directly to `html[data-env="..."]` in css/style.css.
- */
 export const SPATIAL_ENVIRONMENTS = [
     {
         id: "living-room",
@@ -83,18 +79,12 @@ export const SPATIAL_ENVIRONMENTS = [
     }
 ];
 
-/**
- * Spatial Glass Frost Intensity Presets (`html[data-glass="..."]`)
- */
 export const GLASS_CLARITY_LEVELS = [
     { id: "clear",    label: "Crystal Clear", desc: "Light blur, strong room passthrough" },
     { id: "balanced", label: "Spatial Glass", desc: "Authentic visionOS frosted depth" },
     { id: "frosted",  label: "Deep Frost",    desc: "Extra blur for maximum contrast" }
 ];
 
-/**
- * Playful non-AI quips shown when users tap the live animated Luma mascot logo.
- */
 export const LUMA_QUIPS = [
     "Boop! Ready for a great day ✨",
     "One calm step at a time 🫧",
@@ -291,10 +281,6 @@ export const DAILY_HERO_THEMES = [
     }
 ];
 
-/**
- * Automatically selects 1 of the 10 hero designs per calendar day (cycles 1 → 10).
- * Pass a numeric overrideIndex (0–9) to preview another design manually.
- */
 export function getDailyHeroTheme(overrideIndex = null, baseDate = new Date()) {
     const total = DAILY_HERO_THEMES.length;
     if (typeof overrideIndex === "number" && overrideIndex >= 0 && overrideIndex < total) {
@@ -341,9 +327,6 @@ export const HOUSEHOLD_ROLES = [
     { id: "child",     label: "Child / Teen", desc: "Access own schedule, schoolwork, habits, chores, and allowance." }
 ];
 
-/**
- * Life Stages & Multi-Role Matrix (Zero-AI Rule Map)
- */
 export const LIFE_STAGES = {
     newborn_baby: {
         id: "newborn_baby",
@@ -569,6 +552,14 @@ export const MEAL_CATALOG = [
         dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Soft / Pureed"]
     },
     {
+        name: "Blueberry pancakes with Greek yogurt",
+        category: "breakfast",
+        calories: 420,
+        nutrients: { iron: 1, calcium: 2, folate: 1, fiber: 2, protein: 2, carbs: 3 },
+        allergens: ["Gluten / Wheat", "Dairy", "Eggs"],
+        dietTags: ["Vegetarian", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
         name: "Steamed rice, grilled chicken & broccoli",
         category: "lunch",
         calories: 520,
@@ -615,6 +606,14 @@ export const MEAL_CATALOG = [
         nutrients: { iron: 3, calcium: 1, folate: 3, fiber: 3, protein: 2, carbs: 2 },
         allergens: [],
         dietTags: ["Vegetarian", "Vegan", "Gluten-Free", "Dairy-Free", "Nut-Free", "Low-Sodium", "Soft / Pureed", "Pregnancy-Safe"]
+    },
+    {
+        name: "Turkey, avocado & spinach whole-grain wrap",
+        category: "lunch",
+        calories: 460,
+        nutrients: { iron: 2, calcium: 1, folate: 3, fiber: 3, protein: 3, carbs: 2 },
+        allergens: ["Gluten / Wheat"],
+        dietTags: ["Dairy-Free", "Nut-Free", "High-Protein", "Pregnancy-Safe"]
     },
     {
         name: "Apple slices with almond butter",
@@ -665,6 +664,14 @@ export const MEAL_CATALOG = [
         dietTags: ["Vegetarian", "Vegan", "Dairy-Free", "Nut-Free", "Pregnancy-Safe"]
     },
     {
+        name: "Cheese cubes, grapes & whole-grain crackers",
+        category: "snack",
+        calories: 220,
+        nutrients: { iron: 0, calcium: 3, folate: 1, fiber: 1, protein: 2, carbs: 2 },
+        allergens: ["Dairy", "Gluten / Wheat"],
+        dietTags: ["Vegetarian", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
         name: "Baked salmon, roasted sweet potato & asparagus",
         category: "dinner",
         calories: 580,
@@ -711,6 +718,22 @@ export const MEAL_CATALOG = [
         nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 3, protein: 2, carbs: 3 },
         allergens: ["Gluten / Wheat", "Dairy"],
         dietTags: ["Vegetarian", "Nut-Free", "Pregnancy-Safe"]
+    },
+    {
+        name: "Garlic beef & broccoli stir-fry over jasmine rice",
+        category: "dinner",
+        calories: 590,
+        nutrients: { iron: 3, calcium: 1, folate: 2, fiber: 2, protein: 3, carbs: 3 },
+        allergens: ["Soy"],
+        dietTags: ["Dairy-Free", "Nut-Free", "High-Protein", "Pregnancy-Safe"]
+    },
+    {
+        name: "Soft chicken & black bean tacos with avocado",
+        category: "dinner",
+        calories: 540,
+        nutrients: { iron: 2, calcium: 2, folate: 3, fiber: 3, protein: 3, carbs: 3 },
+        allergens: ["Dairy"],
+        dietTags: ["Nut-Free", "High-Protein", "Pregnancy-Safe"]
     }
 ];
 
@@ -749,6 +772,311 @@ export const STARTER_RECIPES = [
         instructions: "Sauté onion and carrots in olive oil for 5 minutes. Add turmeric, sweet potatoes, lentils, and broth. Bring to a boil, then simmer covered for 22 minutes until tender. Blend partially for a silky texture."
     }
 ];
+
+// --- 4B. ZERO-AI SMART NUTRITION ESTIMATOR (100+ FOODS & INGREDIENTS) ---
+
+export const FOOD_NUTRITION_INDEX = [
+    // Multi-word combos first so they match before shorter root words
+    { kw: "peanut butter",   cal: 190, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 2, carbs: 1 },
+    { kw: "almond butter",   cal: 190, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 1 },
+    { kw: "sweet potato",    cal: 160, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 0, carbs: 2 },
+    { kw: "greek yogurt",    cal: 150, iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 3, carbs: 1 },
+    { kw: "cottage cheese",  cal: 160, iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 3, carbs: 1 },
+    { kw: "soy milk",        cal: 110, iron: 1, calcium: 3, folate: 1, fiber: 1, protein: 2, carbs: 1 },
+    { kw: "almond milk",     cal: 60,  iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 0, carbs: 0 },
+    { kw: "oat milk",        cal: 110, iron: 0, calcium: 3, folate: 0, fiber: 1, protein: 1, carbs: 2 },
+    { kw: "brown rice",      cal: 215, iron: 1, calcium: 0, folate: 1, fiber: 2, protein: 1, carbs: 3 },
+    { kw: "fried rice",      cal: 340, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "bok choy",        cal: 30,  iron: 1, calcium: 2, folate: 2, fiber: 1, protein: 0, carbs: 0 },
+    { kw: "black bean",      cal: 160, iron: 2, calcium: 1, folate: 2, fiber: 3, protein: 2, carbs: 2 },
+    { kw: "white bean",      cal: 160, iron: 2, calcium: 1, folate: 2, fiber: 3, protein: 2, carbs: 2 },
+    { kw: "kidney bean",     cal: 160, iron: 2, calcium: 1, folate: 2, fiber: 3, protein: 2, carbs: 2 },
+    { kw: "green bean",      cal: 45,  iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "bell pepper",     cal: 35,  iron: 0, calcium: 0, folate: 1, fiber: 1, protein: 0, carbs: 1 },
+    { kw: "chia seed",       cal: 120, iron: 1, calcium: 2, folate: 0, fiber: 3, protein: 1, carbs: 1 },
+    { kw: "ice cream",       cal: 260, iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 1, carbs: 3 },
+    { kw: "french toast",    cal: 340, iron: 1, calcium: 2, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "miso soup",       cal: 90,  iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 1 },
+    { kw: "stir fry",        cal: 280, iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 2, carbs: 2 },
+    { kw: "stir-fry",        cal: 280, iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 2, carbs: 2 },
+    { kw: "mac and cheese",  cal: 460, iron: 1, calcium: 3, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "grilled cheese",  cal: 380, iron: 1, calcium: 3, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "chicken nugget",  cal: 320, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 2, carbs: 2 },
+
+    // Proteins (Meat, Poultry, Seafood, Eggs, Plant)
+    { kw: "salmon",          cal: 280, iron: 1, calcium: 1, folate: 1, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "tuna",            cal: 210, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "shrimp",          cal: 170, iron: 1, calcium: 1, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "prawn",           cal: 170, iron: 1, calcium: 1, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "fish",            cal: 220, iron: 1, calcium: 1, folate: 1, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "sushi",           cal: 380, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "chicken",         cal: 240, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "turkey",          cal: 220, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "beef",            cal: 290, iron: 3, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "steak",           cal: 320, iron: 3, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "pork",            cal: 270, iron: 2, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "bacon",           cal: 180, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 2, carbs: 0 },
+    { kw: "ham",             cal: 180, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 2, carbs: 0 },
+    { kw: "sausage",         cal: 250, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 2, carbs: 0 },
+    { kw: "lamb",            cal: 290, iron: 3, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "egg",             cal: 145, iron: 1, calcium: 1, folate: 1, fiber: 0, protein: 2, carbs: 0 },
+    { kw: "omelet",          cal: 260, iron: 2, calcium: 1, folate: 1, fiber: 0, protein: 3, carbs: 0 },
+    { kw: "tofu",            cal: 160, iron: 2, calcium: 2, folate: 1, fiber: 1, protein: 2, carbs: 0 },
+    { kw: "edamame",         cal: 150, iron: 2, calcium: 1, folate: 3, fiber: 2, protein: 2, carbs: 1 },
+    { kw: "lentil",          cal: 180, iron: 3, calcium: 1, folate: 3, fiber: 3, protein: 2, carbs: 2 },
+    { kw: "chickpea",        cal: 180, iron: 2, calcium: 1, folate: 3, fiber: 3, protein: 2, carbs: 2 },
+    { kw: "hummus",          cal: 140, iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 1, carbs: 1 },
+    { kw: "bean",            cal: 160, iron: 2, calcium: 1, folate: 2, fiber: 3, protein: 2, carbs: 2 },
+
+    // Dairy & Calcium-Rich
+    { kw: "milk",            cal: 120, iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 1, carbs: 1 },
+    { kw: "yogurt",          cal: 140, iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 2, carbs: 1 },
+    { kw: "cheese",          cal: 140, iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 2, carbs: 0 },
+    { kw: "feta",            cal: 110, iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 1, carbs: 0 },
+    { kw: "parmesan",        cal: 90,  iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 1, carbs: 0 },
+    { kw: "latte",           cal: 140, iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 1, carbs: 1 },
+
+    // Grains, Carbs & Main Dishes
+    { kw: "oatmeal",         cal: 210, iron: 1, calcium: 1, folate: 1, fiber: 3, protein: 1, carbs: 3 },
+    { kw: "oat",             cal: 170, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 1, carbs: 2 },
+    { kw: "quinoa",          cal: 220, iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 2, carbs: 2 },
+    { kw: "rice",            cal: 210, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "porridge",        cal: 220, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "congee",          cal: 220, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "pasta",           cal: 260, iron: 1, calcium: 0, folate: 2, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "spaghetti",       cal: 310, iron: 1, calcium: 0, folate: 2, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "noodle",          cal: 270, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "ramen",           cal: 420, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "pho",             cal: 420, iron: 2, calcium: 1, folate: 1, fiber: 1, protein: 3, carbs: 3 },
+    { kw: "udon",            cal: 360, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "bread",           cal: 160, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 2 },
+    { kw: "toast",           cal: 150, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 2 },
+    { kw: "bagel",           cal: 260, iron: 1, calcium: 0, folate: 2, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "croissant",       cal: 280, iron: 1, calcium: 0, folate: 1, fiber: 0, protein: 1, carbs: 2 },
+    { kw: "pancake",         cal: 290, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "waffle",          cal: 290, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+    { kw: "cereal",          cal: 200, iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 1, carbs: 3 },
+    { kw: "granola",         cal: 220, iron: 1, calcium: 0, folate: 1, fiber: 2, protein: 1, carbs: 2 },
+    { kw: "tortilla",        cal: 150, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 2 },
+    { kw: "taco",            cal: 340, iron: 2, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 2 },
+    { kw: "burrito",         cal: 520, iron: 2, calcium: 2, folate: 2, fiber: 3, protein: 3, carbs: 3 },
+    { kw: "sandwich",        cal: 360, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 3 },
+    { kw: "wrap",            cal: 320, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 2 },
+    { kw: "burger",          cal: 520, iron: 2, calcium: 1, folate: 1, fiber: 1, protein: 3, carbs: 3 },
+    { kw: "pizza",           cal: 480, iron: 1, calcium: 2, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "dumpling",        cal: 320, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 2, carbs: 3 },
+    { kw: "curry",           cal: 380, iron: 2, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 2 },
+    { kw: "chili",           cal: 360, iron: 3, calcium: 1, folate: 2, fiber: 3, protein: 3, carbs: 2 },
+    { kw: "soup",            cal: 190, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 1 },
+    { kw: "potato",          cal: 160, iron: 1, calcium: 0, folate: 1, fiber: 2, protein: 0, carbs: 2 },
+    { kw: "cracker",         cal: 130, iron: 0, calcium: 0, folate: 1, fiber: 1, protein: 0, carbs: 2 },
+    { kw: "muffin",          cal: 260, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 3 },
+
+    // Vegetables & Greens
+    { kw: "spinach",         cal: 30,  iron: 3, calcium: 2, folate: 3, fiber: 2, protein: 1, carbs: 0 },
+    { kw: "kale",            cal: 35,  iron: 2, calcium: 2, folate: 2, fiber: 2, protein: 1, carbs: 0 },
+    { kw: "broccoli",        cal: 50,  iron: 1, calcium: 1, folate: 3, fiber: 2, protein: 1, carbs: 1 },
+    { kw: "asparagus",       cal: 40,  iron: 1, calcium: 0, folate: 3, fiber: 2, protein: 1, carbs: 0 },
+    { kw: "avocado",         cal: 180, iron: 1, calcium: 0, folate: 3, fiber: 3, protein: 1, carbs: 1 },
+    { kw: "salad",           cal: 120, iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "lettuce",         cal: 20,  iron: 0, calcium: 0, folate: 2, fiber: 1, protein: 0, carbs: 0 },
+    { kw: "carrot",          cal: 45,  iron: 0, calcium: 1, folate: 1, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "tomato",          cal: 35,  iron: 0, calcium: 0, folate: 1, fiber: 1, protein: 0, carbs: 1 },
+    { kw: "cucumber",        cal: 25,  iron: 0, calcium: 0, folate: 1, fiber: 1, protein: 0, carbs: 0 },
+    { kw: "mushroom",        cal: 35,  iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 1, carbs: 0 },
+    { kw: "corn",            cal: 110, iron: 0, calcium: 0, folate: 1, fiber: 2, protein: 1, carbs: 2 },
+    { kw: "pea",             cal: 80,  iron: 1, calcium: 0, folate: 2, fiber: 2, protein: 1, carbs: 1 },
+    { kw: "veggie",          cal: 70,  iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "vegetable",       cal: 70,  iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 0, carbs: 1 },
+
+    // Fruits, Nuts, Seeds & Extras
+    { kw: "banana",          cal: 105, iron: 0, calcium: 0, folate: 1, fiber: 2, protein: 0, carbs: 2 },
+    { kw: "apple",           cal: 95,  iron: 0, calcium: 0, folate: 0, fiber: 2, protein: 0, carbs: 2 },
+    { kw: "orange",          cal: 70,  iron: 0, calcium: 1, folate: 2, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "strawberr",       cal: 55,  iron: 0, calcium: 0, folate: 2, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "blueberr",        cal: 65,  iron: 0, calcium: 0, folate: 1, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "berr",            cal: 65,  iron: 0, calcium: 0, folate: 1, fiber: 2, protein: 0, carbs: 1 },
+    { kw: "grape",           cal: 75,  iron: 0, calcium: 0, folate: 0, fiber: 1, protein: 0, carbs: 2 },
+    { kw: "mango",           cal: 100, iron: 0, calcium: 0, folate: 2, fiber: 2, protein: 0, carbs: 2 },
+    { kw: "peach",           cal: 65,  iron: 0, calcium: 0, folate: 0, fiber: 1, protein: 0, carbs: 1 },
+    { kw: "pear",            cal: 100, iron: 0, calcium: 0, folate: 0, fiber: 3, protein: 0, carbs: 2 },
+    { kw: "fruit",           cal: 90,  iron: 0, calcium: 0, folate: 1, fiber: 2, protein: 0, carbs: 2 },
+    { kw: "almond",          cal: 170, iron: 1, calcium: 2, folate: 1, fiber: 2, protein: 2, carbs: 1 },
+    { kw: "walnut",          cal: 185, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 1, carbs: 1 },
+    { kw: "nut",             cal: 175, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 1 },
+    { kw: "chia",            cal: 100, iron: 1, calcium: 2, folate: 0, fiber: 3, protein: 1, carbs: 1 },
+    { kw: "smoothie",        cal: 240, iron: 1, calcium: 2, folate: 2, fiber: 2, protein: 2, carbs: 2 },
+    { kw: "honey",           cal: 60,  iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 1 },
+    { kw: "chocolate",       cal: 180, iron: 1, calcium: 1, folate: 0, fiber: 1, protein: 1, carbs: 2 },
+    { kw: "cookie",          cal: 190, iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 2 },
+    { kw: "cake",            cal: 280, iron: 0, calcium: 1, folate: 0, fiber: 0, protein: 1, carbs: 3 },
+    { kw: "chip",            cal: 180, iron: 0, calcium: 0, folate: 0, fiber: 1, protein: 0, carbs: 2 },
+    { kw: "popcorn",         cal: 120, iron: 0, calcium: 0, folate: 0, fiber: 2, protein: 1, carbs: 2 }
+];
+
+const SLOT_BASELINE_ESTIMATES = {
+    breakfast: { calories: 340, nutrients: { iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 2 } },
+    lunch:     { calories: 470, nutrients: { iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 2, carbs: 2 } },
+    dinner:    { calories: 520, nutrients: { iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 3, carbs: 2 } },
+    snack:     { calories: 180, nutrients: { iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 1 } }
+};
+
+export function normalizeMealSlotKey(slot = "") {
+    const s = String(slot || "").toLowerCase();
+    if (s.includes("break")) return "breakfast";
+    if (s.includes("lunch")) return "lunch";
+    if (s.includes("dinner")) return "dinner";
+    if (s.includes("snack")) return "snack";
+    return "lunch";
+}
+
+/**
+ * Deterministic Zero-AI nutrition estimator.
+ * Parses any meal name or ingredient text and computes calories + 6 nutrient scores.
+ */
+export function estimateMealNutrition(text = "", slotHint = "lunch") {
+    const clean = String(text || "").trim();
+    const slotKey = normalizeMealSlotKey(slotHint);
+    const baseline = SLOT_BASELINE_ESTIMATES[slotKey] || SLOT_BASELINE_ESTIMATES.lunch;
+
+    if (!clean) {
+        return {
+            calories: 0,
+            nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 },
+            matchedKeywords: [],
+            source: "empty"
+        };
+    }
+
+    // 1. Exact match in curated MEAL_CATALOG
+    const lower = clean.toLowerCase();
+    const catalogHit = MEAL_CATALOG.find((m) => m.name.toLowerCase() === lower);
+    if (catalogHit) {
+        return {
+            calories: Number(catalogHit.calories) || baseline.calories,
+            nutrients: { ...catalogHit.nutrients },
+            matchedKeywords: [catalogHit.name],
+            source: "catalog"
+        };
+    }
+
+    // 2. Scan ingredients/foods (longest keywords first, masking matched ranges to prevent double-counting)
+    let masked = lower;
+    let totalCal = 0;
+    const sums = { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 };
+    const matchedKeywords = [];
+
+    for (const entry of FOOD_NUTRITION_INDEX) {
+        if (masked.includes(entry.kw)) {
+            matchedKeywords.push(entry.kw);
+            totalCal += entry.cal;
+            sums.iron += entry.iron;
+            sums.calcium += entry.calcium;
+            sums.folate += entry.folate;
+            sums.fiber += entry.fiber;
+            sums.protein += entry.protein;
+            sums.carbs += entry.carbs;
+            masked = masked.split(entry.kw).join(" ");
+        }
+    }
+
+    if (matchedKeywords.length === 0) {
+        return {
+            calories: baseline.calories,
+            nutrients: { ...baseline.nutrients },
+            matchedKeywords: [],
+            source: "slot-default"
+        };
+    }
+
+    // Keep calories realistic for a single meal/snack while reflecting ingredient richness
+    const minCal = slotKey === "snack" ? 90 : 180;
+    const maxCal = slotKey === "snack" ? 420 : 880;
+    const finalCalories = Math.round(Math.min(maxCal, Math.max(minCal, totalCal)) / 10) * 10;
+
+    return {
+        calories: finalCalories,
+        nutrients: {
+            iron:    Math.min(4, sums.iron),
+            calcium: Math.min(4, sums.calcium),
+            folate:  Math.min(4, sums.folate),
+            fiber:   Math.min(4, sums.fiber),
+            protein: Math.min(4, sums.protein),
+            carbs:   Math.min(4, sums.carbs)
+        },
+        matchedKeywords,
+        source: "estimated"
+    };
+}
+
+/**
+ * Unified nutrition lookup used identically by BOTH Meal Planner and Health Hub.
+ * Priority: 1) Saved customNutrients -> 2) MEAL_CATALOG -> 3) Saved Recipes -> 4) Smart Auto-Estimator
+ */
+export function resolveMealNutrition(mealName, { customNutrients = {}, recipes = [], slot = "lunch" } = {}) {
+    const clean = String(mealName || "").trim();
+    if (!clean) {
+        return {
+            calories: 0,
+            nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 },
+            source: "empty"
+        };
+    }
+
+    // 1. Saved custom nutrition override on this meal plan
+    const savedCustom = customNutrients?.[clean];
+    if (savedCustom && typeof savedCustom === "object") {
+        const nObj = savedCustom.nutrients || savedCustom;
+        const estFallback = estimateMealNutrition(clean, slot);
+        return {
+            calories: Number(savedCustom.calories) > 0 ? Number(savedCustom.calories) : estFallback.calories,
+            nutrients: {
+                iron:    Number(nObj.iron) || 0,
+                calcium: Number(nObj.calcium) || 0,
+                folate:  Number(nObj.folate) || 0,
+                fiber:   Number(nObj.fiber) || 0,
+                protein: Number(nObj.protein) || 0,
+                carbs:   Number(nObj.carbs) || 0
+            },
+            source: "custom"
+        };
+    }
+
+    // 2. Built-in curated catalog
+    const lower = clean.toLowerCase();
+    const catalogHit = MEAL_CATALOG.find((m) => m.name.toLowerCase() === lower);
+    if (catalogHit) {
+        return {
+            calories: Number(catalogHit.calories) || 0,
+            nutrients: { ...catalogHit.nutrients },
+            source: "catalog"
+        };
+    }
+
+    // 3. Saved family recipe (combines title + ingredients for auto-estimate if nutrient scores weren't saved)
+    const recipeHit = (recipes || []).find((r) => String(r.title || "").trim().toLowerCase() === lower);
+    if (recipeHit) {
+        const est = estimateMealNutrition(`${recipeHit.title} ${recipeHit.ingredients || ""}`, recipeHit.mealType || slot);
+        return {
+            calories: Number(recipeHit.calories) > 0 ? Number(recipeHit.calories) : est.calories,
+            nutrients: recipeHit.nutrients ? { ...est.nutrients, ...recipeHit.nutrients } : est.nutrients,
+            source: "recipe"
+        };
+    }
+
+    // 4. Smart deterministic auto-estimator
+    return estimateMealNutrition(clean, slot);
+}
+
+export function getNutrientHighlightTags(nutrients = {}) {
+    const tags = [];
+    if ((Number(nutrients.protein) || 0) >= 3) tags.push({ label: "High Protein", cls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" });
+    if ((Number(nutrients.iron) || 0) >= 2)    tags.push({ label: "Iron+",        cls: "bg-rose-500/15 text-rose-600 dark:text-rose-300" });
+    if ((Number(nutrients.calcium) || 0) >= 2) tags.push({ label: "Calcium+",     cls: "bg-sky-500/15 text-sky-600 dark:text-sky-300" });
+    if ((Number(nutrients.folate) || 0) >= 2)  tags.push({ label: "Folate+",      cls: "bg-violet-500/15 text-violet-600 dark:text-violet-300" });
+    if ((Number(nutrients.fiber) || 0) >= 3)   tags.push({ label: "High Fiber",   cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" });
+    return tags.slice(0, 3);
+}
 
 // --- 5. CALM SPACE (INCLUSIVE FOR ALL AGES + OPTIONAL PRENATAL BONDING) ---
 
@@ -1170,6 +1498,18 @@ export function getRecommendedModulesForStages(stageIds = []) {
         }
     });
     return Array.from(set);
+}
+
+/**
+ * Checks if any of the given tracker IDs are enabled on a profile.
+ * If a profile hasn't customized `enabledModules` yet (empty/missing), returns `fallbackWhenEmpty` (default: true).
+ */
+export function hasEnabledTracker(profile, trackerIds = [], { fallbackWhenEmpty = true } = {}) {
+    if (!profile) return fallbackWhenEmpty;
+    const mods = Array.isArray(profile.enabledModules) ? profile.enabledModules : [];
+    if (mods.length === 0) return fallbackWhenEmpty;
+    const list = Array.isArray(trackerIds) ? trackerIds : [trackerIds];
+    return list.some((id) => mods.includes(id));
 }
 
 export function calculateAgeInfo(dobStr) {

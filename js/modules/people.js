@@ -1,6 +1,6 @@
 // ============================================================================
-// NestKnot — People & Household Profiles Module (Live Chibi SVG Avatars)
-// Unified avatars.js • Kawaii Icons • Cute Yes/No Delete • Full Profile & Meds Editor
+// NestKnot — People & Household Profiles Module (Original 16 Chibi Characters)
+// Restored 16 Chibi/Kawaii Cast • Kawaii UI Icons • Cute Yes/No Delete • Meds
 // ============================================================================
 
 import {
@@ -42,8 +42,8 @@ import {
 } from "../ui-core.js";
 
 import {
-    CHIBI_AVATARS,
-    normalizeAvatarId,
+    ANIMATED_AVATARS,
+    resolveAvatarId,
     getAvatarMeta,
     renderAnimatedAvatar,
     renderKawaiiIcon
@@ -77,7 +77,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                             <div class="flex -space-x-2.5">
                                 ${(profiles.length > 0
                                     ? profiles.slice(0, 4)
-                                    : [{ avatar: "chibi-bear", name: "Honey Bear" }, { avatar: "chibi-bunny", name: "Mochi Bunny" }]
+                                    : [{ avatar: "chibi-dad", name: "Dad (Cozy)" }, { avatar: "chibi-mom", name: "Mom (Sweet)" }]
                                 ).map((p) =>
                                     renderAnimatedAvatar(p.avatar, {
                                         size: "md",
@@ -91,7 +91,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                                     ${renderKawaiiIcon("people", { size: "md" })}
                                     <span>People &amp; Profiles</span>
                                 </h1>
-                                <p class="text-xs sm:text-sm muted-text">Manage animated Chibi family avatars, life stages, allergies, medications, and personal trackers.</p>
+                                <p class="text-xs sm:text-sm muted-text">Manage animated Chibi family avatars, life stages, allergies, medications, and active trackers.</p>
                             </div>
                         </div>
                     </div>
@@ -112,7 +112,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
             <!-- 2. QUICK HOUSEHOLD SNAPSHOT ORBS -->
             <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 1;">
-                    ${renderAnimatedAvatar(profiles[0]?.avatar || "chibi-bear", { size: "md", photoUrl: profiles[0]?.photoUrl || "", name: "Household" })}
+                    ${renderAnimatedAvatar(profiles[0]?.avatar || "chibi-dad", { size: "md", photoUrl: profiles[0]?.photoUrl || "", name: "Household" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Profiles</p>
                         <p class="font-display text-xl font-extrabold">${profiles.length}</p>
@@ -121,7 +121,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                 </div>
 
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 2;">
-                    ${renderAnimatedAvatar("chibi-cloud", { size: "md", name: "Active Focus" })}
+                    ${renderAnimatedAvatar("chibi-star", { size: "md", name: "Active Focus" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Active View</p>
                         <p class="font-display text-base sm:text-lg font-extrabold truncate">${escapeHtml(getActiveProfileLabel())}</p>
@@ -130,7 +130,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                 </div>
 
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 3;">
-                    ${renderAnimatedAvatar("chibi-frog", { size: "md", name: "Allergy Guards" })}
+                    ${renderAnimatedAvatar("chibi-chef", { size: "md", name: "Allergy Guards" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Allergy Guards</p>
                         <p class="font-display text-xl font-extrabold">${totalAllergies}</p>
@@ -139,11 +139,11 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                 </div>
 
                 <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 4;">
-                    ${renderAnimatedAvatar("chibi-owl", { size: "md", name: "Active Trackers" })}
+                    ${renderAnimatedAvatar("chibi-blossom", { size: "md", name: "Active Trackers" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Life Trackers</p>
                         <p class="font-display text-xl font-extrabold">${totalTrackers}</p>
-                        <p class="text-[11px] muted-text truncate">Across all stages</p>
+                        <p class="text-[11px] muted-text truncate">Customizes Health &amp; School</p>
                     </div>
                 </div>
             </section>
@@ -174,10 +174,10 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
             ${filtered.length === 0 ? `
                 <section class="surface-card rounded-[30px] p-10 text-center space-y-3 ${boxAnimClass}" style="--stagger-i: 6;">
                     <div class="flex justify-center">
-                        ${renderAnimatedAvatar("chibi-bunny", { size: "xl", name: "Add a Profile" })}
+                        ${renderAnimatedAvatar("chibi-mom", { size: "xl", name: "Add a Profile" })}
                     </div>
                     <h2 class="font-display text-lg font-bold">${profiles.length === 0 ? "Create your first animated profile" : "No profiles match this filter"}</h2>
-                    <p class="text-sm muted-text max-w-md mx-auto">Add family members, kids, babies, parents, roommates, or pets with animated Chibi avatars and custom life-stage trackers.</p>
+                    <p class="text-sm muted-text max-w-md mx-auto">Add family members, kids, babies, parents, roommates, or pets with animated Chibi characters and custom life-stage trackers.</p>
                     <button type="button" id="people-empty-add-btn" class="btn-primary px-6 py-2.5 rounded-full text-sm">+ Add Profile</button>
                 </section>
             ` : `
@@ -205,7 +205,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
     const modules = Array.isArray(profile.enabledModules) ? profile.enabledModules : [];
     const isFocused = state.activeProfileId === profile.id;
     const accentColor = profile.color || "#8b5cf6";
-    const avatarMeta = getAvatarMeta(profile.avatar, profile.name);
+    const avatarMeta = getAvatarMeta(profile.avatar);
 
     const pregnancyInfo = stages.includes("pregnant") && profile.pregnancyStartDate
         ? getPregnancyWeekInfo(profile.pregnancyStartDate)
@@ -242,7 +242,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                                 ${isFocused ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">Active</span>` : ""}
                             </div>
                             <p class="text-xs font-semibold muted-text truncate">
-                                ${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.label)}
+                                ${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.name)}
                             </p>
                             <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
                                 ${ageInfo.label ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full subtle-card">${escapeHtml(ageInfo.label)}</span>` : ""}
@@ -346,12 +346,13 @@ function renderProfileCard(profile, staggerIdx, animClass) {
 }
 
 // ============================================================================
-// ADD / EDIT PROFILE MODAL WITH CHIBI AVATAR GALLERY & MEDICATIONS EDITOR
+// ADD / EDIT PROFILE MODAL WITH ORIGINAL 16 CHIBI GALLERY & MEDICATIONS EDITOR
 // ============================================================================
 
 export function openProfileModal(existingProfile = null) {
     const isEdit = Boolean(existingProfile);
-    let selectedAvatarId = normalizeAvatarId(existingProfile?.avatar, existingProfile?.name || "");
+    let selectedAvatarId = resolveAvatarId(existingProfile?.avatar);
+    let userPickedAvatar = isEdit;
     let selectedColor = existingProfile?.color || PROFILE_COLORS[0];
     let selectedStages = new Set(existingProfile?.lifeStages || (isEdit ? [] : ["adult"]));
     let selectedAllergies = new Set(existingProfile?.allergies || []);
@@ -376,7 +377,7 @@ export function openProfileModal(existingProfile = null) {
     openModal(isEdit ? `Edit Profile — ${existingProfile.name}` : "Create Animated Profile", `
         <form id="profile-editor-form" class="space-y-5">
 
-            <!-- 1. LIVE CHIBI AVATAR PREVIEW & CHARACTER GALLERY -->
+            <!-- 1. LIVE CHIBI / KAWAII AVATAR PREVIEW & ORIGINAL 16-CHARACTER GALLERY -->
             <div class="subtle-card p-4 space-y-4">
                 <div class="flex flex-col sm:flex-row items-center gap-4">
                     <div id="prof-live-avatar-preview" class="flex-shrink-0">
@@ -387,8 +388,8 @@ export function openProfileModal(existingProfile = null) {
                         })}
                     </div>
                     <div class="flex-1 w-full space-y-2 text-center sm:text-left">
-                        <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Choose Cute Chibi Character</p>
-                        <p id="prof-selected-avatar-name" class="font-display font-bold text-sm">${escapeHtml(getAvatarMeta(selectedAvatarId).label)}</p>
+                        <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Choose Chibi / Kawaii Character</p>
+                        <p id="prof-selected-avatar-name" class="font-display font-bold text-sm">${escapeHtml(getAvatarMeta(selectedAvatarId).name)}</p>
                         <input
                             type="url"
                             name="photoUrl"
@@ -400,17 +401,17 @@ export function openProfileModal(existingProfile = null) {
                     </div>
                 </div>
 
-                <!-- 12 Live Animated Chibi SVG Characters -->
-                <div id="prof-avatar-gallery" class="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-52 overflow-y-auto custom-scroll p-1">
-                    ${CHIBI_AVATARS.map((av) => `
+                <!-- Original 16 Live Animated Chibi / Kawaii Characters -->
+                <div id="prof-avatar-gallery" class="grid grid-cols-4 sm:grid-cols-8 gap-2 max-h-56 overflow-y-auto custom-scroll p-1">
+                    ${ANIMATED_AVATARS.map((av) => `
                         <button
                             type="button"
                             data-avatar-id="${escapeHtml(av.id)}"
                             class="avatar-choice-btn ${av.id === selectedAvatarId ? "selected" : ""}"
-                            title="${escapeHtml(av.label)}"
+                            title="${escapeHtml(av.name)}"
                         >
-                            ${renderAnimatedAvatar(av.id, { size: "md", name: av.label, interactive: false })}
-                            <span class="text-[10px] font-bold truncate w-full text-center">${escapeHtml(av.label.split(" ")[0])}</span>
+                            ${renderAnimatedAvatar(av.id, { size: "md", name: av.name, interactive: false })}
+                            <span class="text-[10px] font-bold truncate w-full text-center">${escapeHtml(av.name.split(" ")[0])}</span>
                         </button>
                     `).join("")}
                 </div>
@@ -531,12 +532,13 @@ export function openProfileModal(existingProfile = null) {
                 <div id="prof-meds-list" class="space-y-2"></div>
             </div>
 
-            <!-- 6. CUSTOM TRACKABLE MODULES -->
+            <!-- 6. CUSTOM TRACKABLE MODULES (ACTIVELY CUSTOMIZES HEALTH HUB & SCHOOL MONITOR) -->
             <details class="subtle-card p-3.5">
                 <summary class="text-xs font-extrabold uppercase tracking-wider cursor-pointer select-none flex items-center justify-between">
                     <span>Enabled Trackers (<span id="prof-mod-count">${selectedModules.size}</span> selected)</span>
                     <span class="muted-text text-[11px] font-semibold">Expand ▾</span>
                 </summary>
+                <p class="text-[11px] muted-text mt-2">Toggle which Health Hub tabs/cards (Daily Wellness, Nutrition &amp; Meds, Calm Space, Pregnancy, Weight &amp; Records) and School Monitor views appear for this person.</p>
                 <div id="prof-modules-groups" class="mt-3 space-y-3 max-h-56 overflow-y-auto custom-scroll pr-1">
                     ${Object.entries(modulesByGroup).map(([groupName, mods]) => `
                         <div>
@@ -569,6 +571,14 @@ export function openProfileModal(existingProfile = null) {
     `, {
         maxWidth: "max-w-2xl",
         onMount: (bodyEl) => {
+            const selectAvatarInUI = (avatarId) => {
+                selectedAvatarId = resolveAvatarId(avatarId);
+                bodyEl.querySelectorAll("[data-avatar-id]").forEach((b) => {
+                    b.classList.toggle("selected", b.dataset.avatarId === selectedAvatarId);
+                });
+                refreshPreview();
+            };
+
             const refreshPreview = () => {
                 const previewEl = bodyEl.querySelector("#prof-live-avatar-preview");
                 const nameLabel = bodyEl.querySelector("#prof-selected-avatar-name");
@@ -578,11 +588,11 @@ export function openProfileModal(existingProfile = null) {
                     previewEl.innerHTML = renderAnimatedAvatar(selectedAvatarId, {
                         size: "xl",
                         photoUrl: photoVal,
-                        name: meta.label
+                        name: meta.name
                     });
                 }
                 if (nameLabel) {
-                    nameLabel.textContent = photoVal ? "Custom Photo (Active)" : meta.label;
+                    nameLabel.textContent = photoVal ? "Custom Photo (Active)" : meta.name;
                 }
             };
 
@@ -637,14 +647,11 @@ export function openProfileModal(existingProfile = null) {
                 renderMedsRows();
             });
 
-            // Animated Avatar Gallery Click
+            // Animated Chibi Avatar Gallery Click
             bodyEl.querySelectorAll("[data-avatar-id]").forEach((btn) => {
                 btn.addEventListener("click", () => {
-                    selectedAvatarId = btn.dataset.avatarId;
-                    bodyEl.querySelectorAll("[data-avatar-id]").forEach((b) => {
-                        b.classList.toggle("selected", b.dataset.avatarId === selectedAvatarId);
-                    });
-                    refreshPreview();
+                    userPickedAvatar = true;
+                    selectAvatarInUI(btn.dataset.avatarId);
                 });
             });
 
@@ -665,9 +672,22 @@ export function openProfileModal(existingProfile = null) {
                 });
             });
 
-            // Relationship auto-suggests pet stage & cute pet character
+            // Relationship gently suggests a matching Chibi character (for new profiles) & pet stage
+            const relAvatarHints = {
+                me: "chibi-dad",
+                spouse: "chibi-mom",
+                child: "chibi-girl",
+                baby: "chibi-baby",
+                parent: "chibi-dad",
+                grandparent: "chibi-grandma",
+                pet: "chibi-puppy"
+            };
             bodyEl.querySelector("#prof-rel-select")?.addEventListener("change", (e) => {
-                if (e.target.value === "pet" && !selectedStages.has("pet")) {
+                const rel = e.target.value;
+                if (!userPickedAvatar && relAvatarHints[rel]) {
+                    selectAvatarInUI(relAvatarHints[rel]);
+                }
+                if (rel === "pet" && !selectedStages.has("pet")) {
                     selectedStages = new Set(["pet"]);
                     bodyEl.querySelectorAll("[data-stage-id]").forEach((b) => {
                         b.className = `px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${selectedStages.has(b.dataset.stageId) ? "btn-primary" : "btn-secondary"}`;

@@ -1,7 +1,8 @@
 // ============================================================================
 // NestKnot — Health, Wellness, Nutrition, Movement & Calm Space Module
 // Exports: renderHealth(container, navigate), cleanupHealthTimers()
-// Kawaii Icons • Edit Everything • Cute Yes/No Delete • Profile-Aware & Private
+// 2-Way Meal Planner Sync • Auto-Nutrition Diary • Active Enabled Trackers
+// Original Chibi Avatars • Kawaii Icons • Edit Everything • Cute Yes/No Delete
 // ============================================================================
 
 import {
@@ -24,7 +25,11 @@ import {
     CALM_AFFIRMATIONS,
     MEAL_CATALOG,
     getNutritionTargetsForProfile,
-    getPregnancyWeekInfo
+    getPregnancyWeekInfo,
+    estimateMealNutrition,
+    resolveMealNutrition,
+    getNutrientHighlightTags,
+    hasEnabledTracker
 } from "../data-catalog.js";
 
 import {
@@ -64,6 +69,9 @@ import {
 // --- Module UI State ---
 let activeHealthTab = "daily"; // 'daily' | 'nutrition' | 'calm' | 'records'
 let healthWeekDate = new Date();
+let selectedDayOverride = null; // null = auto (today in current week, monday in past/future weeks)
+let nutritionCountMode = "planned"; // 'planned' | 'eaten'
+let showAllTrackerTabs = false;
 let privateLogMode = false;
 let wellnessChartInstance = null;
 
@@ -98,6 +106,15 @@ let selectedMoveIntensity = 3;
 
 const DAYS_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const DAY_LABELS = { monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu", friday: "Fri", saturday: "Sat", sunday: "Sun" };
+const NUTRIENT_KEYS = ["iron", "calcium", "folate", "fiber", "protein", "carbs"];
+const MEAL_SLOTS_INFO = [
+    { key: "breakfast", label: "Breakfast", catalogCat: "breakfast" },
+    { key: "snackAM",   label: "AM Snack",  catalogCat: "snack" },
+    { key: "lunch",     label: "Lunch",     catalogCat: "lunch" },
+    { key: "snackPM",   label: "PM Snack",  catalogCat: "snack" },
+    { key: "dinner",    label: "Dinner",    catalogCat: "dinner" }
+];
+
 const MOOD_TO_SCORE = { "😣": 1, "😐": 2, "🙂": 3, "😊": 4, "🥰": 5 };
 const ENERGY_META = {
     1: { emoji: "😴", label: "Very Low", color: "text-rose-500" },
@@ -163,7 +180,7 @@ export function cleanupHealthTimers() {
 }
 
 // ============================================================================
-// FIRESTORE HEALTH LOG HELPERS
+// FIRESTORE HEALTH LOG & ACTIVE TRACKER HELPERS
 // ============================================================================
 
 function getActiveHealthDocMeta(profile, dateObj = healthWeekDate) {
@@ -194,34 +211,90 @@ async function saveHealthLogPatch(profile, patch, dateObj = healthWeekDate) {
 }
 
 function getSelectedDayKeyForWeek() {
+    if (selectedDayOverride && DAYS_ORDER.includes(selectedDayOverride)) {
+        return selectedDayOverride;
+    }
     const viewingWeekId = getWeekId(healthWeekDate);
     const currentWeekId = getWeekId(new Date());
     return viewingWeekId === currentWeekId ? getDayKey(new Date()) : "monday";
 }
 
-function computeNutritionForDay(profile, weekId, dayKey, healthLogData) {
+function getProfileHealthTrackerFlags(profile) {
+    const hasCustomList = Boolean(profile && Array.isArray(profile.enabledModules) && profile.enabledModules.length > 0);
+    if (!hasCustomList || showAllTrackerTabs) {
+        return {
+            hasCustomList,
+            daily: true,
+            nutrition: true,
+            meds: true,
+            calm: true,
+            records: true,
+            hiddenCount: 0
+        };
+    }
+
+    const daily = hasEnabledTracker(profile, ["health_wellness", "baby_sleep", "care_routines", "pregnancy_tracker"], { fallbackWhenEmpty: true });
+    const nutrition = hasEnabledTracker(profile, ["meal_planning", "toddler_meals", "baby_feeding", "medications", "health_wellness", "pregnancy_tracker", "pet_feeding"], { fallbackWhenEmpty: true });
+    const meds = hasEnabledTracker(profile, ["medications", "pet_meds", "pregnancy_tracker"], { fallbackWhenEmpty: true })
+        || (Array.isArray(profile.medications) && profile.medications.length > 0);
+    const calm = hasEnabledTracker(profile, ["calm_space", "health_fitness", "elder_mobility", "health_wellness", "pregnancy_tracker"], { fallbackWhenEmpty: true });
+    const records = hasEnabledTracker(profile, ["health_appointments", "health_records", "baby_milestones", "baby_vaccines", "pet_vet", "health_wellness", "pregnancy_tracker"], { fallbackWhenEmpty: true });
+
+    const enabledCount = [daily, nutrition, calm, records].filter(Boolean).length;
+    if (enabledCount === 0) {
+        return { hasCustomList, daily: true, nutrition: true, meds: true, calm: true, records: true, hiddenCount: 0 };
+    }
+    return {
+        hasCustomList,
+        daily,
+        nutrition,
+        meds,
+        calm,
+        records,
+        hiddenCount: 4 - enabledCount
+    };
+}
+
+/**
+ * Unified 2-way Nutrition Calculator combining:
+ * 1) Meal Planner slots (with zero-AI auto-estimation via resolveMealNutrition)
+ * 2) Food Diary entries (with saved or auto-estimated calories + 6 nutrients)
+ * 3) Daily Supplements
+ */
+function computeNutritionForDay(profile, weekId, dayKey, healthLogData, countMode = nutritionCountMode) {
     const targets = getNutritionTargetsForProfile(profile);
     const totals = { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0, calories: 0 };
 
     const plan = state.mealPlans[weekId] || {};
     const customNutrients = plan.customNutrients || {};
-    const mealSlots = ["breakfast", "lunch", "snackAM", "snackPM", "dinner"];
+    const dayCheckins = (healthLogData.mealCheckins || {})[dayKey] || {};
 
-    mealSlots.forEach((slot) => {
-        const mealName = plan[slot]?.[dayKey];
-        if (!mealName) return;
-        const catalogItem = MEAL_CATALOG.find((m) => m.name === mealName);
-        const recipeItem = state.recipes.find((r) => r.title === mealName);
-        const n = catalogItem?.nutrients || customNutrients[mealName] || null;
-        if (n) {
-            totals.iron += Number(n.iron) || 0;
-            totals.calcium += Number(n.calcium) || 0;
-            totals.folate += Number(n.folate) || 0;
-            totals.fiber += Number(n.fiber) || 0;
-            totals.protein += Number(n.protein) || 0;
-            totals.carbs += Number(n.carbs) || 0;
+    const plannedMeals = MEAL_SLOTS_INFO.map((slot) => {
+        const mealName = plan[slot.key]?.[dayKey] || "";
+        const eaten = Boolean(dayCheckins[slot.key]);
+        const info = mealName
+            ? resolveMealNutrition(mealName, {
+                customNutrients,
+                recipes: state.recipes,
+                slot: slot.catalogCat
+            })
+            : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
+
+        const shouldCount = Boolean(mealName) && (countMode === "planned" || eaten);
+        if (shouldCount) {
+            totals.calories += Number(info.calories) || 0;
+            NUTRIENT_KEYS.forEach((k) => {
+                totals[k] += Number(info.nutrients?.[k]) || 0;
+            });
         }
-        totals.calories += Number(catalogItem?.calories || recipeItem?.calories || 0);
+
+        return {
+            ...slot,
+            mealName,
+            eaten,
+            calories: Number(info.calories) || 0,
+            nutrients: info.nutrients
+        };
     });
 
     const diaryEntries = (healthLogData.foodDiary || [])
@@ -229,25 +302,23 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData) {
         .filter((f) => f.dayKey === dayKey);
 
     diaryEntries.forEach((entry) => {
-        totals.calories += Number(entry.calories) || 0;
-        if (entry.nutrients) {
-            totals.iron += Number(entry.nutrients.iron) || 0;
-            totals.calcium += Number(entry.nutrients.calcium) || 0;
-            totals.folate += Number(entry.nutrients.folate) || 0;
-            totals.fiber += Number(entry.nutrients.fiber) || 0;
-            totals.protein += Number(entry.nutrients.protein) || 0;
-            totals.carbs += Number(entry.nutrients.carbs) || 0;
-        }
+        const fallbackEst = estimateMealNutrition(entry.food || "", entry.mealType || "lunch");
+        const entryCal = Number(entry.calories) > 0 ? Number(entry.calories) : fallbackEst.calories;
+        const entryNut = entry.nutrients && typeof entry.nutrients === "object"
+            ? entry.nutrients
+            : fallbackEst.nutrients;
+
+        totals.calories += entryCal;
+        NUTRIENT_KEYS.forEach((k) => {
+            totals[k] += Number(entryNut[k]) || 0;
+        });
     });
 
     const supps = (healthLogData.dailySupplements || {})[dayKey] || [];
     supps.forEach((s) => {
-        totals.iron += Number(s.iron) || 0;
-        totals.calcium += Number(s.calcium) || 0;
-        totals.folate += Number(s.folate) || 0;
-        totals.fiber += Number(s.fiber) || 0;
-        totals.protein += Number(s.protein) || 0;
-        totals.carbs += Number(s.carbs) || 0;
+        NUTRIENT_KEYS.forEach((k) => {
+            totals[k] += Number(s[k]) || 0;
+        });
     });
 
     const evalStatus = (val, goal) => {
@@ -257,16 +328,15 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData) {
         return { status: "Low", pct, textClass: "text-rose-500", barClass: "bg-rose-500" };
     };
 
-    const statusMap = {
-        iron:    evalStatus(totals.iron, targets.iron),
-        calcium: evalStatus(totals.calcium, targets.calcium),
-        folate:  evalStatus(totals.folate, targets.folate),
-        fiber:   evalStatus(totals.fiber, targets.fiber),
-        protein: evalStatus(totals.protein, targets.protein),
-        carbs:   evalStatus(totals.carbs, targets.carbs)
-    };
+    const statusMap = {};
+    NUTRIENT_KEYS.forEach((k) => {
+        statusMap[k] = evalStatus(totals[k], targets[k]);
+    });
 
-    return { targets, totals, statusMap, diaryEntries, supps };
+    const plannedCount = plannedMeals.filter((m) => m.mealName).length;
+    const eatenCount = plannedMeals.filter((m) => m.mealName && m.eaten).length;
+
+    return { targets, totals, statusMap, plannedMeals, plannedCount, eatenCount, diaryEntries, supps };
 }
 
 // ============================================================================
@@ -286,6 +356,13 @@ export function renderHealth(container, navigate) {
     const { weekId, data: logData } = getActiveHealthDocMeta(profile, healthWeekDate);
     const dayKey = getSelectedDayKeyForWeek();
     const targets = getNutritionTargetsForProfile(profile);
+    const trackerFlags = getProfileHealthTrackerFlags(profile);
+
+    // Ensure activeHealthTab points to an enabled tab for this profile
+    const tabOrder = ["daily", "nutrition", "calm", "records"];
+    if (!trackerFlags[activeHealthTab]) {
+        activeHealthTab = tabOrder.find((t) => trackerFlags[t]) || "daily";
+    }
 
     const showPregnancyCard = Boolean(
         profile && (
@@ -318,7 +395,7 @@ export function renderHealth(container, navigate) {
                             ` : ""}
                         </h1>
                         <p class="text-xs muted-text mt-1">
-                            Tracking is optional, customizable, and informational only—never a replacement for professional medical advice.
+                            Connected to your Meal Planner &amp; Profile Trackers. Informational tracking only—not medical advice.
                         </p>
                     </div>
                 </div>
@@ -336,17 +413,17 @@ export function renderHealth(container, navigate) {
                 </div>
             </section>
 
-            <!-- OPTIONAL PREGNANCY CONTEXT BANNER (ONLY IF ENABLED ON PROFILE) -->
+            <!-- OPTIONAL PREGNANCY CONTEXT BANNER (CONTROLLED BY PROFILE ENABLED TRACKERS) -->
             ${showPregnancyCard ? `
                 <section class="surface-card rounded-2xl p-4 border-l-4 border-pink-400 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
                         ${renderProductIcon("baby", { size: "md" })}
                         <div class="min-w-0">
-                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-pink-500">Prenatal Milestone (Optional Module)</p>
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-pink-500">Prenatal Milestone (Enabled Tracker)</p>
                             <p class="font-display font-bold text-base mt-0.5">
                                 ${pregInfo
                                     ? `Week ${pregInfo.week} (Trimester ${pregInfo.trimester}) — size of a ${escapeHtml(pregInfo.size.fruit)}`
-                                    : "Set pregnancy start date in People → Trackers to view weekly milestones."
+                                    : "Set pregnancy start date in People → Edit Profile to view weekly milestones."
                                 }
                             </p>
                             ${pregInfo ? `<p class="text-xs muted-text mt-0.5">${escapeHtml(pregInfo.tip)}</p>` : ""}
@@ -356,24 +433,40 @@ export function renderHealth(container, navigate) {
                 </section>
             ` : ""}
 
-            <!-- SUBTAB NAVIGATION -->
-            <div class="subtab-bar">
-                <button type="button" data-health-tab="daily" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "daily" ? "active" : ""}">
-                    ${renderKawaiiIcon("hydration", { size: "xs", animate: false })}
-                    <span>Daily Wellness &amp; Trends</span>
-                </button>
-                <button type="button" data-health-tab="nutrition" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "nutrition" ? "active" : ""}">
-                    ${renderKawaiiIcon("meals", { size: "xs", animate: false })}
-                    <span>Nutrition, Diary &amp; Meds</span>
-                </button>
-                <button type="button" data-health-tab="calm" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "calm" ? "active" : ""}">
-                    ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
-                    <span>Movement &amp; Calm Space</span>
-                </button>
-                <button type="button" data-health-tab="records" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "records" ? "active" : ""}">
-                    ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
-                    <span>Weight, Visits &amp; Records</span>
-                </button>
+            <!-- SUBTAB NAVIGATION (CUSTOMIZED BY ENABLED TRACKERS) -->
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="subtab-bar">
+                    ${trackerFlags.daily ? `
+                        <button type="button" data-health-tab="daily" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "daily" ? "active" : ""}">
+                            ${renderKawaiiIcon("hydration", { size: "xs", animate: false })}
+                            <span>Daily Wellness &amp; Trends</span>
+                        </button>
+                    ` : ""}
+                    ${trackerFlags.nutrition ? `
+                        <button type="button" data-health-tab="nutrition" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "nutrition" ? "active" : ""}">
+                            ${renderKawaiiIcon("meals", { size: "xs", animate: false })}
+                            <span>Nutrition, Diary &amp; Meds</span>
+                        </button>
+                    ` : ""}
+                    ${trackerFlags.calm ? `
+                        <button type="button" data-health-tab="calm" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "calm" ? "active" : ""}">
+                            ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
+                            <span>Movement &amp; Calm Space</span>
+                        </button>
+                    ` : ""}
+                    ${trackerFlags.records ? `
+                        <button type="button" data-health-tab="records" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "records" ? "active" : ""}">
+                            ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
+                            <span>Weight, Visits &amp; Records</span>
+                        </button>
+                    ` : ""}
+                </div>
+
+                ${(trackerFlags.hiddenCount > 0 || showAllTrackerTabs) ? `
+                    <button type="button" id="health-toggle-all-tabs-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">
+                        ${showAllTrackerTabs ? "Apply Profile Trackers" : `Show All Tabs (+${trackerFlags.hiddenCount})`}
+                    </button>
+                ` : ""}
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -381,7 +474,7 @@ export function renderHealth(container, navigate) {
                 ${activeHealthTab === "daily"
                     ? renderDailyWellnessTab(profile, logData, dayKey, targets, canEdit)
                     : activeHealthTab === "nutrition"
-                        ? renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit)
+                        ? renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlags, canEdit)
                         : activeHealthTab === "calm"
                             ? renderCalmAndMovementTab(profile, logData, dayKey, canEdit)
                             : renderRecordsAndGoalsTab(profile, logData, canEdit)
@@ -622,12 +715,23 @@ function mountWeeklyWellnessChart(container, profile, logData, canEdit) {
 }
 
 // ============================================================================
-// TAB 2: NUTRITION TRACKER, FOOD DIARY & MEDICATIONS / SUPPLEMENTS
+// TAB 2: NUTRITION TRACKER (2-WAY SYNCED WITH MEAL PLANNER), FOOD DIARY & MEDS
 // ============================================================================
 
-function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
-    const { targets, totals, statusMap, diaryEntries, supps } = computeNutritionForDay(profile, weekId, dayKey, logData);
+function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, trackerFlags, canEdit) {
+    const {
+        targets,
+        totals,
+        statusMap,
+        plannedMeals,
+        plannedCount,
+        eatenCount,
+        diaryEntries,
+        supps
+    } = computeNutritionForDay(profile, weekId, dayKey, logData, nutritionCountMode);
+
     const feedback = getDeterministicNutritionFeedback(statusMap);
+    const calPct = targets.calories > 0 ? Math.min(100, Math.round((totals.calories / targets.calories) * 100)) : 0;
     const meds = profile?.medications || [];
     const medCompletions = (logData.medicationCompletions || [])
         .map((c, origIdx) => ({ ...c, _origIdx: origIdx }))
@@ -636,23 +740,49 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
-            <!-- LEFT: NUTRITION BARS & FOOD DIARY -->
+            <!-- LEFT: DAILY NUTRITION BARS, PLANNED MEALS CHECK-IN & FOOD DIARY -->
             <div class="xl:col-span-7 space-y-5">
+
+                <!-- 1. DAILY NUTRITION CARD -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
                             ${renderKawaiiIcon("meals", { size: "sm", animate: false })}
                             <div>
                                 <h2 class="font-display font-bold text-lg">Daily Nutrition (${DAY_LABELS[dayKey]})</h2>
-                                <p class="text-xs muted-text">Auto-synced from Meal Plan, Food Diary &amp; Supplements • Target scaled to ${escapeHtml(profile?.name || "profile")}</p>
+                                <p class="text-xs muted-text">Live-synced from Meal Planner, Food Diary &amp; Supplements • Scaled to ${escapeHtml(profile?.name || "profile")}</p>
                             </div>
                         </div>
-                        <div class="flex gap-2">
+                        <div class="flex flex-wrap gap-1.5">
                             <button type="button" id="open-nutrition-history-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1">
                                 ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
                                 <span>Week History</span>
                             </button>
                             ${canEdit ? `<button type="button" id="log-supplement-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Supplement</button>` : ""}
+                        </div>
+                    </div>
+
+                    <!-- Day Switcher + Count Mode Toggle -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div class="flex flex-wrap gap-1">
+                            ${DAYS_ORDER.map((dk) => `
+                                <button
+                                    type="button"
+                                    data-health-day="${dk}"
+                                    class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${dk === dayKey ? "btn-primary" : "btn-secondary"}"
+                                >
+                                    ${DAY_LABELS[dk]}
+                                </button>
+                            `).join("")}
+                        </div>
+
+                        <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[11px] font-bold">
+                            <button type="button" data-nutr-mode="planned" class="px-2.5 py-1 rounded-full ${nutritionCountMode === "planned" ? "btn-primary" : ""}" title="Count all meals scheduled in Meal Planner + Food Diary">
+                                All Planned
+                            </button>
+                            <button type="button" data-nutr-mode="eaten" class="px-2.5 py-1 rounded-full ${nutritionCountMode === "eaten" ? "btn-primary" : ""}" title="Count only planned meals checked off as Eaten + Food Diary">
+                                Only Eaten (${eatenCount}/${plannedCount})
+                            </button>
                         </div>
                     </div>
 
@@ -664,25 +794,33 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                         </div>
                     ` : ""}
 
-                    <!-- Calories Banner -->
-                    <div class="subtle-card p-3 flex items-center justify-between">
-                        <span class="text-xs font-bold muted-text">Estimated Energy Intake</span>
-                        <span class="font-display font-extrabold text-base">${totals.calories} <span class="text-xs font-semibold muted-text">/ ${targets.calories} kcal</span></span>
+                    <!-- Calories Banner with Live Progress Bar -->
+                    <div class="subtle-card p-3.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold muted-text">Estimated Energy Intake (${calPct}%)</span>
+                            <span class="font-display font-extrabold text-base">${totals.calories} <span class="text-xs font-semibold muted-text">/ ${targets.calories} kcal</span></span>
+                        </div>
+                        <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-500" style="width:${calPct}%; background: var(--accent-gradient);"></div>
+                        </div>
                     </div>
 
                     <!-- 6 Nutrient Progress Bars -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        ${Object.entries(statusMap).map(([key, info]) => `
-                            <div>
-                                <div class="flex justify-between text-xs font-bold mb-1 capitalize">
-                                    <span>${escapeHtml(key)}</span>
-                                    <span class="${info.textClass}">${info.status} (${info.pct}%)</span>
+                        ${NUTRIENT_KEYS.map((key) => {
+                            const info = statusMap[key];
+                            return `
+                                <div>
+                                    <div class="flex justify-between text-xs font-bold mb-1 capitalize">
+                                        <span>${escapeHtml(key)}</span>
+                                        <span class="${info.textClass}">${info.status} (${info.pct}%)</span>
+                                    </div>
+                                    <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                        <div class="h-full rounded-full transition-all duration-500 ${info.barClass}" style="width:${info.pct}%"></div>
+                                    </div>
                                 </div>
-                                <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                    <div class="h-full rounded-full ${info.barClass}" style="width:${info.pct}%"></div>
-                                </div>
-                            </div>
-                        `).join("")}
+                            `;
+                        }).join("")}
                     </div>
 
                     <!-- Logged Supplements Pills (Edit + Cute Delete) -->
@@ -710,40 +848,101 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                     </div>
                 </div>
 
-                <!-- Food Diary (Edit + Cute Delete) -->
-                <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderProductIcon("broccoli", { size: "sm" })}
-                            <span>Food Diary (${DAY_LABELS[dayKey]})</span>
-                        </h2>
-                        ${canEdit ? `<button type="button" id="add-food-diary-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Food / Meal</button>` : ""}
+                <!-- 2. PLANNED MEALS FOR THIS DAY (DIRECT 2-WAY LINK TO MEAL PLANNER) -->
+                <div class="surface-card rounded-3xl p-5 space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            ${renderProductIcon("rice", { size: "sm" })}
+                            <div>
+                                <h2 class="font-display font-bold text-base">Planned Meals • ${DAY_LABELS[dayKey]} (${eatenCount}/${plannedCount} eaten)</h2>
+                                <p class="text-[11px] muted-text">Check off meals as you eat, or tap Edit to update your Meal Planner right here.</p>
+                            </div>
+                        </div>
+                        <button type="button" id="health-open-meal-planner-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">
+                            Meal Planner →
+                        </button>
                     </div>
-                    ${diaryEntries.length === 0 ? `
-                        <p class="text-xs muted-text text-center py-4">No manual food diary entries for ${DAY_LABELS[dayKey]} yet.</p>
-                    ` : `
-                        <div class="space-y-2">
-                            ${diaryEntries.map((entry) => `
-                                <div class="subtle-card p-3 flex items-center justify-between gap-2.5">
-                                    <div class="flex items-center gap-2.5 min-w-0">
-                                        ${renderProductIcon(entry.food, { size: "sm" })}
-                                        <div class="min-w-0">
-                                            <p class="text-sm font-bold truncate">${escapeHtml(entry.mealType || "Meal")}: ${escapeHtml(entry.food)}</p>
-                                            <p class="text-[11px] muted-text">${entry.calories ? `${entry.calories} kcal` : ""}${entry.notes ? ` • ${escapeHtml(entry.notes)}` : ""}</p>
+
+                    <div class="space-y-2">
+                        ${plannedMeals.map((pm) => {
+                            const tags = pm.mealName ? getNutrientHighlightTags(pm.nutrients) : [];
+                            return `
+                                <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-3 ${pm.mealName && pm.eaten ? "ring-1 ring-emerald-400/50" : ""}">
+                                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                                        ${pm.mealName ? `
+                                            <input type="checkbox" class="app-checkbox health-meal-eaten-cb flex-shrink-0" data-slot-key="${pm.key}" ${pm.eaten ? "checked" : ""} ${canEdit ? "" : "disabled"} title="Mark as eaten">
+                                            ${renderProductIcon(pm.mealName, { size: "sm" })}
+                                        ` : `
+                                            <span class="w-8 h-8 rounded-2xl bg-white/30 dark:bg-white/5 inline-flex items-center justify-center text-xs muted-text flex-shrink-0">+</span>
+                                        `}
+                                        <div class="min-w-0 flex-1">
+                                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(pm.label)}</p>
+                                            ${pm.mealName ? `
+                                                <p class="text-xs sm:text-sm font-bold truncate ${pm.eaten ? "text-emerald-600 dark:text-emerald-300" : ""}">${escapeHtml(pm.mealName)}</p>
+                                                <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                                                    <span class="text-[10px] font-bold muted-text">${pm.calories} kcal</span>
+                                                    ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
+                                                </div>
+                                            ` : `
+                                                <p class="text-xs italic muted-text">Not planned yet</p>
+                                            `}
                                         </div>
                                     </div>
                                     ${canEdit ? `
-                                        <div class="flex items-center gap-1 flex-shrink-0">
-                                            <button type="button" data-edit-diary-idx="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit food entry">
-                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                            </button>
-                                            <button type="button" data-del-diary-idx="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete food entry">
-                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                            </button>
-                                        </div>
+                                        <button type="button" data-quick-edit-slot="${pm.key}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold flex-shrink-0">
+                                            ${pm.mealName ? "Change" : "+ Pick"}
+                                        </button>
                                     ` : ""}
                                 </div>
-                            `).join("")}
+                            `;
+                        }).join("")}
+                    </div>
+                </div>
+
+                <!-- 3. FOOD DIARY (AUTO-CALCULATING 6 NUTRIENTS + EDIT + CUTE DELETE) -->
+                <div class="surface-card rounded-3xl p-5 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderProductIcon("broccoli", { size: "sm" })}
+                            <span>Extra Food Diary (${DAY_LABELS[dayKey]})</span>
+                        </h2>
+                        ${canEdit ? `<button type="button" id="add-food-diary-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Food / Snack</button>` : ""}
+                    </div>
+                    ${diaryEntries.length === 0 ? `
+                        <p class="text-xs muted-text text-center py-4">Log extra snacks, drinks, or restaurant meals here — calories &amp; all 6 nutrients auto-calculate as you type.</p>
+                    ` : `
+                        <div class="space-y-2">
+                            ${diaryEntries.map((entry) => {
+                                const est = estimateMealNutrition(entry.food || "", entry.mealType || "snack");
+                                const cals = Number(entry.calories) > 0 ? Number(entry.calories) : est.calories;
+                                const nuts = entry.nutrients || est.nutrients;
+                                const tags = getNutrientHighlightTags(nuts);
+                                return `
+                                    <div class="subtle-card p-3 flex items-center justify-between gap-2.5">
+                                        <div class="flex items-center gap-2.5 min-w-0">
+                                            ${renderProductIcon(entry.food, { size: "sm" })}
+                                            <div class="min-w-0">
+                                                <p class="text-sm font-bold truncate">${escapeHtml(entry.mealType || "Meal")}: ${escapeHtml(entry.food)}</p>
+                                                <div class="flex flex-wrap items-center gap-1.5 text-[11px] muted-text mt-0.5">
+                                                    <span class="font-semibold">${cals} kcal</span>
+                                                    ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
+                                                    ${entry.notes ? `<span>• ${escapeHtml(entry.notes)}</span>` : ""}
+                                                </div>
+                                            </div>
+                                        </div>
+                                        ${canEdit ? `
+                                            <div class="flex items-center gap-1 flex-shrink-0">
+                                                <button type="button" data-edit-diary-idx="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit food entry">
+                                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                                </button>
+                                                <button type="button" data-del-diary-idx="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete food entry">
+                                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                                </button>
+                                            </div>
+                                        ` : ""}
+                                    </div>
+                                `;
+                            }).join("")}
                         </div>
                     `}
                 </div>
@@ -759,8 +958,10 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                         </h2>
                         <button type="button" id="health-manage-meds-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Manage in People</button>
                     </div>
-                    ${meds.length === 0 ? `
-                        <p class="text-xs muted-text">No scheduled medications on ${escapeHtml(profile?.name || "this profile")}. Add medications in People to track dose timestamps here.</p>
+                    ${!trackerFlags.meds && meds.length === 0 ? `
+                        <p class="text-xs muted-text">Medication tracking is currently unchecked in ${escapeHtml(profile?.name || "this profile")}'s Enabled Trackers. Turn it on in People → Edit Profile whenever needed.</p>
+                    ` : meds.length === 0 ? `
+                        <p class="text-xs muted-text">No scheduled medications on ${escapeHtml(profile?.name || "this profile")}. Add vitamins or prescriptions in People → Edit Profile to log doses here.</p>
                     ` : `
                         <div class="space-y-2">
                             ${meds.map((m, idx) => `
@@ -778,7 +979,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, canEdit) {
                         </div>
                     `}
 
-                    <!-- Timestamped Completion Log (With Cute Delete) -->
+                    <!-- Timestamped Completion Log -->
                     <div class="pt-3 border-t app-border space-y-2">
                         <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Recent Dose Timestamps (${medCompletions.length})</p>
                         ${medCompletions.length === 0 ? `
@@ -842,7 +1043,7 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
 
                     <div id="breath-stage" class="relative w-full h-52 rounded-2xl flex items-center justify-center overflow-hidden" style="background: linear-gradient(135deg, #1e293b, #334155);">
                         <div id="breathing-orb" class="w-28 h-28 rounded-full opacity-80" style="background:${breathEx.color};"></div>
-                        <span class="absolute pointer-events-none">${renderAnimatedAvatar("chibi-cloud", { size: "lg", interactive: false })}</span>
+                        <span class="absolute pointer-events-none">${renderAnimatedAvatar(profile?.avatar || "chibi-star", { size: "lg", photoUrl: profile?.photoUrl || "", interactive: false })}</span>
                     </div>
 
                     <div class="flex flex-wrap gap-1.5">
@@ -970,7 +1171,7 @@ function renderCalmAndMovementTab(profile, logData, dayKey, canEdit) {
                 </div>
             </div>
 
-            <!-- 5. DAILY CALM & ACTIVITY SUMMARY (NOW EDITABLE) -->
+            <!-- 5. DAILY CALM & ACTIVITY SUMMARY (EDITABLE) -->
             <div class="surface-card rounded-3xl p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
                 <div class="md:col-span-4 flex flex-col items-center">
                     <div class="w-36 h-36 rounded-full p-2.5 shadow-inner" style="background: conic-gradient(var(--accent) ${deg}deg, var(--border-color) ${deg}deg);">
@@ -1025,7 +1226,6 @@ function renderRecordsAndGoalsTab(profile, logData, canEdit) {
 
     return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Weight Log (Edit + Cute Delete) -->
             <div class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -1060,7 +1260,6 @@ function renderRecordsAndGoalsTab(profile, logData, canEdit) {
                 `}
             </div>
 
-            <!-- Appointments & Health Records (Edit + Cute Delete) -->
             <div class="lg:col-span-7 space-y-5">
                 <div class="surface-card rounded-3xl p-5 space-y-3">
                     <div class="flex items-center justify-between gap-2">
@@ -1335,8 +1534,107 @@ function stopStretch(resetUI = true) {
 }
 
 // ============================================================================
-// EDIT & ADD MODALS (SLEEP, DAY LOG, CALM MINUTES, SUPPS, FOOD, WEIGHT, APPTS, RECORDS)
+// MODALS (QUICK MEAL SLOT EDITOR, AUTO-NUTRITION FOOD DIARY, SUPPS, ETC.)
 // ============================================================================
+
+function openQuickPlannedMealModal(weekId, dayKey, slotKey) {
+    const plan = state.mealPlans[weekId] || {};
+    const customNutrients = plan.customNutrients || {};
+    const slotMeta = MEAL_SLOTS_INFO.find((s) => s.key === slotKey) || MEAL_SLOTS_INFO[0];
+    const currentVal = plan[slotKey]?.[dayKey] || "";
+    const curInfo = currentVal
+        ? resolveMealNutrition(currentVal, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat })
+        : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
+
+    const slotIdeas = MEAL_CATALOG.filter((m) => m.category === slotMeta.catalogCat);
+
+    openModal(`${slotMeta.label} (${DAY_LABELS[dayKey]}) — Synced with Meal Planner`, `
+        <form id="health-quick-meal-form" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Meal Name</label>
+                <input name="mealName" id="hqm-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Type any meal or tap a suggestion below...">
+            </div>
+            <div class="subtle-card p-3 flex items-center justify-between text-xs">
+                <span class="muted-text font-semibold">Auto-Calculated Energy:</span>
+                <span id="hqm-kcal" class="font-display font-extrabold">${curInfo.calories || 0} kcal</span>
+            </div>
+            <div class="max-h-48 overflow-y-auto custom-scroll space-y-1.5 pr-1">
+                ${slotIdeas.map((m) => `
+                    <button type="button" data-hqm-pick="${escapeHtml(m.name)}" class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold hover:bg-white/25">
+                        <span class="flex items-center gap-2 min-w-0">
+                            ${renderProductIcon(m.name, { size: "xs" })}
+                            <span class="truncate">${escapeHtml(m.name)}</span>
+                        </span>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${m.calories} kcal</span>
+                    </button>
+                `).join("")}
+            </div>
+            <div class="flex gap-2 pt-1">
+                ${currentVal ? `<button type="button" id="hqm-clear" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Clear</button>` : ""}
+                <button type="button" id="hqm-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Meal</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            const inp = bodyEl.querySelector("#hqm-input");
+            const kcalEl = bodyEl.querySelector("#hqm-kcal");
+
+            const syncCal = () => {
+                const v = (inp?.value || "").trim();
+                const info = v
+                    ? resolveMealNutrition(v, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat })
+                    : { calories: 0 };
+                if (kcalEl) kcalEl.textContent = `${info.calories || 0} kcal`;
+            };
+
+            inp?.addEventListener("input", syncCal);
+            bodyEl.querySelectorAll("[data-hqm-pick]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    if (inp) inp.value = btn.dataset.hqmPick || "";
+                    syncCal();
+                });
+            });
+
+            bodyEl.querySelector("#hqm-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#hqm-clear")?.addEventListener("click", async () => {
+                if (!state.householdId) return;
+                const nextSlotMap = { ...(plan[slotKey] || {}), [dayKey]: "" };
+                await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
+                    weekId,
+                    [slotKey]: nextSlotMap,
+                    updatedBy: state.userId,
+                    updatedAt: serverTimestamp()
+                }, { merge: true });
+                closeModal();
+                showToast("Meal cleared from plan", "info");
+            });
+
+            bodyEl.querySelector("#health-quick-meal-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const val = (inp?.value || "").trim();
+                const nextSlotMap = { ...(plan[slotKey] || {}), [dayKey]: val };
+                const payload = {
+                    weekId,
+                    [slotKey]: nextSlotMap,
+                    updatedBy: state.userId,
+                    updatedAt: serverTimestamp()
+                };
+                if (val) {
+                    const info = resolveMealNutrition(val, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat });
+                    payload.customNutrients = {
+                        ...customNutrients,
+                        [val]: { calories: info.calories, ...info.nutrients }
+                    };
+                }
+                await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), payload, { merge: true });
+                closeModal();
+                showToast(val ? `Saved "${val}" to Meal Planner & Nutrition!` : "Meal cleared", "success");
+            });
+        }
+    });
+}
 
 function openSleepScheduleModal(profile, logData) {
     const sleepMap = logData.sleep || {};
@@ -1503,7 +1801,7 @@ function openEditCalmSummaryModal(profile, dayKey, logData) {
 
 function openNutritionHistoryModal(profile, weekId, logData) {
     const rowsHtml = DAYS_ORDER.map((dk) => {
-        const { totals, statusMap } = computeNutritionForDay(profile, weekId, dk, logData);
+        const { totals, statusMap } = computeNutritionForDay(profile, weekId, dk, logData, nutritionCountMode);
         return `
             <div class="subtle-card p-3 space-y-1.5">
                 <div class="flex justify-between text-xs font-bold">
@@ -1511,7 +1809,7 @@ function openNutritionHistoryModal(profile, weekId, logData) {
                     <span class="muted-text">${totals.calories} kcal</span>
                 </div>
                 <div class="grid grid-cols-3 gap-1.5 text-[11px]">
-                    ${Object.entries(statusMap).map(([k, s]) => `<span class="capitalize">${k}: <strong class="${s.textClass}">${s.status}</strong></span>`).join("")}
+                    ${NUTRIENT_KEYS.map((k) => `<span class="capitalize">${k}: <strong class="${statusMap[k].textClass}">${statusMap[k].status}</strong></span>`).join("")}
                 </div>
             </div>
         `;
@@ -1533,7 +1831,7 @@ function openSupplementModal(profile, dayKey, logData, editIdx = null) {
             <input name="name" required value="${escapeHtml(cur.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Multivitamin, Iron, Vitamin D, Calcium, Omega-3">
             <p class="text-xs muted-text">Select nutrient boost points (0 = None, 3 = High):</p>
             <div class="grid grid-cols-3 gap-2 text-xs">
-                ${["iron", "calcium", "folate", "fiber", "protein", "carbs"].map((k) => `
+                ${NUTRIENT_KEYS.map((k) => `
                     <div>
                         <label class="block capitalize font-semibold mb-1">${k}</label>
                         <input type="number" name="${k}" min="0" max="5" value="${Number(cur[k]) || 0}" class="app-input w-full px-2.5 py-1.5 rounded-xl">
@@ -1576,36 +1874,112 @@ function openSupplementModal(profile, dayKey, logData, editIdx = null) {
 function openFoodDiaryModal(profile, dayKey, logData, editOrigIdx = null) {
     const allDiary = [...(logData.foodDiary || [])];
     const isEdit = editOrigIdx !== null && allDiary[editOrigIdx];
-    const cur = isEdit ? allDiary[editOrigIdx] : { mealType: "Breakfast", food: "", calories: "", notes: "" };
+    const cur = isEdit ? allDiary[editOrigIdx] : { mealType: "Snack", food: "", calories: "", notes: "", nutrients: null };
+    const initEst = cur.food
+        ? {
+            calories: Number(cur.calories) || estimateMealNutrition(cur.food, cur.mealType).calories,
+            nutrients: cur.nutrients || estimateMealNutrition(cur.food, cur.mealType).nutrients
+        }
+        : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
 
-    openModal(isEdit ? "Edit Food Diary Entry" : `Add to Food Diary (${DAY_LABELS[dayKey]})`, `
-        <form id="diary-add-form" class="space-y-3">
+    let manualTouched = Boolean(isEdit && cur.nutrients);
+
+    openModal(isEdit ? "Edit Food Diary Entry" : `Log Food / Snack (${DAY_LABELS[dayKey]})`, `
+        <form id="diary-add-form" class="space-y-3.5">
             <div class="grid grid-cols-2 gap-3">
-                <select name="mealType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                <select name="mealType" id="diary-mealtype-sel" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
                     ${["Breakfast", "Lunch", "Dinner", "Snack"].map((mt) => `<option value="${mt}" ${cur.mealType === mt ? "selected" : ""}>${mt}</option>`).join("")}
                 </select>
-                <input type="number" name="calories" min="0" value="${escapeHtml(String(cur.calories || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Est. kcal (optional)">
+                <input type="number" name="calories" id="diary-cal-inp" min="0" value="${escapeHtml(String(initEst.calories || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs font-bold" placeholder="Auto kcal">
             </div>
-            <input name="food" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="What did you eat? (e.g., Grilled chicken wrap & apple)">
+            <input name="food" id="diary-food-inp" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="What did you eat? (e.g., Grilled chicken wrap & apple)">
+
+            <!-- Auto-Estimated 6 Nutrients Preview + Fine-Tune -->
+            <div class="subtle-card p-3 space-y-2">
+                <div class="flex items-center justify-between text-[11px] font-bold">
+                    <span class="muted-text uppercase tracking-wider">Auto-Estimated Nutrients</span>
+                    <span id="diary-kcal-pill" class="px-2 py-0.5 rounded-full app-pill">${initEst.calories || 0} kcal</span>
+                </div>
+                <div id="diary-nut-pills" class="flex flex-wrap gap-1.5 text-[10.5px]"></div>
+                <details class="pt-1 border-t app-border">
+                    <summary class="text-[11px] font-semibold muted-text cursor-pointer">Fine-Tune 6 Nutrients (Optional) ▾</summary>
+                    <div class="grid grid-cols-3 gap-2 pt-2 text-xs">
+                        ${NUTRIENT_KEYS.map((k) => `
+                            <div>
+                                <label class="block text-[10px] font-bold capitalize muted-text mb-0.5">${k} (0–5)</label>
+                                <input type="number" name="nut_${k}" id="diary-nut-${k}" min="0" max="5" value="${Number(initEst.nutrients?.[k]) || 0}" class="app-input w-full px-2 py-1 rounded-xl text-xs text-center font-bold">
+                            </div>
+                        `).join("")}
+                    </div>
+                </details>
+            </div>
+
             <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes (e.g., felt energized, homemade)">
-            <div class="flex gap-2.5 pt-2">
+            <div class="flex gap-2.5 pt-1">
                 <button type="button" id="diary-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Entry"}</button>
             </div>
         </form>
     `, {
         onMount: (bodyEl) => {
+            const foodInp = bodyEl.querySelector("#diary-food-inp");
+            const typeSel = bodyEl.querySelector("#diary-mealtype-sel");
+            const calInp = bodyEl.querySelector("#diary-cal-inp");
+            const kcalPill = bodyEl.querySelector("#diary-kcal-pill");
+            const pillsEl = bodyEl.querySelector("#diary-nut-pills");
+
+            const syncPills = () => {
+                if (kcalPill) kcalPill.textContent = `${Number(calInp?.value) || 0} kcal`;
+                if (!pillsEl) return;
+                pillsEl.innerHTML = NUTRIENT_KEYS.map((k) => {
+                    const v = Number(bodyEl.querySelector(`#diary-nut-${k}`)?.value) || 0;
+                    const cls = v >= 3 ? "freshness-pill freshness-fresh" : v >= 1 ? "bought-pill" : "bought-pill opacity-55";
+                    return `<span class="${cls} capitalize">${k}: ${v}</span>`;
+                }).join("");
+            };
+
+            const autoEstimate = () => {
+                if (manualTouched) return;
+                const est = estimateMealNutrition(foodInp?.value || "", typeSel?.value || "snack");
+                if (calInp) calInp.value = est.calories ? String(est.calories) : "";
+                NUTRIENT_KEYS.forEach((k) => {
+                    const el = bodyEl.querySelector(`#diary-nut-${k}`);
+                    if (el) el.value = String(Number(est.nutrients?.[k]) || 0);
+                });
+                syncPills();
+            };
+
+            syncPills();
+            foodInp?.addEventListener("input", autoEstimate);
+            typeSel?.addEventListener("change", autoEstimate);
+            calInp?.addEventListener("input", () => { manualTouched = true; syncPills(); });
+            NUTRIENT_KEYS.forEach((k) => {
+                bodyEl.querySelector(`#diary-nut-${k}`)?.addEventListener("input", () => {
+                    manualTouched = true;
+                    syncPills();
+                });
+            });
+
             bodyEl.querySelector("#diary-cancel-btn")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#diary-add-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
+                const food = String(fd.get("food") || "").trim();
+                const mealType = String(fd.get("mealType") || "Snack");
+                const fallback = estimateMealNutrition(food, mealType);
+                const nutrients = {};
+                NUTRIENT_KEYS.forEach((k) => {
+                    nutrients[k] = Math.max(0, Math.min(5, Number(fd.get(`nut_${k}`)) || 0));
+                });
+
                 const payload = {
                     id: isEdit ? (cur.id || `fd_${Date.now()}`) : `fd_${Date.now()}`,
                     dayKey: isEdit ? (cur.dayKey || dayKey) : dayKey,
-                    mealType: fd.get("mealType"),
-                    food: fd.get("food").trim(),
-                    calories: Number(fd.get("calories")) || 0,
-                    notes: (fd.get("notes") || "").trim(),
+                    mealType,
+                    food,
+                    calories: Number(fd.get("calories")) || fallback.calories,
+                    nutrients,
+                    notes: String(fd.get("notes") || "").trim(),
                     loggedAt: isEdit ? (cur.loggedAt || new Date().toISOString()) : new Date().toISOString()
                 };
                 if (isEdit) allDiary[editOrigIdx] = payload;
@@ -1613,7 +1987,7 @@ function openFoodDiaryModal(profile, dayKey, logData, editOrigIdx = null) {
 
                 await saveHealthLogPatch(profile, { foodDiary: allDiary });
                 closeModal();
-                showToast(isEdit ? "Food Diary updated!" : "Added to Food Diary!", "success");
+                showToast(isEdit ? "Food Diary updated!" : "Added to Food Diary & updated nutrition!", "success");
             });
         }
     });
@@ -1774,15 +2148,23 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
 
     container.querySelector("#health-prev-week")?.addEventListener("click", () => {
         healthWeekDate = new Date(healthWeekDate.getTime() - 7 * 86400000);
+        selectedDayOverride = null;
         renderHealth(container, navigate);
     });
     container.querySelector("#health-next-week")?.addEventListener("click", () => {
         healthWeekDate = new Date(healthWeekDate.getTime() + 7 * 86400000);
+        selectedDayOverride = null;
         renderHealth(container, navigate);
     });
 
     container.querySelector("#health-goto-people-preg")?.addEventListener("click", () => navigate("people"));
     container.querySelector("#health-manage-meds-btn")?.addEventListener("click", () => navigate("people"));
+    container.querySelector("#health-open-meal-planner-btn")?.addEventListener("click", () => navigate("meals"));
+
+    container.querySelector("#health-toggle-all-tabs-btn")?.addEventListener("click", () => {
+        showAllTrackerTabs = !showAllTrackerTabs;
+        renderHealth(container, navigate);
+    });
 
     container.querySelectorAll("[data-health-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -1826,7 +2208,42 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         if (canEdit) openSleepScheduleModal(profile, logData);
     });
 
-    // --- Tab 2 Events (Nutrition, Supplements, Food Diary, Medication Logs) ---
+    // --- Tab 2 Events (2-Way Nutrition, Planned Meals, Supplements, Food Diary, Meds) ---
+    container.querySelectorAll("[data-health-day]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            selectedDayOverride = btn.dataset.healthDay;
+            renderHealth(container, navigate);
+        });
+    });
+
+    container.querySelectorAll("[data-nutr-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            nutritionCountMode = btn.dataset.nutrMode === "eaten" ? "eaten" : "planned";
+            renderHealth(container, navigate);
+        });
+    });
+
+    container.querySelectorAll(".health-meal-eaten-cb").forEach((cb) => {
+        cb.addEventListener("change", async (e) => {
+            const slotKey = cb.dataset.slotKey;
+            const prevCheckins = logData.mealCheckins || {};
+            const dayMap = { ...(prevCheckins[dayKey] || {}), [slotKey]: cb.checked };
+            await saveHealthLogPatch(profile, {
+                mealCheckins: { ...prevCheckins, [dayKey]: dayMap }
+            });
+            if (cb.checked) {
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 8, rect.top + 8);
+            }
+        });
+    });
+
+    container.querySelectorAll("[data-quick-edit-slot]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            openQuickPlannedMealModal(weekId, dayKey, btn.dataset.quickEditSlot);
+        });
+    });
+
     container.querySelector("#open-nutrition-history-btn")?.addEventListener("click", () => openNutritionHistoryModal(profile, weekId, logData));
     container.querySelector("#log-supplement-btn")?.addEventListener("click", () => openSupplementModal(profile, dayKey, logData, null));
     container.querySelector("#add-food-diary-btn")?.addEventListener("click", () => openFoodDiaryModal(profile, dayKey, logData, null));
