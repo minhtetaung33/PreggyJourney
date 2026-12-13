@@ -1,8 +1,9 @@
 // ============================================================================
 // NestKnot — Meals, Smart Groceries, Food Inventory & Recipes Module
+// 23 Full Food & Household Categories + Custom Categories • Kawaii Icons
+// Storage Locations (Fridge, Freezer, Pantry, Counter, Shelf + Custom)
 // Slot-Aware Meal Picker • Live Daily Nutrition Sync • Zero-AI Estimator
-// Bought Date + Expiry Tracking • Kawaii Product Icons • Auto Grocery→Inventory
-// Smart Restock (Unchecks Checked Items) • Qty-0 Choice Modal • Smooth Search
+// Bought Date + Expiry Tracking • Auto Grocery→Inventory • Smooth Search
 // ============================================================================
 
 import {
@@ -72,48 +73,133 @@ const WEEK_DAYS = [
 
 const NUTRIENT_KEYS = ["iron", "calcium", "folate", "fiber", "protein", "carbs"];
 
+const CUSTOM_CAT_VALUE = "__custom__";
+const CUSTOM_STORAGE_VALUE = "__custom_storage__";
+
 const PRODUCT_CATEGORIES = [
-    "Produce",
+    "Vegetables",
+    "Fruits",
+    "Meat & Poultry",
+    "Seafood & Fish",
     "Dairy & Eggs",
-    "Protein",
-    "Bakery",
-    "Pantry",
-    "Frozen",
-    "Snacks",
-    "Beverages",
+    "Bakery & Bread",
+    "Grains, Rice & Pasta",
+    "Pantry & Dry Goods",
+    "Canned & Jarred",
+    "Sauces, Oils & Spices",
+    "Frozen Foods",
+    "Deli & Prepared",
+    "Snacks & Sweets",
+    "Beverages & Drinks",
+    "Coffee & Tea",
+    "Breakfast & Cereal",
+    "Plant-Based & Tofu",
+    "Baking Supplies",
     "Baby & Kids",
-    "Household",
-    "Health"
+    "Pet Food & Care",
+    "Household & Cleaning",
+    "Health & Personal Care",
+    "Other"
 ];
 
-const STORAGE_LOCATIONS = ["Fridge", "Freezer", "Pantry", "Counter"];
+const STORAGE_LOCATIONS = ["Fridge", "Freezer", "Pantry", "Counter", "Shelf"];
 
 const DEFAULT_SHELF_LIFE_DAYS = {
-    "Produce": 7,
+    "Vegetables": 7,
+    "Fruits": 7,
+    "Meat & Poultry": 4,
+    "Seafood & Fish": 3,
     "Dairy & Eggs": 10,
+    "Bakery & Bread": 5,
+    "Grains, Rice & Pasta": 180,
+    "Pantry & Dry Goods": 120,
+    "Canned & Jarred": 365,
+    "Sauces, Oils & Spices": 180,
+    "Frozen Foods": 60,
+    "Deli & Prepared": 4,
+    "Snacks & Sweets": 60,
+    "Beverages & Drinks": 30,
+    "Coffee & Tea": 180,
+    "Breakfast & Cereal": 90,
+    "Plant-Based & Tofu": 10,
+    "Baking Supplies": 180,
+    "Baby & Kids": 120,
+    "Pet Food & Care": 90,
+    "Household & Cleaning": 365,
+    "Health & Personal Care": 180,
+    "Other": 30,
+    // Legacy category fallbacks
+    "Produce": 7,
     "Protein": 4,
     "Bakery": 5,
     "Frozen": 60,
     "Pantry": 90,
     "Snacks": 60,
     "Beverages": 30,
-    "Baby & Kids": 120,
     "Household": 365,
     "Health": 180
 };
 
 const DEFAULT_STORAGE_BY_CATEGORY = {
-    "Produce": "Fridge",
+    "Vegetables": "Fridge",
+    "Fruits": "Fridge",
+    "Meat & Poultry": "Fridge",
+    "Seafood & Fish": "Fridge",
     "Dairy & Eggs": "Fridge",
+    "Bakery & Bread": "Counter",
+    "Grains, Rice & Pasta": "Pantry",
+    "Pantry & Dry Goods": "Pantry",
+    "Canned & Jarred": "Pantry",
+    "Sauces, Oils & Spices": "Pantry",
+    "Frozen Foods": "Freezer",
+    "Deli & Prepared": "Fridge",
+    "Snacks & Sweets": "Pantry",
+    "Beverages & Drinks": "Fridge",
+    "Coffee & Tea": "Shelf",
+    "Breakfast & Cereal": "Pantry",
+    "Plant-Based & Tofu": "Fridge",
+    "Baking Supplies": "Pantry",
+    "Baby & Kids": "Shelf",
+    "Pet Food & Care": "Pantry",
+    "Household & Cleaning": "Shelf",
+    "Health & Personal Care": "Shelf",
+    "Other": "Pantry",
+    // Legacy category fallbacks
+    "Produce": "Fridge",
     "Protein": "Fridge",
     "Bakery": "Counter",
     "Frozen": "Freezer",
     "Pantry": "Pantry",
     "Snacks": "Pantry",
     "Beverages": "Fridge",
-    "Baby & Kids": "Pantry",
-    "Household": "Pantry",
-    "Health": "Pantry"
+    "Household": "Shelf",
+    "Health": "Shelf"
+};
+
+const CATEGORY_ICON_HINTS = {
+    "Vegetables": "broccoli",
+    "Fruits": "strawberry",
+    "Meat & Poultry": "meat",
+    "Seafood & Fish": "fish",
+    "Dairy & Eggs": "milk",
+    "Bakery & Bread": "bread",
+    "Grains, Rice & Pasta": "rice",
+    "Pantry & Dry Goods": "pantry",
+    "Canned & Jarred": "soup",
+    "Sauces, Oils & Spices": "sauce",
+    "Frozen Foods": "frozen",
+    "Deli & Prepared": "chicken",
+    "Snacks & Sweets": "snack",
+    "Beverages & Drinks": "drink",
+    "Coffee & Tea": "coffee",
+    "Breakfast & Cereal": "eggs",
+    "Plant-Based & Tofu": "avocado",
+    "Baking Supplies": "bread",
+    "Baby & Kids": "babycare",
+    "Pet Food & Care": "pet",
+    "Household & Cleaning": "cleaning",
+    "Health & Personal Care": "medicine",
+    "Other": "pantry"
 };
 
 let activeSubtab = "planner"; // 'planner' | 'groceries' | 'pantry' | 'recipes'
@@ -122,13 +208,142 @@ let selectedNutritionDayKey = getDayKey(new Date());
 let grocerySearch = "";
 let groceryCategoryFilter = "all";
 let pantrySearch = "";
-let pantryFilter = "all"; // 'all' | 'soon' | 'expired' | 'Fridge' | 'Freezer' | 'Pantry' | 'Counter'
+let pantryCategoryFilter = "all";
+let pantryFilter = "all"; // 'all' | 'soon' | 'expired' | <storage location>
 let pantrySort = "expiry"; // 'expiry' | 'bought' | 'name'
 let recipeSearch = "";
 
 // ============================================================================
-// DATE, FRESHNESS, NUTRITION & ALLERGY HELPERS
+// CATEGORY, STORAGE, ICON, DATE, FRESHNESS, NUTRITION & ALLERGY HELPERS
 // ============================================================================
+
+function getSavedCustomCategories() {
+    const standardSet = new Set(PRODUCT_CATEGORIES.map((c) => c.toLowerCase()));
+    const customMap = new Map();
+    [...(state.groceries || []), ...(state.pantry || [])].forEach((item) => {
+        const cat = String(item.category || "").trim();
+        if (!cat) return;
+        const lower = cat.toLowerCase();
+        if (!standardSet.has(lower) && !customMap.has(lower)) {
+            customMap.set(lower, cat);
+        }
+    });
+    return Array.from(customMap.values()).sort((a, b) => a.localeCompare(b));
+}
+
+function getSavedCustomStorageLocations() {
+    const standardSet = new Set(STORAGE_LOCATIONS.map((s) => s.toLowerCase()));
+    const customMap = new Map();
+    (state.pantry || []).forEach((item) => {
+        const loc = String(item.storage || "").trim();
+        if (!loc) return;
+        const lower = loc.toLowerCase();
+        if (!standardSet.has(lower) && !customMap.has(lower)) {
+            customMap.set(lower, loc);
+        }
+    });
+    return Array.from(customMap.values()).sort((a, b) => a.localeCompare(b));
+}
+
+function renderCategorySelectOptions(selectedCat = "Vegetables", { includeAllOption = false, includeCustomOption = true } = {}) {
+    const customCats = getSavedCustomCategories();
+    const sel = String(selectedCat || "").trim();
+    const standardSet = new Set(PRODUCT_CATEGORIES);
+    const customSet = new Set(customCats);
+
+    if (sel && sel !== "all" && sel !== CUSTOM_CAT_VALUE && !standardSet.has(sel) && !customSet.has(sel)) {
+        customCats.push(sel);
+        customCats.sort((a, b) => a.localeCompare(b));
+    }
+
+    let html = "";
+    if (includeAllOption) {
+        html += `<option value="all" ${sel === "all" ? "selected" : ""}>All Categories</option>`;
+    }
+
+    html += PRODUCT_CATEGORIES.map((c) => `
+        <option value="${escapeHtml(c)}" ${sel === c ? "selected" : ""}>${escapeHtml(c)}</option>
+    `).join("");
+
+    if (customCats.length > 0) {
+        html += `<optgroup label="Custom Categories">
+            ${customCats.map((c) => `<option value="${escapeHtml(c)}" ${sel === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+        </optgroup>`;
+    }
+
+    if (includeCustomOption) {
+        html += `<option value="${CUSTOM_CAT_VALUE}" ${sel === CUSTOM_CAT_VALUE ? "selected" : ""}>+ Custom Category...</option>`;
+    }
+    return html;
+}
+
+function renderStorageSelectOptions(selectedStorage = "Fridge", { includeCustomOption = true } = {}) {
+    const customLocs = getSavedCustomStorageLocations();
+    const sel = String(selectedStorage || "").trim();
+    const standardSet = new Set(STORAGE_LOCATIONS);
+    const customSet = new Set(customLocs);
+
+    if (sel && sel !== CUSTOM_STORAGE_VALUE && !standardSet.has(sel) && !customSet.has(sel)) {
+        customLocs.push(sel);
+        customLocs.sort((a, b) => a.localeCompare(b));
+    }
+
+    let html = STORAGE_LOCATIONS.map((loc) => `
+        <option value="${escapeHtml(loc)}" ${sel === loc ? "selected" : ""}>${escapeHtml(loc)}</option>
+    `).join("");
+
+    if (customLocs.length > 0) {
+        html += `<optgroup label="Custom Storage">
+            ${customLocs.map((loc) => `<option value="${escapeHtml(loc)}" ${sel === loc ? "selected" : ""}>${escapeHtml(loc)}</option>`).join("")}
+        </optgroup>`;
+    }
+
+    if (includeCustomOption) {
+        html += `<option value="${CUSTOM_STORAGE_VALUE}" ${sel === CUSTOM_STORAGE_VALUE ? "selected" : ""}>+ Custom Storage...</option>`;
+    }
+    return html;
+}
+
+function smartGuessFoodIcon(name = "", category = "") {
+    const byName = guessProductIcon(name, "");
+    if (byName && byName !== "pantry") return byName;
+    if (CATEGORY_ICON_HINTS[category]) return CATEGORY_ICON_HINTS[category];
+    return guessProductIcon(name, category);
+}
+
+function resolveCategoryFromForm(formData, defaultCat = "Other") {
+    const selected = String(formData.get("category") || "").trim();
+    if (selected === CUSTOM_CAT_VALUE) {
+        const custom = String(formData.get("customCategory") || "").trim();
+        return custom || defaultCat;
+    }
+    return selected || defaultCat;
+}
+
+function resolveStorageFromForm(formData, defaultStorage = "Pantry") {
+    const selected = String(formData.get("storage") || "").trim();
+    if (selected === CUSTOM_STORAGE_VALUE) {
+        const custom = String(formData.get("customStorage") || "").trim();
+        return custom || defaultStorage;
+    }
+    return selected || defaultStorage;
+}
+
+function bindCustomSelectToggle(selectEl, wrapEl, inputEl, triggerValue = CUSTOM_CAT_VALUE) {
+    if (!selectEl || !wrapEl || !inputEl) return;
+    const sync = () => {
+        const isCustom = selectEl.value === triggerValue;
+        wrapEl.classList.toggle("hidden", !isCustom);
+        inputEl.required = isCustom;
+        if (isCustom) {
+            setTimeout(() => inputEl.focus(), 20);
+        } else {
+            inputEl.value = "";
+        }
+    };
+    selectEl.addEventListener("change", sync);
+    sync();
+}
 
 function addDaysISO(baseIso, days) {
     const [y, m, d] = (baseIso || getTodayISO()).split("-").map(Number);
@@ -254,7 +469,7 @@ function computePlannedDayNutrition(plan, dayKey, profile) {
  * 2) If already unchecked in "To Buy" -> increments quantity by +1.
  * 3) Otherwise -> adds a new unchecked item to Groceries.
  */
-async function smartRestockToGroceries({ name, category = "Pantry", unit = "", productIcon = "", sourceGroceryId = "" }) {
+async function smartRestockToGroceries({ name, category = "Pantry & Dry Goods", unit = "", productIcon = "", sourceGroceryId = "" }) {
     if (!state.householdId) return { action: "none" };
     const cleanName = String(name || "").trim();
     if (!cleanName) return { action: "none" };
@@ -283,10 +498,10 @@ async function smartRestockToGroceries({ name, category = "Pantry", unit = "", p
 
     await addDoc(householdCol(state.householdId, "groceries"), {
         name: cleanName,
-        category: category || "Pantry",
+        category: category || "Pantry & Dry Goods",
         quantity: 1,
         unit: unit || "",
-        productIcon: productIcon || guessProductIcon(cleanName, category),
+        productIcon: productIcon || smartGuessFoodIcon(cleanName, category),
         checked: false,
         createdBy: state.userId,
         createdAt: serverTimestamp()
@@ -564,14 +779,14 @@ function renderMealPlannerTab() {
 }
 
 // ============================================================================
-// SUBTAB 2: SMART GROCERIES (SMOOTH LIVE SEARCH + AUTO-ADD TO FOOD INVENTORY)
+// SUBTAB 2: SMART GROCERIES (23+ CATEGORIES, CUSTOM INPUT & SMOOTH SEARCH)
 // ============================================================================
 
 function renderGroceriesListMarkup() {
     const q = grocerySearch.trim().toLowerCase();
     const filtered = state.groceries
         .filter((g) => {
-            if (groceryCategoryFilter !== "all" && (g.category || "Pantry") !== groceryCategoryFilter) return false;
+            if (groceryCategoryFilter !== "all" && (g.category || "Pantry & Dry Goods") !== groceryCategoryFilter) return false;
             if (q) {
                 const hay = `${g.name || ""} ${g.category || ""} ${g.notes || ""} ${g.unit || ""}`.toLowerCase();
                 if (!hay.includes(q)) return false;
@@ -622,12 +837,15 @@ function renderGroceriesTab() {
                     </span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                    <input name="name" required class="app-input sm:col-span-5 px-4 py-2.5 rounded-full text-sm" placeholder="e.g., Organic Milk, Strawberries, Avocados...">
-                    <select name="category" class="app-input sm:col-span-3 px-3.5 py-2.5 rounded-full text-sm">
-                        ${PRODUCT_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join("")}
+                    <input name="name" required class="app-input sm:col-span-5 px-4 py-2.5 rounded-full text-sm" placeholder="e.g., Organic Milk, Broccoli, Mangoes...">
+                    <select name="category" id="inline-grocery-cat-select" class="app-input sm:col-span-3 px-3.5 py-2.5 rounded-full text-sm">
+                        ${renderCategorySelectOptions("Vegetables", { includeCustomOption: true })}
                     </select>
                     <input type="number" name="quantity" min="1" value="1" class="app-input sm:col-span-2 px-3.5 py-2.5 rounded-full text-sm text-center" title="Quantity">
                     <button type="submit" class="btn-primary sm:col-span-2 py-2.5 px-4 rounded-full text-sm">Add</button>
+                </div>
+                <div id="inline-custom-cat-wrap" class="hidden">
+                    <input name="customCategory" id="inline-custom-cat-input" class="app-input w-full px-4 py-2 rounded-full text-xs sm:text-sm" placeholder="Enter your custom category (e.g., Asian Market, Organic, Costco Bulk)...">
                 </div>
             </form>
 
@@ -635,8 +853,7 @@ function renderGroceriesTab() {
                 <div class="flex flex-wrap items-center gap-2 flex-1">
                     <input type="search" id="grocery-search-input" value="${escapeHtml(grocerySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-64" placeholder="Search groceries...">
                     <select id="grocery-cat-filter" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
-                        <option value="all" ${groceryCategoryFilter === "all" ? "selected" : ""}>All Categories</option>
-                        ${PRODUCT_CATEGORIES.map((c) => `<option value="${c}" ${groceryCategoryFilter === c ? "selected" : ""}>${c}</option>`).join("")}
+                        ${renderCategorySelectOptions(groceryCategoryFilter, { includeAllOption: true, includeCustomOption: false })}
                     </select>
                 </div>
                 ${totalChecked > 0 ? `
@@ -654,7 +871,7 @@ function renderGroceriesTab() {
 }
 
 function renderGroceryRow(g) {
-    const iconId = g.productIcon || guessProductIcon(g.name, g.category);
+    const iconId = g.productIcon || smartGuessFoodIcon(g.name, g.category);
     const qty = Math.max(1, Number(g.quantity) || 1);
     const unitText = g.unit ? ` ${g.unit}` : "";
 
@@ -665,7 +882,7 @@ function renderGroceryRow(g) {
             <div class="flex-1 min-w-0">
                 <p class="text-sm font-bold truncate ${g.checked ? "line-through" : ""}">${escapeHtml(g.name)}</p>
                 <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] muted-text">
-                    <span class="font-semibold">${escapeHtml(g.category || "Pantry")}</span>
+                    <span class="font-semibold">${escapeHtml(g.category || "Pantry & Dry Goods")}</span>
                     <span>•</span>
                     <span>Qty ${qty}${escapeHtml(unitText)}</span>
                     ${g.checked && g.pantryItemId ? `<span class="freshness-pill freshness-fresh !py-0">✓ In Inventory</span>` : ""}
@@ -685,13 +902,14 @@ function renderGroceryRow(g) {
 }
 
 // ============================================================================
-// SUBTAB 3: FOOD INVENTORY (BOUGHT DATE + EXPIRY + SMART RESTOCK + QTY-0 MODAL)
+// SUBTAB 3: FOOD INVENTORY (CATEGORY + CUSTOM STORAGE FILTERS & SMART RESTOCK)
 // ============================================================================
 
 function renderPantryListMarkup() {
     const q = pantrySearch.trim().toLowerCase();
     const filtered = state.pantry
         .filter((item) => {
+            if (pantryCategoryFilter !== "all" && (item.category || "Pantry & Dry Goods") !== pantryCategoryFilter) return false;
             if (q) {
                 const hay = `${item.name || ""} ${item.category || ""} ${item.storage || ""} ${item.notes || ""}`.toLowerCase();
                 if (!hay.includes(q)) return false;
@@ -704,7 +922,7 @@ function renderPantryListMarkup() {
                 const d = diffDaysFromToday(item.expiryDate);
                 return d !== null && d < 0;
             }
-            if (STORAGE_LOCATIONS.includes(pantryFilter)) {
+            if (pantryFilter !== "all") {
                 return (item.storage || "Pantry") === pantryFilter;
             }
             return true;
@@ -721,7 +939,7 @@ function renderPantryListMarkup() {
         return `
             <div class="surface-card p-10 text-center">
                 <div class="mb-3 flex justify-center">${renderProductIcon("pantry", { size: "lg" })}</div>
-                <p class="font-display font-bold text-base">${q || pantryFilter !== "all" ? "No matching Food Inventory items" : "No items in Food Inventory yet"}</p>
+                <p class="font-display font-bold text-base">${q || pantryFilter !== "all" || pantryCategoryFilter !== "all" ? "No matching Food Inventory items" : "No items in Food Inventory yet"}</p>
                 <p class="text-xs muted-text mt-1 mb-4">Add items directly with Bought &amp; Expiry dates, or check off items in Groceries to stock them automatically.</p>
                 <button type="button" id="pantry-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add Food Item</button>
             </div>
@@ -731,12 +949,11 @@ function renderPantryListMarkup() {
     return `
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
             ${filtered.map((item) => {
-                const iconId = item.productIcon || guessProductIcon(item.name, item.category);
+                const iconId = item.productIcon || smartGuessFoodIcon(item.name, item.category);
                 const qty = Math.max(0, Number(item.quantity) || 1);
                 const unitStr = item.unit ? ` ${item.unit}` : "";
                 const freshness = getFreshnessInfo(item.expiryDate);
 
-                // Check if already in Groceries (checked or unchecked) to label button accurately
                 const lowerName = String(item.name || "").trim().toLowerCase();
                 const linkedGrocery =
                     (item.sourceGroceryId && state.groceries.find((g) => g.id === item.sourceGroceryId))
@@ -754,7 +971,7 @@ function renderPantryListMarkup() {
                                     <h3 class="font-display font-extrabold text-sm sm:text-base leading-tight break-words">${escapeHtml(item.name)}</h3>
                                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(item.storage || "Pantry")}</span>
                                 </div>
-                                <p class="text-[11px] muted-text mt-0.5">${escapeHtml(item.category || "Pantry")} • Qty: <strong>${qty}${escapeHtml(unitStr)}</strong></p>
+                                <p class="text-[11px] muted-text mt-0.5">${escapeHtml(item.category || "Pantry & Dry Goods")} • Qty: <strong>${qty}${escapeHtml(unitStr)}</strong></p>
 
                                 <div class="flex flex-wrap gap-1.5 mt-2">
                                     <span class="bought-pill" title="Date Purchased">
@@ -803,17 +1020,36 @@ function renderPantryTab() {
         const d = diffDaysFromToday(i.expiryDate);
         return d !== null && d >= 0 && d <= 5;
     }).length;
+    const customStorages = getSavedCustomStorageLocations();
+
+    if (
+        pantryFilter !== "all"
+        && pantryFilter !== "soon"
+        && pantryFilter !== "expired"
+        && !STORAGE_LOCATIONS.includes(pantryFilter)
+        && !customStorages.includes(pantryFilter)
+    ) {
+        pantryFilter = "all";
+    }
 
     return `
         <div class="space-y-4">
             <div class="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
-                    <input type="search" id="pantry-search-input" value="${escapeHtml(pantrySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-56" placeholder="Search food inventory...">
+                    <input type="search" id="pantry-search-input" value="${escapeHtml(pantrySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-52" placeholder="Search food inventory...">
+                    <select id="pantry-cat-filter" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
+                        ${renderCategorySelectOptions(pantryCategoryFilter, { includeAllOption: true, includeCustomOption: false })}
+                    </select>
                     <select id="pantry-filter-select" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
-                        <option value="all" ${pantryFilter === "all" ? "selected" : ""}>All Items (${state.pantry.length})</option>
+                        <option value="all" ${pantryFilter === "all" ? "selected" : ""}>All Storage (${state.pantry.length})</option>
                         <option value="soon" ${pantryFilter === "soon" ? "selected" : ""}>Expiring Soon (${soonCount})</option>
                         <option value="expired" ${pantryFilter === "expired" ? "selected" : ""}>Expired (${expiredCount})</option>
-                        ${STORAGE_LOCATIONS.map((loc) => `<option value="${loc}" ${pantryFilter === loc ? "selected" : ""}>${loc}</option>`).join("")}
+                        ${STORAGE_LOCATIONS.map((loc) => `<option value="${escapeHtml(loc)}" ${pantryFilter === loc ? "selected" : ""}>${escapeHtml(loc)}</option>`).join("")}
+                        ${customStorages.length > 0 ? `
+                            <optgroup label="Custom Storage">
+                                ${customStorages.map((loc) => `<option value="${escapeHtml(loc)}" ${pantryFilter === loc ? "selected" : ""}>${escapeHtml(loc)}</option>`).join("")}
+                            </optgroup>
+                        ` : ""}
                     </select>
                     <select id="pantry-sort-select" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
                         <option value="expiry" ${pantrySort === "expiry" ? "selected" : ""}>Sort: Soonest Expiry</option>
@@ -957,7 +1193,7 @@ function renderRecipesTab() {
 
 function openFinishedInventoryChoiceModal(item) {
     if (!item || !state.householdId) return;
-    const iconId = item.productIcon || guessProductIcon(item.name, item.category);
+    const iconId = item.productIcon || smartGuessFoodIcon(item.name, item.category);
     const lowerName = String(item.name || "").trim().toLowerCase();
     const linkedGrocery =
         (item.sourceGroceryId && state.groceries.find((g) => g.id === item.sourceGroceryId))
@@ -1316,14 +1552,14 @@ function openMealSlotEditorModal(slotKey, dayKey) {
 }
 
 // ============================================================================
-// MODALS: FOOD INVENTORY, GROCERY & RECIPES
+// MODALS: FOOD INVENTORY, GROCERY & RECIPES (FULL + CUSTOM CATEGORIES & STORAGE)
 // ============================================================================
 
 function openFoodInventoryModal(existingItem = null) {
     const isEdit = Boolean(existingItem);
     const today = getTodayISO();
-    const initialCat = existingItem?.category || "Produce";
-    const initialIcon = existingItem?.productIcon || guessProductIcon(existingItem?.name || "", initialCat);
+    const initialCat = existingItem?.category || "Vegetables";
+    const initialIcon = existingItem?.productIcon || smartGuessFoodIcon(existingItem?.name || "", initialCat);
     const initialBought = existingItem?.boughtDate || today;
     const initialExpiry = existingItem?.expiryDate || "";
     const initialStorage = existingItem?.storage || DEFAULT_STORAGE_BY_CATEGORY[initialCat] || "Fridge";
@@ -1337,17 +1573,27 @@ function openFoodInventoryModal(existingItem = null) {
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
-                    <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                        ${PRODUCT_CATEGORIES.map((c) => `<option value="${c}" ${initialCat === c ? "selected" : ""}>${c}</option>`).join("")}
+                    <label class="block text-xs font-semibold mb-1 muted-text">Food Category</label>
+                    <select name="category" id="pantry-modal-cat-sel" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                        ${renderCategorySelectOptions(initialCat, { includeCustomOption: true })}
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Storage Location</label>
-                    <select name="storage" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                        ${STORAGE_LOCATIONS.map((loc) => `<option value="${loc}" ${initialStorage === loc ? "selected" : ""}>${loc}</option>`).join("")}
+                    <select name="storage" id="pantry-modal-storage-sel" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                        ${renderStorageSelectOptions(initialStorage, { includeCustomOption: true })}
                     </select>
                 </div>
+            </div>
+
+            <div id="pantry-custom-cat-wrap" class="hidden">
+                <label class="block text-xs font-semibold mb-1 muted-text">Custom Category Name</label>
+                <input name="customCategory" id="pantry-custom-cat-input" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="e.g., Asian Market, Organic, Costco Bulk, Meal Prep">
+            </div>
+
+            <div id="pantry-custom-storage-wrap" class="hidden">
+                <label class="block text-xs font-semibold mb-1 muted-text">Custom Storage Location</label>
+                <input name="customStorage" id="pantry-custom-storage-input" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="e.g., Garage Freezer, Spice Rack, Under Sink, Snack Bin">
             </div>
 
             <div class="grid grid-cols-2 gap-3">
@@ -1404,6 +1650,31 @@ function openFoodInventoryModal(existingItem = null) {
         maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
             const form = bodyEl.querySelector("#pantry-item-form");
+            const catSel = bodyEl.querySelector("#pantry-modal-cat-sel");
+            const storageSel = bodyEl.querySelector("#pantry-modal-storage-sel");
+            let userTouchedStorage = isEdit;
+
+            bindCustomSelectToggle(
+                catSel,
+                bodyEl.querySelector("#pantry-custom-cat-wrap"),
+                bodyEl.querySelector("#pantry-custom-cat-input"),
+                CUSTOM_CAT_VALUE
+            );
+
+            bindCustomSelectToggle(
+                storageSel,
+                bodyEl.querySelector("#pantry-custom-storage-wrap"),
+                bodyEl.querySelector("#pantry-custom-storage-input"),
+                CUSTOM_STORAGE_VALUE
+            );
+
+            storageSel?.addEventListener("change", () => { userTouchedStorage = true; });
+            catSel?.addEventListener("change", () => {
+                if (!userTouchedStorage && storageSel && storageSel.value !== CUSTOM_STORAGE_VALUE && DEFAULT_STORAGE_BY_CATEGORY[catSel.value]) {
+                    storageSel.value = DEFAULT_STORAGE_BY_CATEGORY[catSel.value];
+                }
+            });
+
             bindProductIconPicker(form, {
                 nameInputSelector: 'input[name="name"]',
                 categorySelectSelector: 'select[name="category"]'
@@ -1427,16 +1698,17 @@ function openFoodInventoryModal(existingItem = null) {
                 const fd = new FormData(form);
                 const name = String(fd.get("name") || "").trim();
                 if (!name) return;
-                const category = String(fd.get("category") || "Pantry");
+                const category = resolveCategoryFromForm(fd, "Pantry & Dry Goods");
+                const storage = resolveStorageFromForm(fd, "Pantry");
                 const payload = {
                     name,
                     category,
-                    storage: String(fd.get("storage") || "Pantry"),
+                    storage,
                     quantity: Math.max(1, Number(fd.get("quantity")) || 1),
                     unit: String(fd.get("unit") || "").trim(),
                     boughtDate: String(fd.get("boughtDate") || today),
                     expiryDate: String(fd.get("expiryDate") || ""),
-                    productIcon: String(fd.get("productIcon") || guessProductIcon(name, category)),
+                    productIcon: String(fd.get("productIcon") || smartGuessFoodIcon(name, category)),
                     notes: String(fd.get("notes") || "").trim(),
                     updatedAt: serverTimestamp()
                 };
@@ -1450,7 +1722,7 @@ function openFoodInventoryModal(existingItem = null) {
                         createdBy: state.userId,
                         createdAt: serverTimestamp()
                     });
-                    showToast(`Added "${name}" to Food Inventory!`, "success");
+                    showToast(`Added "${name}" to ${storage}!`, "success");
                 }
                 closeModal();
             });
@@ -1460,8 +1732,8 @@ function openFoodInventoryModal(existingItem = null) {
 
 function openGroceryModal(existingItem = null) {
     const isEdit = Boolean(existingItem);
-    const initialCat = existingItem?.category || "Produce";
-    const initialIcon = existingItem?.productIcon || guessProductIcon(existingItem?.name || "", initialCat);
+    const initialCat = existingItem?.category || "Vegetables";
+    const initialIcon = existingItem?.productIcon || smartGuessFoodIcon(existingItem?.name || "", initialCat);
 
     openModal(isEdit ? "Edit Grocery Item" : "Add Grocery Item", `
         <form id="grocery-item-form" class="space-y-3.5">
@@ -1471,15 +1743,19 @@ function openGroceryModal(existingItem = null) {
             </div>
             <div class="grid grid-cols-3 gap-2.5">
                 <div class="col-span-2">
-                    <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
-                    <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                        ${PRODUCT_CATEGORIES.map((c) => `<option value="${c}" ${initialCat === c ? "selected" : ""}>${c}</option>`).join("")}
+                    <label class="block text-xs font-semibold mb-1 muted-text">Food Category</label>
+                    <select name="category" id="grocery-modal-cat-sel" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                        ${renderCategorySelectOptions(initialCat, { includeCustomOption: true })}
                     </select>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Quantity</label>
                     <input type="number" name="quantity" min="1" value="${escapeHtml(String(existingItem?.quantity || 1))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                 </div>
+            </div>
+            <div id="grocery-custom-cat-wrap" class="hidden">
+                <label class="block text-xs font-semibold mb-1 muted-text">Custom Category Name</label>
+                <input name="customCategory" id="grocery-custom-cat-input" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="e.g., Asian Market, Organic, Costco Bulk">
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -1504,6 +1780,12 @@ function openGroceryModal(existingItem = null) {
         maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
             const form = bodyEl.querySelector("#grocery-item-form");
+            bindCustomSelectToggle(
+                bodyEl.querySelector("#grocery-modal-cat-sel"),
+                bodyEl.querySelector("#grocery-custom-cat-wrap"),
+                bodyEl.querySelector("#grocery-custom-cat-input"),
+                CUSTOM_CAT_VALUE
+            );
             bindProductIconPicker(form, {
                 nameInputSelector: 'input[name="name"]',
                 categorySelectSelector: 'select[name="category"]'
@@ -1515,14 +1797,14 @@ function openGroceryModal(existingItem = null) {
                 const fd = new FormData(form);
                 const name = String(fd.get("name") || "").trim();
                 if (!name) return;
-                const category = String(fd.get("category") || "Pantry");
+                const category = resolveCategoryFromForm(fd, "Pantry & Dry Goods");
                 const payload = {
                     name,
                     category,
                     quantity: Math.max(1, Number(fd.get("quantity")) || 1),
                     unit: String(fd.get("unit") || "").trim(),
                     notes: String(fd.get("notes") || "").trim(),
-                    productIcon: String(fd.get("productIcon") || guessProductIcon(name, category)),
+                    productIcon: String(fd.get("productIcon") || smartGuessFoodIcon(name, category)),
                     updatedAt: serverTimestamp()
                 };
 
@@ -1651,9 +1933,9 @@ async function handleGroceryCheckToggle(groceryItem, nextChecked, sourceEvent) {
 
         if (!linkedExists) {
             const today = getTodayISO();
-            const cat = groceryItem.category || "Pantry";
+            const cat = groceryItem.category || "Pantry & Dry Goods";
             const shelfDays = DEFAULT_SHELF_LIFE_DAYS[cat] || 14;
-            const iconId = groceryItem.productIcon || guessProductIcon(groceryItem.name, cat);
+            const iconId = groceryItem.productIcon || smartGuessFoodIcon(groceryItem.name, cat);
 
             const pantryRef = await addDoc(householdCol(state.householdId, "pantry"), {
                 name: groceryItem.name,
@@ -1865,8 +2147,8 @@ function bindRecipesListEvents(listRoot) {
             for (const line of lines) {
                 await smartRestockToGroceries({
                     name: line,
-                    category: "Produce",
-                    productIcon: guessProductIcon(line, "Produce")
+                    category: "Vegetables",
+                    productIcon: smartGuessFoodIcon(line, "Vegetables")
                 });
             }
             showToast(`Synced ${lines.length} ingredients to Groceries!`, "success");
@@ -1958,7 +2240,7 @@ function bindMealsEvents(container, navigate) {
         });
     });
 
-    // --- Groceries Bindings (Partial List Update Preserves Search Focus!) ---
+    // --- Groceries Bindings ---
     const groceriesMount = container.querySelector("#groceries-list-mount");
     const refreshGroceriesList = () => {
         if (!groceriesMount) return;
@@ -1967,16 +2249,22 @@ function bindMealsEvents(container, navigate) {
     };
     bindGroceryListEvents(groceriesMount);
 
+    bindCustomSelectToggle(
+        container.querySelector("#inline-grocery-cat-select"),
+        container.querySelector("#inline-custom-cat-wrap"),
+        container.querySelector("#inline-custom-cat-input"),
+        CUSTOM_CAT_VALUE
+    );
+
     container.querySelector("#inline-add-grocery-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         if (!state.householdId) return;
         const fd = new FormData(e.target);
         const name = String(fd.get("name") || "").trim();
         if (!name) return;
-        const category = String(fd.get("category") || "Produce");
+        const category = resolveCategoryFromForm(fd, "Pantry & Dry Goods");
         const qty = Math.max(1, Number(fd.get("quantity")) || 1);
 
-        // If already in Groceries as checked, uncheck it and update quantity; if unchecked, bump quantity
         const lowerName = name.toLowerCase();
         const existing = state.groceries.find((g) => String(g.name || "").trim().toLowerCase() === lowerName);
         if (existing) {
@@ -1984,6 +2272,7 @@ function bindMealsEvents(container, navigate) {
                 await updateDoc(householdDocRef(state.householdId, "groceries", existing.id), {
                     checked: false,
                     pantryItemId: "",
+                    category,
                     quantity: qty,
                     updatedAt: serverTimestamp()
                 });
@@ -2001,14 +2290,15 @@ function bindMealsEvents(container, navigate) {
                 name,
                 category,
                 quantity: qty,
-                productIcon: guessProductIcon(name, category),
+                productIcon: smartGuessFoodIcon(name, category),
                 checked: false,
                 createdBy: state.userId,
                 createdAt: serverTimestamp()
             });
-            showToast(`Added "${name}" to Groceries!`, "success");
+            showToast(`Added "${name}" (${category}) to Groceries!`, "success");
         }
         e.target.reset();
+        container.querySelector("#inline-custom-cat-wrap")?.classList.add("hidden");
     });
 
     container.querySelector("#grocery-search-input")?.addEventListener("input", (e) => {
@@ -2034,7 +2324,7 @@ function bindMealsEvents(container, navigate) {
         showToast("Cleared checked grocery items!", "info");
     });
 
-    // --- Food Inventory Bindings (Partial List Update Preserves Search Focus!) ---
+    // --- Food Inventory Bindings ---
     const pantryMount = container.querySelector("#pantry-list-mount");
     const refreshPantryList = () => {
         if (!pantryMount) return;
@@ -2047,6 +2337,10 @@ function bindMealsEvents(container, navigate) {
         pantrySearch = e.target.value;
         refreshPantryList();
     });
+    container.querySelector("#pantry-cat-filter")?.addEventListener("change", (e) => {
+        pantryCategoryFilter = e.target.value;
+        refreshPantryList();
+    });
     container.querySelector("#pantry-filter-select")?.addEventListener("change", (e) => {
         pantryFilter = e.target.value;
         refreshPantryList();
@@ -2057,7 +2351,7 @@ function bindMealsEvents(container, navigate) {
     });
     container.querySelector("#pantry-open-add-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
 
-    // --- Recipes Bindings (Partial List Update Preserves Search Focus!) ---
+    // --- Recipes Bindings ---
     const recipesMount = container.querySelector("#recipes-list-mount");
     const refreshRecipesList = () => {
         if (!recipesMount) return;
