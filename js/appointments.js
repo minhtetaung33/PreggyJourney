@@ -605,13 +605,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         </div>
                     ` : ""}
                 </div>
-            ` : (!compact && showWrapUpBtn ? `
-                <div class="rounded-xl px-3 py-2 border border-dashed app-border flex items-center justify-between gap-2 text-[11px] muted-text">
-                    <span>No post-visit wrap-up logged yet (vitals, meds, notes &amp; follow-up).</span>
-                    <button type="button" data-appt-wrapup-id="${escapeHtml(task.id)}" class="font-extrabold accent-gradient-text hover:underline flex-shrink-0">
-                        Add Wrap-Up →
-                    </button>
-                </div>
             ` : "")}
         </div>
     `;
