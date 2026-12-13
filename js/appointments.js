@@ -605,7 +605,7 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         </div>
                     ` : ""}
                 </div>
-            ` : "")}
+            ` : ""}
         </div>
     `;
 }
