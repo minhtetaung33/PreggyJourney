@@ -2,6 +2,7 @@
    NestKnot — Native visionOS Spatial Glassmorphic Design System
    Animated NestKnot Family Emblem & Wordmark • Wide/Compact & Minimize Controls
    Site-Wide Kawaii Icons • Cute Yes/No Delete Modal • Product Icons & Freshness
+   Animated Health Hub Snapshots • Weekly Activity Bars • Wellness Goals
    ============================================================================ */
 
 /* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
@@ -2727,7 +2728,7 @@ html[data-mode="dark"] .appt-logged-badge {
     transform: scale(0.93);
 }
 
-/* --- 19. HEALTH RINGS, CALM SPACE, MEALS, NOTES & TIMELINE --- */
+/* --- 19. HEALTH RINGS, MEALS, NOTES & TIMELINE --- */
 .progress-ring-circle {
     transition: stroke-dashoffset 0.55s var(--smooth);
     transform: rotate(-90deg);
@@ -2759,30 +2760,96 @@ html[data-mode="dark"] .appt-logged-badge {
     box-shadow: 0 0 0 2px var(--specular-top);
 }
 
-#breathing-orb {
-    box-shadow: 0 0 32px rgba(255, 255, 255, 0.45), 0 0 64px rgba(139, 92, 246, 0.35);
-    transition: transform 4s ease-in-out, opacity 4s ease-in-out;
+/* --- 19B. HEALTH HUB — ANIMATED SNAPSHOTS, WEEKLY ACTIVITY BARS & WELLNESS GOALS --- */
+@keyframes healthCardFloatIn {
+    0%   { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.96); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-@keyframes heartbeatPulse {
-    0%, 100% { transform: scale(1); }
-    18%      { transform: scale(1.16); }
-    35%      { transform: scale(1.02); }
-    50%      { transform: scale(1.12); }
+@keyframes healthSheen {
+    0%   { transform: translateX(-140%) skewX(-18deg); }
+    100% { transform: translateX(250%) skewX(-18deg); }
 }
 
-.heartbeat-active {
-    animation: heartbeatPulse 1.3s ease-in-out infinite;
+@keyframes healthBarRise {
+    0%   { transform: scaleY(0.08); opacity: 0.35; }
+    100% { transform: scaleY(1); opacity: 1; }
 }
 
-@keyframes waveRise {
-    0%, 100% { transform: scaleY(0.25); }
-    50%      { transform: scaleY(0.82); }
+@keyframes healthPulseSoft {
+    0%, 100% { transform: scale(1); opacity: 0.88; box-shadow: 0 0 0 0 currentColor; }
+    50%      { transform: scale(1.18); opacity: 1; box-shadow: 0 0 8px currentColor; }
 }
 
-.wave-active {
-    transform-origin: bottom;
-    animation: waveRise 8s ease-in-out infinite;
+.health-snap-card {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    animation: healthCardFloatIn 0.52s var(--arrive) both;
+    animation-delay: calc(var(--snap-i, 0) * 75ms);
+    transition: transform 0.32s var(--spring), box-shadow 0.28s ease, border-color 0.22s ease;
+}
+
+.health-snap-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 46%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+    transform: translateX(-140%) skewX(-18deg);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.health-snap-card:hover {
+    transform: translateY(-4px) scale(1.018);
+    border-color: var(--specular-top);
+    box-shadow: var(--shadow-lg), inset 0 1px 0 var(--specular-top);
+}
+
+.health-snap-card:hover::after {
+    animation: healthSheen 0.88s var(--smooth);
+}
+
+.health-snap-card:active {
+    transform: scale(0.965);
+}
+
+.health-ring-glow {
+    filter: drop-shadow(0 0 6px currentColor);
+    transition: stroke-dashoffset 0.78s var(--smooth);
+}
+
+.health-pulse-dot {
+    animation: healthPulseSoft 2.2s ease-in-out infinite;
+}
+
+.activity-bar-fill {
+    transform-origin: bottom center;
+    animation: healthBarRise 0.68s var(--spring) both;
+    animation-delay: calc(var(--bar-i, 0) * 60ms);
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+.activity-bar-fill::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, transparent 55%);
+    pointer-events: none;
+}
+
+.wellness-goal-card {
+    transition: transform 0.3s var(--spring), box-shadow 0.25s ease, border-color 0.22s ease;
+}
+
+.wellness-goal-card:hover {
+    transform: translateY(-3px) scale(1.01);
+    border-color: var(--specular-top);
+    box-shadow: var(--shadow-md), inset 0 1px 0 var(--specular-top);
 }
 
 .meal-slot-card {

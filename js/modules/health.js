@@ -67,6 +67,7 @@ import {
 
 import {
     isAppointmentTask,
+    hasAppointmentWrapUp,
     getAppointmentTypeLabel,
     renderAppointmentDetailsSnippet,
     openAppointmentWrapUpModal
@@ -404,9 +405,9 @@ function computeWeightSummary(profile) {
 
 /**
  * Automatically pulls health/care appointments & Post-Visit Wrap-Ups from BOTH:
- * 1) `state.tasks` (Appointments + Health visit tasks)
+ * 1) `state.tasks` (Appointments + Health visit tasks, reading top-level `t.wrapUp` via `hasAppointmentWrapUp`)
  * 2) `state.reminders` (Medical Appointment reminders)
- * Respects `state.activeProfileId`: shows ALL family visits when set to "all"!
+ * Respects `state.activeProfileId`: shows ALL family visits when set to "all".
  */
 function getAutoSyncedCareVisits() {
     const activeScope = state.activeProfileId || "all";
@@ -447,15 +448,7 @@ function getAutoSyncedCareVisits() {
     const chosenTasks = healthTasks.length > 0 ? healthTasks : taskAppts;
 
     chosenTasks.forEach((t) => {
-        const hasWrapUp = Boolean(
-            t.appointment?.wrapUp?.completedAt
-            || t.appointment?.wrapUp?.summary
-            || t.appointment?.wrapUp?.notes
-            || t.appointment?.wrapUp?.diagnosis
-            || t.appointment?.wrapUp?.nextSteps
-            || t.appointment?.visitSummary
-            || t.completed
-        );
+        const loggedWrapUp = hasAppointmentWrapUp(t);
 
         unified.push({
             id: `task_${t.id}`,
@@ -467,7 +460,7 @@ function getAutoSyncedCareVisits() {
             time: t.time || "",
             profileId: t.profileId || "all",
             completed: Boolean(t.completed),
-            hasWrapUp,
+            hasWrapUp: loggedWrapUp,
             notes: t.notes || "",
             raw: t
         });
@@ -492,7 +485,7 @@ function getAutoSyncedCareVisits() {
             time: r.time || "",
             profileId: r.profileId || "all",
             completed: Boolean(r.completed),
-            hasWrapUp: Boolean(r.completed),
+            hasWrapUp: false,
             notes: r.notes || "",
             raw: r
         });
@@ -503,7 +496,7 @@ function getAutoSyncedCareVisits() {
         .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.time || "").localeCompare(b.time || ""));
 
     const wrapUps = unified
-        .filter((item) => item.hasWrapUp)
+        .filter((item) => item.hasWrapUp || item.completed)
         .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
     const all = [...upcoming, ...wrapUps.filter((w) => !upcoming.some((u) => u.id === w.id))];
@@ -1903,18 +1896,25 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                             <p class="text-[11px] muted-text">Schedule any medical, dental, pediatric, or checkup appointment in Calendar or + Quick Add—it will appear here automatically along with its Post-Visit Wrap-Up!</p>
                         </div>
                     ` : `
-                        <div class="space-y-2.5 max-h-[440px] overflow-y-auto custom-scroll pr-1">
+                        <div class="space-y-2.5 max-h-[520px] overflow-y-auto custom-scroll pr-1">
                             ${visibleVisits.slice(0, 12).map((visit) => {
                                 const assignedPerson = getProfileById(visit.profileId);
+                                const statusLabel = visit.hasWrapUp
+                                    ? "✨ Wrap-Up Logged"
+                                    : visit.completed
+                                        ? "✓ Completed"
+                                        : "Upcoming";
+                                const statusBadgeCls = visit.hasWrapUp || visit.completed
+                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"
+                                    : "bg-sky-500/15 text-sky-600 dark:text-sky-300";
+
                                 return `
-                                    <div class="subtle-card p-3.5 space-y-2">
+                                    <div class="subtle-card p-3.5 space-y-2.5">
                                         <div class="flex items-start justify-between gap-2">
                                             <div class="min-w-0 flex-1">
                                                 <div class="flex flex-wrap items-center gap-1.5">
                                                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(visit.typeLabel)}</span>
-                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${visit.hasWrapUp ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/15 text-sky-600 dark:text-sky-300"}">
-                                                        ${visit.hasWrapUp ? "✓ Wrap-Up Logged" : "Upcoming"}
-                                                    </span>
+                                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadgeCls}">${statusLabel}</span>
                                                     ${assignedPerson ? `
                                                         <span class="inline-flex items-center gap-1 pl-0.5 pr-2 py-0.2 rounded-full bg-white/50 dark:bg-white/10 text-[10px] font-bold">
                                                             ${renderAnimatedAvatar(assignedPerson.avatar, { size: "xs", photoUrl: assignedPerson.photoUrl || "", name: assignedPerson.name, interactive: false })}
@@ -1928,7 +1928,15 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                         </div>
 
                                         ${visit.source === "task"
-                                            ? renderAppointmentDetailsSnippet(visit.raw, { compact: false, showWrapUpBtn: true })
+                                            ? `
+                                                ${renderAppointmentDetailsSnippet(visit.raw, { compact: false, showWrapUpBtn: true })}
+                                                ${visit.notes ? `
+                                                    <div class="rounded-xl px-3 py-2 bg-white/45 dark:bg-black/20 border app-border">
+                                                        <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-0.5">📝 Notes</p>
+                                                        <p class="text-xs secondary-text whitespace-pre-wrap break-words">${escapeHtml(visit.notes)}</p>
+                                                    </div>
+                                                ` : ""}
+                                            `
                                             : `
                                                 <div class="appt-detail-box space-y-1">
                                                     ${visit.notes ? `<p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(visit.notes)}</p>` : ""}

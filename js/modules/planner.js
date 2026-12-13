@@ -1,7 +1,8 @@
 // ============================================================================
 // NestKnot — Daily Planner, Smart Schedule, Calendar & Reminders Manager
 // Exports: renderMyDay(container, navigate), renderCalendar(container, navigate)
-// Kawaii Icons • Cute Yes/No Delete • Edit Everything • Structured Appointments
+// Full Rich Activity & Appointment Cards (All Info + Post-Appointment Wrap-Up)
+// Kawaii Icons • Animated Chibi Avatars • Cute Yes/No Delete • Edit Everything
 // ============================================================================
 
 import {
@@ -76,9 +77,9 @@ let reminderTypeFilter = "all";
 const TIMELINE_HOURS = Array.from({ length: 17 }, (_, i) => i + 6); // 06:00 to 22:00
 
 const PRIORITY_META = {
-    high:   { label: "High",   badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30" },
-    medium: { label: "Medium", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
-    low:    { label: "Low",    badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30" }
+    high:   { label: "High",   icon: "🔥", badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30" },
+    medium: { label: "Medium", icon: "✨", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
+    low:    { label: "Low",    icon: "🌿", badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30" }
 };
 
 function getCategoryMeta(catId) {
@@ -143,15 +144,48 @@ function computeNextRecurrenceDate(isoStr, recurring) {
 function renderMiniPersonPill(person) {
     if (!person) return "";
     return `
-        <span class="inline-flex items-center gap-1.5 align-middle">
+        <span class="inline-flex items-center gap-1.5 pl-0.5 pr-2 py-0.5 rounded-full bg-white/55 dark:bg-white/10 border app-border text-[10.5px] font-bold align-middle">
             ${renderAnimatedAvatar(person.avatar, {
                 size: "xs",
                 photoUrl: person.photoUrl || "",
                 name: person.name,
                 interactive: false
             })}
-            <span class="truncate">${escapeHtml(person.name)}</span>
+            <span class="truncate max-w-[110px]">${escapeHtml(person.name)}</span>
         </span>
+    `;
+}
+
+function renderTaskNotesBox(notes) {
+    const clean = String(notes || "").trim();
+    if (!clean) return "";
+    return `
+        <div class="rounded-xl px-3 py-2 bg-white/45 dark:bg-black/20 border app-border">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-0.5">📝 Notes</p>
+            <p class="text-xs secondary-text whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(clean)}</p>
+        </div>
+    `;
+}
+
+function renderSubtasksMini(task) {
+    const subs = Array.isArray(task?.subtasks) ? task.subtasks : [];
+    if (subs.length === 0) return "";
+    const doneCount = subs.filter((s) => s.done).length;
+    return `
+        <div class="rounded-xl px-3 py-2 bg-white/45 dark:bg-black/20 border app-border space-y-1.5">
+            <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text">
+                <span>☑️ Checklist</span>
+                <span class="${doneCount === subs.length ? "text-emerald-500" : ""}">${doneCount}/${subs.length} done</span>
+            </div>
+            <div class="space-y-1">
+                ${subs.map((st, idx) => `
+                    <label class="flex items-center gap-2 text-xs cursor-pointer">
+                        <input type="checkbox" class="app-checkbox subtask-cb !w-3.5 !h-3.5" data-task-id="${escapeHtml(task.id)}" data-sub-idx="${idx}" ${st.done ? "checked" : ""}>
+                        <span class="break-words ${st.done ? "line-through muted-text" : "font-medium"}">${escapeHtml(st.title)}</span>
+                    </label>
+                `).join("")}
+            </div>
+        </div>
     `;
 }
 
@@ -335,7 +369,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${unscheduledTasks.length} unscheduled</span>
                     </div>
 
-                    <!-- Filters -->
                     <div class="grid grid-cols-2 gap-2">
                         <select id="myday-cat-filter" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
                             <option value="all" ${myDayCategoryFilter === "all" ? "selected" : ""}>All Categories</option>
@@ -354,7 +387,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                         <span>Show completed items</span>
                     </label>
 
-                    <!-- Unscheduled Drop Zone (drag here to clear time) -->
                     <div id="unscheduled-dropzone" class="space-y-2.5 min-h-[140px] p-2 rounded-2xl border border-dashed app-border">
                         ${unscheduledTasks.length === 0 ? `
                             <div class="text-center py-8 px-3">
@@ -383,37 +415,40 @@ function renderTimelineEventCard(task) {
         <div
             draggable="true"
             data-task-card="${escapeHtml(task.id)}"
-            class="draggable-event p-3 rounded-2xl border app-border bg-white/80 dark:bg-slate-900/70 flex items-start gap-2.5 shadow-sm ${task.completed ? "opacity-65" : ""}"
+            class="draggable-event p-3.5 rounded-2xl border app-border bg-white/80 dark:bg-slate-900/70 space-y-2.5 shadow-sm ${task.completed ? "opacity-75" : ""}"
             style="border-left: 4px solid ${cat.color};"
         >
-            <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
-            <div class="flex-1 min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-xs font-mono font-bold">${escapeHtml(formatTime12h(task.time))}</span>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.label}</span>
-                    ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
+            <div class="flex items-start justify-between gap-2.5">
+                <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                    <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
+                    <div class="min-w-0 flex-1 space-y-1.5">
+                        <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${task.completed ? "line-through opacity-75" : ""}">
+                            ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
+                            <span>${escapeHtml(task.title || task.text)}</span>
+                        </p>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full app-pill">⏰ ${escapeHtml(formatTime12h(task.time))}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(task.category || "Personal")}</span>
+                            ${person ? renderMiniPersonPill(person) : ""}
+                            ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
+                        </div>
+                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text">📍 ${escapeHtml(task.location)}</p>` : ""}
+                    </div>
                 </div>
-                <p class="text-sm font-bold mt-0.5 break-words flex items-center gap-1.5 ${task.completed ? "line-through" : ""}">
-                    ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
-                    <span>${escapeHtml(task.title || task.text)}</span>
-                </p>
-                <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
-                    <span>${escapeHtml(task.category || "Personal")}</span>
-                    ${person ? `<span>•</span>${renderMiniPersonPill(person)}` : ""}
-                    ${(!isAppt && task.location) ? `<span>• ${escapeHtml(task.location)}</span>` : ""}
+                <div class="flex items-center gap-1 flex-shrink-0">
+                    <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
+                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                    </button>
+                    <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
+                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                    </button>
                 </div>
-                ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: false, showWrapUpBtn: true }) : ""}
-                ${task.notes ? `<p class="text-[11px] muted-text mt-1.5 whitespace-pre-wrap">${escapeHtml(task.notes)}</p>` : ""}
-                ${renderSubtasksMini(task)}
             </div>
-            <div class="flex items-center gap-1 flex-shrink-0">
-                <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
-                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                </button>
-                <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
-                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                </button>
-            </div>
+
+            ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: false, showWrapUpBtn: true }) : ""}
+            ${renderTaskNotesBox(task.notes)}
+            ${renderSubtasksMini(task)}
         </div>
     `;
 }
@@ -429,32 +464,39 @@ function renderFullTaskCard(task) {
         <div
             draggable="true"
             data-task-card="${escapeHtml(task.id)}"
-            class="draggable-event subtle-card p-3 flex items-start gap-2.5 ${task.completed ? "opacity-65" : ""}"
+            class="draggable-event subtle-card p-3.5 space-y-2.5 ${task.completed ? "opacity-75" : ""}"
             style="border-left: 4px solid ${cat.color};"
         >
-            <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
-            <div class="flex-1 min-w-0">
-                <p class="text-sm font-bold break-words flex items-center gap-1.5 ${task.completed ? "line-through" : ""}">
-                    ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
-                    <span>${escapeHtml(task.title || task.text)}</span>
-                </p>
-                <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.label}</span>
-                    ${person ? `<span class="inline-flex items-center gap-1 text-[10px] font-semibold pl-0.5 pr-2 py-0.5 rounded-full bg-white/60 dark:bg-black/20">${renderMiniPersonPill(person)}</span>` : ""}
-                    ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-semibold muted-text">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
+            <div class="flex items-start justify-between gap-2.5">
+                <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                    <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
+                    <div class="min-w-0 flex-1 space-y-1.5">
+                        <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${task.completed ? "line-through opacity-75" : ""}">
+                            ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
+                            <span>${escapeHtml(task.title || task.text)}</span>
+                        </p>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(task.category || "Personal")}</span>
+                            ${person ? renderMiniPersonPill(person) : ""}
+                            ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
+                        </div>
+                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text">📍 ${escapeHtml(task.location)}</p>` : ""}
+                    </div>
                 </div>
-                ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: false, showWrapUpBtn: true }) : ""}
-                ${task.notes ? `<p class="text-[11px] muted-text mt-1 whitespace-pre-wrap">${escapeHtml(task.notes)}</p>` : ""}
-                ${renderSubtasksMini(task)}
+                <div class="flex items-center gap-1 flex-shrink-0">
+                    <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
+                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                    </button>
+                    <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
+                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                    </button>
+                </div>
             </div>
-            <div class="flex items-center gap-1 flex-shrink-0">
-                <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
-                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                </button>
-                <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
-                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                </button>
-            </div>
+
+            ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: false, showWrapUpBtn: true }) : ""}
+            ${renderTaskNotesBox(task.notes)}
+            ${renderSubtasksMini(task)}
         </div>
     `;
 }
@@ -462,43 +504,154 @@ function renderFullTaskCard(task) {
 function renderCompactTaskCard(task, isOverdue = false) {
     const isAppt = isAppointmentTask(task);
     const kwIcon = isAppt ? "appointment" : getCategoryKawaiiIcon(task.category);
+    const person = getProfileById(task.profileId);
+
     return `
-        <div class="p-3 rounded-2xl bg-white/70 dark:bg-black/20 border app-border flex items-start justify-between gap-2">
-            <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
-                <div class="min-w-0 flex-1">
-                    <p class="text-xs font-bold break-words flex items-center gap-1.5">
-                        ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
-                        <span>${escapeHtml(task.title || task.text)}</span>
-                    </p>
-                    <p class="text-[10px] ${isOverdue ? "text-rose-500 font-semibold" : "muted-text"}">${escapeHtml(formatDateShort(task.date))}${task.time ? ` • ${escapeHtml(formatTime12h(task.time))}` : ""}</p>
-                    ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: true, showWrapUpBtn: true }) : ""}
+        <div class="p-3 rounded-2xl bg-white/70 dark:bg-black/20 border app-border space-y-2">
+            <div class="flex items-start justify-between gap-2">
+                <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                    <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="text-xs font-extrabold break-words flex items-center gap-1.5">
+                            ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
+                            <span>${escapeHtml(task.title || task.text)}</span>
+                        </p>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] ${isOverdue ? "text-rose-500 font-bold" : "muted-text"}">${escapeHtml(formatDateShort(task.date))}${task.time ? ` • ${escapeHtml(formatTime12h(task.time))}` : ""}</span>
+                            ${person ? renderMiniPersonPill(person) : ""}
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 flex-shrink-0">
+                    <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
+                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                    </button>
+                    <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
+                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                    </button>
                 </div>
             </div>
-            <div class="flex items-center gap-1 flex-shrink-0">
-                <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Edit">
-                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                </button>
-                <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(task.id)}" title="Delete">
-                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                </button>
-            </div>
+            ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: false, showWrapUpBtn: true }) : ""}
+            ${renderTaskNotesBox(task.notes)}
+            ${renderSubtasksMini(task)}
         </div>
     `;
 }
 
-function renderSubtasksMini(task) {
-    const subs = Array.isArray(task.subtasks) ? task.subtasks : [];
-    if (subs.length === 0) return "";
+/**
+ * Rich, Cute & Professional Card used in Calendar → Selected Date Inspector & Day Agenda.
+ * Displays EVERY saved field: Member Chibi Avatar, Priority, Time, Recurring, Location,
+ * Full Notes, Interactive Subtasks, and the Complete Appointment + Post-Appointment Wrap-Up panel.
+ */
+function renderCalendarDetailCard(ev) {
+    const raw = ev.raw || {};
+    const person = getProfileById(raw.profileId);
+
+    if (ev.kind === "task") {
+        const prio = PRIORITY_META[raw.priority || "medium"] || PRIORITY_META.medium;
+        const isAppt = ev.isAppointment;
+        const catLabel = isAppt ? "Appointment" : (raw.category || "Personal");
+
+        return `
+            <article class="subtle-card p-3.5 space-y-2.5 ${ev.completed ? "opacity-80" : ""}" style="border-left: 4px solid ${ev.color};">
+                <!-- Header Row -->
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>
+                        <div class="min-w-0 flex-1 space-y-1.5">
+                            <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${ev.completed ? "line-through opacity-75" : ""}">
+                                ${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
+                                <span>${escapeHtml(ev.title)}</span>
+                            </p>
+
+                            <!-- Rich Metadata Pill Row -->
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                ${ev.time ? `<span class="text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full app-pill">⏰ ${escapeHtml(formatTime12h(ev.time))}</span>` : ""}
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(catLabel)}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
+                                ${person ? renderMiniPersonPill(person) : ""}
+                                ${raw.recurring && raw.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(raw.recurring)}</span>` : ""}
+                                ${ev.completed ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">✓ Completed</span>` : ""}
+                            </div>
+
+                            ${(!isAppt && raw.location) ? `
+                                <p class="text-xs muted-text flex items-center gap-1">
+                                    <span>📍</span><span class="break-words">${escapeHtml(raw.location)}</span>
+                                </p>
+                            ` : ""}
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Edit">
+                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                        </button>
+                        <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Delete">
+                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Full Appointment & Post-Appointment Wrap-Up Card -->
+                ${isAppt ? renderAppointmentDetailsSnippet(raw, { compact: false, showWrapUpBtn: true }) : ""}
+
+                <!-- Full Task Notes -->
+                ${renderTaskNotesBox(raw.notes)}
+
+                <!-- Interactive Subtasks Checklist -->
+                ${renderSubtasksMini(raw)}
+            </article>
+        `;
+    }
+
+    if (ev.kind === "reminder") {
+        const meta = getReminderMeta(raw.type);
+        return `
+            <article class="subtle-card p-3.5 space-y-2 ${ev.completed ? "opacity-70" : ""}" style="border-left: 4px solid ${ev.color};">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
+                        <div class="min-w-0 flex-1 space-y-1.5">
+                            <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${escapeHtml(meta.label)}</span>
+                                ${ev.time ? `<span class="text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">⏰ ${escapeHtml(formatTime12h(ev.time))}</span>` : ""}
+                                ${person ? renderMiniPersonPill(person) : ""}
+                                ${raw.recurring && raw.recurring !== "once" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(raw.recurring)}</span>` : ""}
+                                ${raw.leadDays ? `<span class="text-[10px] font-semibold muted-text">🔔 ${Number(raw.leadDays)}d ahead</span>` : ""}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        <button type="button" class="edit-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
+                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                        </button>
+                        <button type="button" class="del-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Delete">
+                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                        </button>
+                    </div>
+                </div>
+                ${renderTaskNotesBox(raw.notes)}
+            </article>
+        `;
+    }
+
+    // Birthday or School/Work auto-synced event
+    const badgeLabel = ev.kind === "birthday" ? "🎂 Family Birthday" : "🎓 School / Work";
     return `
-        <div class="mt-2 pt-2 border-t app-border space-y-1">
-            ${subs.map((st, idx) => `
-                <label class="flex items-center gap-1.5 text-[11px] cursor-pointer">
-                    <input type="checkbox" class="subtask-cb" data-task-id="${escapeHtml(task.id)}" data-sub-idx="${idx}" ${st.done ? "checked" : ""}>
-                    <span class="${st.done ? "line-through muted-text" : ""}">${escapeHtml(st.title)}</span>
-                </label>
-            `).join("")}
-        </div>
+        <article class="subtle-card p-3.5 space-y-1.5" style="border-left: 4px solid ${ev.color};">
+            <div class="flex items-start gap-2.5">
+                <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
+                <div class="min-w-0 flex-1 space-y-1">
+                    <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${badgeLabel}</span>
+                        ${person ? renderMiniPersonPill(person) : ""}
+                    </div>
+                    ${raw.notes ? `<p class="text-xs secondary-text whitespace-pre-wrap pt-1">${escapeHtml(raw.notes)}</p>` : ""}
+                </div>
+            </div>
+        </article>
     `;
 }
 
@@ -744,7 +897,8 @@ function buildCalendarEventsMap(yearForAnnual) {
             time: "",
             color: "#f59e0b",
             kwIcon: "people",
-            completed: false
+            completed: false,
+            raw: { profileId: p.id }
         });
     });
 
@@ -757,7 +911,8 @@ function buildCalendarEventsMap(yearForAnnual) {
             time: "",
             color: "#2563eb",
             kwIcon: "school-work",
-            completed: !!s.completed
+            completed: !!s.completed,
+            raw: s
         });
     });
 
@@ -808,11 +963,12 @@ function renderMonthCalendarView() {
         `);
     }
 
-    const selectedItems = eventsMap[calendarSelectedISO] || [];
+    const selectedItems = (eventsMap[calendarSelectedISO] || [])
+        .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
 
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <div class="surface-card rounded-3xl p-4 sm:p-5 xl:col-span-8 space-y-4">
+            <div class="surface-card rounded-3xl p-4 sm:p-5 xl:col-span-7 space-y-4">
                 <div class="flex items-center justify-between">
                     <button type="button" id="cal-prev-month" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev</button>
                     <h2 class="font-display text-lg sm:text-xl font-extrabold">${escapeHtml(monthLabel)}</h2>
@@ -831,8 +987,8 @@ function renderMonthCalendarView() {
                 </div>
             </div>
 
-            <!-- Selected Day Inspector -->
-            <aside class="surface-card rounded-3xl p-5 xl:col-span-4 space-y-4">
+            <!-- Selected Day Inspector (Full Rich Details + Complete Wrap-Up) -->
+            <aside class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4">
                 <div class="flex items-center justify-between">
                     <div>
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Selected Date</p>
@@ -844,40 +1000,8 @@ function renderMonthCalendarView() {
                 ${selectedItems.length === 0 ? `
                     <div class="subtle-card p-6 text-center text-xs muted-text">No scheduled items on this day.</div>
                 ` : `
-                    <div class="space-y-2.5">
-                        ${selectedItems.map((ev) => `
-                            <div class="subtle-card p-3 space-y-1.5" style="border-left: 4px solid ${ev.color};">
-                                <div class="flex items-start justify-between gap-2">
-                                    <div class="flex items-start gap-2 min-w-0 flex-1">
-                                        ${ev.kind === "task" ? `<input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>` : ""}
-                                        <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}</span>
-                                        <div class="min-w-0 flex-1">
-                                            <p class="text-sm font-bold break-words ${ev.completed ? "line-through opacity-60" : ""}">${escapeHtml(ev.title)}</p>
-                                            <p class="text-[11px] muted-text capitalize">${escapeHtml(ev.isAppointment ? "Appointment" : ev.kind)}${ev.time ? ` • ${escapeHtml(formatTime12h(ev.time))}` : ""}</p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-center gap-1 flex-shrink-0">
-                                        ${ev.kind === "task" ? `
-                                            <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Edit">
-                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                            </button>
-                                            <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Delete">
-                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                            </button>
-                                        ` : ""}
-                                        ${ev.kind === "reminder" ? `
-                                            <button type="button" class="edit-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
-                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                            </button>
-                                            <button type="button" class="del-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Delete">
-                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                            </button>
-                                        ` : ""}
-                                    </div>
-                                </div>
-                                ${ev.kind === "task" && ev.isAppointment ? renderAppointmentDetailsSnippet(ev.raw, { compact: true, showWrapUpBtn: true }) : ""}
-                            </div>
-                        `).join("")}
+                    <div class="space-y-3">
+                        ${selectedItems.map((ev) => renderCalendarDetailCard(ev)).join("")}
                     </div>
                 `}
 
@@ -982,40 +1106,8 @@ function renderDayAgendaView() {
             ${items.length === 0 ? `
                 <div class="subtle-card p-8 text-center text-sm muted-text">Nothing scheduled for ${escapeHtml(formatDateShort(iso))}.</div>
             ` : `
-                <div class="space-y-2.5">
-                    ${items.map((ev) => `
-                        <div class="subtle-card p-3.5 space-y-2" style="border-left: 4px solid ${ev.color};">
-                            <div class="flex items-start justify-between gap-3">
-                                <div class="flex items-start gap-3 min-w-0 flex-1">
-                                    ${ev.kind === "task" ? `<input type="checkbox" class="app-checkbox mt-1 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>` : ""}
-                                    <span class="flex-shrink-0 mt-0.5">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
-                                    <div class="min-w-0 flex-1">
-                                        <p class="font-bold text-sm break-words ${ev.completed ? "line-through opacity-60" : ""}">${escapeHtml(ev.title)}</p>
-                                        <p class="text-xs muted-text capitalize">${escapeHtml(ev.isAppointment ? "Appointment" : ev.kind)}${ev.time ? ` • ${escapeHtml(formatTime12h(ev.time))}` : ""}</p>
-                                        ${ev.kind === "task" && ev.isAppointment ? renderAppointmentDetailsSnippet(ev.raw, { compact: false, showWrapUpBtn: true }) : ""}
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-1 flex-shrink-0">
-                                    ${ev.kind === "task" ? `
-                                        <button type="button" class="edit-task-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Edit">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" class="del-task-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Delete">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    ` : ""}
-                                    ${ev.kind === "reminder" ? `
-                                        <button type="button" class="edit-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" class="del-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Delete">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    ` : ""}
-                                </div>
-                            </div>
-                        </div>
-                    `).join("")}
+                <div class="space-y-3">
+                    ${items.map((ev) => renderCalendarDetailCard(ev)).join("")}
                 </div>
             `}
         </div>
@@ -1041,7 +1133,6 @@ function renderRemindersManagerView() {
 
     return `
         <div class="space-y-5">
-            <!-- Filter Pills -->
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-1.5">
                     <button type="button" data-rem-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${reminderTypeFilter === "all" ? "app-pill" : "btn-secondary"}">All (${state.reminders.length})</button>
@@ -1058,7 +1149,6 @@ function renderRemindersManagerView() {
                 </select>
             </div>
 
-            <!-- Auto-Synced Profile Birthdays -->
             ${autoBirthdays.length > 0 && (reminderTypeFilter === "all" || reminderTypeFilter === "birthday") ? `
                 <div class="surface-card rounded-3xl p-4 space-y-2.5">
                     <p class="text-xs font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
@@ -1078,7 +1168,6 @@ function renderRemindersManagerView() {
                 </div>
             ` : ""}
 
-            <!-- Reminders Grid -->
             ${reminders.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
                     <div class="mb-1 flex justify-center">${renderKawaiiIcon("bell", { size: "xl" })}</div>
@@ -1111,9 +1200,9 @@ function renderRemindersManagerView() {
                                     </p>
                                     <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-1">
                                         <span>Alert ${Number(r.leadDays) || meta.leadDays}d before (${escapeHtml(r.notifyPref || "In-App Banner")})</span>
-                                        ${person ? `<span>•</span>${renderMiniPersonPill(person)}` : ""}
+                                        ${person ? renderMiniPersonPill(person) : ""}
                                     </div>
-                                    ${r.notes ? `<p class="text-xs secondary-text mt-2">${escapeHtml(r.notes)}</p>` : ""}
+                                    ${r.notes ? `<p class="text-xs secondary-text mt-2 whitespace-pre-wrap">${escapeHtml(r.notes)}</p>` : ""}
                                 </div>
                                 <div class="flex items-center justify-between pt-2 border-t app-border">
                                     <button type="button" class="toggle-rem-btn btn-secondary px-3 py-1 rounded-full text-xs font-bold" data-rem-id="${escapeHtml(r.id)}">
