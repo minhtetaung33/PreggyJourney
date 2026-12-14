@@ -1,10 +1,3 @@
-// ============================================================================
-// NestKnot — Structured Appointments & Post-Appointment Wrap-Up Engine
-// Categorized Types • Saved Contact Quick-Fill • Maps/Call/Email Actions
-// Full Card Display: Provider, Prep Notes, Measurements, Vitals, Meds,
-// Summary, Follow-Up, Copay & Portal Link • One-Screen Wrap-Up Sync
-// ============================================================================
-
 import {
     householdCol,
     householdDocRef,
@@ -20,7 +13,7 @@ import {
     formatTime12h,
     escapeHtml,
     getProfileById,
-    canViewModule
+    canEditModule
 } from "./state.js";
 
 import {
@@ -29,10 +22,6 @@ import {
     showToast,
     createSparkleAnimation
 } from "./ui-core.js";
-
-// ============================================================================
-// 1. CATEGORIZED APPOINTMENT TYPES (ALL LIFE STAGES + CUSTOM)
-// ============================================================================
 
 export const APPOINTMENT_TYPE_GROUPS = [
     {
@@ -97,10 +86,6 @@ export const APPOINTMENT_TYPE_GROUPS = [
 ];
 
 export const ALL_STANDARD_APPOINTMENT_TYPES = APPOINTMENT_TYPE_GROUPS.flatMap((g) => g.types);
-
-// ============================================================================
-// 2. HELPERS & SAVED CONTACT QUICK-FILL
-// ============================================================================
 
 export function isAppointmentTask(task) {
     if (!task) return false;
@@ -194,10 +179,6 @@ export function getSavedAppointmentContacts() {
 
     return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
 }
-
-// ============================================================================
-// 3. CONDITIONAL APPOINTMENT FORM FIELDS (QUICK ADD + MY DAY + EDIT)
-// ============================================================================
 
 export function renderAppointmentFormFields(existingAppt = null, { prefix = "appt" } = {}) {
     const appt = existingAppt || {};
@@ -419,10 +400,6 @@ export function extractAppointmentFormData(formOrFormData, { prefix = "appt" } =
     };
 }
 
-// ============================================================================
-// 4. FULL, CUTE & PROFESSIONAL APPOINTMENT + WRAP-UP CARD SNIPPET
-// ============================================================================
-
 export function renderAppointmentDetailsSnippet(task, { compact = false, showWrapUpBtn = true } = {}) {
     if (!isAppointmentTask(task)) return "";
 
@@ -440,7 +417,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
     const mapsHref = address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : "";
     const telHref = sanitizeTelHref(phone);
 
-    // Collect all Post-Appointment Wrap-Up details (never hide any filled field!)
     const meas = wrapUp?.measurements || {};
     const measurementTiles = [
         meas.weight     ? { icon: "⚖️", label: "Weight",       val: meas.weight } : null,
@@ -464,7 +440,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
 
     return `
         <div class="appt-detail-box space-y-2.5">
-            <!-- Header: Type Badge + Clinic + Wrap-Up Action Button -->
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span class="appt-type-badge">🩺 ${escapeHtml(typeLabel)}</span>
@@ -483,7 +458,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                 ` : ""}
             </div>
 
-            <!-- Provider & Location Details -->
             ${(provider || address) ? `
                 <div class="space-y-1">
                     ${provider ? `
@@ -503,7 +477,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                 </div>
             ` : ""}
 
-            <!-- Clickable Contact & Maps Action Pills -->
             ${(phone || email || address) ? `
                 <div class="flex flex-wrap items-center gap-1.5">
                     ${phone ? `
@@ -524,7 +497,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                 </div>
             ` : ""}
 
-            <!-- Prep Notes / Questions to Ask (Always Visible When Filled) -->
             ${prepNotes ? `
                 <div class="rounded-xl px-3 py-2 border app-border" style="background: rgba(139, 92, 246, 0.11);">
                     <p class="text-[10px] font-extrabold uppercase tracking-wider text-violet-600 dark:text-violet-300 mb-0.5">💭 Prep Notes &amp; Questions to Ask</p>
@@ -532,7 +504,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                 </div>
             ` : ""}
 
-            <!-- FULL POST-APPOINTMENT WRAP-UP PANEL -->
             ${hasWrapUp ? `
                 <div class="rounded-2xl p-3 space-y-2.5 border border-emerald-400/40" style="background: linear-gradient(145deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.08));">
                     <div class="flex flex-wrap items-center justify-between gap-1.5">
@@ -547,7 +518,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         ` : ""}
                     </div>
 
-                    <!-- Measurements & Vitals Grid (All 5 Fields) -->
                     ${measurementTiles.length > 0 ? `
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                             ${measurementTiles.map((tile) => `
@@ -559,7 +529,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         </div>
                     ` : ""}
 
-                    <!-- Medications & Supplements Prescribed -->
                     ${wrapMeds.length > 0 ? `
                         <div class="space-y-1">
                             <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">💊 Medications &amp; Supplements (${wrapMeds.length})</p>
@@ -576,7 +545,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         </div>
                     ` : ""}
 
-                    <!-- Full Visit Summary & Doctor's Instructions -->
                     ${wrapSummary ? `
                         <div class="rounded-xl px-2.5 py-2 bg-white/55 dark:bg-black/25 border app-border">
                             <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-0.5">📝 Visit Summary &amp; Instructions</p>
@@ -584,7 +552,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         </div>
                     ` : ""}
 
-                    <!-- Follow-Up, Copay & Portal Link Footer Pills -->
                     ${(wrapFollowDate || hasCopay || wrapPortalLink) ? `
                         <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
                             ${wrapFollowDate ? `
@@ -610,10 +577,6 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
     `;
 }
 
-// ============================================================================
-// 5. ONE-SCREEN POST-APPOINTMENT WRAP-UP MODAL
-// ============================================================================
-
 export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
     if (!task || !state.householdId) return;
 
@@ -627,7 +590,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
     const baseDate = task.date || getTodayISO();
     const defaultFollowUpDate = existingWrap.followUpDate || addOffsetToDateISO(baseDate, { months: 1 });
     const defaultFollowUpTitle = `Follow-Up: ${task.title || task.text || typeLabel}`;
-    const canLogMoney = canViewModule("finance");
+    const canLogMoney = canEditModule("finance");
 
     const buildMedRowHtml = (med = {}) => `
         <div class="wrap-med-row subtle-card p-2.5 space-y-2">
@@ -645,7 +608,6 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
     openModal(`📋 Post-Appointment Wrap-Up`, `
         <form id="appt-wrapup-form" class="space-y-4">
 
-            <!-- Visit Context Header -->
             <div class="subtle-card p-3.5 flex flex-wrap items-center justify-between gap-2">
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -662,7 +624,6 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 <p class="text-[11px] muted-text">Fill only what applies — everything saves together.</p>
             </div>
 
-            <!-- SECTION 1: ONE-CLICK FOLLOW-UP APPOINTMENT -->
             <div class="appt-section-card space-y-3">
                 <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
                     <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
@@ -702,7 +663,6 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 </div>
             </div>
 
-            <!-- SECTION 2: MEDICATIONS & PRESCRIPTIONS -->
             <div class="appt-section-card space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
@@ -722,7 +682,6 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 </label>
             </div>
 
-            <!-- SECTION 3: MEASUREMENTS, BABY GROWTH & VITALS -->
             <div class="appt-section-card space-y-2.5">
                 <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
                     <span>📏</span>
@@ -756,7 +715,6 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 </div>
             </div>
 
-            <!-- SECTION 4: IMPORTANT NOTES, PORTAL LINK & COPAY -->
             <div class="appt-section-card space-y-2.5">
                 <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
                     <span>📝</span>
@@ -797,7 +755,6 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 </div>
             </div>
 
-            <!-- Action Footer -->
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="wrap-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Close</button>
                 <button type="submit" id="wrap-save-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Wrap-Up ✨</button>
@@ -859,42 +816,43 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                     saveBtn.textContent = "Saving...";
                 }
 
-                try {
-                    const summary = bodyEl.querySelector("#wrap-summary-input")?.value.trim() || "";
-                    const portalLink = bodyEl.querySelector("#wrap-portal-link")?.value.trim() || "";
-                    const copayRaw = bodyEl.querySelector("#wrap-copay-input")?.value.trim() || "";
-                    const copayVal = copayRaw ? parseFloat(copayRaw) : 0;
+                const summary = bodyEl.querySelector("#wrap-summary-input")?.value.trim() || "";
+                const portalLink = bodyEl.querySelector("#wrap-portal-link")?.value.trim() || "";
+                const copayRaw = bodyEl.querySelector("#wrap-copay-input")?.value.trim() || "";
+                const copayVal = copayRaw ? parseFloat(copayRaw) : 0;
 
-                    const measurements = {
-                        weight: bodyEl.querySelector("#wrap-meas-weight")?.value.trim() || "",
-                        height: bodyEl.querySelector("#wrap-meas-height")?.value.trim() || "",
-                        headOrSize: bodyEl.querySelector("#wrap-meas-head")?.value.trim() || "",
-                        vitals: bodyEl.querySelector("#wrap-meas-vitals")?.value.trim() || "",
-                        extraLab: bodyEl.querySelector("#wrap-meas-lab")?.value.trim() || ""
-                    };
+                const measurements = {
+                    weight: bodyEl.querySelector("#wrap-meas-weight")?.value.trim() || "",
+                    height: bodyEl.querySelector("#wrap-meas-height")?.value.trim() || "",
+                    headOrSize: bodyEl.querySelector("#wrap-meas-head")?.value.trim() || "",
+                    vitals: bodyEl.querySelector("#wrap-meas-vitals")?.value.trim() || "",
+                    extraLab: bodyEl.querySelector("#wrap-meas-lab")?.value.trim() || ""
+                };
 
-                    const medications = [];
-                    medsList?.querySelectorAll(".wrap-med-row").forEach((row) => {
-                        const name = row.querySelector(".med-name")?.value.trim() || "";
-                        const dosage = row.querySelector(".med-dosage")?.value.trim() || "";
-                        const duration = row.querySelector(".med-duration")?.value.trim() || "";
-                        if (name) {
-                            medications.push({ name, dosage, duration });
-                        }
-                    });
+                const medications = [];
+                medsList?.querySelectorAll(".wrap-med-row").forEach((row) => {
+                    const name = row.querySelector(".med-name")?.value.trim() || "";
+                    const dosage = row.querySelector(".med-dosage")?.value.trim() || "";
+                    const duration = row.querySelector(".med-duration")?.value.trim() || "";
+                    if (name) {
+                        medications.push({ name, dosage, duration });
+                    }
+                });
 
-                    const actionsTaken = [];
+                const actionsTaken = [];
+                const skippedSyncs = [];
 
-                    let followUpTaskId = existingWrap.followUpTaskId || "";
-                    let followUpDate = existingWrap.followUpDate || "";
-                    let followUpTime = existingWrap.followUpTime || "";
+                let followUpTaskId = existingWrap.followUpTaskId || "";
+                let followUpDate = existingWrap.followUpDate || "";
+                let followUpTime = existingWrap.followUpTime || "";
 
-                    const bookFollowUp = Boolean(followToggle?.checked);
-                    const nextDateVal = followDateInput?.value || "";
-                    const nextTimeVal = bodyEl.querySelector("#wrap-followup-time")?.value || "";
-                    const nextTitleVal = bodyEl.querySelector("#wrap-followup-title")?.value.trim() || defaultFollowUpTitle;
+                const bookFollowUp = Boolean(followToggle?.checked);
+                const nextDateVal = followDateInput?.value || "";
+                const nextTimeVal = bodyEl.querySelector("#wrap-followup-time")?.value || "";
+                const nextTitleVal = bodyEl.querySelector("#wrap-followup-title")?.value.trim() || defaultFollowUpTitle;
 
-                    if (bookFollowUp && nextDateVal && (!existingWrap.followUpTaskId || nextDateVal !== existingWrap.followUpDate)) {
+                if (bookFollowUp && nextDateVal && (!existingWrap.followUpTaskId || nextDateVal !== existingWrap.followUpDate)) {
+                    try {
                         const clonedAppt = {
                             fname: appt.fname || "",
                             lname: appt.lname || "",
@@ -926,10 +884,15 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         followUpDate = nextDateVal;
                         followUpTime = nextTimeVal;
                         actionsTaken.push("Follow-up booked");
+                    } catch (err) {
+                        console.error("[Wrap-Up] Failed step: follow-up (tasks):", err);
+                        skippedSyncs.push("Follow-Up");
                     }
+                }
 
-                    const addMedReminders = Boolean(bodyEl.querySelector("#wrap-med-reminder-cb")?.checked);
-                    if (addMedReminders && medications.length > 0) {
+                const addMedReminders = Boolean(bodyEl.querySelector("#wrap-med-reminder-cb")?.checked);
+                if (addMedReminders && medications.length > 0) {
+                    try {
                         const existingMedNames = new Set(existingMeds.map((m) => (m.name || "").toLowerCase()));
                         const newMeds = medications.filter((m) => !existingMedNames.has(m.name.toLowerCase()));
                         for (const med of newMeds) {
@@ -949,11 +912,16 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         if (newMeds.length > 0) {
                             actionsTaken.push(`${newMeds.length} med reminder${newMeds.length > 1 ? "s" : ""}`);
                         }
+                    } catch (err) {
+                        console.error("[Wrap-Up] Failed step: medication reminders (reminders):", err);
+                        skippedSyncs.push("Med Reminders");
                     }
+                }
 
-                    const logCopay = Boolean(canLogMoney && bodyEl.querySelector("#wrap-log-copay-cb")?.checked);
-                    let copayLogged = Boolean(existingWrap.copayLogged);
-                    if (logCopay && copayVal > 0 && !copayLogged) {
+                const logCopay = Boolean(canLogMoney && bodyEl.querySelector("#wrap-log-copay-cb")?.checked);
+                let copayLogged = Boolean(existingWrap.copayLogged);
+                if (logCopay && copayVal > 0 && !copayLogged) {
+                    try {
                         await addDoc(householdCol(state.householdId, "finance"), {
                             recordType: "expense",
                             title: `Copay — ${task.title || typeLabel}`,
@@ -967,19 +935,24 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         });
                         copayLogged = true;
                         actionsTaken.push("Copay logged");
+                    } catch (err) {
+                        console.error("[Wrap-Up] Failed step: copay (finance):", err);
+                        skippedSyncs.push("Copay");
                     }
+                }
 
-                    let savedNoteId = existingWrap.savedNoteId || "";
-                    const saveToNotes = Boolean(bodyEl.querySelector("#wrap-save-note-cb")?.checked);
-                    const hasNoteContent = Boolean(
-                        summary
-                        || portalLink
-                        || medications.length > 0
-                        || Object.values(measurements).some(Boolean)
-                        || followUpDate
-                    );
+                let savedNoteId = existingWrap.savedNoteId || "";
+                const saveToNotes = Boolean(bodyEl.querySelector("#wrap-save-note-cb")?.checked);
+                const hasNoteContent = Boolean(
+                    summary
+                    || portalLink
+                    || medications.length > 0
+                    || Object.values(measurements).some(Boolean)
+                    || followUpDate
+                );
 
-                    if (saveToNotes && hasNoteContent) {
+                if (saveToNotes && hasNoteContent) {
+                    try {
                         const lines = [];
                         lines.push(`Visit Type: ${typeLabel}${person ? ` (For ${person.name})` : ""}`);
                         if (provider || appt.clinic) {
@@ -1031,8 +1004,23 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                             updatedAt: serverTimestamp()
                         };
 
-                        if (savedNoteId) {
-                            await updateDoc(householdDocRef(state.householdId, "notes", savedNoteId), notePayload);
+                        const noteStillExists = Boolean(
+                            savedNoteId
+                            && Array.isArray(state.notes)
+                            && state.notes.some((n) => n.id === savedNoteId && n._storage !== "private")
+                        );
+
+                        if (noteStillExists) {
+                            try {
+                                await updateDoc(householdDocRef(state.householdId, "notes", savedNoteId), notePayload);
+                            } catch (_) {
+                                const noteRef = await addDoc(householdCol(state.householdId, "notes"), {
+                                    ...notePayload,
+                                    createdBy: state.userId,
+                                    createdAt: serverTimestamp()
+                                });
+                                savedNoteId = noteRef.id;
+                            }
                         } else {
                             const noteRef = await addDoc(householdCol(state.householdId, "notes"), {
                                 ...notePayload,
@@ -1042,11 +1030,17 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                             savedNoteId = noteRef.id;
                         }
                         actionsTaken.push("Saved to Notes");
+                    } catch (err) {
+                        console.error("[Wrap-Up] Failed step: summary note (notes):", err);
+                        skippedSyncs.push("Notes");
                     }
+                }
 
+                try {
                     await updateDoc(householdDocRef(state.householdId, "tasks", task.id), {
                         completed: true,
                         completedAt: task.completedAt || new Date().toISOString(),
+                        updatedAt: serverTimestamp(),
                         wrapUp: {
                             savedAt: new Date().toISOString(),
                             summary,
@@ -1064,15 +1058,20 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
 
                     closeModal();
                     createSparkleAnimation(window.innerWidth / 2, window.innerHeight / 2);
-                    const msg = actionsTaken.length > 0
-                        ? `Visit saved! (${actionsTaken.join(" • ")})`
-                        : "Post-appointment wrap-up saved!";
-                    showToast(msg, "success");
+
+                    if (skippedSyncs.length > 0) {
+                        showToast(`Wrap-Up saved! (Skipped: ${skippedSyncs.join(", ")} — check Console/rules)`, "warning");
+                    } else {
+                        const msg = actionsTaken.length > 0
+                            ? `Visit saved! (${actionsTaken.join(" • ")})`
+                            : "Post-appointment wrap-up saved!";
+                        showToast(msg, "success");
+                    }
 
                     if (typeof onSaved === "function") onSaved();
                 } catch (err) {
-                    console.error("Wrap-Up save error:", err);
-                    showToast("Could not save wrap-up. Please check permissions and try again.", "error");
+                    console.error("[Wrap-Up] Failed step: update appointment (tasks):", err);
+                    showToast(`Could not save wrap-up to tasks (${err?.code || "permission error"}).`, "error");
                     if (saveBtn) {
                         saveBtn.disabled = false;
                         saveBtn.textContent = "Save Wrap-Up ✨";
