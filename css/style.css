@@ -2,7 +2,7 @@
    NestKnot — Native visionOS Spatial Glassmorphic Design System
    Animated NestKnot Family Emblem & Wordmark • Wide/Compact & Minimize Controls
    Site-Wide Kawaii Icons • Cute Yes/No Delete Modal • Product Icons & Freshness
-   Animated Health Hub Snapshots • Weekly Activity Bars • Wellness Goals
+   Animated Health Hub Snapshots • Graphic Day Flow Swimlane & Span Rail
    ============================================================================ */
 
 /* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
@@ -2084,7 +2084,6 @@ html[data-mode="dark"] .topbar-select option {
 }
 
 /* --- 16B. PLAYFUL KAWAII 3D WEATHER, ANIMATED CALENDAR/LOCATION & 7-DAY FORECAST --- */
-
 .weather-float-panel {
     position: relative;
     z-index: 25;
@@ -2117,7 +2116,6 @@ html[data-mode="dark"] .topbar-select option {
     50%      { transform: translateY(-2.5px); }
 }
 
-/* Cute Playful Animated Kawaii Calendar Icon (Next to Date) */
 .kw-mini-cal {
     display: inline-flex;
     align-items: center;
@@ -2134,7 +2132,6 @@ html[data-mode="dark"] .topbar-select option {
     50%      { transform: rotate(5deg) translateY(-1.8px); }
 }
 
-/* Cute Bouncy Animated Kawaii Heart Location Pin (Next to City) */
 .kw-mini-pin {
     display: inline-flex;
     align-items: center;
@@ -2852,6 +2849,320 @@ html[data-mode="dark"] .appt-logged-badge {
     box-shadow: var(--shadow-md), inset 0 1px 0 var(--specular-top);
 }
 
+/* --- 19C. MY DAY — GRAPHIC DAY FLOW SWIMLANE CHART, GLOWING SPAN RAIL & DURATION BARS --- */
+@keyframes dayFlowBlockIn {
+    0%   { opacity: 0; transform: scaleX(0.32) translateY(3px); }
+    100% { opacity: 1; transform: scaleX(1) translateY(0); }
+}
+
+@keyframes dayFlowShimmer {
+    0%   { transform: translateX(-130%) skewX(-20deg); }
+    100% { transform: translateX(260%) skewX(-20deg); }
+}
+
+@keyframes dayFlowLivePulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.55); transform: scale(1); }
+    50%      { box-shadow: 0 0 0 6px rgba(236, 72, 153, 0); transform: scale(1.12); }
+}
+
+@keyframes spanBeamFlow {
+    0%   { background-position: 50% 0%; }
+    100% { background-position: 50% 200%; }
+}
+
+/* Proportional Swimlane Day Flow Chart (6 AM – 11 PM) */
+.day-flow-stage {
+    position: relative;
+    border-radius: 24px;
+    padding: 0.95rem 1.05rem 0.85rem;
+    background: linear-gradient(
+        90deg,
+        rgba(251, 146, 60, 0.14) 0%,
+        rgba(56, 189, 248, 0.14) 40%,
+        rgba(168, 85, 247, 0.14) 76%,
+        rgba(79, 70, 229, 0.16) 100%
+    );
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 1px 0 var(--specular-top);
+}
+
+.day-flow-track-wrap {
+    position: relative;
+    border-radius: 18px;
+    padding: 0.4rem 0;
+    background: rgba(15, 23, 42, 0.075);
+    border: 1px solid var(--border-color);
+    overflow: hidden;
+    box-shadow: inset 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+html[data-mode="dark"] .day-flow-track-wrap {
+    background: rgba(0, 0, 0, 0.28);
+}
+
+.day-flow-lanes {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 36px;
+}
+
+.day-flow-lane {
+    position: relative;
+    height: 30px;
+    width: 100%;
+}
+
+.day-flow-gridline {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--border-color);
+    opacity: 0.45;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.day-flow-block {
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    border-radius: 9999px;
+    padding: 0 0.55rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 800;
+    border: 1px solid rgba(255, 255, 255, 0.58);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.52);
+    cursor: pointer;
+    overflow: hidden;
+    transform-origin: left center;
+    animation: dayFlowBlockIn 0.55s var(--spring) both;
+    animation-delay: calc(var(--blk-i, 0) * 60ms);
+    transition: transform 0.26s var(--spring), filter 0.2s ease, box-shadow 0.22s ease;
+    z-index: 3;
+}
+
+.day-flow-block::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+    animation: dayFlowShimmer 3.8s ease-in-out infinite;
+    animation-delay: calc(var(--blk-i, 0) * 0.4s);
+    pointer-events: none;
+}
+
+.day-flow-block:hover {
+    transform: translateY(-1.5px) scaleY(1.09);
+    filter: brightness(1.08);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.30);
+    z-index: 7;
+}
+
+.day-flow-block:active {
+    transform: scale(0.95);
+}
+
+.day-flow-block.is-done {
+    opacity: 0.58;
+    filter: saturate(0.72);
+}
+
+.day-flow-block.is-live {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 18px rgba(236, 72, 153, 0.55);
+}
+
+.day-flow-now-needle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2.5px;
+    background: linear-gradient(to bottom, #f43f5e, #ec4899, #8b5cf6);
+    box-shadow: 0 0 10px rgba(236, 72, 153, 0.85);
+    z-index: 8;
+    pointer-events: none;
+}
+
+.day-flow-now-needle::before {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: -3.75px;
+    width: 10px;
+    height: 10px;
+    border-radius: 9999px;
+    background: #f43f5e;
+    border: 2px solid #ffffff;
+    animation: dayFlowLivePulse 1.8s ease-in-out infinite;
+}
+
+/* Glowing Vertical Multi-Hour Span Beams (Zero Repeated Titles!) */
+.timeline-span-rail {
+    display: flex;
+    align-items: stretch;
+    gap: 5px;
+    padding: 0 2px;
+    flex-shrink: 0;
+}
+
+.timeline-span-beam {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 10px;
+    min-height: 44px;
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    background-size: 100% 200%;
+    animation: spanBeamFlow 3.4s linear infinite;
+    box-shadow: 0 0 10px var(--beam-glow, rgba(139, 92, 246, 0.42)), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    cursor: pointer;
+    transition: transform 0.25s var(--spring), filter 0.2s ease, box-shadow 0.2s ease;
+}
+
+.timeline-span-beam:hover {
+    transform: scaleX(1.35);
+    filter: brightness(1.12);
+    box-shadow: 0 0 16px var(--beam-glow, rgba(139, 92, 246, 0.65));
+}
+
+.timeline-span-beam.is-end {
+    border-bottom-left-radius: 9999px;
+    border-bottom-right-radius: 9999px;
+    justify-content: flex-end;
+    padding-bottom: 2px;
+}
+
+.timeline-span-cap {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #ffffff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+    flex-shrink: 0;
+}
+
+.timeline-span-end-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.16rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 10px;
+    font-weight: 800;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: transform 0.24s var(--spring), background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.timeline-span-end-tag:hover {
+    background: var(--glass-card-bg);
+    border-color: var(--specular-top);
+    transform: translateY(-1px);
+}
+
+/* Graphic Animated Time-Span Bar Inside Each Timed Activity Card */
+.event-graphic-bar-wrap {
+    border-radius: 14px;
+    padding: 0.45rem 0.65rem;
+    background: rgba(15, 23, 42, 0.045);
+    border: 1px solid var(--border-color);
+}
+
+html[data-mode="dark"] .event-graphic-bar-wrap {
+    background: rgba(0, 0, 0, 0.22);
+}
+
+.event-graphic-track {
+    position: relative;
+    height: 9px;
+    border-radius: 9999px;
+    background: rgba(15, 23, 42, 0.10);
+    overflow: hidden;
+}
+
+html[data-mode="dark"] .event-graphic-track {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.event-graphic-fill {
+    position: relative;
+    height: 100%;
+    border-radius: 9999px;
+    overflow: hidden;
+    transition: width 0.6s var(--smooth);
+    box-shadow: 0 0 10px rgba(139, 92, 246, 0.25);
+}
+
+.event-graphic-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    animation: dayFlowShimmer 2.6s ease-in-out infinite;
+}
+
+.event-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.12rem 0.55rem;
+    border-radius: 9999px;
+    font-size: 10px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #f43f5e, #ec4899);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(244, 63, 94, 0.35);
+    animation: dayFlowLivePulse 2s ease-in-out infinite;
+}
+
+.timeline-card-highlight {
+    box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-lg) !important;
+    transform: scale(1.015);
+}
+
+/* Quick Duration Preset Chips inside New / Edit Activity Modal */
+.duration-chip-btn {
+    padding: 0.26rem 0.68rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: transform 0.24s var(--spring), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.duration-chip-btn:hover {
+    background: var(--glass-card-bg);
+    border-color: var(--specular-top);
+    transform: translateY(-1px);
+}
+
+.duration-chip-btn.active {
+    background: var(--accent-gradient);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.65);
+    box-shadow: 0 4px 12px var(--accent-ring);
+}
+
+.duration-chip-btn:active {
+    transform: scale(0.93);
+}
+
 .meal-slot-card {
     min-height: 86px;
     border-radius: 18px;
@@ -2993,247 +3304,5 @@ html[data-mode="dark"] .allergy-banner {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
-    }
-}
-
-/* ============================================================================
-   MY DAY — ANIMATED GRAPHIC TIMELINE BARS, DAY RIBBON & LIVE "NOW" BEAM
-============================================================================ */
-
-@keyframes tlBarGrow {
-    0%   { transform: scaleX(0.06); opacity: 0.35; }
-    100% { transform: scaleX(1); opacity: 1; }
-}
-
-@keyframes tlBarShimmer {
-    0%   { transform: translateX(-120%) skewX(-20deg); }
-    100% { transform: translateX(260%) skewX(-20deg); }
-}
-
-@keyframes tlLiveGlow {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55), 0 4px 14px rgba(244, 63, 94, 0.28); }
-    50%      { box-shadow: 0 0 0 6px rgba(244, 63, 94, 0), 0 6px 20px rgba(244, 63, 94, 0.48); }
-}
-
-@keyframes tlCardFlash {
-    0%   { box-shadow: 0 0 0 0 var(--accent-ring); transform: scale(1); }
-    40%  { box-shadow: 0 0 0 6px var(--accent-ring); transform: scale(1.015); }
-    100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
-}
-
-/* Top Full-Day Visual Timeline Overview Ribbon */
-.timeline-day-ribbon {
-    position: relative;
-    height: 36px;
-    border-radius: 9999px;
-    background: var(--glass-subtle-bg);
-    border: 1px solid var(--specular-edge);
-    box-shadow: inset 0 2px 6px rgba(15, 23, 42, 0.08);
-    overflow: hidden;
-}
-
-.timeline-ribbon-block {
-    position: absolute;
-    top: 5px;
-    bottom: 5px;
-    border-radius: 9999px;
-    min-width: 14px;
-    padding: 0 8px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: #ffffff;
-    font-size: 10px;
-    font-weight: 800;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-    cursor: pointer;
-    transform-origin: left center;
-    animation: tlBarGrow 0.6s var(--spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
-    transition: transform 0.26s var(--spring, cubic-bezier(0.34, 1.56, 0.64, 1)), filter 0.2s ease, z-index 0.1s;
-}
-
-.timeline-ribbon-block::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    width: 45%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
-    animation: tlBarShimmer 3.4s ease-in-out infinite;
-    pointer-events: none;
-}
-
-.timeline-ribbon-block:hover {
-    transform: translateY(-1.5px) scaleY(1.08);
-    filter: brightness(1.08);
-    z-index: 15;
-}
-
-.timeline-now-needle {
-    position: absolute;
-    top: 2px;
-    bottom: 2px;
-    width: 3px;
-    border-radius: 9999px;
-    background: linear-gradient(180deg, #fb7185, #f43f5e);
-    box-shadow: 0 0 10px rgba(244, 63, 94, 0.85);
-    z-index: 20;
-    pointer-events: none;
-    animation: tlLiveGlow 2.2s ease-in-out infinite;
-}
-
-/* Animated Graphic Time-Range Bar inside Timed Cards */
-.timeline-bar-wrap {
-    border-radius: 14px;
-    padding: 0.48rem 0.65rem;
-    background: rgba(15, 23, 42, 0.045);
-    border: 1px solid var(--border-color);
-}
-
-html[data-mode="dark"] .timeline-bar-wrap {
-    background: rgba(0, 0, 0, 0.24);
-}
-
-.timeline-bar-track {
-    position: relative;
-    height: 10px;
-    width: 100%;
-    border-radius: 9999px;
-    background: rgba(148, 163, 184, 0.22);
-    overflow: hidden;
-    box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.16);
-}
-
-.timeline-bar-fill {
-    position: relative;
-    height: 100%;
-    border-radius: 9999px;
-    transform-origin: left center;
-    animation: tlBarGrow 0.65s var(--spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.6);
-    overflow: hidden;
-}
-
-.timeline-bar-fill::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    width: 48%;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
-    animation: tlBarShimmer 2.8s ease-in-out infinite;
-    pointer-events: none;
-}
-
-.timeline-bar-fill.is-live {
-    animation: tlBarGrow 0.65s var(--spring, cubic-bezier(0.34, 1.56, 0.64, 1)) both, tlLiveGlow 2s ease-in-out infinite;
-}
-
-.timeline-live-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.14rem 0.55rem;
-    border-radius: 9999px;
-    font-size: 10px;
-    font-weight: 800;
-    background: rgba(244, 63, 94, 0.18);
-    border: 1px solid rgba(244, 63, 94, 0.45);
-    color: #e11d48;
-}
-
-html[data-mode="dark"] .timeline-live-badge {
-    color: #fda4af;
-}
-
-/* Multi-Hour Continuation Ribbon in Subsequent Hour Slots */
-.timeline-continue-ribbon {
-    position: relative;
-    width: 100%;
-    border-radius: 16px;
-    padding: 0.45rem 0.7rem;
-    background: var(--glass-subtle-bg);
-    border: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    gap: 0.32rem;
-    cursor: pointer;
-    overflow: hidden;
-    transition: transform 0.26s var(--spring, cubic-bezier(0.34, 1.56, 0.64, 1)), border-color 0.18s ease, background-color 0.18s ease;
-}
-
-.timeline-continue-ribbon:hover {
-    transform: translateX(3px);
-    border-color: var(--specular-top);
-    background: var(--glass-card-bg);
-}
-
-/* Glowing "NOW" Divider Beam inside the Active Hour */
-.timeline-now-divider {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0.25rem 0 0.35rem;
-}
-
-.timeline-now-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.16rem 0.6rem;
-    border-radius: 9999px;
-    font-size: 10px;
-    font-weight: 900;
-    color: #ffffff;
-    background: linear-gradient(135deg, #fb7185, #f43f5e);
-    box-shadow: 0 4px 14px rgba(244, 63, 94, 0.42);
-    animation: tlLiveGlow 2.2s ease-in-out infinite;
-    flex-shrink: 0;
-}
-
-.timeline-now-line {
-    flex: 1;
-    height: 2.5px;
-    border-radius: 9999px;
-    background: linear-gradient(90deg, #f43f5e, rgba(244, 63, 94, 0.18));
-}
-
-.timeline-card-flash {
-    animation: tlCardFlash 0.9s ease-out;
-}
-
-.duration-chip-btn {
-    padding: 0.24rem 0.62rem;
-    border-radius: 9999px;
-    font-size: 11px;
-    font-weight: 700;
-    background: var(--glass-subtle-bg);
-    border: 1px solid var(--specular-edge);
-    color: var(--text-primary);
-    cursor: pointer;
-    transition: transform 0.24s var(--spring, cubic-bezier(0.34, 1.56, 0.64, 1)), background-color 0.18s ease, color 0.18s ease;
-}
-
-.duration-chip-btn:hover {
-    background: var(--accent);
-    color: #ffffff;
-    transform: translateY(-1px);
-}
-
-.duration-chip-btn:active {
-    transform: scale(0.92);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .timeline-ribbon-block,
-    .timeline-ribbon-block::after,
-    .timeline-bar-fill,
-    .timeline-bar-fill::after,
-    .timeline-now-needle,
-    .timeline-now-pill,
-    .timeline-card-flash {
-        animation: none !important;
     }
 }

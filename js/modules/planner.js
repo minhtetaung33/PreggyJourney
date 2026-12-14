@@ -1,8 +1,8 @@
 // ============================================================================
 // NestKnot — Daily Planner, Smart Schedule, Calendar & Reminders Manager
 // Exports: renderMyDay(container, navigate), renderCalendar(container, navigate)
-// Start Time & End Time • Animated Graphic Timeline Bars • Multi-Hour Spans
-// Live "Now" Beam • Full Rich Activity & Appointment Cards • Cute Yes/No Delete
+// Start & End Time • Interactive Day Flow Swimlane Chart • Glowing Span Rail
+// Animated Card Duration Bars • Full Activity, Appointment & Wrap-Up Cards
 // ============================================================================
 
 import {
@@ -74,36 +74,51 @@ let calendarCursorDate = new Date();
 let calendarSelectedISO = getTodayISO();
 let reminderTypeFilter = "all";
 
+const TIMELINE_START_HOUR = 6;
+const TIMELINE_END_HOUR = 22;
+const TIMELINE_HOURS = Array.from(
+    { length: TIMELINE_END_HOUR - TIMELINE_START_HOUR + 1 },
+    (_, i) => i + TIMELINE_START_HOUR
+); // 06:00 to 22:00
+
+const DURATION_PRESETS = [
+    { label: "+15m",  mins: 15 },
+    { label: "+30m",  mins: 30 },
+    { label: "+45m",  mins: 45 },
+    { label: "+1h",   mins: 60 },
+    { label: "+1.5h", mins: 90 },
+    { label: "+2h",   mins: 120 }
+];
+
 const PRIORITY_META = {
     high:   { label: "High",   icon: "🔥", badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30" },
     medium: { label: "Medium", icon: "✨", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
     low:    { label: "Low",    icon: "🌿", badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30" }
 };
 
-const CATEGORY_GRADIENTS = {
-    Personal:    "linear-gradient(90deg, #8b5cf6 0%, #ec4899 100%)",
-    Family:      "linear-gradient(90deg, #f472b6 0%, #fb7185 100%)",
-    Work:        "linear-gradient(90deg, #3b82f6 0%, #6366f1 100%)",
-    School:      "linear-gradient(90deg, #0ea5e9 0%, #38bdf8 100%)",
-    Health:      "linear-gradient(90deg, #10b981 0%, #34d399 100%)",
-    Medication:  "linear-gradient(90deg, #14b8a6 0%, #2dd4bf 100%)",
-    Appointment: "linear-gradient(90deg, #fb7185 0%, #f97316 100%)",
-    Home:        "linear-gradient(90deg, #f97316 0%, #fbbf24 100%)",
-    Finance:     "linear-gradient(90deg, #0d9488 0%, #38bdf8 100%)",
-    Meal:        "linear-gradient(90deg, #f59e0b 0%, #fb7185 100%)",
-    Pet:         "linear-gradient(90deg, #84cc16 0%, #10b981 100%)"
-};
-
-// ============================================================================
-// TIME RANGE, DURATION & LIVE STATUS HELPERS
-// ============================================================================
-
 function getCategoryMeta(catId) {
     return TASK_CATEGORIES.find((c) => c.id === catId) || { id: catId || "Personal", icon: "✨", color: "#8b5cf6" };
 }
 
-function getCategoryGradient(catId, fallbackColor = "#8b5cf6") {
-    return CATEGORY_GRADIENTS[catId] || `linear-gradient(90deg, ${fallbackColor} 0%, #ec4899 100%)`;
+function getCategoryGradient(color = "#8b5cf6", direction = "90deg") {
+    const pairMap = {
+        "#8b5cf6": ["#8b5cf6", "#ec4899"],
+        "#ec4899": ["#ec4899", "#f472b6"],
+        "#3b82f6": ["#3b82f6", "#38bdf8"],
+        "#0284c7": ["#0ea5e9", "#6366f1"],
+        "#10b981": ["#10b981", "#34d399"],
+        "#14b8a6": ["#14b8a6", "#38bdf8"],
+        "#ef4444": ["#fb7185", "#f43f5e"],
+        "#f97316": ["#f97316", "#fbbf24"],
+        "#0d9488": ["#0d9488", "#34d399"],
+        "#f59e0b": ["#f59e0b", "#fb7185"],
+        "#84cc16": ["#84cc16", "#22c55e"]
+    };
+    const [c1, c2] = pairMap[color] || [color, "#ec4899"];
+    if (direction === "180deg") {
+        return `linear-gradient(180deg, ${c1} 0%, ${c2} 50%, ${c1} 100%)`;
+    }
+    return `linear-gradient(${direction}, ${c1} 0%, ${c2} 100%)`;
 }
 
 function getCategoryKawaiiIcon(catId) {
@@ -117,10 +132,8 @@ function getCategoryKawaiiIcon(catId) {
         Family:      "people",
         Home:        "household",
         Errands:     "meals",
-        Meal:        "meals",
         Finance:     "money",
-        Fitness:     "goals",
-        Pet:         "people"
+        Fitness:     "goals"
     };
     return map[catId] || "sparkles";
 }
@@ -147,28 +160,32 @@ function getReminderKawaiiIcon(typeId) {
     return map[typeId] || "bell";
 }
 
-function timeToMinutes(timeStr) {
-    if (!timeStr || !timeStr.includes(":")) return null;
-    const [h, m] = timeStr.split(":").map(Number);
+// ============================================================================
+// START / END TIME, DURATION & SPAN HELPERS
+// ============================================================================
+
+function parseTimeToMinutes(timeStr) {
+    if (!timeStr || !String(timeStr).includes(":")) return null;
+    const [h, m] = String(timeStr).split(":").map(Number);
     if (Number.isNaN(h) || Number.isNaN(m)) return null;
     return h * 60 + m;
 }
 
-function minutesToTime(totalMins) {
+function minutesToTimeStr(totalMins) {
     const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMins)));
     const h = Math.floor(clamped / 60);
     const m = clamped % 60;
     return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function calcDurationMinutes(startStr, endStr) {
-    const s = timeToMinutes(startStr);
-    const e = timeToMinutes(endStr);
-    if (s === null || e === null || e <= s) return null;
+function getTaskDurationMinutes(startStr, endStr) {
+    const s = parseTimeToMinutes(startStr);
+    const e = parseTimeToMinutes(endStr);
+    if (s === null || e === null || e <= s) return 0;
     return e - s;
 }
 
-function formatDurationLabel(mins) {
+function formatDurationBadge(mins) {
     if (!mins || mins <= 0) return "";
     const h = Math.floor(mins / 60);
     const m = mins % 60;
@@ -177,34 +194,35 @@ function formatDurationLabel(mins) {
     return `${m}m`;
 }
 
-function formatTimeRange(startStr, endStr) {
+function formatTimeRange12h(startStr, endStr) {
     if (!startStr) return "";
     const start12 = formatTime12h(startStr);
-    if (!endStr) return start12;
-    const dur = calcDurationMinutes(startStr, endStr);
-    if (!dur) return start12;
-    return `${start12} – ${formatTime12h(endStr)}`;
+    const dur = getTaskDurationMinutes(startStr, endStr);
+    if (dur > 0 && endStr) {
+        return `${start12} → ${formatTime12h(endStr)}`;
+    }
+    return start12;
 }
 
-function getLiveTimeStatus(dateISO, startStr, endStr) {
-    const todayISO = getTodayISO();
-    const s = timeToMinutes(startStr);
-    if (dateISO !== todayISO || s === null) {
-        return { state: "scheduled", pct: 100, minsLeft: 0 };
-    }
-    const now = new Date();
-    const nowMins = now.getHours() * 60 + now.getMinutes();
-    const e = timeToMinutes(endStr);
-    const effectiveEnd = e && e > s ? e : s + 60;
+function getSlotHourForTask(task) {
+    const startMins = parseTimeToMinutes(task?.time);
+    if (startMins === null) return null;
+    const h = Math.floor(startMins / 60);
+    return Math.max(TIMELINE_START_HOUR, Math.min(TIMELINE_END_HOUR, h));
+}
 
-    if (nowMins >= s && nowMins < effectiveEnd) {
-        const pct = Math.max(8, Math.min(98, Math.round(((nowMins - s) / (effectiveEnd - s)) * 100)));
-        return { state: "live", pct, minsLeft: effectiveEnd - nowMins };
+function getContinuationHoursForTask(task) {
+    const startMins = parseTimeToMinutes(task?.time);
+    const endMins = parseTimeToMinutes(task?.endTime);
+    if (startMins === null || endMins === null || endMins <= startMins) return [];
+    const startHour = getSlotHourForTask(task);
+    const lastActiveMin = endMins - 1;
+    const endHour = Math.min(TIMELINE_END_HOUR, Math.floor(lastActiveMin / 60));
+    const hours = [];
+    for (let h = startHour + 1; h <= endHour; h++) {
+        hours.push(h);
     }
-    if (nowMins >= effectiveEnd) {
-        return { state: "past", pct: 100, minsLeft: 0 };
-    }
-    return { state: "upcoming", pct: 100, minsLeft: s - nowMins };
+    return hours;
 }
 
 function shiftISO(isoStr, deltaDays) {
@@ -272,177 +290,132 @@ function renderSubtasksMini(task) {
 }
 
 // ============================================================================
-// GRAPHIC ANIMATED TIMELINE OVERVIEW RIBBON & DURATION BAR BUILDERS
+// 1. MY DAY VIEW — INTERACTIVE DAY FLOW SWIMLANE CHART + GLOWING SPAN RAIL
 // ============================================================================
 
-function renderDayOverviewRibbon(scheduledTasks, minHour, maxHour, isToday) {
-    const spanStartMins = minHour * 60;
-    const spanEndMins = (maxHour + 1) * 60;
-    const totalSpanMins = Math.max(60, spanEndMins - spanStartMins);
+function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
+    const rangeStart = TIMELINE_START_HOUR * 60;        // 06:00 (360)
+    const rangeEnd = (TIMELINE_END_HOUR + 1) * 60;      // 23:00 (1380)
+    const totalSpan = rangeEnd - rangeStart;            // 1020 mins
 
     const now = new Date();
     const nowMins = now.getHours() * 60 + now.getMinutes();
-    const showNowNeedle = isToday && nowMins >= spanStartMins && nowMins <= spanEndMins;
-    const nowLeftPct = showNowNeedle
-        ? Math.max(1, Math.min(99, ((nowMins - spanStartMins) / totalSpanMins) * 100))
-        : 0;
+    const showNowNeedle = isViewingToday && nowMins >= rangeStart && nowMins <= rangeEnd;
+    const nowPct = showNowNeedle ? ((nowMins - rangeStart) / totalSpan) * 100 : 0;
 
-    // Tick labels (every 3 hours)
-    const ticks = [];
-    for (let h = minHour; h <= maxHour + 1; h += 3) {
-        const pct = ((h * 60 - spanStartMins) / totalSpanMins) * 100;
-        const label = h === 24 ? "12 AM" : formatTime12h(`${String(h).padStart(2, "0")}:00`).replace(":00 ", "");
-        ticks.push({ pct, label });
-    }
+    // Pack overlapping events cleanly into non-colliding horizontal swimlanes
+    const lanes = [];
+    const laneEndMins = [];
+    let totalPlannedMins = 0;
 
-    const totalScheduledMins = scheduledTasks.reduce((sum, t) => {
-        const d = calcDurationMinutes(t.time, t.endTime);
-        return sum + (d || 30);
-    }, 0);
+    scheduledTasks.forEach((t, idx) => {
+        const sRaw = parseTimeToMinutes(t.time);
+        if (sRaw === null) return;
+        const dur = getTaskDurationMinutes(t.time, t.endTime);
+        const visualDur = dur > 0 ? dur : 45;
+        totalPlannedMins += visualDur;
+
+        const clampedStart = Math.max(rangeStart, Math.min(rangeEnd - 25, sRaw));
+        const clampedEnd = Math.min(rangeEnd, Math.max(clampedStart + 36, clampedStart + visualDur));
+        const leftPct = ((clampedStart - rangeStart) / totalSpan) * 100;
+        const widthPct = Math.max(5.2, ((clampedEnd - clampedStart) / totalSpan) * 100);
+
+        const effectiveEnd = dur > 0 ? sRaw + dur : sRaw + 45;
+        const isLive = isViewingToday && !t.completed && nowMins >= sRaw && nowMins < effectiveEnd;
+
+        let targetLane = laneEndMins.findIndex((endMin) => clampedStart >= endMin + 4);
+        if (targetLane === -1) {
+            targetLane = lanes.length;
+            lanes.push([]);
+            laneEndMins.push(0);
+        }
+        laneEndMins[targetLane] = clampedEnd;
+        lanes[targetLane].push({
+            task: t,
+            idx,
+            leftPct,
+            widthPct,
+            dur,
+            isLive
+        });
+    });
+
+    const ticks = [
+        { label: "🌅 6 AM" },
+        { label: "10 AM" },
+        { label: "☀️ 2 PM" },
+        { label: "🌇 6 PM" },
+        { label: "🌙 10 PM" }
+    ];
 
     return `
-        <div class="subtle-card p-3 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-                <span class="flex items-center gap-1.5 muted-text">
-                    ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
-                    <span>Day Flow Map (${scheduledTasks.length} timed${totalScheduledMins > 0 ? ` • ${formatDurationLabel(totalScheduledMins)} planned` : ""})</span>
+        <div class="day-flow-stage space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span class="font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
+                    <span>✨</span>
+                    <span>Day Flow Chart (6 AM – 11 PM)</span>
                 </span>
-                ${showNowNeedle ? `<span class="timeline-live-badge">● Now ${escapeHtml(formatTime12h(`${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`))}</span>` : `<span class="text-[10px] muted-text">Tap a bar to jump</span>`}
+                <div class="flex items-center gap-1.5">
+                    ${showNowNeedle ? `<span class="event-live-pill">● Now ${escapeHtml(formatTime12h(minutesToTimeStr(nowMins)))}</span>` : ""}
+                    <span class="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full subtle-card">
+                        ${totalPlannedMins > 0 ? `⏱️ ${escapeHtml(formatDurationBadge(totalPlannedMins))} booked` : "Open day ✨"}
+                    </span>
+                </div>
             </div>
 
-            <div class="timeline-day-ribbon">
-                ${scheduledTasks.map((t, idx) => {
-                    const s = timeToMinutes(t.time);
-                    if (s === null) return "";
-                    const dur = calcDurationMinutes(t.time, t.endTime) || 45;
-                    const clampedStart = Math.max(spanStartMins, s);
-                    const clampedEnd = Math.min(spanEndMins, s + dur);
-                    const leftPct = ((clampedStart - spanStartMins) / totalSpanMins) * 100;
-                    const widthPct = Math.max(4.5, ((clampedEnd - clampedStart) / totalSpanMins) * 100);
-                    const cat = getCategoryMeta(t.category);
-                    const grad = t.completed
-                        ? "linear-gradient(90deg, #10b981, #34d399)"
-                        : getCategoryGradient(t.category, cat.color);
-                    const startHourStr = `${String(Math.floor(s / 60)).padStart(2, "0")}:00`;
-                    const tip = `${t.title || t.text} (${formatTimeRange(t.time, t.endTime)})`;
-
-                    return `
-                        <button
-                            type="button"
-                            data-ribbon-scroll-hour="${startHourStr}"
-                            data-ribbon-task-id="${escapeHtml(t.id)}"
-                            class="timeline-ribbon-block ${t.completed ? "opacity-65" : ""}"
-                            style="left:${leftPct.toFixed(2)}%; width:${Math.min(100 - leftPct, widthPct).toFixed(2)}%; background:${grad}; animation-delay:${idx * 55}ms;"
-                            title="${escapeHtml(tip)}"
-                        >
-                            <span class="truncate">${escapeHtml(t.title || t.text)}</span>
-                        </button>
-                    `;
+            <div class="day-flow-track-wrap">
+                ${[8, 10, 12, 14, 16, 18, 20, 22].map((h) => {
+                    const p = (((h * 60) - rangeStart) / totalSpan) * 100;
+                    return `<span class="day-flow-gridline" style="left:${p.toFixed(2)}%;"></span>`;
                 }).join("")}
 
-                ${showNowNeedle ? `<div class="timeline-now-needle" style="left:${nowLeftPct.toFixed(2)}%;" title="Current Time"></div>` : ""}
+                ${lanes.length === 0 ? `
+                    <div class="day-flow-lanes items-center justify-center px-3">
+                        <span class="text-[11px] font-semibold muted-text text-center">
+                            Add Start &amp; End times to see glowing swimlane blocks chart your day!
+                        </span>
+                    </div>
+                ` : `
+                    <div class="day-flow-lanes">
+                        ${lanes.map((laneItems) => `
+                            <div class="day-flow-lane">
+                                ${laneItems.map(({ task, idx, leftPct, widthPct, dur, isLive }) => {
+                                    const cat = getCategoryMeta(task.category);
+                                    const grad = task.completed
+                                        ? "linear-gradient(90deg, #10b981, #34d399)"
+                                        : getCategoryGradient(cat.color, "90deg");
+                                    const rangeStr = formatTimeRange12h(task.time, task.endTime);
+                                    const durStr = dur > 0 ? ` • ${formatDurationBadge(dur)}` : "";
+                                    const tooltip = `${task.title || task.text} (${rangeStr}${durStr})`;
+                                    const showDurInline = widthPct >= 16 && dur > 0;
+
+                                    return `
+                                        <button
+                                            type="button"
+                                            data-jump-task="${escapeHtml(task.id)}"
+                                            class="day-flow-block ${task.completed ? "is-done" : ""} ${isLive ? "is-live" : ""}"
+                                            style="--blk-i: ${idx}; left: ${leftPct.toFixed(2)}%; width: ${widthPct.toFixed(2)}%; background: ${grad};"
+                                            title="${escapeHtml(tooltip)}"
+                                        >
+                                            <span class="truncate">${escapeHtml(task.title || task.text)}</span>
+                                            ${showDurInline ? `<span class="text-[9.5px] opacity-85 flex-shrink-0">${escapeHtml(formatDurationBadge(dur))}</span>` : ""}
+                                        </button>
+                                    `;
+                                }).join("")}
+                            </div>
+                        `).join("")}
+                    </div>
+                `}
+
+                ${showNowNeedle ? `<span class="day-flow-now-needle" style="left:${nowPct.toFixed(2)}%;" title="Current time"></span>` : ""}
             </div>
 
-            <div class="relative h-3.5 text-[9.5px] font-bold muted-text select-none">
-                ${ticks.map((tk) => `
-                    <span class="absolute -translate-x-1/2" style="left:${Math.max(4, Math.min(96, tk.pct)).toFixed(1)}%;">${escapeHtml(tk.label)}</span>
-                `).join("")}
-            </div>
-        </div>
-    `;
-}
-
-function renderGraphicTimeSpanBar(task, dateISO) {
-    const s = timeToMinutes(task.time);
-    if (s === null) return "";
-    const dur = calcDurationMinutes(task.time, task.endTime);
-    const cat = getCategoryMeta(task.category);
-    const grad = task.completed
-        ? "linear-gradient(90deg, #10b981 0%, #34d399 100%)"
-        : getCategoryGradient(task.category, cat.color);
-    const live = getLiveTimeStatus(dateISO, task.time, task.endTime);
-
-    // Visual fill width: live progress when happening now, or proportional duration width (capped 28%..100%)
-    const barWidthPct = live.state === "live"
-        ? live.pct
-        : dur
-            ? Math.min(100, Math.max(26, Math.round((dur / 180) * 100)))
-            : 40;
-
-    return `
-        <div class="timeline-bar-wrap space-y-1.5">
-            <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                <div class="flex items-center gap-1.5 font-extrabold">
-                    <span>⏰</span>
-                    <span class="font-mono">${escapeHtml(formatTimeRange(task.time, task.endTime))}</span>
-                    ${dur ? `<span class="text-[10px] font-extrabold px-2 py-0.2 rounded-full app-pill">⏱️ ${escapeHtml(formatDurationLabel(dur))}</span>` : ""}
-                </div>
-                <div class="flex items-center gap-1.5">
-                    ${live.state === "live" && !task.completed ? `
-                        <span class="timeline-live-badge">● Live • ${escapeHtml(formatDurationLabel(live.minsLeft))} left</span>
-                    ` : task.completed ? `
-                        <span class="text-[10px] font-extrabold text-emerald-500">✨ Completed</span>
-                    ` : dur ? `
-                        <span class="text-[10px] font-semibold muted-text">${dur >= 90 ? "Multi-hour block" : "Time block"}</span>
-                    ` : ""}
-                </div>
-            </div>
-
-            <div class="timeline-bar-track">
-                <div
-                    class="timeline-bar-fill ${live.state === "live" && !task.completed ? "is-live" : ""}"
-                    style="width:${barWidthPct}%; background:${grad};"
-                ></div>
+            <div class="flex items-center justify-between text-[10px] font-bold muted-text px-0.5">
+                ${ticks.map((tk) => `<span>${tk.label}</span>`).join("")}
             </div>
         </div>
     `;
 }
-
-function renderContinuationRibbon(task, hour) {
-    const s = timeToMinutes(task.time);
-    const e = timeToMinutes(task.endTime);
-    if (s === null || e === null) return "";
-
-    const hourStart = hour * 60;
-    const hourEnd = (hour + 1) * 60;
-    const minsInThisHour = Math.max(5, Math.min(60, Math.min(e, hourEnd) - hourStart));
-    const fillPct = Math.max(18, Math.round((minsInThisHour / 60) * 100));
-    const endsThisHour = e <= hourEnd;
-
-    const cat = getCategoryMeta(task.category);
-    const grad = task.completed
-        ? "linear-gradient(90deg, #10b981 0%, #34d399 100%)"
-        : getCategoryGradient(task.category, cat.color);
-    const isAppt = isAppointmentTask(task);
-    const kwIcon = isAppt ? "appointment" : getCategoryKawaiiIcon(task.category);
-
-    return `
-        <div
-            class="timeline-continue-ribbon ${task.completed ? "opacity-65" : ""}"
-            data-continue-task-id="${escapeHtml(task.id)}"
-            style="border-left: 4px solid ${cat.color};"
-            title="Click to jump to ${escapeHtml(task.title || task.text)}"
-        >
-            <div class="flex items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="text-[11px] font-extrabold muted-text">↳</span>
-                    ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
-                    <span class="font-bold truncate ${task.completed ? "line-through" : ""}">${escapeHtml(task.title || task.text)}</span>
-                </div>
-                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full subtle-card flex-shrink-0">
-                    ${endsThisHour ? `Ends ${escapeHtml(formatTime12h(task.endTime))}` : `Continues → ${escapeHtml(formatTime12h(task.endTime))}`}
-                </span>
-            </div>
-            <div class="timeline-bar-track !h-2">
-                <div class="timeline-bar-fill" style="width:${fillPct}%; background:${grad};"></div>
-            </div>
-        </div>
-    `;
-}
-
-// ============================================================================
-// 1. MY DAY VIEW — HOURLY DRAG-AND-DROP TIMELINE & SMART TASK LIST
-// ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
     if (!container) return;
@@ -472,22 +445,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
         .filter((t) => !t.time || !t.time.includes(":"))
         .sort((a, b) => Number(a.completed) - Number(b.completed));
 
-    // Dynamically cover 6 AM – 10 PM, expanding if any task starts earlier or ends later
-    let minHour = 6;
-    let maxHour = 22;
-    scheduledTasks.forEach((t) => {
-        const s = timeToMinutes(t.time);
-        const e = timeToMinutes(t.endTime);
-        if (s !== null) minHour = Math.min(minHour, Math.floor(s / 60));
-        if (e !== null && e > s) maxHour = Math.max(maxHour, Math.min(23, Math.floor((e - 1) / 60)));
-        else if (s !== null) maxHour = Math.max(maxHour, Math.min(23, Math.floor(s / 60)));
-    });
-    const timelineHours = Array.from({ length: maxHour - minHour + 1 }, (_, i) => minHour + i);
-
-    const nowObj = new Date();
-    const currentHourNow = nowObj.getHours();
-    const currentTimeLabelNow = formatTime12h(`${String(nowObj.getHours()).padStart(2, "0")}:${String(nowObj.getMinutes()).padStart(2, "0")}`);
-
     const mealWeekId = getWeekId(new Date(myDayDateISO + "T00:00:00"));
     const mealDayKey = getDayKey(new Date(myDayDateISO + "T00:00:00"));
     const mealPlan = state.mealPlans[mealWeekId] || {};
@@ -500,6 +457,9 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const dateObj = new Date(myDayDateISO + "T00:00:00");
     const displayDate = dateObj.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     const boxAnim = animate ? "stagger-box" : "";
+
+    const now = new Date();
+    const nowHour = now.getHours();
 
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
@@ -585,69 +545,100 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
             <!-- MAIN 2-COLUMN PLANNER WORKSPACE -->
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
-                <!-- LEFT: DRAG-AND-DROP HOURLY VISUAL TIMELINE -->
+                <!-- LEFT: DAY FLOW SWIMLANE CHART + HOURLY TIMELINE WITH GLOWING SPAN RAIL -->
                 <section class="surface-card ${boxAnim} rounded-3xl p-4 sm:p-5 xl:col-span-7 space-y-4" style="--stagger-i: 4;">
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b app-border">
                         <div class="flex items-center gap-2.5">
                             ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
                             <div>
                                 <h2 class="font-display font-bold text-lg">Hourly Visual Timeline</h2>
-                                <p class="text-xs muted-text">Drag any block to reschedule (duration stays synced) or tap an hour to add.</p>
+                                <p class="text-xs muted-text">Drag any card to shift Start &amp; End time together, or click an hour to add.</p>
                             </div>
                         </div>
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${scheduledTasks.length} timed</span>
                     </div>
 
-                    <!-- Interactive Full-Day Visual Ribbon -->
-                    ${renderDayOverviewRibbon(scheduledTasks, minHour, maxHour, isViewingToday)}
+                    <!-- Interactive Proportional Day Flow Swimlane Chart -->
+                    ${renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday)}
 
                     <div id="hourly-timeline" class="divide-y divide-transparent">
-                        ${timelineHours.map((hour) => {
+                        ${TIMELINE_HOURS.map((hour) => {
                             const hourStr = `${String(hour).padStart(2, "0")}:00`;
                             const label12 = formatTime12h(hourStr);
-                            const hourStartMins = hour * 60;
-                            const isNowHour = isViewingToday && currentHourNow === hour;
-
-                            // Events starting in this hour
-                            const slotItems = scheduledTasks.filter((t) => {
-                                const s = timeToMinutes(t.time);
-                                return s !== null && Math.floor(s / 60) === hour;
-                            });
-
-                            // Multi-hour events that started earlier and continue into this hour
-                            const continuingItems = scheduledTasks.filter((t) => {
-                                const s = timeToMinutes(t.time);
-                                const e = timeToMinutes(t.endTime);
-                                if (s === null || e === null || e <= s) return false;
-                                return Math.floor(s / 60) < hour && e > hourStartMins;
-                            });
-
-                            const isEmptySlot = slotItems.length === 0 && continuingItems.length === 0;
+                            const slotItems = scheduledTasks.filter((t) => getSlotHourForTask(t) === hour);
+                            const continuingEntries = scheduledTasks
+                                .map((t) => {
+                                    const cont = getContinuationHoursForTask(t);
+                                    if (!cont.includes(hour)) return null;
+                                    return {
+                                        task: t,
+                                        isEndHour: cont[cont.length - 1] === hour
+                                    };
+                                })
+                                .filter(Boolean);
+                            const endingHere = continuingEntries.filter((e) => e.isEndHour);
+                            const isCurrentHour = isViewingToday && nowHour === hour;
 
                             return `
-                                <div class="timeline-slot flex items-stretch gap-3 py-2 px-2 rounded-xl" data-drop-hour="${hourStr}" data-slot-row-hour="${hourStr}">
+                                <div class="timeline-slot flex items-stretch gap-2.5 py-2 px-2 rounded-xl ${isCurrentHour ? "bg-pink-500/[0.06]" : ""}" data-drop-hour="${hourStr}">
                                     <button
                                         type="button"
                                         data-click-hour="${hourStr}"
-                                        class="w-16 sm:w-20 text-left text-xs font-mono font-bold ${isNowHour ? "text-rose-500" : "muted-text hover:text-indigo-500"} pt-1 flex-shrink-0"
+                                        class="w-16 sm:w-20 text-left text-xs font-mono font-bold pt-1 flex-shrink-0 ${isCurrentHour ? "text-pink-500" : "muted-text hover:text-indigo-500"}"
                                         title="Click to schedule at ${label12}"
                                     >
-                                        ${escapeHtml(label12)}
+                                        <span>${escapeHtml(label12)}</span>
+                                        ${isCurrentHour ? `<span class="block text-[9px] font-sans font-extrabold uppercase tracking-wider text-pink-500">● Now</span>` : ""}
                                     </button>
-                                    <div class="flex-1 min-w-0 space-y-2">
-                                        ${isNowHour ? `
-                                            <div class="timeline-now-divider">
-                                                <span class="timeline-now-pill">● NOW ${escapeHtml(currentTimeLabelNow)}</span>
-                                                <span class="timeline-now-line"></span>
+
+                                    ${continuingEntries.length > 0 ? `
+                                        <div class="timeline-span-rail">
+                                            ${continuingEntries.map(({ task, isEndHour }) => {
+                                                const cCat = getCategoryMeta(task.category);
+                                                const vGrad = task.completed
+                                                    ? "linear-gradient(180deg, #10b981, #34d399, #10b981)"
+                                                    : getCategoryGradient(cCat.color, "180deg");
+                                                const tip = `${task.title || task.text} (${formatTimeRange12h(task.time, task.endTime)})`;
+                                                return `
+                                                    <button
+                                                        type="button"
+                                                        data-jump-task="${escapeHtml(task.id)}"
+                                                        class="timeline-span-beam ${isEndHour ? "is-end" : ""}"
+                                                        style="background-image:${vGrad}; --beam-glow:${cCat.color}66;"
+                                                        title="${escapeHtml(tip)}"
+                                                        aria-label="${escapeHtml(tip)}"
+                                                    >
+                                                        ${isEndHour ? `<span class="timeline-span-cap"></span>` : ""}
+                                                    </button>
+                                                `;
+                                            }).join("")}
+                                        </div>
+                                    ` : ""}
+
+                                    <div class="flex-1 min-w-0 space-y-1.5 flex flex-col justify-center">
+                                        ${slotItems.map((t) => renderTimelineEventCard(t, isViewingToday)).join("")}
+
+                                        ${endingHere.length > 0 ? `
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                ${endingHere.map(({ task }) => {
+                                                    const cCat = getCategoryMeta(task.category);
+                                                    return `
+                                                        <button
+                                                            type="button"
+                                                            data-jump-task="${escapeHtml(task.id)}"
+                                                            class="timeline-span-end-tag"
+                                                            title="Jump to ${escapeHtml(task.title || task.text)}"
+                                                        >
+                                                            <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:${cCat.color};"></span>
+                                                            <span>Ends ${escapeHtml(formatTime12h(task.endTime))}</span>
+                                                        </button>
+                                                    `;
+                                                }).join("")}
                                             </div>
                                         ` : ""}
 
-                                        ${continuingItems.map((t) => renderContinuationRibbon(t, hour)).join("")}
-
-                                        ${slotItems.map((t) => renderTimelineEventCard(t, myDayDateISO)).join("")}
-
-                                        ${isEmptySlot ? `
-                                            <button type="button" data-click-hour="${hourStr}" class="w-full h-10 text-left px-3 rounded-xl text-[11px] muted-text opacity-0 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 transition-all">
+                                        ${slotItems.length === 0 ? `
+                                            <button type="button" data-click-hour="${hourStr}" class="w-full h-9 text-left px-3 rounded-xl text-[11px] muted-text opacity-0 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 transition-all">
                                                 + Schedule at ${escapeHtml(label12)}
                                             </button>
                                         ` : ""}
@@ -703,18 +694,44 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     bindMyDayEvents(container, navigate);
 }
 
-function renderTimelineEventCard(task, dateISO = myDayDateISO) {
+function renderTimelineEventCard(task, isViewingToday = false) {
     const cat = getCategoryMeta(task.category);
+    const grad = getCategoryGradient(cat.color, "90deg");
     const prio = PRIORITY_META[task.priority || "medium"] || PRIORITY_META.medium;
     const person = getProfileById(task.profileId);
     const isAppt = isAppointmentTask(task);
     const kwIcon = isAppt ? "appointment" : getCategoryKawaiiIcon(task.category);
 
+    const startMins = parseTimeToMinutes(task.time);
+    const durMins = getTaskDurationMinutes(task.time, task.endTime);
+    const hasEnd = durMins > 0 && Boolean(task.endTime);
+    const durBadge = formatDurationBadge(durMins);
+    const timeRangeLabel = formatTimeRange12h(task.time, task.endTime);
+
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const effectiveEnd = hasEnd ? startMins + durMins : (startMins !== null ? startMins + 45 : null);
+
+    let barFillPct = hasEnd ? Math.min(100, Math.max(22, Math.round((durMins / 120) * 100))) : 38;
+    let isLiveNow = false;
+    let statusChip = "";
+
+    if (task.completed) {
+        barFillPct = 100;
+        statusChip = `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">✓ Done</span>`;
+    } else if (isViewingToday && startMins !== null && effectiveEnd !== null && nowMins >= startMins && nowMins < effectiveEnd) {
+        isLiveNow = true;
+        barFillPct = Math.max(12, Math.min(100, Math.round(((nowMins - startMins) / Math.max(1, effectiveEnd - startMins)) * 100)));
+        statusChip = `<span class="event-live-pill">✨ Happening Now • ${barFillPct}%</span>`;
+    } else if (durBadge) {
+        statusChip = `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full subtle-card">⏱️ ${escapeHtml(durBadge)}</span>`;
+    }
+
     return `
         <div
             draggable="true"
             data-task-card="${escapeHtml(task.id)}"
-            class="draggable-event p-3.5 rounded-2xl border app-border bg-white/80 dark:bg-slate-900/70 space-y-2.5 shadow-sm ${task.completed ? "opacity-75" : ""}"
+            class="draggable-event p-3.5 rounded-2xl border app-border bg-white/80 dark:bg-slate-900/70 space-y-2.5 shadow-sm transition-all ${task.completed ? "opacity-75" : ""} ${isLiveNow ? "ring-2 ring-pink-400/70" : ""}"
             style="border-left: 4px solid ${cat.color};"
         >
             <div class="flex items-start justify-between gap-2.5">
@@ -725,6 +742,24 @@ function renderTimelineEventCard(task, dateISO = myDayDateISO) {
                             ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
                             <span>${escapeHtml(task.title || task.text)}</span>
                         </p>
+
+                        <!-- Animated Graphic Time-Span Bar -->
+                        <div class="event-graphic-bar-wrap space-y-1.5">
+                            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                <span class="text-[11px] font-mono font-extrabold flex items-center gap-1">
+                                    <span>⏰</span>
+                                    <span>${escapeHtml(timeRangeLabel)}</span>
+                                </span>
+                                ${statusChip}
+                            </div>
+                            <div class="event-graphic-track">
+                                <div
+                                    class="event-graphic-fill"
+                                    style="width: ${barFillPct}%; background: ${task.completed ? "linear-gradient(90deg, #10b981, #34d399)" : grad};"
+                                ></div>
+                            </div>
+                        </div>
+
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
                             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(task.category || "Personal")}</span>
@@ -743,9 +778,6 @@ function renderTimelineEventCard(task, dateISO = myDayDateISO) {
                     </button>
                 </div>
             </div>
-
-            <!-- Animated Graphic Start → End Duration Bar -->
-            ${renderGraphicTimeSpanBar(task, dateISO)}
 
             ${isAppt ? renderAppointmentDetailsSnippet(task, { compact: false, showWrapUpBtn: true }) : ""}
             ${renderTaskNotesBox(task.notes)}
@@ -806,7 +838,7 @@ function renderCompactTaskCard(task, isOverdue = false) {
     const isAppt = isAppointmentTask(task);
     const kwIcon = isAppt ? "appointment" : getCategoryKawaiiIcon(task.category);
     const person = getProfileById(task.profileId);
-    const rangeLabel = formatTimeRange(task.time, task.endTime);
+    const timeRange = formatTimeRange12h(task.time, task.endTime);
 
     return `
         <div class="p-3 rounded-2xl bg-white/70 dark:bg-black/20 border app-border space-y-2">
@@ -819,7 +851,7 @@ function renderCompactTaskCard(task, isOverdue = false) {
                             <span>${escapeHtml(task.title || task.text)}</span>
                         </p>
                         <div class="flex flex-wrap items-center gap-1.5">
-                            <span class="text-[10px] ${isOverdue ? "text-rose-500 font-bold" : "muted-text"}">${escapeHtml(formatDateShort(task.date))}${rangeLabel ? ` • ${escapeHtml(rangeLabel)}` : ""}</span>
+                            <span class="text-[10px] ${isOverdue ? "text-rose-500 font-bold" : "muted-text"}">${escapeHtml(formatDateShort(task.date))}${timeRange ? ` • ${escapeHtml(timeRange)}` : ""}</span>
                             ${person ? renderMiniPersonPill(person) : ""}
                         </div>
                     </div>
@@ -840,11 +872,6 @@ function renderCompactTaskCard(task, isOverdue = false) {
     `;
 }
 
-/**
- * Rich, Cute & Professional Card used in Calendar → Selected Date Inspector & Day Agenda.
- * Displays EVERY saved field: Start–End Time + Duration Bar, Member Chibi Avatar, Priority,
- * Recurring, Location, Full Notes, Interactive Subtasks, and Complete Appointment + Wrap-Up.
- */
 function renderCalendarDetailCard(ev) {
     const raw = ev.raw || {};
     const person = getProfileById(raw.profileId);
@@ -853,8 +880,8 @@ function renderCalendarDetailCard(ev) {
         const prio = PRIORITY_META[raw.priority || "medium"] || PRIORITY_META.medium;
         const isAppt = ev.isAppointment;
         const catLabel = isAppt ? "Appointment" : (raw.category || "Personal");
-        const rangeLabel = formatTimeRange(ev.time, raw.endTime);
-        const dur = calcDurationMinutes(ev.time, raw.endTime);
+        const timeRange = formatTimeRange12h(raw.time, raw.endTime);
+        const durBadge = formatDurationBadge(getTaskDurationMinutes(raw.time, raw.endTime));
 
         return `
             <article class="subtle-card p-3.5 space-y-2.5 ${ev.completed ? "opacity-80" : ""}" style="border-left: 4px solid ${ev.color};">
@@ -868,7 +895,7 @@ function renderCalendarDetailCard(ev) {
                             </p>
 
                             <div class="flex flex-wrap items-center gap-1.5">
-                                ${rangeLabel ? `<span class="text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full app-pill">⏰ ${escapeHtml(rangeLabel)}${dur ? ` (${escapeHtml(formatDurationLabel(dur))})` : ""}</span>` : ""}
+                                ${timeRange ? `<span class="text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full app-pill">⏰ ${escapeHtml(timeRange)}${durBadge ? ` (${escapeHtml(durBadge)})` : ""}</span>` : ""}
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(catLabel)}</span>
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
                                 ${person ? renderMiniPersonPill(person) : ""}
@@ -951,16 +978,6 @@ function renderCalendarDetailCard(ev) {
     `;
 }
 
-function focusAndFlashTaskCard(container, taskId) {
-    if (!taskId) return;
-    const card = container.querySelector(`[data-task-card="${CSS.escape(taskId)}"]`);
-    if (!card) return;
-    card.scrollIntoView({ behavior: "smooth", block: "center" });
-    card.classList.remove("timeline-card-flash");
-    void card.offsetWidth;
-    card.classList.add("timeline-card-flash");
-}
-
 function bindMyDayEvents(container, navigate) {
     container.querySelector("#myday-prev-btn")?.addEventListener("click", () => {
         myDayDateISO = shiftISO(myDayDateISO, -1);
@@ -1006,27 +1023,25 @@ function bindMyDayEvents(container, navigate) {
         showToast(`Moved ${overdue.length} overdue task(s) to today!`, "success");
     });
 
-    // Day Flow Map ribbon blocks scroll to & flash their card
-    container.querySelectorAll("[data-ribbon-task-id]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            focusAndFlashTaskCard(container, btn.dataset.ribbonTaskId);
+    // Click any Day Flow bar, glowing span beam, or Ends tag to jump & highlight the card
+    container.querySelectorAll("[data-jump-task]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const targetId = btn.dataset.jumpTask;
+            const card = container.querySelector(`[data-task-card="${CSS.escape(targetId)}"]`);
+            if (!card) return;
+            card.scrollIntoView({ behavior: "smooth", block: "center" });
+            card.classList.add("timeline-card-highlight");
+            setTimeout(() => card.classList.remove("timeline-card-highlight"), 1400);
         });
     });
 
-    // Multi-hour continuation ribbons jump back to the parent card
-    container.querySelectorAll("[data-continue-task-id]").forEach((ribbon) => {
-        ribbon.addEventListener("click", () => {
-            focusAndFlashTaskCard(container, ribbon.dataset.continueTaskId);
-        });
-    });
-
-    // Click an hour slot -> pre-fill Start Time + 1-hour End Time
     container.querySelectorAll("[data-click-hour]").forEach((btn) => {
         btn.addEventListener("click", () => {
             const startStr = btn.dataset.clickHour;
-            const sMins = timeToMinutes(startStr);
-            const endStr = sMins !== null ? minutesToTime(Math.min(23 * 60 + 55, sMins + 60)) : "";
-            openTaskEditorModal(null, { date: myDayDateISO, time: startStr, endTime: endStr });
+            const startMins = parseTimeToMinutes(startStr);
+            const defaultEnd = startMins !== null ? minutesToTimeStr(startMins + 60) : "";
+            openTaskEditorModal(null, { date: myDayDateISO, time: startStr, endTime: defaultEnd });
         });
     });
 
@@ -1045,6 +1060,7 @@ function bindMyDayEvents(container, navigate) {
         });
     });
 
+    // Smart Drop: shifts Start Time AND End Time together to preserve duration
     container.querySelectorAll("[data-drop-hour]").forEach((slot) => {
         slot.addEventListener("dragover", (e) => {
             e.preventDefault();
@@ -1058,20 +1074,20 @@ function bindMyDayEvents(container, navigate) {
             const newTime = slot.dataset.dropHour;
             if (!taskId || !newTime || !state.householdId) return;
 
-            const existing = state.tasks.find((t) => t.id === taskId);
-            const oldDur = existing ? calcDurationMinutes(existing.time, existing.endTime) : null;
-            const newStartMins = timeToMinutes(newTime);
-            const newEndTime = oldDur && newStartMins !== null
-                ? minutesToTime(Math.min(23 * 60 + 55, newStartMins + oldDur))
+            const task = state.tasks.find((t) => t.id === taskId);
+            const prevDur = task ? getTaskDurationMinutes(task.time, task.endTime) : 0;
+            const newStartMins = parseTimeToMinutes(newTime);
+            const nextEndTime = prevDur > 0 && newStartMins !== null
+                ? minutesToTimeStr(newStartMins + prevDur)
                 : "";
 
             await updateDoc(householdDocRef(state.householdId, "tasks", taskId), {
                 date: myDayDateISO,
                 time: newTime,
-                endTime: newEndTime,
+                endTime: nextEndTime,
                 updatedAt: serverTimestamp()
             });
-            showToast(`Rescheduled to ${formatTimeRange(newTime, newEndTime)}`, "success");
+            showToast(`Rescheduled to ${formatTimeRange12h(newTime, nextEndTime)}`, "success");
         });
     });
 
@@ -1382,7 +1398,7 @@ function renderWeekCalendarView() {
 
             <div class="grid grid-cols-1 md:grid-cols-7 gap-2.5">
                 ${weekDays.map((wd) => {
-                    const items = eventsMap[wd.iso] || [];
+                    const items = (eventsMap[wd.iso] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
                     const isToday = wd.iso === todayISO;
                     return `
                         <div class="week-drop-col subtle-card p-2.5 min-h-[220px] flex flex-col gap-2 ${isToday ? "ring-2 ring-indigo-500" : ""}" data-week-drop-iso="${wd.iso}">
@@ -1392,7 +1408,7 @@ function renderWeekCalendarView() {
                             </div>
                             <div class="space-y-1.5 flex-1">
                                 ${items.map((ev) => {
-                                    const rangeLabel = formatTimeRange(ev.time, ev.endTime);
+                                    const timeRange = formatTimeRange12h(ev.time, ev.endTime);
                                     return `
                                         <div
                                             ${ev.kind === "task" ? `draggable="true" data-week-task-id="${escapeHtml(ev.id)}"` : ""}
@@ -1415,7 +1431,7 @@ function renderWeekCalendarView() {
                                                 ` : ""}
                                             </div>
                                             ${ev.isAppointment && ev.apptType ? `<p class="text-[10px] font-bold muted-text truncate mt-0.5">${escapeHtml(ev.apptType)}</p>` : ""}
-                                            ${rangeLabel ? `<p class="text-[10px] muted-text mt-0.5">${escapeHtml(rangeLabel)}</p>` : ""}
+                                            ${timeRange ? `<p class="text-[10px] muted-text mt-0.5 truncate">${escapeHtml(timeRange)}</p>` : ""}
                                         </div>
                                     `;
                                 }).join("")}
@@ -1825,7 +1841,7 @@ function bindSharedTaskActions(container) {
 }
 
 // ============================================================================
-// 4. TASK & REMINDER EDITOR MODALS (START TIME + END TIME + QUICK DURATION)
+// 4. TASK & REMINDER EDITOR MODALS (START TIME + END TIME + QUICK DURATION CHIPS)
 // ============================================================================
 
 function openTaskEditorModal(existingTask = null, defaults = {}) {
@@ -1848,7 +1864,7 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
     const startsAsAppt = t.category === "Appointment" || Boolean(t.appointment);
     const seedAppt = t.appointment || (t.location ? { address: t.location } : null);
     const subtasksText = (t.subtasks || []).map((s) => s.title).join("\n");
-    const initDur = calcDurationMinutes(t.time, t.endTime);
+    const initDurMins = getTaskDurationMinutes(t.time, t.endTime);
 
     openModal(
         isEdit
@@ -1861,12 +1877,15 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                 <input name="title" required value="${escapeHtml(t.title || t.text || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${startsAsAppt ? "e.g., Well-Baby Checkup with Dr. Lee" : "e.g., Soccer practice, Take morning meds, Team meeting"}">
             </div>
 
-            <!-- Date + Start Time + End Time (For Hourly Visual Timeline) -->
-            <div class="subtle-card p-3 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text">⏰ Schedule &amp; Timeline Block</span>
-                    <span id="task-dur-badge" class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">
-                        ${initDur ? `⏱️ ${escapeHtml(formatDurationLabel(initDur))}` : (t.time ? "Start time set" : "Anytime")}
+            <!-- Date + Start Time + End Time + Quick Duration Presets -->
+            <div class="subtle-card p-3.5 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
+                        <span>⏰</span>
+                        <span>Schedule (Optional for Visual Timeline)</span>
+                    </span>
+                    <span id="task-duration-live-badge" class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full app-pill ${initDurMins > 0 ? "" : "hidden"}">
+                        ${initDurMins > 0 ? `⏱️ ${escapeHtml(formatDurationBadge(initDurMins))}` : ""}
                     </span>
                 </div>
 
@@ -1877,27 +1896,26 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold mb-1 muted-text">Start Time</label>
-                        <input type="time" name="time" id="task-start-time-inp" value="${escapeHtml(t.time || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm">
+                        <input type="time" name="time" id="task-start-time-input" value="${escapeHtml(t.time || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm">
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold mb-1 muted-text">End Time</label>
-                        <input type="time" name="endTime" id="task-end-time-inp" value="${escapeHtml(t.endTime || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm">
+                        <input type="time" name="endTime" id="task-end-time-input" value="${escapeHtml(t.endTime || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm">
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-[10px] font-bold uppercase tracking-wider muted-text mr-1">Quick Length:</span>
-                    ${[
-                        { label: "+15m", mins: 15 },
-                        { label: "+30m", mins: 30 },
-                        { label: "+1h",  mins: 60 },
-                        { label: "+1.5h", mins: 90 },
-                        { label: "+2h",  mins: 120 }
-                    ].map((d) => `
-                        <button type="button" data-quick-dur="${d.mins}" class="duration-chip-btn">${d.label}</button>
+                <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span class="text-[10px] font-bold uppercase tracking-wider muted-text mr-0.5">Duration:</span>
+                    ${DURATION_PRESETS.map((p) => `
+                        <button type="button" data-dur-mins="${p.mins}" class="duration-chip-btn ${initDurMins === p.mins ? "active" : ""}">
+                            ${p.label}
+                        </button>
                     `).join("")}
-                    <button type="button" id="task-clear-times-btn" class="duration-chip-btn ml-auto opacity-75">Clear Time</button>
+                    <button type="button" id="task-clear-times-btn" class="duration-chip-btn ml-auto ${t.time || t.endTime ? "" : "hidden"}" title="Clear times to make this an Anytime task">
+                        ✕ Clear
+                    </button>
                 </div>
+                <p id="task-time-warn" class="text-[11px] font-bold text-rose-500 hidden">End Time should be after Start Time.</p>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1973,54 +1991,77 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
         {
             maxWidth: "max-w-xl",
             onMount: (bodyEl) => {
-                const startInp = bodyEl.querySelector("#task-start-time-inp");
-                const endInp = bodyEl.querySelector("#task-end-time-inp");
-                const durBadge = bodyEl.querySelector("#task-dur-badge");
+                const startInp = bodyEl.querySelector("#task-start-time-input");
+                const endInp = bodyEl.querySelector("#task-end-time-input");
+                const durBadge = bodyEl.querySelector("#task-duration-live-badge");
+                const warnEl = bodyEl.querySelector("#task-time-warn");
+                const clearBtn = bodyEl.querySelector("#task-clear-times-btn");
+                const durChips = bodyEl.querySelectorAll("[data-dur-mins]");
 
-                const refreshDurBadge = () => {
-                    if (!durBadge) return;
-                    const s = startInp?.value || "";
-                    const e = endInp?.value || "";
-                    if (!s && !e) {
-                        durBadge.textContent = "Anytime";
-                        return;
+                let lockedDurationMins = initDurMins;
+
+                const syncTimeFeedback = () => {
+                    const sVal = startInp?.value || "";
+                    const eVal = endInp?.value || "";
+                    const sMins = parseTimeToMinutes(sVal);
+                    const eMins = parseTimeToMinutes(eVal);
+                    const dur = getTaskDurationMinutes(sVal, eVal);
+                    const isInvalid = sMins !== null && eMins !== null && eMins <= sMins;
+
+                    warnEl?.classList.toggle("hidden", !isInvalid);
+                    clearBtn?.classList.toggle("hidden", !(sVal || eVal));
+
+                    if (durBadge) {
+                        if (dur > 0) {
+                            durBadge.textContent = `⏱️ ${formatDurationBadge(dur)}`;
+                            durBadge.classList.remove("hidden");
+                        } else {
+                            durBadge.classList.add("hidden");
+                        }
                     }
-                    const d = calcDurationMinutes(s, e);
-                    if (d) {
-                        durBadge.textContent = `⏱️ ${formatDurationLabel(d)}`;
-                    } else if (s && e) {
-                        durBadge.textContent = "⚠️ End must be after Start";
-                    } else if (s) {
-                        durBadge.textContent = `Starts ${formatTime12h(s)}`;
-                    } else {
-                        durBadge.textContent = "Pick Start Time";
-                    }
+
+                    durChips.forEach((chip) => {
+                        chip.classList.toggle("active", dur > 0 && Number(chip.dataset.durMins) === dur);
+                    });
                 };
 
-                startInp?.addEventListener("change", refreshDurBadge);
-                endInp?.addEventListener("change", refreshDurBadge);
+                startInp?.addEventListener("change", () => {
+                    const sMins = parseTimeToMinutes(startInp.value);
+                    if (sMins !== null && lockedDurationMins > 0 && endInp) {
+                        endInp.value = minutesToTimeStr(sMins + lockedDurationMins);
+                    }
+                    syncTimeFeedback();
+                });
 
-                bodyEl.querySelectorAll("[data-quick-dur]").forEach((btn) => {
-                    btn.addEventListener("click", () => {
-                        const addMins = Number(btn.dataset.quickDur) || 60;
-                        if (!startInp?.value) {
-                            const now = new Date();
-                            const nextHour = Math.min(22, now.getHours() + 1);
-                            startInp.value = `${String(nextHour).padStart(2, "0")}:00`;
+                endInp?.addEventListener("change", () => {
+                    const dur = getTaskDurationMinutes(startInp?.value || "", endInp.value);
+                    lockedDurationMins = dur > 0 ? dur : 0;
+                    syncTimeFeedback();
+                });
+
+                durChips.forEach((chip) => {
+                    chip.addEventListener("click", () => {
+                        const mins = Number(chip.dataset.durMins) || 30;
+                        lockedDurationMins = mins;
+                        if (startInp && !startInp.value) {
+                            startInp.value = "09:00";
                         }
-                        const sMins = timeToMinutes(startInp.value);
-                        if (sMins !== null && endInp) {
-                            endInp.value = minutesToTime(Math.min(23 * 60 + 55, sMins + addMins));
+                        const sMins = parseTimeToMinutes(startInp?.value || "09:00");
+                        if (endInp && sMins !== null) {
+                            endInp.value = minutesToTimeStr(sMins + mins);
                         }
-                        refreshDurBadge();
+                        syncTimeFeedback();
                     });
                 });
 
-                bodyEl.querySelector("#task-clear-times-btn")?.addEventListener("click", () => {
+                clearBtn?.addEventListener("click", () => {
                     if (startInp) startInp.value = "";
                     if (endInp) endInp.value = "";
-                    refreshDurBadge();
+                    lockedDurationMins = 0;
+                    syncTimeFeedback();
                 });
+
+                syncTimeFeedback();
 
                 const catSel = bodyEl.querySelector("#task-editor-cat-select");
                 const apptWrap = bodyEl.querySelector("#task-appt-fields-wrap");
@@ -2061,17 +2102,21 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                     if (!state.householdId) return;
                     const fd = new FormData(e.target);
 
-                    const startVal = String(fd.get("time") || "").trim();
-                    const endVal = String(fd.get("endTime") || "").trim();
-                    if (endVal && !startVal) {
-                        showToast("Please pick a Start Time before setting an End Time.", "error");
-                        startInp?.focus();
-                        return;
-                    }
-                    if (startVal && endVal && !calcDurationMinutes(startVal, endVal)) {
-                        showToast("End Time must be later than Start Time.", "error");
-                        endInp?.focus();
-                        return;
+                    const rawStart = String(fd.get("time") || "").trim();
+                    let rawEnd = String(fd.get("endTime") || "").trim();
+
+                    // Validate End Time is after Start Time (or clear if Start Time is blank)
+                    if (!rawStart) {
+                        rawEnd = "";
+                    } else if (rawEnd) {
+                        const sM = parseTimeToMinutes(rawStart);
+                        const eM = parseTimeToMinutes(rawEnd);
+                        if (sM !== null && eM !== null && eM <= sM) {
+                            warnEl?.classList.remove("hidden");
+                            endInp?.focus();
+                            showToast("End Time must be later than Start Time.", "error");
+                            return;
+                        }
                     }
 
                     const oldMap = new Map((t.subtasks || []).map((s) => [s.title, s.done]));
@@ -2090,8 +2135,8 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                     const payload = {
                         title: fd.get("title").trim(),
                         date: fd.get("date") || "",
-                        time: startVal,
-                        endTime: startVal ? endVal : "",
+                        time: rawStart,
+                        endTime: rawEnd,
                         category,
                         priority: fd.get("priority") || "medium",
                         recurring: fd.get("recurring") || "none",
