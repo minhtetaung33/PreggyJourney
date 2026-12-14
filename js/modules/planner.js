@@ -1,10 +1,3 @@
-// ============================================================================
-// NestKnot — Daily Planner, Smart Schedule, Calendar & Reminders Manager
-// Exports: renderMyDay(container, navigate), renderCalendar(container, navigate)
-// Start & End Time • Interactive Day Flow Swimlane Chart • Glowing Span Rail
-// Animated Card Duration Bars • Full Activity, Appointment & Wrap-Up Cards
-// ============================================================================
-
 import {
     householdCol,
     householdDocRef,
@@ -63,13 +56,12 @@ import {
     openAppointmentWrapUpModal
 } from "../appointments.js";
 
-// --- Local Module UI State ---
 let myDayDateISO = getTodayISO();
 let myDayCategoryFilter = "all";
 let myDayPriorityFilter = "all";
 let myDayShowCompleted = true;
 
-let calendarMode = "month"; // 'month' | 'week' | 'day' | 'reminders'
+let calendarMode = "month";
 let calendarCursorDate = new Date();
 let calendarSelectedISO = getTodayISO();
 let reminderTypeFilter = "all";
@@ -79,7 +71,7 @@ const TIMELINE_END_HOUR = 22;
 const TIMELINE_HOURS = Array.from(
     { length: TIMELINE_END_HOUR - TIMELINE_START_HOUR + 1 },
     (_, i) => i + TIMELINE_START_HOUR
-); // 06:00 to 22:00
+);
 
 const DURATION_PRESETS = [
     { label: "+15m",  mins: 15 },
@@ -160,10 +152,6 @@ function getReminderKawaiiIcon(typeId) {
     return map[typeId] || "bell";
 }
 
-// ============================================================================
-// START / END TIME, DURATION & SPAN HELPERS
-// ============================================================================
-
 function parseTimeToMinutes(timeStr) {
     if (!timeStr || !String(timeStr).includes(":")) return null;
     const [h, m] = String(timeStr).split(":").map(Number);
@@ -211,18 +199,30 @@ function getSlotHourForTask(task) {
     return Math.max(TIMELINE_START_HOUR, Math.min(TIMELINE_END_HOUR, h));
 }
 
-function getContinuationHoursForTask(task) {
+function getSpanInfoForHour(task, hour) {
     const startMins = parseTimeToMinutes(task?.time);
     const endMins = parseTimeToMinutes(task?.endTime);
-    if (startMins === null || endMins === null || endMins <= startMins) return [];
+    if (startMins === null || endMins === null || endMins <= startMins) return null;
+
     const startHour = getSlotHourForTask(task);
-    const lastActiveMin = endMins - 1;
-    const endHour = Math.min(TIMELINE_END_HOUR, Math.floor(lastActiveMin / 60));
-    const hours = [];
-    for (let h = startHour + 1; h <= endHour; h++) {
-        hours.push(h);
-    }
-    return hours;
+    const endHourRaw = Math.floor(endMins / 60);
+    const endRemMins = endMins % 60;
+    const finalHour = Math.min(TIMELINE_END_HOUR, endHourRaw);
+
+    if (finalHour <= startHour) return null;
+    if (hour <= startHour || hour > finalHour) return null;
+
+    const isFirst = hour === startHour + 1;
+    const isEnd = hour === finalHour;
+    const endsMidHour = isEnd && (endRemMins > 0 || endHourRaw > TIMELINE_END_HOUR);
+
+    return {
+        task,
+        isFirst,
+        isEnd,
+        endsMidHour,
+        durMins: endMins - startMins
+    };
 }
 
 function shiftISO(isoStr, deltaDays) {
@@ -289,21 +289,16 @@ function renderSubtasksMini(task) {
     `;
 }
 
-// ============================================================================
-// 1. MY DAY VIEW — INTERACTIVE DAY FLOW SWIMLANE CHART + GLOWING SPAN RAIL
-// ============================================================================
-
 function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
-    const rangeStart = TIMELINE_START_HOUR * 60;        // 06:00 (360)
-    const rangeEnd = (TIMELINE_END_HOUR + 1) * 60;      // 23:00 (1380)
-    const totalSpan = rangeEnd - rangeStart;            // 1020 mins
+    const rangeStart = TIMELINE_START_HOUR * 60;
+    const rangeEnd = (TIMELINE_END_HOUR + 1) * 60;
+    const totalSpan = rangeEnd - rangeStart;
 
     const now = new Date();
     const nowMins = now.getHours() * 60 + now.getMinutes();
     const showNowNeedle = isViewingToday && nowMins >= rangeStart && nowMins <= rangeEnd;
     const nowPct = showNowNeedle ? ((nowMins - rangeStart) / totalSpan) * 100 : 0;
 
-    // Pack overlapping events cleanly into non-colliding horizontal swimlanes
     const lanes = [];
     const laneEndMins = [];
     let totalPlannedMins = 0;
@@ -464,7 +459,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- HEADER BANNER -->
             <section class="module-banner surface-card gaze-target ${boxAnim} flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(249,115,22,0.13), rgba(245,158,11,0.10));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
@@ -494,7 +488,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                 </div>
             </section>
 
-            <!-- PROGRESS & DAILY CONTEXT STRIP -->
             <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-7 flex flex-col justify-center" style="--stagger-i: 1;">
                     <div class="flex items-center justify-between text-xs font-bold mb-1.5">
@@ -526,7 +519,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                 </div>
             </section>
 
-            <!-- OVERDUE ALERT BAR -->
             ${overdueTasks.length > 0 ? `
                 <section class="surface-card ${boxAnim} rounded-2xl p-4 border-l-4 border-rose-500 space-y-2.5" style="--stagger-i: 3;">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -542,10 +534,8 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                 </section>
             ` : ""}
 
-            <!-- MAIN 2-COLUMN PLANNER WORKSPACE -->
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
-                <!-- LEFT: DAY FLOW SWIMLANE CHART + HOURLY TIMELINE WITH GLOWING SPAN RAIL -->
                 <section class="surface-card ${boxAnim} rounded-3xl p-4 sm:p-5 xl:col-span-7 space-y-4" style="--stagger-i: 4;">
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b app-border">
                         <div class="flex items-center gap-2.5">
@@ -558,7 +548,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${scheduledTasks.length} timed</span>
                     </div>
 
-                    <!-- Interactive Proportional Day Flow Swimlane Chart -->
                     ${renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday)}
 
                     <div id="hourly-timeline" class="divide-y divide-transparent">
@@ -566,17 +555,10 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                             const hourStr = `${String(hour).padStart(2, "0")}:00`;
                             const label12 = formatTime12h(hourStr);
                             const slotItems = scheduledTasks.filter((t) => getSlotHourForTask(t) === hour);
-                            const continuingEntries = scheduledTasks
-                                .map((t) => {
-                                    const cont = getContinuationHoursForTask(t);
-                                    if (!cont.includes(hour)) return null;
-                                    return {
-                                        task: t,
-                                        isEndHour: cont[cont.length - 1] === hour
-                                    };
-                                })
+                            const spanEntries = scheduledTasks
+                                .map((t) => getSpanInfoForHour(t, hour))
                                 .filter(Boolean);
-                            const endingHere = continuingEntries.filter((e) => e.isEndHour);
+                            const endingHere = spanEntries.filter((e) => e.isEnd);
                             const isCurrentHour = isViewingToday && nowHour === hour;
 
                             return `
@@ -591,51 +573,67 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                                         ${isCurrentHour ? `<span class="block text-[9px] font-sans font-extrabold uppercase tracking-wider text-pink-500">● Now</span>` : ""}
                                     </button>
 
-                                    ${continuingEntries.length > 0 ? `
+                                    ${spanEntries.length > 0 ? `
                                         <div class="timeline-span-rail">
-                                            ${continuingEntries.map(({ task, isEndHour }) => {
+                                            ${spanEntries.map(({ task, isFirst, isEnd, endsMidHour }) => {
                                                 const cCat = getCategoryMeta(task.category);
+                                                const activeColor = task.completed ? "#10b981" : cCat.color;
                                                 const vGrad = task.completed
-                                                    ? "linear-gradient(180deg, #10b981, #34d399, #10b981)"
+                                                    ? "linear-gradient(180deg, #10b981 0%, #34d399 50%, #10b981 100%)"
                                                     : getCategoryGradient(cCat.color, "180deg");
                                                 const tip = `${task.title || task.text} (${formatTimeRange12h(task.time, task.endTime)})`;
+                                                const endCls = isEnd ? (endsMidHour ? "is-end-mid" : "is-end") : "";
                                                 return `
                                                     <button
                                                         type="button"
                                                         data-jump-task="${escapeHtml(task.id)}"
-                                                        class="timeline-span-beam ${isEndHour ? "is-end" : ""}"
-                                                        style="background-image:${vGrad}; --beam-glow:${cCat.color}66;"
+                                                        class="timeline-span-beam ${isFirst ? "is-first" : ""} ${endCls}"
+                                                        style="background-image:${vGrad}; --beam-glow:${activeColor}66;"
                                                         title="${escapeHtml(tip)}"
                                                         aria-label="${escapeHtml(tip)}"
                                                     >
-                                                        ${isEndHour ? `<span class="timeline-span-cap"></span>` : ""}
+                                                        ${isEnd ? `<span class="timeline-span-cap"></span>` : ""}
                                                     </button>
                                                 `;
                                             }).join("")}
                                         </div>
                                     ` : ""}
 
-                                    <div class="flex-1 min-w-0 space-y-1.5 flex flex-col justify-center">
-                                        ${slotItems.map((t) => renderTimelineEventCard(t, isViewingToday)).join("")}
-
+                                    <div class="flex-1 min-w-0 space-y-2 flex flex-col justify-center">
                                         ${endingHere.length > 0 ? `
-                                            <div class="flex flex-wrap items-center gap-1.5">
-                                                ${endingHere.map(({ task }) => {
+                                            <div class="space-y-1.5">
+                                                ${endingHere.map(({ task, durMins }) => {
                                                     const cCat = getCategoryMeta(task.category);
+                                                    const activeColor = task.completed ? "#10b981" : cCat.color;
+                                                    const hGrad = task.completed
+                                                        ? "linear-gradient(90deg, #10b981, #34d399)"
+                                                        : getCategoryGradient(cCat.color, "90deg");
+                                                    const durStr = formatDurationBadge(durMins);
+                                                    const statusIcon = task.completed ? "✨" : "🏁";
+                                                    const verb = task.completed ? "Finished" : "Ends";
+                                                    const tip = `Jump to ${task.title || task.text} (${formatTimeRange12h(task.time, task.endTime)})`;
                                                     return `
-                                                        <button
-                                                            type="button"
-                                                            data-jump-task="${escapeHtml(task.id)}"
-                                                            class="timeline-span-end-tag"
-                                                            title="Jump to ${escapeHtml(task.title || task.text)}"
-                                                        >
-                                                            <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:${cCat.color};"></span>
-                                                            <span>Ends ${escapeHtml(formatTime12h(task.endTime))}</span>
-                                                        </button>
+                                                        <div class="timeline-finish-row" style="--beam-glow:${activeColor}55;">
+                                                            <span class="timeline-finish-connector" style="background:${hGrad};"></span>
+                                                            <button
+                                                                type="button"
+                                                                data-jump-task="${escapeHtml(task.id)}"
+                                                                class="timeline-finish-pill ${task.completed ? "is-done" : ""}"
+                                                                style="--finish-border:${activeColor}88;"
+                                                                title="${escapeHtml(tip)}"
+                                                            >
+                                                                <span class="timeline-finish-dot" style="background:${activeColor}; color:${activeColor};"></span>
+                                                                <span>${statusIcon} ${verb} ${escapeHtml(formatTime12h(task.endTime))}</span>
+                                                                ${durStr ? `<span class="opacity-75 font-bold">• ${escapeHtml(durStr)}</span>` : ""}
+                                                            </button>
+                                                            <span class="timeline-finish-tail" style="background: linear-gradient(90deg, ${activeColor}, transparent);"></span>
+                                                        </div>
                                                     `;
                                                 }).join("")}
                                             </div>
                                         ` : ""}
+
+                                        ${slotItems.map((t) => renderTimelineEventCard(t, isViewingToday)).join("")}
 
                                         ${slotItems.length === 0 ? `
                                             <button type="button" data-click-hour="${hourStr}" class="w-full h-9 text-left px-3 rounded-xl text-[11px] muted-text opacity-0 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5 transition-all">
@@ -649,7 +647,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     </div>
                 </section>
 
-                <!-- RIGHT: ANYTIME TASKS, SUBTASKS & FILTERS -->
                 <aside class="surface-card ${boxAnim} rounded-3xl p-4 sm:p-5 xl:col-span-5 space-y-4" style="--stagger-i: 5;">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -718,7 +715,7 @@ function renderTimelineEventCard(task, isViewingToday = false) {
 
     if (task.completed) {
         barFillPct = 100;
-        statusChip = `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">✓ Done</span>`;
+        statusChip = `<span class="event-done-pill">✓ Done${durBadge ? ` • ${escapeHtml(durBadge)}` : ""}</span>`;
     } else if (isViewingToday && startMins !== null && effectiveEnd !== null && nowMins >= startMins && nowMins < effectiveEnd) {
         isLiveNow = true;
         barFillPct = Math.max(12, Math.min(100, Math.round(((nowMins - startMins) / Math.max(1, effectiveEnd - startMins)) * 100)));
@@ -727,23 +724,24 @@ function renderTimelineEventCard(task, isViewingToday = false) {
         statusChip = `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full subtle-card">⏱️ ${escapeHtml(durBadge)}</span>`;
     }
 
+    const borderAccent = task.completed ? "#10b981" : cat.color;
+
     return `
         <div
             draggable="true"
             data-task-card="${escapeHtml(task.id)}"
-            class="draggable-event p-3.5 rounded-2xl border app-border bg-white/80 dark:bg-slate-900/70 space-y-2.5 shadow-sm transition-all ${task.completed ? "opacity-75" : ""} ${isLiveNow ? "ring-2 ring-pink-400/70" : ""}"
-            style="border-left: 4px solid ${cat.color};"
+            class="draggable-event p-3.5 rounded-2xl border app-border bg-white/80 dark:bg-slate-900/70 space-y-2.5 shadow-sm transition-all ${task.completed ? "opacity-85" : ""} ${isLiveNow ? "ring-2 ring-pink-400/70" : ""}"
+            style="border-left: 4px solid ${borderAccent};"
         >
             <div class="flex items-start justify-between gap-2.5">
                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
                     <div class="min-w-0 flex-1 space-y-1.5">
-                        <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${task.completed ? "line-through opacity-75" : ""}">
+                        <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${task.completed ? "line-through opacity-80" : ""}">
                             ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
                             <span>${escapeHtml(task.title || task.text)}</span>
                         </p>
 
-                        <!-- Animated Graphic Time-Span Bar -->
                         <div class="event-graphic-bar-wrap space-y-1.5">
                             <div class="flex flex-wrap items-center justify-between gap-1.5">
                                 <span class="text-[11px] font-mono font-extrabold flex items-center gap-1">
@@ -798,7 +796,7 @@ function renderFullTaskCard(task) {
             draggable="true"
             data-task-card="${escapeHtml(task.id)}"
             class="draggable-event subtle-card p-3.5 space-y-2.5 ${task.completed ? "opacity-75" : ""}"
-            style="border-left: 4px solid ${cat.color};"
+            style="border-left: 4px solid ${task.completed ? "#10b981" : cat.color};"
         >
             <div class="flex items-start justify-between gap-2.5">
                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
@@ -884,7 +882,7 @@ function renderCalendarDetailCard(ev) {
         const durBadge = formatDurationBadge(getTaskDurationMinutes(raw.time, raw.endTime));
 
         return `
-            <article class="subtle-card p-3.5 space-y-2.5 ${ev.completed ? "opacity-80" : ""}" style="border-left: 4px solid ${ev.color};">
+            <article class="subtle-card p-3.5 space-y-2.5 ${ev.completed ? "opacity-85" : ""}" style="border-left: 4px solid ${ev.completed ? "#10b981" : ev.color};">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-start gap-2.5 min-w-0 flex-1">
                         <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>
@@ -900,7 +898,7 @@ function renderCalendarDetailCard(ev) {
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
                                 ${person ? renderMiniPersonPill(person) : ""}
                                 ${raw.recurring && raw.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(raw.recurring)}</span>` : ""}
-                                ${ev.completed ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">✓ Completed</span>` : ""}
+                                ${ev.completed ? `<span class="event-done-pill">✓ Completed</span>` : ""}
                             </div>
 
                             ${(!isAppt && raw.location) ? `
@@ -1023,7 +1021,6 @@ function bindMyDayEvents(container, navigate) {
         showToast(`Moved ${overdue.length} overdue task(s) to today!`, "success");
     });
 
-    // Click any Day Flow bar, glowing span beam, or Ends tag to jump & highlight the card
     container.querySelectorAll("[data-jump-task]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -1060,7 +1057,6 @@ function bindMyDayEvents(container, navigate) {
         });
     });
 
-    // Smart Drop: shifts Start Time AND End Time together to preserve duration
     container.querySelectorAll("[data-drop-hour]").forEach((slot) => {
         slot.addEventListener("dragover", (e) => {
             e.preventDefault();
@@ -1115,10 +1111,6 @@ function bindMyDayEvents(container, navigate) {
     bindSharedTaskActions(container);
 }
 
-// ============================================================================
-// 2. CALENDAR & CENTRALIZED REMINDERS MANAGER
-// ============================================================================
-
 export function renderCalendar(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
@@ -1127,7 +1119,6 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- HEADER BANNER -->
             <section class="module-banner surface-card gaze-target ${boxAnim} flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(14,165,233,0.13), rgba(99,102,241,0.10));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
@@ -1154,7 +1145,6 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                 </div>
             </section>
 
-            <!-- VIEW MODE SUBTABS -->
             <div class="flex flex-wrap items-center justify-between gap-3 ${boxAnim}" style="--stagger-i: 1;">
                 <div class="subtab-bar">
                     <button type="button" data-cal-mode="month" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "month" ? "active" : ""}">
@@ -1176,7 +1166,6 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                 </div>
             </div>
 
-            <!-- ACTIVE VIEW CONTENT -->
             <div id="calendar-view-mount" class="${boxAnim}" style="--stagger-i: 2;">
                 ${calendarMode === "month"
                     ? renderMonthCalendarView()
@@ -1341,7 +1330,6 @@ function renderMonthCalendarView() {
                 </div>
             </div>
 
-            <!-- Selected Day Inspector -->
             <aside class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4">
                 <div class="flex items-center justify-between">
                     <div>
@@ -1413,7 +1401,7 @@ function renderWeekCalendarView() {
                                         <div
                                             ${ev.kind === "task" ? `draggable="true" data-week-task-id="${escapeHtml(ev.id)}"` : ""}
                                             class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}"
-                                            style="border-left: 3px solid ${ev.color};"
+                                            style="border-left: 3px solid ${ev.completed ? "#10b981" : ev.color};"
                                         >
                                             <div class="flex items-start justify-between gap-1">
                                                 <p class="font-bold break-words flex items-start gap-1 min-w-0">
@@ -1733,10 +1721,6 @@ function bindCalendarEvents(container, navigate) {
     bindSharedTaskActions(container);
 }
 
-// ============================================================================
-// 3. SHARED TASK ACTIONS (COMPLETE + WRAP-UP + RECURRING + CUTE DELETE)
-// ============================================================================
-
 function bindSharedTaskActions(container) {
     container.querySelectorAll("[data-appt-wrapup-id]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
@@ -1840,10 +1824,6 @@ function bindSharedTaskActions(container) {
     });
 }
 
-// ============================================================================
-// 4. TASK & REMINDER EDITOR MODALS (START TIME + END TIME + QUICK DURATION CHIPS)
-// ============================================================================
-
 function openTaskEditorModal(existingTask = null, defaults = {}) {
     const isEdit = Boolean(existingTask);
     const t = existingTask || {
@@ -1877,7 +1857,6 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                 <input name="title" required value="${escapeHtml(t.title || t.text || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${startsAsAppt ? "e.g., Well-Baby Checkup with Dr. Lee" : "e.g., Soccer practice, Take morning meds, Team meeting"}">
             </div>
 
-            <!-- Date + Start Time + End Time + Quick Duration Presets -->
             <div class="subtle-card p-3.5 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
@@ -2105,7 +2084,6 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                     const rawStart = String(fd.get("time") || "").trim();
                     let rawEnd = String(fd.get("endTime") || "").trim();
 
-                    // Validate End Time is after Start Time (or clear if Start Time is blank)
                     if (!rawStart) {
                         rawEnd = "";
                     } else if (rawEnd) {

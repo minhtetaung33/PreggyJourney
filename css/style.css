@@ -1,26 +1,15 @@
-/* ============================================================================
-   NestKnot — Native visionOS Spatial Glassmorphic Design System
-   Animated NestKnot Family Emblem & Wordmark • Wide/Compact & Minimize Controls
-   Site-Wide Kawaii Icons • Cute Yes/No Delete Modal • Product Icons & Freshness
-   Animated Health Hub Snapshots • Graphic Day Flow Swimlane & Span Rail
-   ============================================================================ */
-
-/* --- 1. CORE SPATIAL TOKENS (DAYLIGHT FROSTED GLASS — LIGHT MODE) --- */
 :root {
     --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
     --font-script: 'Pacifico', 'Caveat', cursive;
 
-    /* Live Environment Parallax & Custom Room Photo */
     --env-x: 0px;
     --env-y: 0px;
     --custom-env-url: none;
 
-    /* Adjustable Glass Depth (controlled via Appearance modal: clear | balanced | frosted) */
     --glass-blur: 28px;
     --glass-saturate: 185%;
 
-    /* Z-Axis Layered Glass Materials (More Transparent Main Spatial Window) */
     --glass-window-bg: rgba(250, 252, 255, 0.34);
     --glass-rail-bg: rgba(255, 255, 255, 0.46);
     --glass-rail-hover-bg: rgba(255, 255, 255, 0.78);
@@ -32,38 +21,31 @@
     --glass-input-bg: rgba(255, 255, 255, 0.50);
     --glass-input-focus: rgba(255, 255, 255, 0.84);
 
-    /* Specular Rim Highlights & Borders */
     --specular-top: rgba(255, 255, 255, 0.90);
     --specular-edge: rgba(255, 255, 255, 0.56);
     --specular-bottom: rgba(15, 23, 42, 0.09);
     --border-color: rgba(255, 255, 255, 0.46);
     --border-strong: rgba(255, 255, 255, 0.72);
 
-    /* Gaze Back-Glow Light */
     --gaze-light: rgba(255, 255, 255, 0.55);
     --gaze-orb-light: rgba(255, 255, 255, 0.74);
 
-    /* Crisp Typography over Frosted Daylight Glass */
     --text-primary: #0f172a;
     --text-secondary: #263248;
     --text-muted: #475569;
 
-    /* Z-Axis Elevation Shadows */
     --shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.08);
     --shadow-md: 0 12px 32px rgba(15, 23, 42, 0.12);
     --shadow-lg: 0 24px 56px rgba(15, 23, 42, 0.18);
     --shadow-window: 0 28px 72px rgba(15, 23, 42, 0.20), inset 0 1px 0 var(--specular-top), inset 1px 0 0 var(--specular-edge);
 
-    /* Hover-Expand Orb Rail Dimensions */
     --rail-width: 236px;
     --rail-collapsed-width: 78px;
 
-    /* Spring Physics Curves (visionOS Elastic Snap & Smooth Glide) */
     --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     --smooth: cubic-bezier(0.22, 1, 0.36, 1);
     --arrive: cubic-bezier(0.16, 1, 0.3, 1);
 
-    /* Default Theme Accent: Lavender Bloom */
     --accent: #7c3aed;
     --accent-hover: #6d28d9;
     --accent-soft: rgba(124, 58, 237, 0.16);
@@ -73,7 +55,6 @@
     --bg-surface-subtle: var(--glass-subtle-bg);
 }
 
-/* --- 2. NATIVE visionOS LUMINOUS SMOKED GLASS (DARK MODE — MORE TRANSPARENT) --- */
 html[data-mode="dark"] {
     --glass-window-bg: rgba(18, 22, 34, 0.26);
     --glass-rail-bg: rgba(22, 26, 40, 0.44);
@@ -108,7 +89,6 @@ html[data-mode="dark"] {
     color-scheme: dark;
 }
 
-/* Glass Clarity Presets */
 html[data-glass="clear"] {
     --glass-blur: 14px;
     --glass-saturate: 155%;
@@ -118,7 +98,6 @@ html[data-glass="frosted"] {
     --glass-saturate: 210%;
 }
 
-/* --- 3. FIVE CUSTOMIZABLE ACCENT THEMES --- */
 html[data-theme="lavender"] {
     --accent: #8b5cf6;
     --accent-hover: #7c3aed;
@@ -155,7 +134,6 @@ html[data-theme="berry"] {
     --accent-gradient: linear-gradient(135deg, #f472b6 0%, #8b5cf6 100%);
 }
 
-/* --- 4. BASE, TYPOGRAPHY & GLOBALLY HIDDEN SCROLLBARS --- */
 * {
     box-sizing: border-box;
     scrollbar-width: none;
@@ -214,7 +192,6 @@ html[data-mode="dark"] .bg-white\/80 {
     background-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-/* --- 5. LIVE PHYSICAL & NATURE ENVIRONMENTS --- */
 #spatial-environment {
     position: fixed;
     inset: 0;
@@ -291,7 +268,6 @@ html[data-env="custom"] .env-photo-layer {
         var(--custom-env-url);
 }
 
-/* --- 6. PAGE LOAD OVERLAY --- */
 #page-load-overlay {
     position: fixed;
     inset: 0;
@@ -323,7 +299,6 @@ body.loaded #page-load-overlay {
     box-shadow: 0 28px 64px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
-/* --- 7. PLAYFUL LIVE ANIMATED NESTKNOT FAMILY LOGO & WORDMARK --- */
 .nk-mascot {
     display: inline-flex;
     align-items: center;
@@ -499,7 +474,6 @@ body.loaded #page-load-overlay {
     100% { transform: scale(1) translateY(0) rotate(0deg); }
 }
 
-/* Signature Two-Tone NestKnot Wordmark (Coral-Gold "Nest" + Seafoam-Teal "Knot") */
 .nk-wordmark {
     display: inline-flex;
     align-items: baseline;
@@ -558,7 +532,6 @@ html[data-mode="dark"] .nk-word-knot {
     transform: translateX(-50%) translateY(2px) scale(1.06);
 }
 
-/* --- 7B. LIVE-ANIMATED CHIBI / KAWAII CHARACTER AVATARS --- */
 .cute-avatar {
     display: inline-flex;
     align-items: center;
@@ -657,7 +630,6 @@ html[data-mode="dark"] .nk-word-knot {
     box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
-/* --- 7C. SITE-WIDE KAWAII UI ICONS, DELETE BUDDY, PRODUCT ICONS & FRESHNESS --- */
 .kw-ui-icon {
     display: inline-flex;
     align-items: center;
@@ -677,7 +649,6 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
     filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.24));
 }
 
-/* Reactive Kawaii Delete Confirmation Buddy */
 .kw-delete-buddy {
     display: flex;
     align-items: center;
@@ -719,7 +690,6 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
     display: none;
 }
 
-/* Hovering "No, Keep It!" — Buddy beams happily with sparkles */
 .delete-confirm-stage.is-keep .kw-del-face-default,
 .delete-confirm-stage.is-keep .kw-del-face-sad {
     display: none;
@@ -743,7 +713,6 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
     100% { transform: translateY(-8px) scale(1.06); }
 }
 
-/* Hovering "Yes, Delete" — Buddy wiggles nervously */
 .delete-confirm-stage.is-delete .kw-del-face-default,
 .delete-confirm-stage.is-delete .kw-del-face-happy {
     display: none;
@@ -801,7 +770,6 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
     transform: scale(0.94);
 }
 
-/* Kawaii Product Icon Badges & Picker */
 .kw-product-badge {
     display: inline-flex;
     align-items: center;
@@ -843,7 +811,6 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
     box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
-/* Food Inventory Bought Date & Expiry Freshness Pills */
 .bought-pill,
 .freshness-pill {
     display: inline-flex;
@@ -892,8 +859,6 @@ html[data-mode="dark"] .freshness-expired {
     color: #fca5a5;
 }
 
-/* --- 8. SPATIAL STAGE, CENTERED MAIN WINDOW, WIDE/COMPACT & MINIMIZE BAR --- */
-/* IMPORTANT: Keeping perspective OFF .spatial-stage guarantees #app-sidebar stays strictly fixed on scroll */
 .spatial-stage {
     display: flex;
     width: 100%;
@@ -909,7 +874,6 @@ html[data-mode="dark"] .freshness-expired {
         padding: 1.5rem 1.5rem 1.25rem 1.5rem;
     }
 
-    /* Reserves left rail space and centers the entire floating window cleanly in the middle */
     .spatial-window-wrapper {
         padding-left: calc(var(--rail-collapsed-width) + 1.25rem);
         padding-right: 0.25rem;
@@ -919,7 +883,6 @@ html[data-mode="dark"] .freshness-expired {
     }
 }
 
-/* Main Floating Spatial Glass Window (Centered, Flush Top Bar + Hero + Bento) */
 .spatial-window {
     position: relative;
     width: 100%;
@@ -937,7 +900,6 @@ html[data-mode="dark"] .freshness-expired {
         opacity 0.34s ease;
 }
 
-/* Default Compact Width (1220px) & Expanded Wide Width (1560px) */
 #spatial-main-window {
     max-width: 1220px;
 }
@@ -962,7 +924,6 @@ html[data-mode="dark"] .freshness-expired {
     z-index: 40;
 }
 
-/* Minimize-to-Backdrop Mode (Desktop): Tucks Window & Rail so Live Room/Nature Shines */
 #main-app.window-minimized #spatial-main-window {
     opacity: 0;
     transform: translateY(44px) scale(0.92);
@@ -991,7 +952,6 @@ html[data-mode="dark"] .freshness-expired {
     }
 }
 
-/* Bottom Spatial Window Handle Controls */
 .window-close-dot,
 .window-env-dot {
     width: 24px;
@@ -1107,7 +1067,6 @@ html[data-mode="dark"] .freshness-expired {
     transform: scale(0.94);
 }
 
-/* --- 9. PINNED FLOATING LEFT ORB RAIL (PURE ORBS — LOGO IN TOP BAR) --- */
 .spatial-orb-rail {
     position: fixed;
     top: 0;
@@ -1310,7 +1269,6 @@ html[data-mode="dark"] .freshness-expired {
     border: 1px solid var(--specular-edge);
 }
 
-/* --- 10. TOP GLASS BAR, BRAND BUTTON, COMBINED WORKSPACE SWITCHER & GAZE GLOW --- */
 .app-topbar {
     background: var(--glass-topbar-bg);
     backdrop-filter: blur(22px) saturate(175%);
@@ -1470,7 +1428,6 @@ html[data-mode="dark"] .freshness-expired {
     box-shadow: var(--shadow-lg), inset 0 1px 0 var(--specular-top);
 }
 
-/* --- 11. BUTTONS, PILLS & FINGER-TAP ELASTIC COMPRESSION --- */
 .accent-gradient-text,
 .spatial-highlight-text {
     background: var(--accent-gradient);
@@ -1627,7 +1584,6 @@ html[data-mode="dark"] .btn-danger {
     60%      { transform: scale(1.1); box-shadow: 0 0 0 7px rgba(239, 68, 68, 0); }
 }
 
-/* --- 12. RECESSED GLASS FORM CONTROLS --- */
 .app-input,
 .topbar-select {
     background-color: var(--glass-input-bg);
@@ -1683,7 +1639,6 @@ html[data-mode="dark"] .topbar-select option {
     cursor: pointer;
 }
 
-/* --- 13. MODALS, DRAWERS & TOASTS --- */
 .modal-backdrop {
     background: rgba(8, 12, 24, 0.44);
     backdrop-filter: blur(10px);
@@ -1734,7 +1689,6 @@ html[data-mode="dark"] .topbar-select option {
     to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-/* --- 14. SLOW, STAGGERED BOX-BY-BOX ARRIVAL ANIMATIONS (ALL VIEWS) --- */
 .daily-hero.hero-animate-in {
     animation: heroBoxArrive 0.78s var(--arrive) both;
     will-change: transform, opacity;
@@ -1820,7 +1774,6 @@ html[data-mode="dark"] .topbar-select option {
     transform: none !important;
 }
 
-/* --- 15. MODULE BANNERS & SUBTABS --- */
 .module-banner {
     border-radius: 28px;
     padding: 1.45rem 1.6rem;
@@ -1865,7 +1818,6 @@ html[data-mode="dark"] .topbar-select option {
     box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular-top);
 }
 
-/* --- 16. FLOATING 3D FULL-WIDTH 21:9 HERO BANNER (PURE AUTO-DAILY) --- */
 .hero-stage-perspective {
     width: 100%;
     position: relative;
@@ -2083,7 +2035,6 @@ html[data-mode="dark"] .topbar-select option {
     box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
 }
 
-/* --- 16B. PLAYFUL KAWAII 3D WEATHER, ANIMATED CALENDAR/LOCATION & 7-DAY FORECAST --- */
 .weather-float-panel {
     position: relative;
     z-index: 25;
@@ -2381,7 +2332,6 @@ html[data-mode="dark"] .topbar-select option {
     transform: translateY(-4px) scale(1.03);
 }
 
-/* === THE 10 DAILY HERO BACKGROUNDS (Fallback Gradients) === */
 .hero-theme-pastel-family-cozy {
     background:
         radial-gradient(circle at 15% 75%, rgba(254, 215, 170, 0.92) 0%, transparent 45%),
@@ -2434,7 +2384,6 @@ html[data-mode="dark"] .topbar-select option {
         linear-gradient(130deg, #5b21b6 0%, #7c3aed 34%, #a855f7 66%, #ec4899 100%);
 }
 
-/* === AMBIENT PARTICLE ANIMATIONS === */
 .particle-fall {
     animation: heroParticleFall var(--dur, 9s) linear infinite;
     animation-delay: var(--delay, 0s);
@@ -2478,7 +2427,6 @@ html[data-mode="dark"] .topbar-select option {
     50%      { transform: translateY(-6px) rotate(4deg); }
 }
 
-/* --- 17. SPATIAL BENTO GRID & VITAL ORBS --- */
 .dashboard-widget-grid {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -2521,8 +2469,8 @@ html[data-mode="dark"] .topbar-select option {
     transform: scale(0.96);
 }
 
-/* --- 18. PLANNER, DRAG-AND-DROP TIMELINE & CALENDAR --- */
 .timeline-slot {
+    position: relative;
     min-height: 58px;
     border-top: 1px dashed var(--border-color);
     transition: background-color 0.16s ease, border-color 0.16s ease;
@@ -2593,7 +2541,6 @@ html[data-mode="dark"] .topbar-select option {
     flex-shrink: 0;
 }
 
-/* --- 18B. STRUCTURED APPOINTMENTS & POST-APPOINTMENT WRAP-UP --- */
 .appt-type-badge {
     display: inline-flex;
     align-items: center;
@@ -2725,7 +2672,6 @@ html[data-mode="dark"] .appt-logged-badge {
     transform: scale(0.93);
 }
 
-/* --- 19. HEALTH RINGS, MEALS, NOTES & TIMELINE --- */
 .progress-ring-circle {
     transition: stroke-dashoffset 0.55s var(--smooth);
     transform: rotate(-90deg);
@@ -2757,7 +2703,6 @@ html[data-mode="dark"] .appt-logged-badge {
     box-shadow: 0 0 0 2px var(--specular-top);
 }
 
-/* --- 19B. HEALTH HUB — ANIMATED SNAPSHOTS, WEEKLY ACTIVITY BARS & WELLNESS GOALS --- */
 @keyframes healthCardFloatIn {
     0%   { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.96); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -2849,7 +2794,6 @@ html[data-mode="dark"] .appt-logged-badge {
     box-shadow: var(--shadow-md), inset 0 1px 0 var(--specular-top);
 }
 
-/* --- 19C. MY DAY — GRAPHIC DAY FLOW SWIMLANE CHART, GLOWING SPAN RAIL & DURATION BARS --- */
 @keyframes dayFlowBlockIn {
     0%   { opacity: 0; transform: scaleX(0.32) translateY(3px); }
     100% { opacity: 1; transform: scaleX(1) translateY(0); }
@@ -2870,7 +2814,11 @@ html[data-mode="dark"] .appt-logged-badge {
     100% { background-position: 50% 200%; }
 }
 
-/* Proportional Swimlane Day Flow Chart (6 AM – 11 PM) */
+@keyframes finishSparklePop {
+    0%   { opacity: 0; transform: translateX(-6px) scale(0.92); }
+    100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
 .day-flow-stage {
     position: relative;
     border-radius: 24px;
@@ -2971,8 +2919,7 @@ html[data-mode="dark"] .day-flow-track-wrap {
 }
 
 .day-flow-block.is-done {
-    opacity: 0.58;
-    filter: saturate(0.72);
+    opacity: 0.78;
 }
 
 .day-flow-block.is-live {
@@ -3003,12 +2950,11 @@ html[data-mode="dark"] .day-flow-track-wrap {
     animation: dayFlowLivePulse 1.8s ease-in-out infinite;
 }
 
-/* Glowing Vertical Multi-Hour Span Beams (Zero Repeated Titles!) */
 .timeline-span-rail {
     display: flex;
     align-items: stretch;
-    gap: 5px;
-    padding: 0 2px;
+    gap: 6px;
+    padding: 0 4px;
     flex-shrink: 0;
 }
 
@@ -3017,29 +2963,55 @@ html[data-mode="dark"] .day-flow-track-wrap {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
     width: 10px;
-    min-height: 44px;
-    border-radius: 9999px;
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    background-size: 100% 200%;
-    animation: spanBeamFlow 3.4s linear infinite;
-    box-shadow: 0 0 10px var(--beam-glow, rgba(139, 92, 246, 0.42)), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    min-height: 58px;
+    margin-top: -0.56rem;
+    margin-bottom: -0.56rem;
+    border-radius: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.52);
+    border-right: 1px solid rgba(255, 255, 255, 0.52);
+    background-size: 100% 220%;
+    animation: spanBeamFlow 3s linear infinite;
+    box-shadow: 0 0 12px var(--beam-glow, rgba(139, 92, 246, 0.45)), inset 0 1px 0 rgba(255, 255, 255, 0.55);
     cursor: pointer;
     transition: transform 0.25s var(--spring), filter 0.2s ease, box-shadow 0.2s ease;
 }
 
 .timeline-span-beam:hover {
-    transform: scaleX(1.35);
+    transform: scaleX(1.32);
     filter: brightness(1.12);
-    box-shadow: 0 0 16px var(--beam-glow, rgba(139, 92, 246, 0.65));
+    box-shadow: 0 0 18px var(--beam-glow, rgba(139, 92, 246, 0.72));
+    z-index: 4;
+}
+
+.timeline-span-beam.is-first {
+    margin-top: -0.15rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.62);
+    border-top-left-radius: 9999px;
+    border-top-right-radius: 9999px;
 }
 
 .timeline-span-beam.is-end {
+    min-height: 24px;
+    height: 26px;
+    align-self: flex-start;
+    margin-bottom: 0;
+    padding-bottom: 3px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.72);
     border-bottom-left-radius: 9999px;
     border-bottom-right-radius: 9999px;
-    justify-content: flex-end;
-    padding-bottom: 2px;
+}
+
+.timeline-span-beam.is-end-mid {
+    min-height: 40px;
+    height: 42px;
+    align-self: flex-start;
+    margin-bottom: 0;
+    padding-bottom: 3px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+    border-bottom-left-radius: 9999px;
+    border-bottom-right-radius: 9999px;
 }
 
 .timeline-span-cap {
@@ -3047,32 +3019,97 @@ html[data-mode="dark"] .day-flow-track-wrap {
     height: 7px;
     border-radius: 9999px;
     background: #ffffff;
-    box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+    box-shadow: 0 0 9px rgba(255, 255, 255, 0.98);
     flex-shrink: 0;
 }
 
-.timeline-span-end-tag {
+.timeline-finish-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    padding-top: 2px;
+    animation: finishSparklePop 0.45s var(--spring) both;
+}
+
+.timeline-finish-connector {
+    height: 2.5px;
+    width: 16px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    box-shadow: 0 0 8px var(--beam-glow, rgba(139, 92, 246, 0.45));
+}
+
+.timeline-finish-tail {
+    flex: 1;
+    height: 1.5px;
+    border-radius: 9999px;
+    opacity: 0.42;
+}
+
+.timeline-finish-pill {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.16rem 0.55rem;
+    gap: 0.38rem;
+    padding: 0.26rem 0.76rem;
     border-radius: 9999px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 800;
-    background: var(--glass-subtle-bg);
-    border: 1px solid var(--border-color);
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: transform 0.24s var(--spring), background-color 0.18s ease, border-color 0.18s ease;
-}
-
-.timeline-span-end-tag:hover {
+    color: var(--text-primary);
     background: var(--glass-card-bg);
-    border-color: var(--specular-top);
-    transform: translateY(-1px);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1.5px solid var(--finish-border, var(--specular-edge));
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16), 0 0 14px var(--beam-glow, rgba(139, 92, 246, 0.24)), inset 0 1px 0 rgba(255, 255, 255, 0.62);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.26s var(--spring), filter 0.2s ease, box-shadow 0.22s ease;
 }
 
-/* Graphic Animated Time-Span Bar Inside Each Timed Activity Card */
+.timeline-finish-pill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+    transform: translateX(-140%) skewX(-20deg);
+    pointer-events: none;
+}
+
+.timeline-finish-pill:hover {
+    transform: translateY(-1.5px) scale(1.035);
+    filter: brightness(1.07);
+}
+
+.timeline-finish-pill:hover::after {
+    animation: dayFlowShimmer 0.85s var(--smooth);
+}
+
+.timeline-finish-pill:active {
+    transform: scale(0.95);
+}
+
+.timeline-finish-pill.is-done {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(52, 211, 153, 0.16));
+    border-color: rgba(52, 211, 153, 0.68);
+    color: #065f46;
+}
+
+html[data-mode="dark"] .timeline-finish-pill.is-done {
+    color: #a7f3d0;
+}
+
+.timeline-finish-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    box-shadow: 0 0 8px currentColor;
+    animation: healthPulseSoft 2.2s ease-in-out infinite;
+}
+
 .event-graphic-bar-wrap {
     border-radius: 14px;
     padding: 0.45rem 0.65rem;
@@ -3114,6 +3151,25 @@ html[data-mode="dark"] .event-graphic-track {
     animation: dayFlowShimmer 2.6s ease-in-out infinite;
 }
 
+.event-done-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.14rem 0.62rem;
+    border-radius: 9999px;
+    font-size: 10.5px;
+    font-weight: 800;
+    background: rgba(16, 185, 129, 0.24);
+    border: 1px solid rgba(52, 211, 153, 0.62);
+    color: #047857;
+    box-shadow: 0 4px 10px rgba(16, 185, 129, 0.18);
+}
+
+html[data-mode="dark"] .event-done-pill {
+    color: #a7f3d0;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
 .event-live-pill {
     display: inline-flex;
     align-items: center;
@@ -3133,7 +3189,6 @@ html[data-mode="dark"] .event-graphic-track {
     transform: scale(1.015);
 }
 
-/* Quick Duration Preset Chips inside New / Edit Activity Modal */
 .duration-chip-btn {
     padding: 0.26rem 0.68rem;
     border-radius: 9999px;
@@ -3276,7 +3331,6 @@ html[data-mode="dark"] .allergy-banner {
     pointer-events: none;
 }
 
-/* --- 20. RESPONSIVE ADJUSTMENTS --- */
 @media (max-width: 640px) {
     .calendar-cell {
         min-height: 64px;
