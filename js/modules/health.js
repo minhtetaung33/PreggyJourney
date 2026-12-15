@@ -208,6 +208,7 @@ function getProfileHealthTrackerFlags(profile) {
             daily: true,
             nutrition: true,
             meds: true,
+            milestones: true,
             activity: true,
             hiddenCount: 0
         };
@@ -217,22 +218,27 @@ function getProfileHealthTrackerFlags(profile) {
     const nutrition = hasEnabledTracker(profile, ["meal_planning", "toddler_meals", "baby_feeding", "medications", "health_wellness", "pregnancy_tracker", "pet_feeding"], { fallbackWhenEmpty: true });
     const meds = hasEnabledTracker(profile, ["medications", "pet_meds", "pregnancy_tracker"], { fallbackWhenEmpty: true })
         || (Array.isArray(profile.medications) && profile.medications.length > 0);
+    const milestones = hasEnabledTracker(profile, [
+        "baby_milestones", "baby_vaccines", "health_appointments", "health_records",
+        "health_wellness", "pregnancy_tracker", "pet_vet"
+    ], { fallbackWhenEmpty: true });
     const activity = hasEnabledTracker(profile, [
         "health_fitness", "elder_mobility", "health_appointments", "health_records",
-        "baby_milestones", "baby_vaccines", "pet_vet", "health_wellness", "pregnancy_tracker"
+        "health_wellness", "pregnancy_tracker"
     ], { fallbackWhenEmpty: true });
 
-    const enabledCount = [daily, nutrition, activity].filter(Boolean).length;
+    const enabledCount = [daily, nutrition, milestones, activity].filter(Boolean).length;
     if (enabledCount === 0) {
-        return { hasCustomList, daily: true, nutrition: true, meds: true, activity: true, hiddenCount: 0 };
+        return { hasCustomList, daily: true, nutrition: true, meds: true, milestones: true, activity: true, hiddenCount: 0 };
     }
     return {
         hasCustomList,
         daily,
         nutrition,
         meds,
+        milestones,
         activity,
-        hiddenCount: 3 - enabledCount
+        hiddenCount: 4 - enabledCount
     };
 }
 
@@ -549,7 +555,7 @@ export function renderHealth(container, navigate) {
     if (activeHealthTab === "calm" || activeHealthTab === "records") {
         activeHealthTab = "activity";
     }
-    const tabOrder = ["daily", "nutrition", "activity"];
+    const tabOrder = ["daily", "nutrition", "milestones", "activity"];
     if (!trackerFlags[activeHealthTab]) {
         activeHealthTab = tabOrder.find((t) => trackerFlags[t]) || "daily";
     }
@@ -594,7 +600,7 @@ export function renderHealth(container, navigate) {
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            Daily Snapshot • Nourishment • Growth &amp; Vitals
+                            Daily Snapshot • Nourishment • Milestones &amp; Goals
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
                             <span>Health Hub</span>
@@ -668,10 +674,16 @@ export function renderHealth(container, navigate) {
                             <span>Nutrition, Diary &amp; Meds</span>
                         </button>
                     ` : ""}
+                    ${trackerFlags.milestones ? `
+                        <button type="button" data-health-tab="milestones" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "milestones" ? "active" : ""}">
+                            ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
+                            <span>Milestones</span>
+                        </button>
+                    ` : ""}
                     ${trackerFlags.activity ? `
                         <button type="button" data-health-tab="activity" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "activity" ? "active" : ""}">
                             ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
-                            <span>Activity, Growth &amp; Goals</span>
+                            <span>Activity &amp; Wellness Goals</span>
                         </button>
                     ` : ""}
                 </div>
@@ -700,7 +712,9 @@ export function renderHealth(container, navigate) {
                     ? renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit)
                     : activeHealthTab === "nutrition"
                         ? renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit)
-                        : renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit)
+                        : activeHealthTab === "milestones"
+                            ? renderMilestonesTab(profile)
+                            : renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit)
                 }
             </div>
         </div>
@@ -710,8 +724,7 @@ export function renderHealth(container, navigate) {
 
     if (activeHealthTab === "daily") {
         mountWeeklyWellnessChart(container, profile, logData, activityStats, canEdit);
-    } else if (activeHealthTab === "activity") {
-        mountWeightTrendChart(container, weightSummary);
+    } else if (activeHealthTab === "milestones") {
         clinicalCanvasEl = container.querySelector("#health-clinical-chart");
         if (clinicalCanvasEl) {
             const activeMetricBtn = container.querySelector("[data-clinical-metric].btn-primary");
@@ -723,6 +736,8 @@ export function renderHealth(container, navigate) {
                 metric: resolvedMetric
             });
         }
+    } else if (activeHealthTab === "activity") {
+        mountWeightTrendChart(container, weightSummary);
     }
 }
 
@@ -859,13 +874,13 @@ function renderHealthSnapshotStrip({
 
             <button
                 type="button"
-                data-snapshot-jump="activity"
+                data-snapshot-jump="milestones"
                 class="health-snap-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-3 w-full"
                 style="--snap-i: 3; background: linear-gradient(145deg, rgba(139,92,246,0.14), transparent 75%);"
             >
                 <div class="flex items-center justify-between gap-2 w-full">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Body &amp; Vitals</span>
-                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">${weightSummary.targetWeight?.value ? `Goal ${escapeHtml(weightSummary.targetWeight.value)}` : "Biometrics"}</span>
+                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">${weightSummary.targetWeight?.value ? `Goal ${escapeHtml(weightSummary.targetWeight.value)}` : "Milestones"}</span>
                 </div>
 
                 <div class="flex items-center gap-3.5">
@@ -1395,6 +1410,20 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
     `;
 }
 
+function renderMilestonesTab(profile) {
+    return `
+        <div class="space-y-6">
+            ${renderClinicalDashboardSectionHtml({
+                profile,
+                tasks: state.tasks || [],
+                healthLogs: state.healthLogs || {},
+                activeMetric: clinicalChartMetric,
+                chartCanvasId: "health-clinical-chart"
+            })}
+        </div>
+    `;
+}
+
 function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit) {
     const actInfo = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
     const estCals = Math.round(actInfo.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
@@ -1419,18 +1448,8 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
     const goalsDoneCount = wellnessGoals.filter((g) => (Number(g.progress) || 0) >= 100).length;
     const maxDayMins = Math.max(45, ...DAYS_ORDER.map((dk) => activityStats.byDayMins[dk] || 0));
 
-    const clinicalDashboardHtml = renderClinicalDashboardSectionHtml({
-        profile,
-        tasks: state.tasks || [],
-        healthLogs: state.healthLogs || {},
-        activeMetric: clinicalChartMetric,
-        chartCanvasId: "health-clinical-chart"
-    });
-
     return `
         <div class="space-y-6">
-
-            ${clinicalDashboardHtml}
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
@@ -1692,7 +1711,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </div>
                     </div>
 
-                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature, and step counts synced directly into the clinical charts above.</p>
+                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature, and step counts synced directly into the Milestones clinical charts.</p>
                 </section>
             </div>
 
