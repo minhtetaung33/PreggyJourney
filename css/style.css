@@ -3218,6 +3218,485 @@ html[data-mode="dark"] .event-done-pill {
     transform: scale(0.93);
 }
 
+@keyframes medEkgDraw {
+    0%   { stroke-dashoffset: 110; opacity: 0.4; }
+    45%  { stroke-dashoffset: 0; opacity: 1; }
+    80%  { stroke-dashoffset: 0; opacity: 1; }
+    100% { stroke-dashoffset: -110; opacity: 0.4; }
+}
+
+@keyframes medPinEnter {
+    0%   { transform: translate(-50%, -50%) scale(0.35); opacity: 0; }
+    70%  { transform: translate(-50%, -50%) scale(1.18); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+
+@keyframes medBpPulseRing {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(236, 72, 153, 0.62), 0 4px 12px rgba(15, 23, 42, 0.28); }
+    55%      { box-shadow: 0 0 0 9px rgba(236, 72, 153, 0), 0 4px 14px rgba(15, 23, 42, 0.34); }
+}
+
+@keyframes medOrbArrive {
+    0%   { opacity: 0; transform: translateY(10px) scale(0.86); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.med-clinical-panel {
+    background: linear-gradient(155deg, rgba(16, 185, 129, 0.08), rgba(56, 189, 248, 0.08), rgba(236, 72, 153, 0.06));
+}
+
+.med-chart-canvas-wrap {
+    position: relative;
+    height: 255px;
+    padding: 0.75rem 0.85rem;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.48);
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 1px 0 var(--specular-top);
+}
+
+html[data-mode="dark"] .med-chart-canvas-wrap {
+    background: rgba(8, 13, 25, 0.34);
+}
+
+.med-gauge-card {
+    border-radius: 16px;
+    padding: 0.62rem 0.78rem;
+    background: rgba(255, 255, 255, 0.56);
+    border: 1px solid var(--border-color);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    transition: transform 0.28s var(--spring), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html[data-mode="dark"] .med-gauge-card {
+    background: rgba(15, 23, 42, 0.36);
+}
+
+.med-gauge-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--specular-top);
+    box-shadow: var(--shadow-sm);
+}
+
+.med-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.14rem 0.52rem;
+    border-radius: 9999px;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.med-badge-healthy {
+    background: rgba(16, 185, 129, 0.18);
+    border: 1px solid rgba(16, 185, 129, 0.42);
+    color: #047857;
+}
+
+html[data-mode="dark"] .med-badge-healthy {
+    color: #6ee7b7;
+}
+
+.med-badge-info {
+    background: rgba(56, 189, 248, 0.18);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #0369a1;
+}
+
+html[data-mode="dark"] .med-badge-info {
+    color: #7dd3fc;
+}
+
+.med-badge-warn {
+    background: rgba(245, 158, 11, 0.20);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #b45309;
+}
+
+html[data-mode="dark"] .med-badge-warn {
+    color: #fcd34d;
+}
+
+.med-badge-alert {
+    background: rgba(244, 63, 94, 0.20);
+    border: 1px solid rgba(244, 63, 94, 0.48);
+    color: #be123c;
+}
+
+html[data-mode="dark"] .med-badge-alert {
+    color: #fda4af;
+}
+
+.med-delta-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.46rem;
+    border-radius: 9999px;
+    font-size: 9.5px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.med-delta-good {
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+}
+
+html[data-mode="dark"] .med-delta-good {
+    color: #6ee7b7;
+}
+
+.med-delta-warn {
+    background: rgba(245, 158, 11, 0.16);
+    color: #b45309;
+}
+
+html[data-mode="dark"] .med-delta-warn {
+    color: #fcd34d;
+}
+
+.med-bullet-track {
+    position: relative;
+    height: 10px;
+    border-radius: 9999px;
+    background: linear-gradient(
+        90deg,
+        rgba(56, 189, 248, 0.20) 0%,
+        rgba(148, 163, 184, 0.18) 25%,
+        rgba(148, 163, 184, 0.18) 75%,
+        rgba(244, 63, 94, 0.20) 100%
+    );
+    border: 1px solid var(--border-color);
+    overflow: visible;
+}
+
+.med-bullet-healthy-zone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.42), rgba(52, 211, 153, 0.56), rgba(16, 185, 129, 0.42));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.med-bullet-pin {
+    position: absolute;
+    top: 50%;
+    width: 15px;
+    height: 15px;
+    border-radius: 9999px;
+    background: var(--accent-gradient);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28), 0 0 10px var(--accent-ring);
+    transform: translate(-50%, -50%);
+    animation: medPinEnter 0.58s var(--spring) both;
+    transition: left 0.45s var(--smooth);
+    z-index: 3;
+}
+
+.med-ekg-svg {
+    width: 44px;
+    height: 15px;
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.med-ekg-path {
+    stroke-dasharray: 110;
+    stroke-dashoffset: 0;
+    animation: medEkgDraw 2.4s ease-in-out infinite;
+}
+
+.med-bp-card {
+    border-radius: 22px;
+    padding: 0.9rem 1rem;
+    background: rgba(255, 255, 255, 0.48);
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 1px 0 var(--specular-top);
+}
+
+html[data-mode="dark"] .med-bp-card {
+    background: rgba(8, 13, 25, 0.34);
+}
+
+.med-bp-grid {
+    position: relative;
+    height: 192px;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.med-bp-zone {
+    position: absolute;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+}
+
+.med-bp-high {
+    inset: 0;
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.28), rgba(239, 68, 68, 0.34));
+    color: #be123c;
+    z-index: 1;
+}
+
+html[data-mode="dark"] .med-bp-high {
+    color: #fda4af;
+}
+
+.med-bp-high span {
+    position: absolute;
+    top: 7px;
+    right: 9px;
+}
+
+.med-bp-stage1 {
+    left: 0;
+    bottom: 0;
+    width: 70%;
+    height: 68.75%;
+    background: rgba(249, 115, 22, 0.26);
+    border-top: 1px dashed rgba(249, 115, 22, 0.55);
+    border-right: 1px dashed rgba(249, 115, 22, 0.55);
+    border-top-right-radius: 10px;
+    color: #c2410c;
+    z-index: 2;
+}
+
+html[data-mode="dark"] .med-bp-stage1 {
+    color: #fdba74;
+}
+
+.med-bp-stage1 span {
+    position: absolute;
+    top: 5px;
+    right: 8px;
+}
+
+.med-bp-elevated {
+    left: 0;
+    bottom: 0;
+    width: 50%;
+    height: 56.25%;
+    background: rgba(245, 158, 11, 0.26);
+    border-top: 1px dashed rgba(245, 158, 11, 0.55);
+    border-right: 1px dashed rgba(245, 158, 11, 0.55);
+    border-top-right-radius: 10px;
+    color: #b45309;
+    z-index: 3;
+}
+
+html[data-mode="dark"] .med-bp-elevated {
+    color: #fde68a;
+}
+
+.med-bp-elevated span {
+    position: absolute;
+    top: 4px;
+    left: 8px;
+}
+
+.med-bp-normal {
+    left: 0;
+    bottom: 0;
+    width: 50%;
+    height: 43.75%;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(52, 211, 153, 0.44));
+    border-top: 1.5px solid rgba(16, 185, 129, 0.65);
+    border-right: 1.5px solid rgba(16, 185, 129, 0.65);
+    border-top-right-radius: 10px;
+    color: #065f46;
+    z-index: 4;
+}
+
+html[data-mode="dark"] .med-bp-normal {
+    color: #a7f3d0;
+}
+
+.med-bp-normal span {
+    position: absolute;
+    bottom: 7px;
+    left: 8px;
+}
+
+.med-bp-prev-pin {
+    position: absolute;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 2px solid #6366f1;
+    transform: translate(-50%, -50%);
+    z-index: 6;
+}
+
+.med-bp-cur-pin {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #f43f5e, #ec4899);
+    border: 2.5px solid #ffffff;
+    transform: translate(-50%, -50%);
+    animation: medBpPulseRing 2s ease-in-out infinite;
+    z-index: 7;
+}
+
+.med-milestone-stage {
+    border-radius: 22px;
+    padding: 0.9rem 1rem;
+    background: rgba(255, 255, 255, 0.42);
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 1px 0 var(--specular-top);
+}
+
+html[data-mode="dark"] .med-milestone-stage {
+    background: rgba(8, 13, 25, 0.30);
+}
+
+.med-constellation-track {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    overflow-x: auto;
+    padding: 0.35rem 0.2rem 0.25rem;
+}
+
+.med-milestone-node {
+    position: relative;
+    flex: 0 0 84px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.26rem;
+    animation: medOrbArrive 0.52s var(--spring) both;
+    animation-delay: calc(var(--ms-i, 0) * 55ms);
+}
+
+.med-milestone-node::before {
+    content: '';
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    width: calc(100% + 0.65rem);
+    height: 2px;
+    background: linear-gradient(90deg, var(--border-strong), var(--border-color));
+    z-index: 0;
+}
+
+.med-milestone-node:last-child::before {
+    display: none;
+}
+
+.med-milestone-node.is-done::before {
+    background: linear-gradient(90deg, #10b981, #38bdf8);
+}
+
+.med-milestone-orb {
+    position: relative;
+    z-index: 2;
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 900;
+    background: var(--glass-subtle-bg);
+    border: 1.5px solid var(--border-strong);
+    box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    transition: transform 0.3s var(--spring), box-shadow 0.25s ease;
+}
+
+.med-milestone-node:hover .med-milestone-orb {
+    transform: translateY(-3px) scale(1.1);
+}
+
+.med-milestone-node.is-done .med-milestone-orb {
+    background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 8px 18px rgba(16, 185, 129, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.med-milestone-node.is-next .med-milestone-orb {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(236, 72, 153, 0.24));
+    border-color: rgba(236, 72, 153, 0.75);
+    animation: dayFlowLivePulse 2.4s ease-in-out infinite;
+}
+
+.med-milestone-age {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 0.08rem 0.42rem;
+    border-radius: 9999px;
+    background: var(--glass-subtle-bg);
+    color: var(--text-muted);
+}
+
+.med-milestone-node.is-done .med-milestone-age {
+    background: rgba(16, 185, 129, 0.18);
+    color: #059669;
+}
+
+html[data-mode="dark"] .med-milestone-node.is-done .med-milestone-age {
+    color: #6ee7b7;
+}
+
+.med-milestone-label {
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--text-secondary);
+}
+
+.med-milestone-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: transform 0.24s var(--spring), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.med-milestone-chip:hover {
+    background: var(--glass-card-bg);
+    border-color: var(--specular-top);
+    transform: translateY(-1px);
+}
+
+.med-milestone-chip.active {
+    background: linear-gradient(135deg, #10b981, #34d399);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow: 0 5px 14px rgba(16, 185, 129, 0.34);
+}
+
+.med-milestone-chip:active {
+    transform: scale(0.93);
+}
+
+.med-live-preview-box {
+    border-radius: 18px;
+    padding: 0.8rem 0.9rem;
+    background: linear-gradient(145deg, rgba(16, 185, 129, 0.10), rgba(56, 189, 248, 0.08));
+    border: 1px solid rgba(52, 211, 153, 0.38);
+}
+
 .meal-slot-card {
     min-height: 86px;
     border-radius: 18px;

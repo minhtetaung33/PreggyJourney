@@ -23,6 +23,18 @@ import {
     createSparkleAnimation
 } from "./ui-core.js";
 
+import {
+    MILESTONE_CATALOG,
+    calculateAgeMonths,
+    getAgeStage,
+    parseVitalsString,
+    getPreviousVisitMeasurements,
+    renderCompactClinicalGaugesHtml,
+    renderBloodPressureMatrixHtml,
+    mountClinicalChart,
+    destroyClinicalChart
+} from "./medical-charts.js";
+
 export const APPOINTMENT_TYPE_GROUPS = [
     {
         group: "General Medical & Dental",
@@ -87,6 +99,22 @@ export const APPOINTMENT_TYPE_GROUPS = [
 
 export const ALL_STANDARD_APPOINTMENT_TYPES = APPOINTMENT_TYPE_GROUPS.flatMap((g) => g.types);
 
+const ALL_MILESTONE_ITEMS = [
+    ...MILESTONE_CATALOG.pediatric,
+    ...MILESTONE_CATALOG.child,
+    ...MILESTONE_CATALOG.adult
+];
+
+function resolveMilestoneDisplay(entry) {
+    const raw = String(entry || "").trim();
+    if (!raw) return null;
+    const hit = ALL_MILESTONE_ITEMS.find(
+        (m) => m.id === raw || m.label.toLowerCase() === raw.toLowerCase()
+    );
+    if (hit) return { id: hit.id, label: hit.label, icon: hit.icon };
+    return { id: raw, label: raw, icon: "⭐" };
+}
+
 export function isAppointmentTask(task) {
     if (!task) return false;
     return task.category === "Appointment" || Boolean(task.appointment);
@@ -115,6 +143,7 @@ export function hasAppointmentWrapUp(task) {
         || w.portalLink
         || (w.copay !== "" && w.copay !== null && w.copay !== undefined && Number(w.copay) > 0)
         || (Array.isArray(w.medications) && w.medications.length > 0)
+        || (Array.isArray(w.milestones) && w.milestones.length > 0)
         || (w.measurements && Object.values(w.measurements).some((v) => String(v || "").trim()))
         || w.followUpDate
     );
@@ -413,6 +442,7 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
     const prepNotes = (appt.prepNotes || "").trim();
     const wrapUp = task.wrapUp || appt.wrapUp || null;
     const hasWrapUp = hasAppointmentWrapUp(task);
+    const person = getProfileById(task.profileId);
 
     const mapsHref = address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : "";
     const telHref = sanitizeTelHref(phone);
@@ -429,6 +459,9 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
     const wrapMeds = Array.isArray(wrapUp?.medications)
         ? wrapUp.medications.filter((m) => m && String(m.name || "").trim())
         : [];
+    const wrapMilestones = Array.isArray(wrapUp?.milestones)
+        ? wrapUp.milestones.map(resolveMilestoneDisplay).filter(Boolean)
+        : [];
     const wrapSummary = String(wrapUp?.summary || "").trim();
     const wrapFollowDate = String(wrapUp?.followUpDate || "").trim();
     const wrapFollowTime = String(wrapUp?.followUpTime || "").trim();
@@ -437,6 +470,18 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
         ? parseFloat(wrapUp.copay)
         : 0;
     const hasCopay = !Number.isNaN(wrapCopayNum) && wrapCopayNum > 0;
+
+    let clinicalGaugesHtml = "";
+    if (hasWrapUp && !compact) {
+        const visitDate = task.date || (wrapUp?.savedAt ? wrapUp.savedAt.slice(0, 10) : "");
+        const prevVisit = getPreviousVisitMeasurements(person, state.tasks || [], task.id, visitDate);
+        clinicalGaugesHtml = renderCompactClinicalGaugesHtml({
+            profile: person,
+            visitDate,
+            measurements: meas,
+            previousVisit: prevVisit
+        });
+    }
 
     return `
         <div class="appt-detail-box space-y-2.5">
@@ -451,7 +496,7 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         type="button"
                         data-appt-wrapup-id="${escapeHtml(task.id)}"
                         class="${hasWrapUp ? "appt-logged-badge" : "appt-wrapup-btn"}"
-                        title="${hasWrapUp ? "Update visit summary, vitals, meds & follow-up" : "Log post-appointment notes, meds, measurements & follow-up"}"
+                        title="${hasWrapUp ? "Update visit summary, growth charts, vitals, meds & follow-up" : "Log post-appointment notes, growth charts, meds, measurements & follow-up"}"
                     >
                         <span>${hasWrapUp ? "✨ Visit Logged • Edit" : "📋 Wrap-Up"}</span>
                     </button>
@@ -518,6 +563,8 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         ` : ""}
                     </div>
 
+                    ${clinicalGaugesHtml}
+
                     ${measurementTiles.length > 0 ? `
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                             ${measurementTiles.map((tile) => `
@@ -526,6 +573,19 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                                     <p class="text-xs font-extrabold mt-0.5 break-words">${escapeHtml(tile.val)}</p>
                                 </div>
                             `).join("")}
+                        </div>
+                    ` : ""}
+
+                    ${wrapMilestones.length > 0 ? `
+                        <div class="space-y-1">
+                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🌟 Milestones Achieved (${wrapMilestones.length})</p>
+                            <div class="flex flex-wrap gap-1.5">
+                                ${wrapMilestones.map((ms) => `
+                                    <span class="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-700 dark:text-emerald-200">
+                                        ${ms.icon} ${escapeHtml(ms.label)}
+                                    </span>
+                                `).join("")}
+                            </div>
                         </div>
                     ` : ""}
 
@@ -584,6 +644,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
     const existingWrap = task.wrapUp || {};
     const existingMeds = Array.isArray(existingWrap.medications) ? existingWrap.medications : [];
     const existingMeas = existingWrap.measurements || {};
+    const existingMilestones = Array.isArray(existingWrap.milestones) ? existingWrap.milestones : [];
     const provider = getAppointmentProviderName(appt);
     const typeLabel = getAppointmentTypeLabel(appt);
     const person = getProfileById(task.profileId);
@@ -591,6 +652,25 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
     const defaultFollowUpDate = existingWrap.followUpDate || addOffsetToDateISO(baseDate, { months: 1 });
     const defaultFollowUpTitle = `Follow-Up: ${task.title || task.text || typeLabel}`;
     const canLogMoney = canEditModule("finance");
+
+    const stage = getAgeStage(person, baseDate);
+    const ageMonths = calculateAgeMonths(person?.dob, baseDate);
+    const isPediatric = stage === "infant" || stage === "toddler" || stage === "child";
+    const showHeadMetric = isPediatric && (ageMonths === null || ageMonths <= 36);
+    const modalChartMetrics = isPediatric
+        ? (showHeadMetric ? ["weight", "height", "head", "vitals"] : ["weight", "height", "vitals"])
+        : ["vitals", "weight"];
+
+    const milestoneCatalog = (stage === "infant" || stage === "toddler")
+        ? MILESTONE_CATALOG.pediatric
+        : stage === "child"
+            ? MILESTONE_CATALOG.child
+            : MILESTONE_CATALOG.adult;
+
+    const selectedMilestones = new Set(existingMilestones.map((m) => String(m || "").trim()).filter(Boolean));
+    const catalogIds = new Set(milestoneCatalog.map((m) => m.id));
+    const customMilestones = Array.from(selectedMilestones).filter((m) => !catalogIds.has(m));
+    const prevVisit = getPreviousVisitMeasurements(person, state.tasks || [], task.id, baseDate);
 
     const buildMedRowHtml = (med = {}) => `
         <div class="wrap-med-row subtle-card p-2.5 space-y-2">
@@ -605,6 +685,13 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
         </div>
     `;
 
+    const metricTabLabel = {
+        weight: "⚖️ Weight",
+        height: isPediatric && (ageMonths === null || ageMonths <= 24) ? "📏 Length" : "📏 Height",
+        head:   "👶 Head",
+        vitals: "🩺 Vitals"
+    };
+
     openModal(`📋 Post-Appointment Wrap-Up`, `
         <form id="appt-wrapup-form" class="space-y-4">
 
@@ -613,6 +700,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="appt-type-badge">🩺 ${escapeHtml(typeLabel)}</span>
                         ${person ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full subtle-card">For ${escapeHtml(person.name)}</span>` : ""}
+                        ${ageMonths !== null && isPediatric ? `<span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full app-pill">${ageMonths <= 24 ? `${ageMonths} mos` : `${(ageMonths / 12).toFixed(1)} yrs`}</span>` : ""}
                     </div>
                     <p class="font-display font-extrabold text-sm sm:text-base mt-1 truncate">${escapeHtml(task.title || task.text || "Appointment")}</p>
                     <p class="text-xs muted-text truncate">
@@ -621,7 +709,96 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         ${task.date ? ` • ${escapeHtml(formatDateShort(task.date))}` : ""}
                     </p>
                 </div>
-                <p class="text-[11px] muted-text">Fill only what applies — everything saves together.</p>
+                <p class="text-[11px] muted-text">Fill only what applies — charts update live as you type.</p>
+            </div>
+
+            <div class="appt-section-card space-y-3">
+                <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+                    <span>📏</span>
+                    <span>Measurements, Growth &amp; Vitals</span>
+                </span>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Weight</label>
+                        <input type="text" id="wrap-meas-weight" value="${escapeHtml(existingMeas.weight || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 14 lb 6 oz or 145 lb">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Height / Length</label>
+                        <input type="text" id="wrap-meas-height" value="${escapeHtml(existingMeas.height || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 24.5 in or 5 ft 6 in">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Head / Baby Size</label>
+                        <input type="text" id="wrap-meas-head" value="${escapeHtml(existingMeas.headOrSize || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 16.5 in or 42 cm">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Vitals (BP / Heart Rate / Temp)</label>
+                        <input type="text" id="wrap-meas-vitals" value="${escapeHtml(existingMeas.vitals || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., BP 118/76 • HR 72 bpm • 98.6 F">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Lab Result / Reference Range</label>
+                        <input type="text" id="wrap-meas-lab" value="${escapeHtml(existingMeas.extraLab || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., Iron 48 ng/mL (30-100)">
+                    </div>
+                </div>
+
+                <div class="med-live-preview-box space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
+                            <span>🏥</span>
+                            <span>Live Hospital-Style Comparison &amp; Curve</span>
+                        </span>
+                        <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[10px] font-bold">
+                            ${modalChartMetrics.map((mk, idx) => `
+                                <button type="button" data-wrap-chart-metric="${mk}" class="px-2.5 py-0.5 rounded-full ${idx === 0 ? "btn-primary" : ""}">
+                                    ${metricTabLabel[mk]}
+                                </button>
+                            `).join("")}
+                        </div>
+                    </div>
+
+                    <div id="wrap-live-gauges"></div>
+                    <div id="wrap-live-bp-matrix"></div>
+
+                    <div class="med-chart-canvas-wrap !h-48">
+                        <canvas id="wrap-live-clinical-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="appt-section-card space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+                        <span>🌟</span>
+                        <span>Growth &amp; Care Milestones</span>
+                    </span>
+                    <span id="wrap-ms-count" class="text-[10.5px] font-bold px-2 py-0.5 rounded-full app-pill">
+                        ${selectedMilestones.size} selected
+                    </span>
+                </div>
+
+                <div id="wrap-milestones-chips" class="flex flex-wrap gap-1.5">
+                    ${milestoneCatalog.map((m) => `
+                        <button type="button" data-ms-id="${escapeHtml(m.id)}" class="med-milestone-chip ${selectedMilestones.has(m.id) ? "active" : ""}">
+                            <span>${m.icon}</span>
+                            <span>${escapeHtml(m.label)}</span>
+                            <span class="opacity-70 text-[9.5px]">(${escapeHtml(m.ageLabel)})</span>
+                        </button>
+                    `).join("")}
+                    ${customMilestones.map((cm) => `
+                        <button type="button" data-ms-id="${escapeHtml(cm)}" class="med-milestone-chip active">
+                            <span>⭐</span>
+                            <span>${escapeHtml(cm)}</span>
+                        </button>
+                    `).join("")}
+                </div>
+
+                <div class="flex gap-2 pt-0.5">
+                    <input type="text" id="wrap-custom-milestone-input" class="app-input flex-1 px-3 py-1.5 rounded-full text-xs" placeholder="Add a custom milestone (e.g., First tooth, Walked across room)...">
+                    <button type="button" id="wrap-add-custom-ms-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add</button>
+                </div>
             </div>
 
             <div class="appt-section-card space-y-3">
@@ -684,39 +861,6 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
 
             <div class="appt-section-card space-y-2.5">
                 <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
-                    <span>📏</span>
-                    <span>Measurements, Baby Size &amp; Vitals (Optional)</span>
-                </span>
-
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Weight</label>
-                        <input type="text" id="wrap-meas-weight" value="${escapeHtml(existingMeas.weight || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 14 lb 6 oz">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Height / Length</label>
-                        <input type="text" id="wrap-meas-height" value="${escapeHtml(existingMeas.height || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 24.5 in">
-                    </div>
-                    <div class="col-span-2 sm:col-span-1">
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Head / Baby Size</label>
-                        <input type="text" id="wrap-meas-head" value="${escapeHtml(existingMeas.headOrSize || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 16 in / 70th %">
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Vitals (BP / Heart Rate / Temp)</label>
-                        <input type="text" id="wrap-meas-vitals" value="${escapeHtml(existingMeas.vitals || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., BP 118/76 • HR 148 bpm">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Lab / Milestone / Other Result</label>
-                        <input type="text" id="wrap-meas-lab" value="${escapeHtml(existingMeas.extraLab || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., Iron normal, rolling over">
-                    </div>
-                </div>
-            </div>
-
-            <div class="appt-section-card space-y-2.5">
-                <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
                     <span>📝</span>
                     <span>Visit Summary &amp; Important Information</span>
                 </span>
@@ -768,6 +912,138 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
             const followDateInput = bodyEl.querySelector("#wrap-followup-date");
             const medsList = bodyEl.querySelector("#wrap-meds-list");
 
+            const liveGaugesEl = bodyEl.querySelector("#wrap-live-gauges");
+            const liveBpEl = bodyEl.querySelector("#wrap-live-bp-matrix");
+            const liveChartCanvas = bodyEl.querySelector("#wrap-live-clinical-chart");
+            const msChipsBox = bodyEl.querySelector("#wrap-milestones-chips");
+            const msCountEl = bodyEl.querySelector("#wrap-ms-count");
+            const customMsInput = bodyEl.querySelector("#wrap-custom-milestone-input");
+
+            let liveChartMetric = modalChartMetrics[0];
+            let chartTimer = null;
+
+            const readLiveMeasurements = () => ({
+                weight: bodyEl.querySelector("#wrap-meas-weight")?.value.trim() || "",
+                height: bodyEl.querySelector("#wrap-meas-height")?.value.trim() || "",
+                headOrSize: bodyEl.querySelector("#wrap-meas-head")?.value.trim() || "",
+                vitals: bodyEl.querySelector("#wrap-meas-vitals")?.value.trim() || "",
+                extraLab: bodyEl.querySelector("#wrap-meas-lab")?.value.trim() || ""
+            });
+
+            const refreshLiveClinicalPreview = (immediateChart = false) => {
+                const liveMeas = readLiveMeasurements();
+                if (liveGaugesEl) {
+                    const html = renderCompactClinicalGaugesHtml({
+                        profile: person,
+                        visitDate: baseDate,
+                        measurements: liveMeas,
+                        previousVisit: prevVisit
+                    });
+                    liveGaugesEl.innerHTML = html || `<p class="text-[11px] muted-text">Enter weight, height, head size, BP, HR, or a lab range above to see instant WHO/CDC &amp; clinical reference gauges.</p>`;
+                }
+
+                if (liveBpEl) {
+                    const curVit = parseVitalsString(liveMeas.vitals);
+                    const prevVit = parseVitalsString(prevVisit?.measurements?.vitals || "");
+                    if (curVit.sys && curVit.dia) {
+                        liveBpEl.innerHTML = renderBloodPressureMatrixHtml(curVit.sys, curVit.dia, prevVit.sys && prevVit.dia ? prevVit : null);
+                    } else {
+                        liveBpEl.innerHTML = "";
+                    }
+                }
+
+                const drawChart = () => {
+                    if (!liveChartCanvas) return;
+                    const virtualTask = {
+                        ...task,
+                        date: baseDate,
+                        wrapUp: {
+                            ...existingWrap,
+                            measurements: liveMeas,
+                            milestones: Array.from(selectedMilestones)
+                        }
+                    };
+                    const mergedTasks = (state.tasks || []).map((t) => (t.id === task.id ? virtualTask : t));
+                    if (!mergedTasks.some((t) => t.id === task.id)) mergedTasks.push(virtualTask);
+
+                    mountClinicalChart(liveChartCanvas, {
+                        profile: person,
+                        tasks: mergedTasks,
+                        healthLogs: state.healthLogs || {},
+                        metric: liveChartMetric
+                    });
+                };
+
+                if (chartTimer) clearTimeout(chartTimer);
+                if (immediateChart) {
+                    drawChart();
+                } else {
+                    chartTimer = setTimeout(drawChart, 180);
+                }
+            };
+
+            ["#wrap-meas-weight", "#wrap-meas-height", "#wrap-meas-head", "#wrap-meas-vitals", "#wrap-meas-lab"].forEach((sel) => {
+                bodyEl.querySelector(sel)?.addEventListener("input", () => refreshLiveClinicalPreview(false));
+            });
+
+            bodyEl.querySelectorAll("[data-wrap-chart-metric]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    liveChartMetric = btn.dataset.wrapChartMetric;
+                    bodyEl.querySelectorAll("[data-wrap-chart-metric]").forEach((b) => {
+                        b.classList.toggle("btn-primary", b.dataset.wrapChartMetric === liveChartMetric);
+                    });
+                    refreshLiveClinicalPreview(true);
+                });
+            });
+
+            const syncMilestoneCount = () => {
+                if (msCountEl) msCountEl.textContent = `${selectedMilestones.size} selected`;
+            };
+
+            const bindMilestoneChip = (chipBtn) => {
+                chipBtn.addEventListener("click", () => {
+                    const id = chipBtn.dataset.msId;
+                    if (!id) return;
+                    if (selectedMilestones.has(id)) {
+                        selectedMilestones.delete(id);
+                        chipBtn.classList.remove("active");
+                    } else {
+                        selectedMilestones.add(id);
+                        chipBtn.classList.add("active");
+                    }
+                    syncMilestoneCount();
+                });
+            };
+
+            msChipsBox?.querySelectorAll("[data-ms-id]").forEach(bindMilestoneChip);
+
+            const addCustomMilestone = () => {
+                const val = String(customMsInput?.value || "").trim();
+                if (!val) return;
+                if (!selectedMilestones.has(val)) {
+                    selectedMilestones.add(val);
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.dataset.msId = val;
+                    btn.className = "med-milestone-chip active";
+                    btn.innerHTML = `<span>⭐</span><span>${escapeHtml(val)}</span>`;
+                    msChipsBox?.appendChild(btn);
+                    bindMilestoneChip(btn);
+                    syncMilestoneCount();
+                }
+                if (customMsInput) customMsInput.value = "";
+            };
+
+            bodyEl.querySelector("#wrap-add-custom-ms-btn")?.addEventListener("click", addCustomMilestone);
+            customMsInput?.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    addCustomMilestone();
+                }
+            });
+
+            refreshLiveClinicalPreview(true);
+
             followToggle?.addEventListener("change", () => {
                 followFields?.classList.toggle("hidden", !followToggle.checked);
             });
@@ -806,7 +1082,10 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 medsList?.lastElementChild?.querySelector(".med-name")?.focus();
             });
 
-            bodyEl.querySelector("#wrap-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wrap-cancel-btn")?.addEventListener("click", () => {
+                destroyClinicalChart(liveChartCanvas);
+                closeModal();
+            });
 
             bodyEl.querySelector("#appt-wrapup-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
@@ -820,14 +1099,8 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 const portalLink = bodyEl.querySelector("#wrap-portal-link")?.value.trim() || "";
                 const copayRaw = bodyEl.querySelector("#wrap-copay-input")?.value.trim() || "";
                 const copayVal = copayRaw ? parseFloat(copayRaw) : 0;
-
-                const measurements = {
-                    weight: bodyEl.querySelector("#wrap-meas-weight")?.value.trim() || "",
-                    height: bodyEl.querySelector("#wrap-meas-height")?.value.trim() || "",
-                    headOrSize: bodyEl.querySelector("#wrap-meas-head")?.value.trim() || "",
-                    vitals: bodyEl.querySelector("#wrap-meas-vitals")?.value.trim() || "",
-                    extraLab: bodyEl.querySelector("#wrap-meas-lab")?.value.trim() || ""
-                };
+                const measurements = readLiveMeasurements();
+                const milestonesList = Array.from(selectedMilestones);
 
                 const medications = [];
                 medsList?.querySelectorAll(".wrap-med-row").forEach((row) => {
@@ -947,6 +1220,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                     summary
                     || portalLink
                     || medications.length > 0
+                    || milestonesList.length > 0
                     || Object.values(measurements).some(Boolean)
                     || followUpDate
                 );
@@ -970,6 +1244,14 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         if (measurements.extraLab) measLines.push(`• Lab / Milestone: ${measurements.extraLab}`);
                         if (measLines.length > 0) {
                             lines.push("", "Measurements & Vitals:", ...measLines);
+                        }
+
+                        if (milestonesList.length > 0) {
+                            const msLabels = milestonesList
+                                .map(resolveMilestoneDisplay)
+                                .filter(Boolean)
+                                .map((m) => `• ${m.label}`);
+                            lines.push("", "Milestones Achieved:", ...msLabels);
                         }
 
                         if (medications.length > 0) {
@@ -1048,6 +1330,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                             copay: copayVal || "",
                             copayLogged,
                             measurements,
+                            milestones: milestonesList,
                             medications,
                             followUpTaskId,
                             followUpDate,
@@ -1056,11 +1339,12 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         }
                     });
 
+                    destroyClinicalChart(liveChartCanvas);
                     closeModal();
                     createSparkleAnimation(window.innerWidth / 2, window.innerHeight / 2);
 
                     if (skippedSyncs.length > 0) {
-                        showToast(`Wrap-Up saved! (Skipped: ${skippedSyncs.join(", ")} — check Console/rules)`, "warning");
+                        showToast(`Wrap-Up saved! (Skipped: ${skippedSyncs.join(", ")})`, "warning");
                     } else {
                         const msg = actionsTaken.length > 0
                             ? `Visit saved! (${actionsTaken.join(" • ")})`
@@ -1071,7 +1355,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                     if (typeof onSaved === "function") onSaved();
                 } catch (err) {
                     console.error("[Wrap-Up] Failed step: update appointment (tasks):", err);
-                    showToast(`Could not save wrap-up to tasks (${err?.code || "permission error"}).`, "error");
+                    showToast(`Could not save wrap-up (${err?.code || "permission error"}).`, "error");
                     if (saveBtn) {
                         saveBtn.disabled = false;
                         saveBtn.textContent = "Save Wrap-Up ✨";

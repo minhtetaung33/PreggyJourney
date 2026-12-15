@@ -1,14 +1,3 @@
-// ============================================================================
-// NestKnot — Health Hub (Animated Snapshots • Nutrition • Activity & Goals)
-// Exports: renderHealth(container, navigate), cleanupHealthTimers()
-// 1. Animated 4-Card Health Snapshot (Readiness • Energy • Activity • Vitals)
-// 2. Tab 1: Overview & Daily Vitals (Hydration, Mood, Energy, Sleep, Trends)
-// 3. Tab 2: Nutrition, Diary & Meds (2-Way Meal Planner Sync + Active Burn)
-// 4. Tab 3: Activity, Weight & Goals (Workout Timer, Animated Weekly Intensity,
-//           Weight Trend Chart, Biometrics, Auto-Synced Care Visits & Wrap-Ups
-//           across Tasks + Medical Reminders + Household Scope, Wellness Goals)
-// ============================================================================
-
 import {
     householdDocRef,
     privateDocRef,
@@ -73,19 +62,26 @@ import {
     openAppointmentWrapUpModal
 } from "../appointments.js";
 
-// --- Module UI State ---
-let activeHealthTab = "daily"; // 'daily' | 'nutrition' | 'activity'
+import {
+    renderClinicalDashboardSectionHtml,
+    mountClinicalChart,
+    destroyClinicalChart
+} from "../medical-charts.js";
+
+let activeHealthTab = "daily";
 let healthWeekDate = new Date();
-let selectedDayOverride = null; // null = auto (today in current week, monday otherwise)
-let nutritionCountMode = "planned"; // 'planned' | 'eaten'
-let careVisitFilter = "all"; // 'all' | 'upcoming' | 'wrapups'
+let selectedDayOverride = null;
+let nutritionCountMode = "planned";
+let careVisitFilter = "all";
+let clinicalChartMetric = "auto";
+let lastClinicalProfileId = null;
 let showAllTrackerTabs = false;
 let privateLogMode = false;
 
 let wellnessChartInstance = null;
 let weightChartInstance = null;
+let clinicalCanvasEl = null;
 
-// --- Live Activity & Movement Stopwatch State ---
 let moveInterval = null;
 let moveElapsedSec = 0;
 let moveRunning = false;
@@ -122,17 +118,13 @@ const WELLNESS_GOAL_CATEGORIES = {
 };
 
 const WELLNESS_GOAL_TEMPLATES = [
-    { title: "Walk 8,000 Steps Daily",    category: "movement",  unit: "days",     targetValue: 7,  details: "Keep a joyful daily walking rhythm all week." },
-    { title: "Hydration Hero (8 Glasses)",category: "hydration", unit: "days",     targetValue: 7,  details: "Hit daily hydration goal every day this week." },
-    { title: "Restful 8-Hour Sleep",      category: "sleep",     unit: "nights",   targetValue: 7,  details: "Unwind gently and get 7.5–8+ hours of sleep." },
-    { title: "3 Active Workouts / Week",  category: "movement",  unit: "sessions", targetValue: 3,  details: "Complete 3 energizing movement sessions." },
-    { title: "Colorful Veggie Plate",     category: "nutrition", unit: "meals",    targetValue: 10, details: "Include greens or colorful produce in 10 meals." },
-    { title: "Strength & Tone Milestone", category: "weight",    unit: "workouts", targetValue: 12, details: "Build steady energy and core strength." }
+    { title: "Walk 8,000 Steps Daily",     category: "movement",  unit: "days",     targetValue: 7,  details: "Keep a joyful daily walking rhythm all week." },
+    { title: "Hydration Hero (8 Glasses)", category: "hydration", unit: "days",     targetValue: 7,  details: "Hit daily hydration goal every day this week." },
+    { title: "Restful 8-Hour Sleep",       category: "sleep",     unit: "nights",   targetValue: 7,  details: "Unwind gently and get 7.5–8+ hours of sleep." },
+    { title: "3 Active Workouts / Week",   category: "movement",  unit: "sessions", targetValue: 3,  details: "Complete 3 energizing movement sessions." },
+    { title: "Colorful Veggie Plate",      category: "nutrition", unit: "meals",    targetValue: 10, details: "Include greens or colorful produce in 10 meals." },
+    { title: "Strength & Tone Milestone",  category: "weight",    unit: "workouts", targetValue: 12, details: "Build steady energy and core strength." }
 ];
-
-// ============================================================================
-// FORMATTING & CLEANUP HELPERS
-// ============================================================================
 
 function fmtHHMMSS(sec) {
     const s = Math.max(0, Math.floor(sec));
@@ -166,11 +158,11 @@ export function cleanupHealthTimers() {
         weightChartInstance.destroy();
         weightChartInstance = null;
     }
+    if (clinicalCanvasEl) {
+        destroyClinicalChart(clinicalCanvasEl);
+        clinicalCanvasEl = null;
+    }
 }
-
-// ============================================================================
-// FIRESTORE HEALTH LOG, ACTIVITY, WELLNESS GOALS & SYNCED VISITS HELPERS
-// ============================================================================
 
 function getActiveHealthDocMeta(profile, dateObj = healthWeekDate) {
     const profileId = profile?.id || "default";
@@ -403,12 +395,6 @@ function computeWeightSummary(profile) {
     };
 }
 
-/**
- * Automatically pulls health/care appointments & Post-Visit Wrap-Ups from BOTH:
- * 1) `state.tasks` (Appointments + Health visit tasks, reading top-level `t.wrapUp` via `hasAppointmentWrapUp`)
- * 2) `state.reminders` (Medical Appointment reminders)
- * Respects `state.activeProfileId`: shows ALL family visits when set to "all".
- */
 function getAutoSyncedCareVisits() {
     const activeScope = state.activeProfileId || "all";
     const matchesScope = (pid) => {
@@ -429,7 +415,6 @@ function getAutoSyncedCareVisits() {
 
     const unified = [];
 
-    // 1. Appointments & Health Visits from Tasks
     const taskAppts = (state.tasks || []).filter((t) => {
         if (!matchesScope(t.profileId)) return false;
         if (isAppointmentTask(t)) return true;
@@ -466,7 +451,6 @@ function getAutoSyncedCareVisits() {
         });
     });
 
-    // 2. Medical Appointment Reminders from Calendar Reminders
     (state.reminders || []).forEach((r) => {
         if (!matchesScope(r.profileId)) return;
         const txt = `${r.title || ""} ${r.notes || ""}`.toLowerCase();
@@ -533,10 +517,6 @@ function getProfileWellnessGoals(profile) {
     return [...primaryGoals, ...legacyGoals].sort((a, b) => Number((a.progress || 0) >= 100) - Number((b.progress || 0) >= 100));
 }
 
-// ============================================================================
-// MAIN RENDER ENTRYPOINT
-// ============================================================================
-
 export function renderHealth(container, navigate) {
     if (!container) return;
 
@@ -548,8 +528,18 @@ export function renderHealth(container, navigate) {
         weightChartInstance.destroy();
         weightChartInstance = null;
     }
+    if (clinicalCanvasEl) {
+        destroyClinicalChart(clinicalCanvasEl);
+        clinicalCanvasEl = null;
+    }
 
     const profile = getPrimaryProfile();
+    const activeProfileKey = profile?.id || "all";
+    if (lastClinicalProfileId !== activeProfileKey) {
+        lastClinicalProfileId = activeProfileKey;
+        clinicalChartMetric = "auto";
+    }
+
     const canEdit = canEditModule("health");
     const { weekId, data: logData } = getActiveHealthDocMeta(profile, healthWeekDate);
     const dayKey = getSelectedDayKeyForWeek();
@@ -597,7 +587,6 @@ export function renderHealth(container, navigate) {
     container.innerHTML = `
         <div class="space-y-6 view-enter">
 
-            <!-- 1. MODULE HEADER BANNER -->
             <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.11), rgba(244,114,182,0.08));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
@@ -605,7 +594,7 @@ export function renderHealth(container, navigate) {
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                            Daily Snapshot • Nourishment • Movement &amp; Goals
+                            Daily Snapshot • Nourishment • Growth &amp; Vitals
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
                             <span>Health Hub</span>
@@ -617,7 +606,7 @@ export function renderHealth(container, navigate) {
                             ` : ""}
                         </h1>
                         <p class="text-xs sm:text-sm muted-text mt-1">
-                            Your daily harmony of readiness, nourishment, movement, and family care — all in one cozy space.
+                            Your daily harmony of readiness, nourishment, clinical growth curves, and family care.
                         </p>
                     </div>
                 </div>
@@ -635,7 +624,6 @@ export function renderHealth(container, navigate) {
                 </div>
             </section>
 
-            <!-- 2. ANIMATED 4-CARD HEALTH SNAPSHOT DASHBOARD -->
             ${renderHealthSnapshotStrip({
                 dayKey,
                 readiness,
@@ -647,7 +635,6 @@ export function renderHealth(container, navigate) {
                 sleepHrs
             })}
 
-            <!-- OPTIONAL PREGNANCY CONTEXT BANNER -->
             ${showPregnancyCard ? `
                 <section class="surface-card rounded-2xl p-4 border-l-4 border-pink-400 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
@@ -667,7 +654,6 @@ export function renderHealth(container, navigate) {
                 </section>
             ` : ""}
 
-            <!-- 3. 3 CLEAN TABS + DAY SWITCHER -->
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="subtab-bar">
                     ${trackerFlags.daily ? `
@@ -685,7 +671,7 @@ export function renderHealth(container, navigate) {
                     ${trackerFlags.activity ? `
                         <button type="button" data-health-tab="activity" class="subtab-btn inline-flex items-center gap-1.5 ${activeHealthTab === "activity" ? "active" : ""}">
                             ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
-                            <span>Activity, Weight &amp; Goals</span>
+                            <span>Activity, Growth &amp; Goals</span>
                         </button>
                     ` : ""}
                 </div>
@@ -709,7 +695,6 @@ export function renderHealth(container, navigate) {
                 </div>
             </div>
 
-            <!-- 4. ACTIVE TAB CONTENT -->
             <div id="health-tab-mount">
                 ${activeHealthTab === "daily"
                     ? renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit)
@@ -727,12 +712,19 @@ export function renderHealth(container, navigate) {
         mountWeeklyWellnessChart(container, profile, logData, activityStats, canEdit);
     } else if (activeHealthTab === "activity") {
         mountWeightTrendChart(container, weightSummary);
+        clinicalCanvasEl = container.querySelector("#health-clinical-chart");
+        if (clinicalCanvasEl) {
+            const activeMetricBtn = container.querySelector("[data-clinical-metric].btn-primary");
+            const resolvedMetric = activeMetricBtn?.dataset.clinicalMetric || clinicalChartMetric;
+            mountClinicalChart(clinicalCanvasEl, {
+                profile,
+                tasks: state.tasks || [],
+                healthLogs: state.healthLogs || {},
+                metric: resolvedMetric
+            });
+        }
     }
 }
-
-// ============================================================================
-// ANIMATED 4-CARD HEALTH SNAPSHOT DASHBOARD
-// ============================================================================
 
 function renderHealthSnapshotStrip({
     dayKey,
@@ -772,7 +764,6 @@ function renderHealthSnapshotStrip({
     return `
         <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
 
-            <!-- 1. Body Readiness Card -->
             <button
                 type="button"
                 data-snapshot-jump="daily"
@@ -808,7 +799,6 @@ function renderHealthSnapshotStrip({
                 </div>
             </button>
 
-            <!-- 2. Daily Energy Balance Card -->
             <button
                 type="button"
                 data-snapshot-jump="nutrition"
@@ -838,7 +828,6 @@ function renderHealthSnapshotStrip({
                 </div>
             </button>
 
-            <!-- 3. Weekly Intensity & Active Momentum Card -->
             <button
                 type="button"
                 data-snapshot-jump="activity"
@@ -868,7 +857,6 @@ function renderHealthSnapshotStrip({
                 </div>
             </button>
 
-            <!-- 4. Weight & Biometrics Snapshot Card -->
             <button
                 type="button"
                 data-snapshot-jump="activity"
@@ -897,10 +885,6 @@ function renderHealthSnapshotStrip({
         </section>
     `;
 }
-
-// ============================================================================
-// TAB 1: OVERVIEW & DAILY VITALS
-// ============================================================================
 
 function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit) {
     const dayLog = (logData.weeklyLog || {})[dayKey] || {};
@@ -931,7 +915,6 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
         <div class="space-y-6">
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
 
-                <!-- 1. Daily Summary Card -->
                 <div class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3">
                     <div class="space-y-2.5">
                         <div class="flex items-center justify-between gap-2">
@@ -956,7 +939,6 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                     </div>
                 </div>
 
-                <!-- 2. Hydration Progress Ring -->
                 <div class="surface-card rounded-3xl p-5 flex flex-col items-center justify-between text-center gap-3">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("hydration", { size: "sm", animate: false })}
@@ -978,7 +960,6 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                     </div>
                 </div>
 
-                <!-- 3. Mood & Energy Selector -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
@@ -1002,7 +983,6 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                     </div>
                 </div>
 
-                <!-- 4. Sleep Monitor -->
                 <div class="surface-card interactive-card rounded-3xl p-5 flex flex-col justify-between gap-3 cursor-pointer" id="open-sleep-modal-card">
                     <div>
                         <div class="flex items-center justify-between">
@@ -1028,7 +1008,6 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                 </div>
             </div>
 
-            <!-- WEEKLY WELLNESS & ACTIVITY TRENDS CHART -->
             <div class="surface-card rounded-3xl p-5 space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
@@ -1132,10 +1111,6 @@ function mountWeeklyWellnessChart(container, profile, logData, activityStats, ca
     });
 }
 
-// ============================================================================
-// TAB 2: NUTRITION, PLANNED MEALS, FOOD DIARY & MEDS
-// ============================================================================
-
 function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit) {
     const {
         targets,
@@ -1162,7 +1137,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
 
-            <!-- LEFT: ENERGY & 6 NUTRIENTS, PLANNED MEALS & FOOD DIARY -->
             <div class="xl:col-span-7 space-y-5">
 
                 <div class="surface-card rounded-3xl p-5 space-y-4">
@@ -1201,7 +1175,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         </div>
                     </div>
 
-                    <!-- 3-Way Energy Summary (Consumed / Burned / Remaining) -->
                     <div class="subtle-card p-4 space-y-3">
                         <div class="grid grid-cols-3 gap-2 text-center">
                             <div>
@@ -1225,7 +1198,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         </div>
                     </div>
 
-                    <!-- 6 Nutrient Target Bars -->
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         ${NUTRIENT_KEYS.map((key) => {
                             const info = statusMap[key];
@@ -1267,7 +1239,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     </div>
                 </div>
 
-                <!-- Planned Meals for This Day -->
                 <div class="surface-card rounded-3xl p-5 space-y-3.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
@@ -1318,7 +1289,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     </div>
                 </div>
 
-                <!-- Extra Food Diary -->
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -1367,7 +1337,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                 </div>
             </div>
 
-            <!-- RIGHT: MEDICATIONS & DOSES -->
             <aside class="xl:col-span-5 space-y-5">
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
@@ -1426,10 +1395,6 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
     `;
 }
 
-// ============================================================================
-// TAB 3: COMBINED ACTIVITY, WEIGHT, BIOMETRICS, SYNCED CARE VISITS & WELLNESS GOALS
-// ============================================================================
-
 function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit) {
     const actInfo = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
     const estCals = Math.round(actInfo.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
@@ -1443,7 +1408,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
     const recentActivities = activityStats.logs.slice().reverse();
     const v = activityStats.todayVitals || {};
 
-    // Auto-synced Appointments & Medical Reminders (Respects All Household vs Focused Person)
     const careVisits = getAutoSyncedCareVisits();
     const visibleVisits = careVisitFilter === "upcoming"
         ? careVisits.upcoming
@@ -1455,13 +1419,21 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
     const goalsDoneCount = wellnessGoals.filter((g) => (Number(g.progress) || 0) >= 100).length;
     const maxDayMins = Math.max(45, ...DAYS_ORDER.map((dk) => activityStats.byDayMins[dk] || 0));
 
+    const clinicalDashboardHtml = renderClinicalDashboardSectionHtml({
+        profile,
+        tasks: state.tasks || [],
+        healthLogs: state.healthLogs || {},
+        activeMetric: clinicalChartMetric,
+        chartCanvasId: "health-clinical-chart"
+    });
+
     return `
         <div class="space-y-6">
 
-            <!-- ROW 1: LIVE ACTIVITY TIMER + PLAYFUL ANIMATED WEEKLY INTENSITY DASHBOARD -->
+            ${clinicalDashboardHtml}
+
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                <!-- Live Activity & Movement Timer -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -1505,7 +1477,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     ` : ""}
                 </section>
 
-                <!-- PLAYFUL, ANIMATED WEEKLY INTENSITY & ACTIVITY DASHBOARD -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
@@ -1526,7 +1497,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                        <!-- Animated SVG Dual-Glow Intensity Ring -->
                         <div class="sm:col-span-5 subtle-card p-4 flex flex-col items-center justify-center text-center gap-2" style="background: linear-gradient(145deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
                             <div class="relative w-32 h-32 flex items-center justify-center">
                                 <svg class="w-32 h-32" viewBox="0 0 112 112">
@@ -1557,7 +1527,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                             </div>
                         </div>
 
-                        <!-- Glossy Animated Mon-Sun Activity Bars -->
                         <div class="sm:col-span-7 subtle-card p-4 space-y-2.5">
                             <div class="flex items-center justify-between text-[11px] font-bold">
                                 <span class="muted-text">Daily Movement Minutes</span>
@@ -1595,7 +1564,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </div>
                     </div>
 
-                    <!-- Logged Workouts Feed -->
                     <div class="space-y-2">
                         <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Workouts This Week (${recentActivities.length})</p>
                         ${recentActivities.length === 0 ? `
@@ -1642,10 +1610,8 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                 </section>
             </div>
 
-            <!-- ROW 2: WEIGHT TREND CHART + VITALS & BIOMETRICS -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                <!-- Weight Tracking + Smooth Chart.js Trend Line -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
@@ -1698,7 +1664,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     `}
                 </section>
 
-                <!-- Daily Biometrics & Vitals -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
@@ -1727,14 +1692,12 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </div>
                     </div>
 
-                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature, and step counts neatly tracked alongside your workouts and weight trend.</p>
+                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature, and step counts synced directly into the clinical charts above.</p>
                 </section>
             </div>
 
-            <!-- ROW 3: WELLNESS GOALS STUDIO + AUTO-SYNCED CARE VISITS & WRAP-UPS -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-                <!-- 1. WELLNESS GOALS STUDIO -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
@@ -1866,7 +1829,6 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     `}
                 </section>
 
-                <!-- 2. AUTO-SYNCED CARE VISITS & POST-VISIT WRAP-UPS (ALL HOUSEHOLD + REMINDERS) -->
                 <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-3.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
@@ -2007,10 +1969,6 @@ function mountWeightTrendChart(container, weightSummary) {
     });
 }
 
-// ============================================================================
-// ACTIVITY LOGGING & WELLNESS GOALS PERSISTENCE HELPERS
-// ============================================================================
-
 async function logActivitySession(profile, logData, dayKey, { activityKey, durationMins, intensity = 3, steps = 0, notes = "" }) {
     const mins = Math.max(1, Number(durationMins) || 0);
     const act = MOVEMENT_ACTIVITIES[activityKey] || MOVEMENT_ACTIVITIES.walking;
@@ -2055,10 +2013,6 @@ async function saveWellnessGoalList(profile, nextGoals) {
         updatedAt: serverTimestamp()
     });
 }
-
-// ============================================================================
-// MODALS (WELLNESS GOALS, ACTIVITY EDIT, VITALS, TARGET WEIGHT, MEALS, DIARY)
-// ============================================================================
 
 function openWellnessGoalModal(profile, existingGoal = null) {
     if (!profile || !state.householdId) return;
@@ -2779,10 +2733,6 @@ function openWeightModal(profile, editOrigIdx = null) {
     });
 }
 
-// ============================================================================
-// EVENT BINDINGS
-// ============================================================================
-
 function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData, targets, canEdit) {
     container.querySelector("#health-private-toggle")?.addEventListener("change", (e) => {
         privateLogMode = e.target.checked;
@@ -2834,7 +2784,13 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    // --- Tab 1 Events (Daily Vitals) ---
+    container.querySelectorAll("[data-clinical-metric]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            clinicalChartMetric = btn.dataset.clinicalMetric || "auto";
+            renderHealth(container, navigate);
+        });
+    });
+
     const updateDayField = async (patch) => {
         const weekly = { ...(logData.weeklyLog || {}) };
         weekly[dayKey] = { ...(weekly[dayKey] || {}), ...patch };
@@ -2868,7 +2824,6 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         if (canEdit) openSleepScheduleModal(profile, logData);
     });
 
-    // --- Tab 2 Events (Nutrition, Planned Meals, Diary & Meds) ---
     container.querySelectorAll("[data-nutr-mode]").forEach((btn) => {
         btn.addEventListener("click", () => {
             nutritionCountMode = btn.dataset.nutrMode === "eaten" ? "eaten" : "planned";
@@ -2973,7 +2928,6 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    // --- Tab 3 Events (Activity, Weight, Biometrics, Synced Visits & Wellness Goals) ---
     const updateMoveDisplays = () => {
         const tEl = container.querySelector("#move-timer-display");
         const cEl = container.querySelector("#move-cal-display");
@@ -3097,7 +3051,6 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    // Auto-Synced Care Visits & Post-Visit Wrap-Up Triggers
     container.querySelectorAll("[data-care-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
             careVisitFilter = btn.dataset.careFilter || "all";
@@ -3113,7 +3066,6 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         });
     });
 
-    // Wellness Goals Events
     const allGoals = getProfileWellnessGoals(profile);
 
     container.querySelector("#add-wellness-goal-btn")?.addEventListener("click", () => openWellnessGoalModal(profile, null));
