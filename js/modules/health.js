@@ -14,8 +14,7 @@ import {
     getPregnancyWeekInfo,
     estimateMealNutrition,
     resolveMealNutrition,
-    getNutrientHighlightTags,
-    hasEnabledTracker
+    getNutrientHighlightTags
 } from "../data-catalog.js";
 
 import {
@@ -68,6 +67,19 @@ import {
     destroyClinicalChart
 } from "../medical-charts.js";
 
+import {
+    TOP_9_ALLERGENS,
+    PILLBOX_SLOTS,
+    LITTLE_MENU_CATALOG,
+    resolveProfileTrackers,
+    resolveMealPlanSlot,
+    buildMemberMealPatch,
+    renderFoodSafetyBadgesHtml,
+    getActivitiesForStage,
+    getMealCatalogForStage,
+    getGoalTemplatesForStage
+} from "../life-stage.js";
+
 let activeHealthTab = "daily";
 let healthWeekDate = new Date();
 let selectedDayOverride = null;
@@ -91,6 +103,8 @@ let selectedMoveIntensity = 3;
 const DAYS_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const DAY_LABELS = { monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu", friday: "Fri", saturday: "Sat", sunday: "Sun" };
 const NUTRIENT_KEYS = ["iron", "calcium", "folate", "fiber", "protein", "carbs"];
+const ALL_LITTLE_CATALOG = [...LITTLE_MENU_CATALOG.baby, ...LITTLE_MENU_CATALOG.toddler];
+
 const MEAL_SLOTS_INFO = [
     { key: "breakfast", label: "Breakfast", catalogCat: "breakfast" },
     { key: "snackAM",   label: "AM Snack",  catalogCat: "snack" },
@@ -117,15 +131,6 @@ const WELLNESS_GOAL_CATEGORIES = {
     mind:      { label: "Joy & Balance",   kwIcon: "sparkles",  color: "#14b8a6", bg: "rgba(20, 184, 166, 0.14)",  grad: "linear-gradient(90deg, #14b8a6, #38bdf8)" }
 };
 
-const WELLNESS_GOAL_TEMPLATES = [
-    { title: "Walk 8,000 Steps Daily",     category: "movement",  unit: "days",     targetValue: 7,  details: "Keep a joyful daily walking rhythm all week." },
-    { title: "Hydration Hero (8 Glasses)", category: "hydration", unit: "days",     targetValue: 7,  details: "Hit daily hydration goal every day this week." },
-    { title: "Restful 8-Hour Sleep",       category: "sleep",     unit: "nights",   targetValue: 7,  details: "Unwind gently and get 7.5–8+ hours of sleep." },
-    { title: "3 Active Workouts / Week",   category: "movement",  unit: "sessions", targetValue: 3,  details: "Complete 3 energizing movement sessions." },
-    { title: "Colorful Veggie Plate",      category: "nutrition", unit: "meals",    targetValue: 10, details: "Include greens or colorful produce in 10 meals." },
-    { title: "Strength & Tone Milestone",  category: "weight",    unit: "workouts", targetValue: 12, details: "Build steady energy and core strength." }
-];
-
 function fmtHHMMSS(sec) {
     const s = Math.max(0, Math.floor(sec));
     const h = Math.floor(s / 3600);
@@ -142,6 +147,12 @@ function calcSleepHours(sleepStr, wakeStr) {
     const wDate = new Date(2026, 0, 1, wH, wM);
     if (wDate <= sDate) wDate.setDate(wDate.getDate() + 1);
     return Math.round(((wDate - sDate) / (1000 * 60 * 60)) * 10) / 10;
+}
+
+function formatNapSummary(napsList = []) {
+    const totalMins = (napsList || []).reduce((s, n) => s + (Number(n.mins) || 0), 0);
+    const hrs = Math.round((totalMins / 60) * 10) / 10;
+    return { count: (napsList || []).length, totalMins, hrs };
 }
 
 export function cleanupHealthTimers() {
@@ -200,49 +211,19 @@ function getSelectedDayKeyForWeek() {
     return viewingWeekId === currentWeekId ? getDayKey(new Date()) : "monday";
 }
 
-function getProfileHealthTrackerFlags(profile) {
-    const hasCustomList = Boolean(profile && Array.isArray(profile.enabledModules) && profile.enabledModules.length > 0);
-    if (!hasCustomList || showAllTrackerTabs) {
-        return {
-            hasCustomList,
-            daily: true,
-            nutrition: true,
-            meds: true,
-            milestones: true,
-            activity: true,
-            hiddenCount: 0
-        };
-    }
-
-    const daily = hasEnabledTracker(profile, ["health_wellness", "baby_sleep", "care_routines", "pregnancy_tracker"], { fallbackWhenEmpty: true });
-    const nutrition = hasEnabledTracker(profile, ["meal_planning", "toddler_meals", "baby_feeding", "medications", "health_wellness", "pregnancy_tracker", "pet_feeding"], { fallbackWhenEmpty: true });
-    const meds = hasEnabledTracker(profile, ["medications", "pet_meds", "pregnancy_tracker"], { fallbackWhenEmpty: true })
-        || (Array.isArray(profile.medications) && profile.medications.length > 0);
-    const milestones = hasEnabledTracker(profile, [
-        "baby_milestones", "baby_vaccines", "health_appointments", "health_records",
-        "health_wellness", "pregnancy_tracker", "pet_vet"
-    ], { fallbackWhenEmpty: true });
-    const activity = hasEnabledTracker(profile, [
-        "health_fitness", "elder_mobility", "health_appointments", "health_records",
-        "health_wellness", "pregnancy_tracker"
-    ], { fallbackWhenEmpty: true });
-
-    const enabledCount = [daily, nutrition, milestones, activity].filter(Boolean).length;
-    if (enabledCount === 0) {
-        return { hasCustomList, daily: true, nutrition: true, meds: true, milestones: true, activity: true, hiddenCount: 0 };
-    }
+function getEffectiveTrackers(profile) {
+    const base = resolveProfileTrackers(profile);
+    if (!showAllTrackerTabs) return base;
     return {
-        hasCustomList,
-        daily,
-        nutrition,
-        meds,
-        milestones,
-        activity,
-        hiddenCount: 4 - enabledCount
+        ...base,
+        daily: true,
+        nutrition: true,
+        milestones: true,
+        activity: true
     };
 }
 
-function computeActivityStats(logData, dayKey) {
+function computeActivityStats(logData, dayKey, stageActivities) {
     const logs = (logData.activityLogs || []).map((l, origIdx) => ({ ...l, _origIdx: origIdx }));
     const vitalsMap = logData.vitals || {};
     const byDayMins = {};
@@ -265,6 +246,12 @@ function computeActivityStats(logData, dayKey) {
     const weeklyBurn = DAYS_ORDER.reduce((sum, dk) => sum + (byDayBurn[dk] || 0), 0);
     const activeDaysCount = DAYS_ORDER.filter((dk) => (byDayMins[dk] || 0) > 0).length;
 
+    const balanceDays = new Set(
+        logs
+            .filter((l) => stageActivities?.[l.activityKey]?.isBalance || /tai chi|yoga|balance|mobility|stretch/i.test(l.label || ""))
+            .map((l) => l.dayKey)
+    ).size;
+
     const weeklyIntensityMins = logs.reduce((sum, l) => {
         const mult = (Number(l.intensity) || 3) >= 4 ? 2 : 1;
         return sum + (Number(l.durationMins) || 0) * mult;
@@ -284,18 +271,19 @@ function computeActivityStats(logData, dayKey) {
         weeklyMins,
         weeklyBurn,
         activeDaysCount,
+        balanceDays,
         weeklyIntensityMins,
         todaySteps,
         todayVitals: vitalsMap[dayKey] || {}
     };
 }
 
-function computeBodyReadiness({ sleepHrs, water, waterGoal, energy, moodScore, activeMins }) {
-    const sleepPart = sleepHrs > 0 ? Math.min(30, Math.round((Math.min(sleepHrs, 8) / 8) * 30)) : 16;
+function computeBodyReadiness({ sleepHrs, sleepMinGoal = 7.5, water, waterGoal, energy, moodScore, activeMins, activeTarget = 30 }) {
+    const sleepPart = sleepHrs > 0 ? Math.min(30, Math.round((Math.min(sleepHrs, sleepMinGoal) / Math.max(1, sleepMinGoal)) * 30)) : 16;
     const waterPart = Math.min(25, Math.round((Math.min(water, waterGoal) / Math.max(1, waterGoal)) * 25));
     const energyPart = Math.round(((Math.min(5, Math.max(1, energy)) - 1) / 4) * 20);
     const moodPart = Math.round(((Math.min(5, Math.max(1, moodScore)) - 1) / 4) * 15);
-    const activePart = Math.min(10, Math.round((Math.min(activeMins, 30) / 30) * 10));
+    const activePart = Math.min(10, Math.round((Math.min(activeMins, activeTarget) / Math.max(1, activeTarget)) * 10));
 
     const score = Math.min(100, Math.max(15, sleepPart + waterPart + energyPart + moodPart + activePart));
     if (score >= 80) return { score, label: "Glowing", color: "#10b981", tint: "rgba(16,185,129,0.14)", badgeClass: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" };
@@ -312,13 +300,15 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData, countMod
     const dayCheckins = (healthLogData.mealCheckins || {})[dayKey] || {};
 
     const plannedMeals = MEAL_SLOTS_INFO.map((slot) => {
-        const mealName = plan[slot.key]?.[dayKey] || "";
+        const resolved = resolveMealPlanSlot(plan, slot.key, dayKey, profile);
+        const mealName = resolved.mealName;
         const eaten = Boolean(dayCheckins[slot.key]);
         const info = mealName
             ? resolveMealNutrition(mealName, {
                 customNutrients,
                 recipes: state.recipes,
-                slot: slot.catalogCat
+                slot: slot.catalogCat,
+                extraCatalog: ALL_LITTLE_CATALOG
             })
             : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
 
@@ -333,6 +323,11 @@ function computeNutritionForDay(profile, weekId, dayKey, healthLogData, countMod
         return {
             ...slot,
             mealName,
+            source: resolved.source,
+            sharedMeal: resolved.sharedMeal,
+            isOverride: resolved.isOverride,
+            isSkipped: resolved.isSkipped,
+            mode: resolved.mode,
             eaten,
             calories: Number(info.calories) || 0,
             nutrients: info.nutrients
@@ -440,7 +435,6 @@ function getAutoSyncedCareVisits() {
 
     chosenTasks.forEach((t) => {
         const loggedWrapUp = hasAppointmentWrapUp(t);
-
         unified.push({
             id: `task_${t.id}`,
             rawId: t.id,
@@ -490,7 +484,6 @@ function getAutoSyncedCareVisits() {
         .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
     const all = [...upcoming, ...wrapUps.filter((w) => !upcoming.some((u) => u.id === w.id))];
-
     return { all, upcoming, wrapUps };
 }
 
@@ -550,7 +543,13 @@ export function renderHealth(container, navigate) {
     const { weekId, data: logData } = getActiveHealthDocMeta(profile, healthWeekDate);
     const dayKey = getSelectedDayKeyForWeek();
     const targets = getNutritionTargetsForProfile(profile);
-    const trackerFlags = getProfileHealthTrackerFlags(profile);
+    const trackerFlags = getEffectiveTrackers(profile);
+    const stage = trackerFlags.stage;
+
+    const stageActivities = getActivitiesForStage(stage.tier, MOVEMENT_ACTIVITIES);
+    if (!stageActivities[selectedMoveActivity]) {
+        selectedMoveActivity = Object.keys(stageActivities)[0] || "walking";
+    }
 
     if (activeHealthTab === "calm" || activeHealthTab === "records") {
         activeHealthTab = "activity";
@@ -568,27 +567,26 @@ export function renderHealth(container, navigate) {
     const idx = DAYS_ORDER.indexOf(dayKey);
     const prevKey = DAYS_ORDER[idx === 0 ? 6 : idx - 1];
     const sleepPair = (logData.sleep || {})[prevKey] || { sleep: "", wake: "" };
-    const sleepHrs = calcSleepHours(sleepPair.sleep, sleepPair.wake);
+    const nightSleepHrs = calcSleepHours(sleepPair.sleep, sleepPair.wake);
+    const dayNaps = (logData.naps || {})[dayKey] || [];
+    const napSummary = formatNapSummary(dayNaps);
+    const totalSleepHrs = Math.round((nightSleepHrs + napSummary.hrs) * 10) / 10;
 
-    const activityStats = computeActivityStats(logData, dayKey);
+    const activityStats = computeActivityStats(logData, dayKey, stageActivities);
     const nutritionStats = computeNutritionForDay(profile, weekId, dayKey, logData, nutritionCountMode);
     const weightSummary = computeWeightSummary(profile);
     const readiness = computeBodyReadiness({
-        sleepHrs,
+        sleepHrs: totalSleepHrs,
+        sleepMinGoal: stage.sleepGoal.min,
         water,
         waterGoal,
         energy,
         moodScore: MOOD_TO_SCORE[mood] || 3,
-        activeMins: activityStats.todayMins
+        activeMins: activityStats.todayMins,
+        activeTarget: stage.activityGoalType === "daily" ? stage.activityGoalMins : 30
     });
 
-    const showPregnancyCard = Boolean(
-        profile && (
-            (profile.lifeStages || []).includes("pregnant") ||
-            (profile.enabledModules || []).includes("pregnancy_tracker")
-        )
-    );
-    const pregInfo = showPregnancyCard ? getPregnancyWeekInfo(profile.pregnancyStartDate) : null;
+    const pregInfo = trackerFlags.pregnancy ? getPregnancyWeekInfo(profile?.pregnancyStartDate) : null;
 
     container.innerHTML = `
         <div class="space-y-6 view-enter">
@@ -608,11 +606,13 @@ export function renderHealth(container, navigate) {
                                 <span class="text-xs font-bold pl-1 pr-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1.5">
                                     ${renderAnimatedAvatar(profile.avatar, { size: "xs", photoUrl: profile.photoUrl || "", name: profile.name, interactive: false })}
                                     <span>${escapeHtml(profile.name)}</span>
+                                    ${stage.friendlyAge ? `<span class="opacity-75">• ${escapeHtml(stage.friendlyAge)}</span>` : ""}
                                 </span>
                             ` : ""}
+                            <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${stage.pillClass}">${escapeHtml(stage.badge)}</span>
                         </h1>
                         <p class="text-xs sm:text-sm muted-text mt-1">
-                            Your daily harmony of readiness, nourishment, clinical growth curves, and family care.
+                            Age-tailored vitals, ${stage.isUnder18 ? "growth-focused nourishment & play" : "balanced nutrition & wellness"}, clinical milestones, and synced care.
                         </p>
                     </div>
                 </div>
@@ -632,16 +632,18 @@ export function renderHealth(container, navigate) {
 
             ${renderHealthSnapshotStrip({
                 dayKey,
+                stage,
                 readiness,
                 nutritionStats,
                 activityStats,
                 weightSummary,
                 water,
                 waterGoal,
-                sleepHrs
+                totalSleepHrs,
+                napSummary
             })}
 
-            ${showPregnancyCard ? `
+            ${trackerFlags.pregnancy ? `
                 <section class="surface-card rounded-2xl p-4 border-l-4 border-pink-400 flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
                         ${renderProductIcon("baby", { size: "md" })}
@@ -699,9 +701,9 @@ export function renderHealth(container, navigate) {
                             ${DAY_LABELS[dk]}
                         </button>
                     `).join("")}
-                    ${(trackerFlags.hiddenCount > 0 || showAllTrackerTabs) ? `
+                    ${(trackerFlags.hiddenTabCount > 0 || showAllTrackerTabs) ? `
                         <button type="button" id="health-toggle-all-tabs-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold ml-1">
-                            ${showAllTrackerTabs ? "Profile Trackers" : `All Tabs (+${trackerFlags.hiddenCount})`}
+                            ${showAllTrackerTabs ? "Profile Trackers" : `All Tabs (+${trackerFlags.hiddenTabCount})`}
                         </button>
                     ` : ""}
                 </div>
@@ -709,18 +711,18 @@ export function renderHealth(container, navigate) {
 
             <div id="health-tab-mount">
                 ${activeHealthTab === "daily"
-                    ? renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit)
+                    ? renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, nutritionStats, trackerFlags, canEdit)
                     : activeHealthTab === "nutrition"
                         ? renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit)
                         : activeHealthTab === "milestones"
                             ? renderMilestonesTab(profile)
-                            : renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit)
+                            : renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, stageActivities, trackerFlags, canEdit)
                 }
             </div>
         </div>
     `;
 
-    bindHealthEvents(container, navigate, profile, weekId, dayKey, logData, targets, canEdit);
+    bindHealthEvents(container, navigate, profile, weekId, dayKey, logData, targets, stageActivities, trackerFlags, canEdit);
 
     if (activeHealthTab === "daily") {
         mountWeeklyWellnessChart(container, profile, logData, activityStats, canEdit);
@@ -743,13 +745,15 @@ export function renderHealth(container, navigate) {
 
 function renderHealthSnapshotStrip({
     dayKey,
+    stage,
     readiness,
     nutritionStats,
     activityStats,
     weightSummary,
     water,
     waterGoal,
-    sleepHrs
+    totalSleepHrs,
+    napSummary
 }) {
     const r = 22;
     const circ = 2 * Math.PI * r;
@@ -759,12 +763,19 @@ function renderHealthSnapshotStrip({
     const burned = activityStats.todayBurn;
     const netKcal = Math.max(0, consumed - burned);
     const calGoal = nutritionStats.targets.calories || 2000;
-    const energyPct = Math.min(100, Math.round((consumed / Math.max(1, calGoal)) * 100));
+    const mealPct = nutritionStats.plannedCount > 0
+        ? Math.round((nutritionStats.eatenCount / Math.max(1, nutritionStats.plannedCount)) * 100)
+        : 0;
+    const energyPct = stage.isUnder18
+        ? Math.min(100, Math.round((nutritionStats.plannedCount / 5) * 100))
+        : Math.min(100, Math.round((consumed / Math.max(1, calGoal)) * 100));
     const energyOffset = circ - (energyPct / 100) * circ;
 
-    const weeklyGoal = 150;
-    const weeklyPct = Math.min(100, Math.round((activityStats.weeklyIntensityMins / weeklyGoal) * 100));
-    const activeOffset = circ - (weeklyPct / 100) * circ;
+    const isDailyActGoal = stage.activityGoalType === "daily";
+    const actGoalTarget = stage.activityGoalMins || 150;
+    const actProgressVal = isDailyActGoal ? activityStats.todayMins : activityStats.weeklyIntensityMins;
+    const actPct = Math.min(100, Math.round((actProgressVal / Math.max(1, actGoalTarget)) * 100));
+    const activeOffset = circ - (actPct / 100) * circ;
 
     const latestW = weightSummary.latest;
     const deltaStr = weightSummary.delta !== null
@@ -772,9 +783,9 @@ function renderHealthSnapshotStrip({
         : "Log 2+ for trend";
 
     const v = activityStats.todayVitals || {};
-    const vitalsPill = v.restingHr
-        ? `❤️ ${v.restingHr} bpm`
-        : (v.bpSys && v.bpDia ? `🩺 ${v.bpSys}/${v.bpDia}` : `✨ ${deltaStr}`);
+    const vitalsPill = v.bpSys && v.bpDia
+        ? `🩺 ${v.bpSys}/${v.bpDia}`
+        : (v.restingHr ? `❤️ ${v.restingHr} bpm` : `✨ ${deltaStr}`);
 
     return `
         <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
@@ -788,7 +799,7 @@ function renderHealthSnapshotStrip({
                 <div class="flex items-center justify-between gap-2 w-full">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full health-pulse-dot" style="background:${readiness.color}; color:${readiness.color};"></span>
-                        <span>Body Readiness</span>
+                        <span>${escapeHtml(stage.snapshotLabels.card1)}</span>
                     </span>
                     <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${readiness.badgeClass}">${escapeHtml(readiness.label)}</span>
                 </div>
@@ -807,8 +818,8 @@ function renderHealthSnapshotStrip({
                     <div class="min-w-0 flex-1 space-y-1">
                         <p class="font-display text-base font-extrabold leading-tight">Feeling ${escapeHtml(readiness.label)}</p>
                         <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
-                            <span class="px-2 py-0.5 rounded-full subtle-card">💧 ${water}/${waterGoal}</span>
-                            <span class="px-2 py-0.5 rounded-full subtle-card">😴 ${sleepHrs > 0 ? `${sleepHrs}h` : "--"}</span>
+                            <span class="px-2 py-0.5 rounded-full subtle-card">${stage.hydrationIcon} ${water}/${waterGoal}</span>
+                            <span class="px-2 py-0.5 rounded-full subtle-card">😴 ${totalSleepHrs > 0 ? `${totalSleepHrs}h` : "--"}${napSummary.count > 0 ? ` (${napSummary.count}n)` : ""}</span>
                         </div>
                     </div>
                 </div>
@@ -821,8 +832,8 @@ function renderHealthSnapshotStrip({
                 style="--snap-i: 1; background: linear-gradient(145deg, rgba(245,158,11,0.14), transparent 75%);"
             >
                 <div class="flex items-center justify-between gap-2 w-full">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Energy Balance</span>
-                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">${DAY_LABELS[dayKey]} • ${energyPct}%</span>
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(stage.snapshotLabels.card2)}</span>
+                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">${DAY_LABELS[dayKey]} • ${stage.isUnder18 ? `${nutritionStats.eatenCount}/${nutritionStats.plannedCount}` : `${energyPct}%`}</span>
                 </div>
 
                 <div class="flex items-center gap-3.5">
@@ -834,11 +845,21 @@ function renderHealthSnapshotStrip({
                         <span class="absolute flex items-center justify-center">${renderKawaiiIcon("meals", { size: "sm" })}</span>
                     </div>
                     <div class="min-w-0 flex-1 space-y-1">
-                        <p class="font-display text-lg font-extrabold leading-tight">${consumed} <span class="text-[11px] font-semibold muted-text">/ ${calGoal}</span></p>
-                        <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
-                            <span class="px-2 py-0.5 rounded-full subtle-card">🔥 -${burned}</span>
-                            <span class="px-2 py-0.5 rounded-full subtle-card">Net ${netKcal}</span>
-                        </div>
+                        ${stage.isUnder18 ? `
+                            <p class="font-display text-lg font-extrabold leading-tight">${nutritionStats.eatenCount} <span class="text-[11px] font-semibold muted-text">/ ${Math.max(1, nutritionStats.plannedCount)} eaten</span></p>
+                            <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
+                                <span class="px-2 py-0.5 rounded-full subtle-card">🌈 ${mealPct}% plate</span>
+                                <span class="px-2 py-0.5 rounded-full subtle-card">✨ Growth</span>
+                            </div>
+                        ` : `
+                            <p class="font-display text-lg font-extrabold leading-tight">${consumed} <span class="text-[11px] font-semibold muted-text">/ ${calGoal}</span></p>
+                            <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
+                                ${stage.showCalorieBurn
+                                    ? `<span class="px-2 py-0.5 rounded-full subtle-card">🔥 -${burned}</span><span class="px-2 py-0.5 rounded-full subtle-card">Net ${netKcal}</span>`
+                                    : `<span class="px-2 py-0.5 rounded-full subtle-card">✓ ${nutritionStats.eatenCount}/${nutritionStats.plannedCount} eaten</span>`
+                                }
+                            </div>
+                        `}
                     </div>
                 </div>
             </button>
@@ -850,7 +871,7 @@ function renderHealthSnapshotStrip({
                 style="--snap-i: 2; background: linear-gradient(145deg, rgba(16,185,129,0.14), transparent 75%);"
             >
                 <div class="flex items-center justify-between gap-2 w-full">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Active Momentum</span>
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(stage.snapshotLabels.card3)}</span>
                     <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">${activityStats.activeDaysCount}/7 days</span>
                 </div>
 
@@ -865,7 +886,14 @@ function renderHealthSnapshotStrip({
                     <div class="min-w-0 flex-1 space-y-1">
                         <p class="font-display text-lg font-extrabold leading-tight">${activityStats.todayMins}m <span class="text-[11px] font-semibold muted-text">today</span></p>
                         <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
-                            <span class="px-2 py-0.5 rounded-full subtle-card">⚡ ${activityStats.weeklyIntensityMins}/150m</span>
+                            <span class="px-2 py-0.5 rounded-full subtle-card">
+                                ${isDailyActGoal
+                                    ? `🎯 ${activityStats.todayMins}/${actGoalTarget}m`
+                                    : stage.tier === "senior"
+                                        ? `🌿 ${activityStats.balanceDays}/3 bal`
+                                        : `⚡ ${activityStats.weeklyIntensityMins}/${actGoalTarget}m`
+                                }
+                            </span>
                             ${activityStats.todaySteps > 0 ? `<span class="px-2 py-0.5 rounded-full subtle-card">👟 ${activityStats.todaySteps.toLocaleString()}</span>` : ""}
                         </div>
                     </div>
@@ -879,7 +907,7 @@ function renderHealthSnapshotStrip({
                 style="--snap-i: 3; background: linear-gradient(145deg, rgba(139,92,246,0.14), transparent 75%);"
             >
                 <div class="flex items-center justify-between gap-2 w-full">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Body &amp; Vitals</span>
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(stage.snapshotLabels.card4)}</span>
                     <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">${weightSummary.targetWeight?.value ? `Goal ${escapeHtml(weightSummary.targetWeight.value)}` : "Milestones"}</span>
                 </div>
 
@@ -889,7 +917,7 @@ function renderHealthSnapshotStrip({
                     </div>
                     <div class="min-w-0 flex-1 space-y-1">
                         <p class="font-display text-lg font-extrabold leading-tight truncate">
-                            ${latestW ? `${escapeHtml(latestW.value)} <span class="text-xs font-semibold muted-text">${escapeHtml(latestW.unit || "lbs")}</span>` : "Log Weight"}
+                            ${latestW ? `${escapeHtml(latestW.value)} <span class="text-xs font-semibold muted-text">${escapeHtml(latestW.unit || "lbs")}</span>` : "Growth & Curves"}
                         </p>
                         <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
                             <span class="px-2 py-0.5 rounded-full subtle-card truncate max-w-full">${escapeHtml(vitalsPill)}</span>
@@ -901,7 +929,8 @@ function renderHealthSnapshotStrip({
     `;
 }
 
-function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, canEdit) {
+function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats, nutritionStats, trackerFlags, canEdit) {
+    const stage = trackerFlags.stage;
     const dayLog = (logData.weeklyLog || {})[dayKey] || {};
     const mood = dayLog.mood || "🙂";
     const energy = Number(dayLog.energy) || 3;
@@ -915,7 +944,10 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
     const idx = DAYS_ORDER.indexOf(dayKey);
     const prevKey = DAYS_ORDER[idx === 0 ? 6 : idx - 1];
     const sleepPair = (logData.sleep || {})[prevKey] || { sleep: "", wake: "" };
-    const sleepHrs = calcSleepHours(sleepPair.sleep, sleepPair.wake);
+    const nightSleepHrs = calcSleepHours(sleepPair.sleep, sleepPair.wake);
+    const dayNaps = (logData.naps || {})[dayKey] || [];
+    const napSummary = formatNapSummary(dayNaps);
+    const totalSleepHrs = Math.round((nightSleepHrs + napSummary.hrs) * 10) / 10;
 
     const energyInfo = ENERGY_META[energy] || ENERGY_META[3];
     const summaryText = getDeterministicWellnessSummary({
@@ -923,11 +955,86 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
         energy,
         waterIntake: water,
         waterGoal,
-        sleepHours: sleepHrs
+        sleepHours: totalSleepHrs
     });
+
+    const babyCare = (logData.babyCare || {})[dayKey] || { feeds: 0, wet: 0, dirty: 0, lastFeedAt: "", lastDiaperAt: "" };
+    const medCompletions = logData.medicationCompletions || [];
+    const lastDose = medCompletions.length > 0 ? medCompletions[medCompletions.length - 1] : null;
+    const lastEatenMeal = nutritionStats.plannedMeals.slice().reverse().find((m) => m.mealName && m.eaten);
+    const v = activityStats.todayVitals || {};
 
     return `
         <div class="space-y-6">
+
+            ${stage.showCaregiverCard ? `
+                <section class="surface-card rounded-3xl p-4 border-l-4 border-sky-400 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-9 h-9 rounded-2xl subtle-card flex items-center justify-center text-base">🫶</span>
+                        <div>
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-300">Caregiver Quick Handoff • ${escapeHtml(profile?.name || "")} (${DAY_LABELS[dayKey]})</p>
+                            <div class="flex flex-wrap items-center gap-2 text-xs font-bold mt-0.5">
+                                <span class="px-2.5 py-0.5 rounded-full subtle-card">🍽️ ${lastEatenMeal ? escapeHtml(lastEatenMeal.label) : `${nutritionStats.eatenCount}/${nutritionStats.plannedCount} meals`}</span>
+                                <span class="px-2.5 py-0.5 rounded-full subtle-card">😴 ${totalSleepHrs > 0 ? `${totalSleepHrs}h` : "--"}${napSummary.count > 0 ? ` (${napSummary.count} nap${napSummary.count > 1 ? "s" : ""})` : ""}</span>
+                                <span class="px-2.5 py-0.5 rounded-full subtle-card">💊 ${lastDose ? `${escapeHtml(lastDose.name)} (${escapeHtml(new Date(lastDose.completedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))})` : "No dose logged"}</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            ` : ""}
+
+            ${trackerFlags.diaperFeed ? `
+                <section class="surface-card rounded-3xl p-4 space-y-3" style="background: linear-gradient(135deg, rgba(244,114,182,0.12), rgba(251,191,36,0.10));">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+                            <span>🍼</span>
+                            <span>Baby Feeds &amp; Diapers (${DAY_LABELS[dayKey]})</span>
+                        </span>
+                        <span class="text-[11px] muted-text">
+                            ${babyCare.lastFeedAt ? `Last feed ${escapeHtml(babyCare.lastFeedAt)}` : "Tap + to log"}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        ${[
+                            { key: "feeds", icon: "🍼", label: "Milk / Formula Feeds", val: Number(babyCare.feeds) || 0 },
+                            { key: "wet",   icon: "💧", label: "Wet Diapers",          val: Number(babyCare.wet) || 0 },
+                            { key: "dirty", icon: "🧷", label: "Dirty Diapers",        val: Number(babyCare.dirty) || 0 }
+                        ].map((item) => `
+                            <div class="subtle-card p-3 flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <p class="text-[11px] font-bold muted-text">${item.icon} ${item.label}</p>
+                                    <p class="font-display text-2xl font-extrabold mt-0.5">${item.val}</p>
+                                </div>
+                                ${canEdit ? `
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" data-babycare-key="${item.key}" data-babycare-delta="-1" class="btn-secondary w-8 h-8 rounded-full font-bold">−</button>
+                                        <button type="button" data-babycare-key="${item.key}" data-babycare-delta="1" class="btn-primary w-8 h-8 rounded-full font-bold">+</button>
+                                    </div>
+                                ` : ""}
+                            </div>
+                        `).join("")}
+                    </div>
+                </section>
+            ` : ""}
+
+            ${stage.showVitalsFirst ? `
+                <section class="surface-card rounded-3xl p-4 space-y-3 border-l-4 border-teal-400">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-base flex items-center gap-2">
+                            <span>🩺</span>
+                            <span>Senior Daily Vitals Snapshot (${DAY_LABELS[dayKey]})</span>
+                        </h2>
+                        ${canEdit ? `<button type="button" id="edit-vitals-btn-daily" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">Log Vitals</button>` : ""}
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="subtle-card p-3"><p class="text-[10px] font-bold uppercase muted-text">Blood Pressure</p><p class="font-display text-xl font-extrabold text-indigo-500 mt-0.5">${v.bpSys && v.bpDia ? `${escapeHtml(v.bpSys)}/${escapeHtml(v.bpDia)}` : "--/--"}</p></div>
+                        <div class="subtle-card p-3"><p class="text-[10px] font-bold uppercase muted-text">Heart Rate</p><p class="font-display text-xl font-extrabold text-rose-500 mt-0.5">${v.restingHr ? `${escapeHtml(v.restingHr)} bpm` : "--"}</p></div>
+                        <div class="subtle-card p-3"><p class="text-[10px] font-bold uppercase muted-text">Temperature</p><p class="font-display text-xl font-extrabold text-amber-500 mt-0.5">${v.tempF ? `${escapeHtml(v.tempF)}°F` : "--"}</p></div>
+                        <div class="subtle-card p-3"><p class="text-[10px] font-bold uppercase muted-text">Daily Steps</p><p class="font-display text-xl font-extrabold text-emerald-500 mt-0.5">${activityStats.todaySteps > 0 ? activityStats.todaySteps.toLocaleString() : "--"}</p></div>
+                    </div>
+                </section>
+            ` : ""}
+
             <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
 
                 <div class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3">
@@ -943,11 +1050,11 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                                 </button>
                             ` : ""}
                         </div>
-                        <div class="flex justify-between text-sm"><span class="muted-text">Mood</span><span class="text-xl">${mood}</span></div>
+                        <div class="flex justify-between text-sm"><span class="muted-text">${stage.isLittle ? "Comfort / Mood" : "Mood"}</span><span class="text-xl">${mood}</span></div>
                         <div class="flex justify-between text-sm"><span class="muted-text">Energy</span><span class="font-bold ${energyInfo.color}">${energyInfo.emoji} ${energyInfo.label}</span></div>
-                        <div class="flex justify-between text-sm"><span class="muted-text">Water</span><span class="font-bold">${water} / ${waterGoal} glasses</span></div>
-                        <div class="flex justify-between text-sm"><span class="muted-text">Sleep</span><span class="font-bold">${sleepHrs > 0 ? `${sleepHrs} hrs` : "Not logged"}</span></div>
-                        <div class="flex justify-between text-sm"><span class="muted-text">Active Time</span><span class="font-bold text-emerald-500">${activityStats.todayMins} min</span></div>
+                        <div class="flex justify-between text-sm"><span class="muted-text">Hydration</span><span class="font-bold">${water} / ${waterGoal} ${escapeHtml(stage.hydrationUnit)}</span></div>
+                        <div class="flex justify-between text-sm"><span class="muted-text">Total Sleep</span><span class="font-bold">${totalSleepHrs > 0 ? `${totalSleepHrs} hrs` : "Not logged"}</span></div>
+                        <div class="flex justify-between text-sm"><span class="muted-text">${stage.isLittle ? "Playtime" : "Active Time"}</span><span class="font-bold text-emerald-500">${activityStats.todayMins} min</span></div>
                     </div>
                     <div class="subtle-card p-3 text-xs secondary-text border-l-4 border-emerald-500">
                         ${escapeHtml(summaryText)}
@@ -957,7 +1064,7 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                 <div class="surface-card rounded-3xl p-5 flex flex-col items-center justify-between text-center gap-3">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("hydration", { size: "sm", animate: false })}
-                        <span>Hydration Tracker</span>
+                        <span>${stage.tier === "toddler" ? "Sippy Cup Hydration" : stage.tier === "baby" ? "Feeds & Hydration" : "Hydration Tracker"}</span>
                     </h2>
                     <div class="relative w-28 h-28">
                         <svg class="w-full h-full" viewBox="0 0 100 100">
@@ -978,10 +1085,10 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
-                        <span>Mood &amp; Energy</span>
+                        <span>${stage.isLittle ? "Mood Weather & Pep" : "Mood & Energy"}</span>
                     </h2>
                     <div>
-                        <p class="text-xs muted-text mb-2">How are you feeling?</p>
+                        <p class="text-xs muted-text mb-2">${stage.isLittle ? "How happy & comfortable today?" : "How are you feeling?"}</p>
                         <div class="flex justify-between">
                             ${Object.keys(MOOD_TO_SCORE).map((em) => `
                                 <button type="button" class="mood-btn text-2xl ${mood === em ? "selected" : ""}" data-set-mood="${em}" ${canEdit ? "" : "disabled"}>${em}</button>
@@ -998,27 +1105,52 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                     </div>
                 </div>
 
-                <div class="surface-card interactive-card rounded-3xl p-5 flex flex-col justify-between gap-3 cursor-pointer" id="open-sleep-modal-card">
+                <div class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3">
                     <div>
-                        <div class="flex items-center justify-between">
+                        <div class="flex items-center justify-between gap-2">
                             <h2 class="font-display font-bold text-base flex items-center gap-2">
                                 ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
-                                <span>Sleep Monitor</span>
+                                <span>Sleep${trackerFlags.naps ? " &amp; Naps" : " Monitor"}</span>
                             </h2>
-                            <span class="text-xs font-bold accent-gradient-text">Edit →</span>
+                            ${canEdit ? `<button type="button" id="open-sleep-modal-btn" class="text-xs font-bold accent-gradient-text hover:underline">Edit →</button>` : ""}
                         </div>
-                        <div class="text-center py-4">
-                            <p class="font-display text-4xl font-extrabold">${sleepHrs > 0 ? sleepHrs : "--"} <span class="text-base font-semibold muted-text">hrs</span></p>
-                            <p class="text-xs muted-text mt-1">
+                        <div class="text-center py-3 cursor-pointer" id="open-sleep-modal-card">
+                            <p class="font-display text-4xl font-extrabold">${totalSleepHrs > 0 ? totalSleepHrs : "--"} <span class="text-base font-semibold muted-text">hrs</span></p>
+                            <p class="text-[11px] font-bold muted-text mt-0.5">Goal: ${escapeHtml(stage.sleepGoal.label)}</p>
+                            <p class="text-[11px] muted-text mt-0.5">
                                 ${sleepPair.sleep && sleepPair.wake
-                                    ? `${escapeHtml(formatTime12h(sleepPair.sleep))} → ${escapeHtml(formatTime12h(sleepPair.wake))}`
+                                    ? `Night: ${escapeHtml(formatTime12h(sleepPair.sleep))} → ${escapeHtml(formatTime12h(sleepPair.wake))} (${nightSleepHrs}h)`
                                     : "Tap to log bedtime & wake time"
                                 }
                             </p>
                         </div>
+
+                        ${trackerFlags.naps ? `
+                            <div class="pt-2 border-t app-border space-y-2">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="font-extrabold muted-text">🌙 Naps (${napSummary.count} • ${napSummary.totalMins}m)</span>
+                                    ${canEdit ? `<button type="button" id="quick-add-nap-btn" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-bold">+ Nap</button>` : ""}
+                                </div>
+                                ${dayNaps.length > 0 ? `
+                                    <div class="flex flex-wrap gap-1.5">
+                                        ${dayNaps.map((n, nIdx) => `
+                                            <span class="nap-pill">
+                                                <span>🌙 ${escapeHtml(n.label || `Nap ${nIdx + 1}`)}: ${n.mins}m</span>
+                                                ${canEdit ? `<button type="button" data-del-nap-idx="${nIdx}" class="opacity-70 hover:text-rose-500 font-bold" title="Remove nap">✕</button>` : ""}
+                                            </span>
+                                        `).join("")}
+                                    </div>
+                                ` : ""}
+                            </div>
+                        ` : ""}
                     </div>
                     <p class="text-xs muted-text text-center">
-                        ${sleepHrs === 0 ? "Consistent sleep boosts your Body Readiness score." : sleepHrs < 7 ? "Under 7 hours—aim for an earlier wind-down tonight." : "Solid rest logged for recovery!"}
+                        ${totalSleepHrs === 0
+                            ? `Aim for ${stage.sleepGoal.min}–${stage.sleepGoal.max} hrs for optimal daily readiness.`
+                            : totalSleepHrs < stage.sleepGoal.min
+                                ? `Under ${stage.sleepGoal.min}h goal — consider an earlier cozy wind-down.`
+                                : "Right inside the healthy age-based sleep range! ✨"
+                        }
                     </p>
                 </div>
             </div>
@@ -1047,6 +1179,7 @@ function mountWeeklyWellnessChart(container, profile, logData, activityStats, ca
 
     const weeklyLog = logData.weeklyLog || {};
     const sleepMap = logData.sleep || {};
+    const napsMap = logData.naps || {};
     const isDark = document.documentElement.getAttribute("data-mode") === "dark";
     const tickColor = isDark ? "#94a3b8" : "#64748b";
     const gridColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.07)";
@@ -1055,7 +1188,9 @@ function mountWeeklyWellnessChart(container, profile, logData, activityStats, ca
     const moodArr = DAYS_ORDER.map((d) => MOOD_TO_SCORE[weeklyLog[d]?.mood] || 0);
     const sleepArr = DAYS_ORDER.map((d, i) => {
         const prev = DAYS_ORDER[i === 0 ? 6 : i - 1];
-        return calcSleepHours(sleepMap[prev]?.sleep, sleepMap[prev]?.wake);
+        const night = calcSleepHours(sleepMap[prev]?.sleep, sleepMap[prev]?.wake);
+        const naps = formatNapSummary(napsMap[d] || []).hrs;
+        return Math.round((night + naps) * 10) / 10;
     });
     const activeScaledArr = DAYS_ORDER.map((d) => Math.round(((activityStats.byDayMins[d] || 0) / 10) * 10) / 10);
 
@@ -1117,7 +1252,7 @@ function mountWeeklyWellnessChart(container, profile, logData, activityStats, ca
             scales: {
                 x: { ticks: { color: tickColor }, grid: { display: false } },
                 y: { position: "left", min: 0, max: 5, ticks: { stepSize: 1, color: tickColor }, grid: { color: gridColor } },
-                y1: { position: "right", min: 0, max: 12, ticks: { color: "#38bdf8" }, grid: { drawOnChartArea: false } }
+                y1: { position: "right", min: 0, max: 16, ticks: { color: "#38bdf8" }, grid: { drawOnChartArea: false } }
             },
             plugins: {
                 legend: { labels: { color: tickColor, usePointStyle: true } }
@@ -1127,6 +1262,7 @@ function mountWeeklyWellnessChart(container, profile, logData, activityStats, ca
 }
 
 function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionStats, activityStats, trackerFlags, canEdit) {
+    const stage = trackerFlags.stage;
     const {
         targets,
         totals,
@@ -1139,15 +1275,21 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
     } = nutritionStats;
 
     const feedback = getDeterministicNutritionFeedback(statusMap);
-    const burned = activityStats.todayBurn;
+    const burned = stage.showCalorieBurn ? activityStats.todayBurn : 0;
     const netTarget = targets.calories + burned;
     const remainingKcal = netTarget - totals.calories;
     const calPct = netTarget > 0 ? Math.min(100, Math.round((totals.calories / netTarget) * 100)) : 0;
+    const platePct = plannedCount > 0 ? Math.round((eatenCount / plannedCount) * 100) : 0;
 
     const meds = profile?.medications || [];
     const medCompletions = (logData.medicationCompletions || [])
         .map((c, origIdx) => ({ ...c, _origIdx: origIdx }))
         .reverse();
+
+    const allergenWatch = profile?.allergenWatch || {};
+    const triedAllergenCount = TOP_9_ALLERGENS.filter((a) => allergenWatch[a.id] === "safe").length;
+    const pillboxDay = (logData.pillbox || {})[dayKey] || {};
+    const pillboxDoneCount = PILLBOX_SLOTS.filter((s) => Boolean(pillboxDay[s.id])).length;
 
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -1159,8 +1301,8 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         <div class="flex items-center gap-2.5">
                             ${renderKawaiiIcon("meals", { size: "sm", animate: false })}
                             <div>
-                                <h2 class="font-display font-bold text-lg">Daily Nutrition (${DAY_LABELS[dayKey]})</h2>
-                                <p class="text-xs muted-text">Synced with Meal Planner, Food Diary, Supplements &amp; Active Burn</p>
+                                <h2 class="font-display font-bold text-lg">${escapeHtml(stage.mealSectionTitle)} (${DAY_LABELS[dayKey]})</h2>
+                                <p class="text-xs muted-text">Synced 1:1 with ${escapeHtml(profile?.name || "your")}'s Personal Plate, Food Diary &amp; Supplements</p>
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-1.5">
@@ -1190,28 +1332,40 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         </div>
                     </div>
 
-                    <div class="subtle-card p-4 space-y-3">
-                        <div class="grid grid-cols-3 gap-2 text-center">
-                            <div>
-                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Consumed</p>
-                                <p class="font-display text-lg sm:text-xl font-extrabold text-amber-500">${totals.calories}</p>
-                                <p class="text-[10px] muted-text">kcal</p>
+                    ${stage.isUnder18 ? `
+                        <div class="subtle-card p-4 space-y-2.5" style="background: linear-gradient(135deg, rgba(16,185,129,0.10), rgba(251,191,36,0.10));">
+                            <div class="flex items-center justify-between text-xs font-bold">
+                                <span>🌈 Positive Growth &amp; Variety Plate (Zero Diet Pressure)</span>
+                                <span class="text-emerald-600 dark:text-emerald-300 font-extrabold">${eatenCount} of ${plannedCount} eaten (${platePct}%)</span>
                             </div>
-                            <div class="border-x app-border">
-                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Active Burn</p>
-                                <p class="font-display text-lg sm:text-xl font-extrabold text-emerald-500">-${burned}</p>
-                                <p class="text-[10px] muted-text">kcal (${activityStats.todayMins}m)</p>
-                            </div>
-                            <div>
-                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${remainingKcal >= 0 ? "Remaining" : "Over Goal"}</p>
-                                <p class="font-display text-lg sm:text-xl font-extrabold ${remainingKcal >= 0 ? "text-sky-500" : "text-rose-500"}">${Math.abs(remainingKcal)}</p>
-                                <p class="text-[10px] muted-text">of ${netTarget} goal</p>
+                            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                <div class="h-full rounded-full transition-all duration-500" style="width:${platePct}%; background: linear-gradient(90deg, #34d399, #fbbf24, #f472b6);"></div>
                             </div>
                         </div>
-                        <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                            <div class="h-full rounded-full transition-all duration-500" style="width:${calPct}%; background: var(--accent-gradient);"></div>
+                    ` : `
+                        <div class="subtle-card p-4 space-y-3">
+                            <div class="grid grid-cols-3 gap-2 text-center">
+                                <div>
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Consumed</p>
+                                    <p class="font-display text-lg sm:text-xl font-extrabold text-amber-500">${totals.calories}</p>
+                                    <p class="text-[10px] muted-text">kcal</p>
+                                </div>
+                                <div class="border-x app-border">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${stage.showCalorieBurn ? "Active Burn" : "Meals Eaten"}</p>
+                                    <p class="font-display text-lg sm:text-xl font-extrabold text-emerald-500">${stage.showCalorieBurn ? `-${burned}` : `${eatenCount}/${plannedCount}`}</p>
+                                    <p class="text-[10px] muted-text">${stage.showCalorieBurn ? `kcal (${activityStats.todayMins}m)` : "today"}</p>
+                                </div>
+                                <div>
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${remainingKcal >= 0 ? "Remaining" : "Over Goal"}</p>
+                                    <p class="font-display text-lg sm:text-xl font-extrabold ${remainingKcal >= 0 ? "text-sky-500" : "text-rose-500"}">${Math.abs(remainingKcal)}</p>
+                                    <p class="text-[10px] muted-text">of ${netTarget} goal</p>
+                                </div>
+                            </div>
+                            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                <div class="h-full rounded-full transition-all duration-500" style="width:${calPct}%; background: var(--accent-gradient);"></div>
+                            </div>
                         </div>
-                    </div>
+                    `}
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         ${NUTRIENT_KEYS.map((key) => {
@@ -1259,8 +1413,8 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         <div class="flex items-center gap-2">
                             ${renderProductIcon("rice", { size: "sm" })}
                             <div>
-                                <h2 class="font-display font-bold text-base">Planned Meals • ${DAY_LABELS[dayKey]} (${eatenCount}/${plannedCount} eaten)</h2>
-                                <p class="text-[11px] muted-text">Check off meals as you eat, or tap Change to update your Meal Planner directly.</p>
+                                <h2 class="font-display font-bold text-base">${stage.isLittle ? "Little Menu" : "Planned Meals"} • ${DAY_LABELS[dayKey]} (${eatenCount}/${plannedCount} eaten)</h2>
+                                <p class="text-[11px] muted-text">Check off meals as eaten, or tap Swap to customize just ${escapeHtml(profile?.name || "this person")}'s plate.</p>
                             </div>
                         </div>
                         <button type="button" id="health-open-meal-planner-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">
@@ -1271,6 +1425,13 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     <div class="space-y-2">
                         ${plannedMeals.map((pm) => {
                             const tags = pm.mealName ? getNutrientHighlightTags(pm.nutrients) : [];
+                            const sourcePill = pm.source === "personal"
+                                ? `<span class="meal-source-badge meal-source-personal">✨ Personal</span>`
+                                : pm.source === "family"
+                                    ? `<span class="meal-source-badge meal-source-family">🏡 Family</span>`
+                                    : pm.source === "skipped"
+                                        ? `<span class="meal-source-badge meal-source-skipped">🍽️ Out / Skip</span>`
+                                        : "";
                             return `
                                 <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-3 ${pm.mealName && pm.eaten ? "ring-1 ring-emerald-400/50" : ""}">
                                     <div class="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1281,21 +1442,25 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                                             <span class="w-8 h-8 rounded-2xl bg-white/30 dark:bg-white/5 inline-flex items-center justify-center text-xs muted-text flex-shrink-0">+</span>
                                         `}
                                         <div class="min-w-0 flex-1">
-                                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(pm.label)}</p>
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(pm.label)}</p>
+                                                ${sourcePill}
+                                            </div>
                                             ${pm.mealName ? `
                                                 <p class="text-xs sm:text-sm font-bold truncate ${pm.eaten ? "text-emerald-600 dark:text-emerald-300" : ""}">${escapeHtml(pm.mealName)}</p>
                                                 <div class="flex flex-wrap items-center gap-1 mt-0.5">
-                                                    <span class="text-[10px] font-bold muted-text">${pm.calories} kcal</span>
+                                                    ${!stage.isUnder18 ? `<span class="text-[10px] font-bold muted-text">${pm.calories} kcal</span>` : ""}
                                                     ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
                                                 </div>
+                                                ${renderFoodSafetyBadgesHtml(pm.mealName, profile)}
                                             ` : `
-                                                <p class="text-xs italic muted-text">Not planned yet</p>
+                                                <p class="text-xs italic muted-text">${pm.isSkipped ? "Marked eating out / skipped" : "Not planned yet"}</p>
                                             `}
                                         </div>
                                     </div>
                                     ${canEdit ? `
                                         <button type="button" data-quick-edit-slot="${pm.key}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold flex-shrink-0">
-                                            ${pm.mealName ? "Change" : "+ Pick"}
+                                            ${pm.mealName ? "Swap" : "+ Pick"}
                                         </button>
                                     ` : ""}
                                 </div>
@@ -1308,12 +1473,12 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
                             ${renderProductIcon("broccoli", { size: "sm" })}
-                            <span>Extra Food Diary (${DAY_LABELS[dayKey]})</span>
+                            <span>${stage.isLittle ? "New Bites &amp; Snack Log" : "Extra Food Diary"} (${DAY_LABELS[dayKey]})</span>
                         </h2>
                         ${canEdit ? `<button type="button" id="add-food-diary-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Food / Snack</button>` : ""}
                     </div>
                     ${diaryEntries.length === 0 ? `
-                        <p class="text-xs muted-text text-center py-4">Log extra snacks, drinks, or restaurant meals — calories &amp; all 6 nutrients auto-calculate as you type.</p>
+                        <p class="text-xs muted-text text-center py-4">Log extra snacks, new foods tried, or restaurant meals — all 6 nutrients auto-calculate as you type.</p>
                     ` : `
                         <div class="space-y-2">
                             ${diaryEntries.map((entry) => {
@@ -1328,7 +1493,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                                             <div class="min-w-0">
                                                 <p class="text-sm font-bold truncate">${escapeHtml(entry.mealType || "Meal")}: ${escapeHtml(entry.food)}</p>
                                                 <div class="flex flex-wrap items-center gap-1.5 text-[11px] muted-text mt-0.5">
-                                                    <span class="font-semibold">${cals} kcal</span>
+                                                    ${!stage.isUnder18 ? `<span class="font-semibold">${cals} kcal</span>` : ""}
                                                     ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
                                                     ${entry.notes ? `<span>• ${escapeHtml(entry.notes)}</span>` : ""}
                                                 </div>
@@ -1353,18 +1518,93 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
             </div>
 
             <aside class="xl:col-span-5 space-y-5">
+
+                ${trackerFlags.allergenWatch && profile ? `
+                    <div class="surface-card rounded-3xl p-5 space-y-3.5" style="background: linear-gradient(145deg, rgba(245,158,11,0.10), rgba(236,72,153,0.08));">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h2 class="font-display font-bold text-base flex items-center gap-1.5">
+                                    <span>🥜</span>
+                                    <span>First Foods &amp; Top-9 Allergens</span>
+                                </h2>
+                                <p class="text-[11px] muted-text">Tap each allergen to cycle: Not Yet → Safe ✓ → Watch ⚠️</p>
+                            </div>
+                            <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/18 text-emerald-600 dark:text-emerald-300">
+                                ${triedAllergenCount}/9 Safe
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            ${TOP_9_ALLERGENS.map((a) => {
+                                const st = allergenWatch[a.id] || "none";
+                                const stCls = st === "safe" ? "is-safe" : st === "watch" ? "is-watch" : "";
+                                const stMark = st === "safe" ? "✓ Safe" : st === "watch" ? "⚠️ Watch" : "Not yet";
+                                return `
+                                    <button
+                                        type="button"
+                                        data-allergen-toggle="${a.id}"
+                                        class="allergen-watch-tile ${stCls}"
+                                        title="${escapeHtml(a.tip)}"
+                                        ${canEdit ? "" : "disabled"}
+                                    >
+                                        <span class="text-lg leading-none">${a.icon}</span>
+                                        <span class="text-[11px] font-extrabold mt-1">${escapeHtml(a.label)}</span>
+                                        <span class="text-[9.5px] font-bold opacity-85">${stMark}</span>
+                                    </button>
+                                `;
+                            }).join("")}
+                        </div>
+                    </div>
+                ` : ""}
+
+                ${trackerFlags.pillbox ? `
+                    <div class="surface-card rounded-3xl p-5 space-y-3.5 border-l-4 border-teal-400">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h2 class="font-display font-bold text-base flex items-center gap-1.5">
+                                    <span>💊</span>
+                                    <span>4-Time Daily Pillbox (${DAY_LABELS[dayKey]})</span>
+                                </h2>
+                                <p class="text-[11px] muted-text">Tap each dose window as taken today.</p>
+                            </div>
+                            <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/18 text-emerald-600 dark:text-emerald-300">
+                                ${pillboxDoneCount}/4 Taken
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            ${PILLBOX_SLOTS.map((slot) => {
+                                const done = Boolean(pillboxDay[slot.id]);
+                                return `
+                                    <button
+                                        type="button"
+                                        data-pillbox-slot="${slot.id}"
+                                        class="pillbox-slot-card ${done ? "is-taken" : ""}"
+                                        ${canEdit ? "" : "disabled"}
+                                    >
+                                        <div class="flex items-center justify-between w-full">
+                                            <span class="text-lg">${slot.icon}</span>
+                                            <span class="text-xs font-extrabold">${done ? "✓ Taken" : "○ Due"}</span>
+                                        </div>
+                                        <p class="font-display font-extrabold text-sm mt-1.5 text-left">${escapeHtml(slot.label)}</p>
+                                        <p class="text-[10px] muted-text text-left">${escapeHtml(slot.timeHint)}</p>
+                                    </button>
+                                `;
+                            }).join("")}
+                        </div>
+                    </div>
+                ` : ""}
+
                 <div class="surface-card rounded-3xl p-5 space-y-4">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
                             ${renderProductIcon("medicine", { size: "sm" })}
-                            <span>Medications &amp; Doses</span>
+                            <span>${stage.isLittle ? "Drops, Vitamins &amp; Meds" : "Medications &amp; Doses"}</span>
                         </h2>
                         <button type="button" id="health-manage-meds-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Manage in People</button>
                     </div>
                     ${!trackerFlags.meds && meds.length === 0 ? `
                         <p class="text-xs muted-text">Medication tracking is unchecked in ${escapeHtml(profile?.name || "this profile")}'s Enabled Trackers. Enable it anytime in People → Edit Profile.</p>
                     ` : meds.length === 0 ? `
-                        <p class="text-xs muted-text">No scheduled medications on ${escapeHtml(profile?.name || "this profile")}. Add vitamins or prescriptions in People → Edit Profile.</p>
+                        <p class="text-xs muted-text">No scheduled medications on ${escapeHtml(profile?.name || "this profile")}. Add drops, vitamins, or prescriptions in People → Edit Profile.</p>
                     ` : `
                         <div class="space-y-2">
                             ${meds.map((m, idx) => `
@@ -1424,15 +1664,20 @@ function renderMilestonesTab(profile) {
     `;
 }
 
-function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, canEdit) {
-    const actInfo = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
-    const estCals = Math.round(actInfo.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
+function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, weightSummary, stageActivities, trackerFlags, canEdit) {
+    const stage = trackerFlags.stage;
+    const actInfo = stageActivities[selectedMoveActivity] || Object.values(stageActivities)[0] || MOVEMENT_ACTIVITIES.walking;
+    const estCals = stage.showCalorieBurn
+        ? Math.round((actInfo.calPerMin || 0) * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60))
+        : 0;
 
-    const weeklyGoal = 150;
-    const weeklyPct = Math.min(100, Math.round((activityStats.weeklyIntensityMins / weeklyGoal) * 100));
+    const isDailyActGoal = stage.activityGoalType === "daily";
+    const ringGoal = stage.activityGoalMins || 150;
+    const ringVal = isDailyActGoal ? activityStats.todayMins : activityStats.weeklyIntensityMins;
+    const ringPct = Math.min(100, Math.round((ringVal / Math.max(1, ringGoal)) * 100));
     const ringR = 46;
     const ringCirc = 2 * Math.PI * ringR;
-    const ringOffset = ringCirc - (weeklyPct / 100) * ringCirc;
+    const ringOffset = ringCirc - (ringPct / 100) * ringCirc;
 
     const recentActivities = activityStats.logs.slice().reverse();
     const v = activityStats.todayVitals || {};
@@ -1446,7 +1691,8 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
 
     const wellnessGoals = getProfileWellnessGoals(profile);
     const goalsDoneCount = wellnessGoals.filter((g) => (Number(g.progress) || 0) >= 100).length;
-    const maxDayMins = Math.max(45, ...DAYS_ORDER.map((dk) => activityStats.byDayMins[dk] || 0));
+    const goalTemplates = getGoalTemplatesForStage(stage.tier);
+    const maxDayMins = Math.max(isDailyActGoal ? ringGoal : 45, ...DAYS_ORDER.map((dk) => activityStats.byDayMins[dk] || 0));
 
     return `
         <div class="space-y-6">
@@ -1457,29 +1703,33 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
                             ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
-                            <span>Activity &amp; Movement Timer</span>
+                            <span>${escapeHtml(stage.activityTitle)}</span>
                         </h2>
                         <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">${DAY_LABELS[dayKey]}</span>
                     </div>
 
                     <div class="subtle-card p-5 text-center" style="background: linear-gradient(135deg, rgba(16,185,129,0.10), rgba(56,189,248,0.10));">
                         <p id="move-timer-display" class="font-mono text-4xl font-extrabold tracking-tight">${fmtHHMMSS(moveElapsedSec)}</p>
-                        <p id="move-cal-display" class="text-sm font-bold text-amber-500 mt-1">~${estCals} kcal estimated burn</p>
+                        <p id="move-cal-display" class="text-sm font-bold text-amber-500 mt-1">
+                            ${stage.showCalorieBurn ? `~${estCals} kcal estimated burn` : `${actInfo.icon} ${escapeHtml(actInfo.label)} • ${escapeHtml(stage.activityGoalLabel)}`}
+                        </p>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 ${stage.isLittle ? "" : "sm:grid-cols-2"} gap-3">
                         <div>
-                            <label class="block text-xs font-semibold muted-text mb-1">Activity Type</label>
+                            <label class="block text-xs font-semibold muted-text mb-1">${stage.isLittle ? "Play / Activity Type" : "Activity Type"}</label>
                             <select id="move-activity-select" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                                ${Object.entries(MOVEMENT_ACTIVITIES).map(([k, a]) => `
+                                ${Object.entries(stageActivities).map(([k, a]) => `
                                     <option value="${k}" ${selectedMoveActivity === k ? "selected" : ""}>${a.icon} ${escapeHtml(a.label)}</option>
                                 `).join("")}
                             </select>
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold muted-text mb-1">Intensity (<span id="move-int-val">${selectedMoveIntensity}</span>/5${selectedMoveIntensity >= 4 ? " • 2×" : ""})</label>
-                            <input type="range" id="move-intensity-slider" min="1" max="5" value="${selectedMoveIntensity}" class="w-full accent-emerald-500 mt-2">
-                        </div>
+                        ${!stage.isLittle ? `
+                            <div>
+                                <label class="block text-xs font-semibold muted-text mb-1">Intensity (<span id="move-int-val">${selectedMoveIntensity}</span>/5${!isDailyActGoal && selectedMoveIntensity >= 4 ? " • 2×" : ""})</label>
+                                <input type="range" id="move-intensity-slider" min="1" max="5" value="${selectedMoveIntensity}" class="w-full accent-emerald-500 mt-2">
+                            </div>
+                        ` : ""}
                     </div>
 
                     <div class="flex flex-wrap gap-2">
@@ -1489,9 +1739,9 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
 
                     ${canEdit ? `
                         <form id="move-manual-form" class="grid grid-cols-12 gap-2 pt-2 border-t app-border">
-                            <input type="number" name="mins" min="1" max="360" required class="app-input col-span-5 px-3 py-2 rounded-full text-xs" placeholder="Mins (e.g. 30)">
-                            <input type="number" name="steps" min="0" max="100000" class="app-input col-span-4 px-3 py-2 rounded-full text-xs" placeholder="Steps (opt)">
-                            <button type="submit" class="btn-secondary col-span-3 rounded-full text-xs font-bold">Log</button>
+                            <input type="number" name="mins" min="1" max="360" required class="app-input ${stage.isLittle ? "col-span-8" : "col-span-5"} px-3 py-2 rounded-full text-xs" placeholder="${stage.tier === "baby" ? "Mins (e.g. 10)" : "Mins (e.g. 30)"}">
+                            ${!stage.isLittle ? `<input type="number" name="steps" min="0" max="100000" class="app-input col-span-4 px-3 py-2 rounded-full text-xs" placeholder="Steps (opt)">` : ""}
+                            <button type="submit" class="btn-secondary ${stage.isLittle ? "col-span-4" : "col-span-3"} rounded-full text-xs font-bold">Log</button>
                         </form>
                     ` : ""}
                 </section>
@@ -1501,17 +1751,23 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         <div class="flex items-center gap-2.5">
                             ${renderKawaiiIcon("goals", { size: "md" })}
                             <div>
-                                <h2 class="font-display font-bold text-lg">Weekly Intensity &amp; Activity Log</h2>
-                                <p class="text-xs muted-text">Vigorous sessions (4–5 intensity) count 2× toward your weekly 150-min spark goal.</p>
+                                <h2 class="font-display font-bold text-lg">${stage.isLittle ? "Playtime &amp; Movement Log" : stage.tier === "senior" ? "Mobility &amp; Balance Log" : "Weekly Intensity &amp; Activity Log"}</h2>
+                                <p class="text-xs muted-text">${escapeHtml(stage.activityGoalLabel)}</p>
                             </div>
                         </div>
                         <div class="flex items-center gap-1.5">
                             <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
                                 ✨ ${activityStats.activeDaysCount}/7 Active Days
                             </span>
-                            <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full app-pill">
-                                🔥 ${activityStats.weeklyBurn} kcal
-                            </span>
+                            ${stage.showCalorieBurn ? `
+                                <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full app-pill">
+                                    🔥 ${activityStats.weeklyBurn} kcal
+                                </span>
+                            ` : stage.tier === "senior" ? `
+                                <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full app-pill">
+                                    🌿 ${activityStats.balanceDays}/3 Balance Days
+                                </span>
+                            ` : ""}
                         </div>
                     </div>
 
@@ -1530,17 +1786,17 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                     <circle cx="56" cy="56" r="${ringR}" fill="none" stroke="url(#weeklyIntensityGrad)" stroke-width="10" stroke-linecap="round" class="progress-ring-circle health-ring-glow" style="color:#10b981;" stroke-dasharray="${ringCirc}" stroke-dashoffset="${ringOffset}"></circle>
                                 </svg>
                                 <div class="absolute inset-0 flex flex-col items-center justify-center">
-                                    <span class="font-display text-2xl font-extrabold leading-none">${activityStats.weeklyIntensityMins}m</span>
-                                    <span class="text-[10px] font-bold muted-text mt-1">of 150m (${weeklyPct}%)</span>
+                                    <span class="font-display text-2xl font-extrabold leading-none">${ringVal}m</span>
+                                    <span class="text-[10px] font-bold muted-text mt-1">of ${ringGoal}m (${ringPct}%)</span>
                                 </div>
                             </div>
                             <div class="flex items-center justify-center gap-2 text-[10px] font-extrabold">
                                 ${[
-                                    { m: 50,  label: "50m" },
-                                    { m: 100, label: "100m" },
-                                    { m: 150, label: "150m 🏆" }
+                                    { m: Math.round(ringGoal * 0.33), label: `${Math.round(ringGoal * 0.33)}m` },
+                                    { m: Math.round(ringGoal * 0.67), label: `${Math.round(ringGoal * 0.67)}m` },
+                                    { m: ringGoal,                    label: `${ringGoal}m 🏆` }
                                 ].map((ms) => {
-                                    const hit = activityStats.weeklyIntensityMins >= ms.m;
+                                    const hit = ringVal >= ms.m;
                                     return `<span class="px-2 py-0.5 rounded-full ${hit ? "bg-amber-400/25 text-amber-600 dark:text-amber-300" : "subtle-card muted-text opacity-65"}">${hit ? "★ " : ""}${ms.label}</span>`;
                                 }).join("")}
                             </div>
@@ -1548,13 +1804,12 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
 
                         <div class="sm:col-span-7 subtle-card p-4 space-y-2.5">
                             <div class="flex items-center justify-between text-[11px] font-bold">
-                                <span class="muted-text">Daily Movement Minutes</span>
+                                <span class="muted-text">Daily ${stage.isLittle ? "Play" : "Movement"} Minutes</span>
                                 <span class="text-emerald-500 font-extrabold">${activityStats.weeklyMins} min total</span>
                             </div>
                             <div class="flex items-end justify-between gap-2 h-28 pt-2">
                                 ${DAYS_ORDER.map((dk, barIdx) => {
                                     const mins = activityStats.byDayMins[dk] || 0;
-                                    const burn = activityStats.byDayBurn[dk] || 0;
                                     const barH = mins > 0 ? Math.max(16, Math.min(100, Math.round((mins / maxDayMins) * 100))) : 8;
                                     const isCur = dk === dayKey;
                                     const barBg = isCur
@@ -1568,7 +1823,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                             type="button"
                                             data-health-day="${dk}"
                                             class="flex-1 flex flex-col items-center gap-1 h-full justify-end group cursor-pointer"
-                                            title="${DAY_LABELS[dk]}: ${mins} min (${burn} kcal)"
+                                            title="${DAY_LABELS[dk]}: ${mins} min"
                                         >
                                             <span class="text-[9.5px] font-extrabold ${isCur ? "text-emerald-500" : "muted-text"}">${mins > 0 ? `${mins}m` : ""}</span>
                                             <div
@@ -1584,17 +1839,17 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     </div>
 
                     <div class="space-y-2">
-                        <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Workouts This Week (${recentActivities.length})</p>
+                        <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">${stage.isLittle ? "Play Sessions" : "Sessions"} This Week (${recentActivities.length})</p>
                         ${recentActivities.length === 0 ? `
                             <div class="subtle-card p-5 text-center space-y-1.5">
                                 <div class="flex justify-center">${renderKawaiiIcon("sparkles", { size: "md" })}</div>
-                                <p class="text-xs font-bold">Ready for your first movement spark this week!</p>
-                                <p class="text-[11px] muted-text">Tap Start Timer or log a quick walk, stretch, or workout on the left.</p>
+                                <p class="text-xs font-bold">Ready for your first joyful session this week!</p>
+                                <p class="text-[11px] muted-text">Tap Start Timer or log quick minutes on the left.</p>
                             </div>
                         ` : `
                             <div class="space-y-1.5 max-h-48 overflow-y-auto custom-scroll pr-1">
                                 ${recentActivities.map((act) => {
-                                    const meta = MOVEMENT_ACTIVITIES[act.activityKey] || { icon: "🏃", label: act.label || "Activity" };
+                                    const meta = stageActivities[act.activityKey] || MOVEMENT_ACTIVITIES[act.activityKey] || { icon: "🏃", label: act.label || "Activity" };
                                     const lvl = Math.min(5, Math.max(1, Number(act.intensity) || 3));
                                     return `
                                         <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
@@ -1605,17 +1860,17 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                                 </p>
                                                 <div class="flex flex-wrap items-center gap-2 text-[11px] muted-text mt-0.5">
                                                     <span class="font-semibold">${act.durationMins} min</span>
-                                                    <span>• 🔥 ${act.caloriesBurned} kcal</span>
-                                                    <span>• ${"⚡".repeat(lvl)}</span>
+                                                    ${stage.showCalorieBurn && act.caloriesBurned ? `<span>• 🔥 ${act.caloriesBurned} kcal</span>` : ""}
+                                                    ${!stage.isLittle ? `<span>• ${"⚡".repeat(lvl)}</span>` : ""}
                                                     ${act.steps ? `<span>• 👟 ${Number(act.steps).toLocaleString()}</span>` : ""}
                                                 </div>
                                             </div>
                                             ${canEdit ? `
                                                 <div class="flex items-center gap-1 flex-shrink-0">
-                                                    <button type="button" data-edit-act-idx="${act._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit workout">
+                                                    <button type="button" data-edit-act-idx="${act._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit session">
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                                     </button>
-                                                    <button type="button" data-del-act-idx="${act._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete workout">
+                                                    <button type="button" data-del-act-idx="${act._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete session">
                                                         ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
                                                     </button>
                                                 </div>
@@ -1636,17 +1891,17 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         <div class="flex items-center gap-2">
                             ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
                             <div>
-                                <h2 class="font-display font-bold text-lg">Weight Tracking &amp; Trend</h2>
+                                <h2 class="font-display font-bold text-lg">${stage.isUnder18 ? "Growth Weight Log" : "Weight Tracking &amp; Trend"}</h2>
                                 <p class="text-xs muted-text">
                                     ${weightSummary.latest
-                                        ? `Current: <strong>${escapeHtml(weightSummary.latest.value)} ${escapeHtml(weightSummary.latest.unit || "lbs")}</strong>${weightSummary.targetWeight?.value ? ` • Target: <strong>${escapeHtml(weightSummary.targetWeight.value)} ${escapeHtml(weightSummary.targetWeight.unit || "lbs")}</strong>` : ""}`
+                                        ? `Current: <strong>${escapeHtml(weightSummary.latest.value)} ${escapeHtml(weightSummary.latest.unit || "lbs")}</strong>${!stage.isUnder18 && weightSummary.targetWeight?.value ? ` • Target: <strong>${escapeHtml(weightSummary.targetWeight.value)} ${escapeHtml(weightSummary.targetWeight.unit || "lbs")}</strong>` : ""}`
                                         : "Track growth or wellness weight trends over time."
                                     }
                                 </p>
                             </div>
                         </div>
                         <div class="flex gap-1.5">
-                            ${canEdit && profile ? `<button type="button" id="set-target-weight-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Goal Weight</button>` : ""}
+                            ${canEdit && profile && !stage.isUnder18 ? `<button type="button" id="set-target-weight-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Goal Weight</button>` : ""}
                             ${canEdit && profile ? `<button type="button" id="add-weight-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Log Weight</button>` : ""}
                         </div>
                     </div>
@@ -1723,10 +1978,10 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                             ${renderKawaiiIcon("sparkles", { size: "md" })}
                             <div>
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <h2 class="font-display font-bold text-lg">Wellness Goals</h2>
+                                    <h2 class="font-display font-bold text-lg">${stage.isLittle ? "Playful Star Goals" : "Wellness Goals"}</h2>
                                     ${wellnessGoals.length > 0 ? `<span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">🏆 ${goalsDoneCount}/${wellnessGoals.length} Achieved</span>` : ""}
                                 </div>
-                                <p class="text-xs muted-text">Celebrate small daily wins with interactive progress rings and one-tap milestones.</p>
+                                <p class="text-xs muted-text">Celebrate small daily wins with age-tailored progress rings and one-tap milestones.</p>
                             </div>
                         </div>
                         ${canEdit && profile ? `<button type="button" id="add-wellness-goal-btn" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ New Goal</button>` : ""}
@@ -1736,12 +1991,12 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         <div class="subtle-card p-5 space-y-3.5">
                             <div class="text-center space-y-1">
                                 <div class="flex justify-center">${renderKawaiiIcon("goals", { size: "lg" })}</div>
-                                <p class="font-display font-bold text-sm">Pick a Cute Starter Goal or Create Your Own</p>
+                                <p class="font-display font-bold text-sm">Pick a Cute ${escapeHtml(stage.label)} Starter Goal</p>
                                 <p class="text-xs muted-text">Tap any inspiration chip below to add it instantly:</p>
                             </div>
                             ${canEdit && profile ? `
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    ${WELLNESS_GOAL_TEMPLATES.map((tpl, tIdx) => {
+                                    ${goalTemplates.map((tpl, tIdx) => {
                                         const cat = WELLNESS_GOAL_CATEGORIES[tpl.category] || WELLNESS_GOAL_CATEGORIES.mind;
                                         return `
                                             <button type="button" data-quick-goal-preset="${tIdx}" class="subtle-card p-3 text-left flex items-center gap-2.5 hover:bg-white/25 transition-all cursor-pointer">
@@ -1988,10 +2243,10 @@ function mountWeightTrendChart(container, weightSummary) {
     });
 }
 
-async function logActivitySession(profile, logData, dayKey, { activityKey, durationMins, intensity = 3, steps = 0, notes = "" }) {
+async function logActivitySession(profile, logData, dayKey, stageActivities, { activityKey, durationMins, intensity = 3, steps = 0, notes = "" }) {
     const mins = Math.max(1, Number(durationMins) || 0);
-    const act = MOVEMENT_ACTIVITIES[activityKey] || MOVEMENT_ACTIVITIES.walking;
-    const caloriesBurned = Math.round(act.calPerMin * (INTENSITY_MULTIPLIERS[intensity] || 1) * mins);
+    const act = stageActivities[activityKey] || MOVEMENT_ACTIVITIES[activityKey] || MOVEMENT_ACTIVITIES.walking;
+    const caloriesBurned = Math.round((act.calPerMin || 0) * (INTENSITY_MULTIPLIERS[intensity] || 1) * mins);
 
     const nextLogs = [
         ...(logData.activityLogs || []),
@@ -2030,6 +2285,56 @@ async function saveWellnessGoalList(profile, nextGoals) {
     await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
         wellnessGoals: nextGoals,
         updatedAt: serverTimestamp()
+    });
+}
+
+function openQuickNapModal(profile, dayKey, logData) {
+    const existingNaps = (logData.naps || {})[dayKey] || [];
+    const defaultLabel = existingNaps.length === 0 ? "Morning Nap" : existingNaps.length === 1 ? "Afternoon Nap" : `Nap ${existingNaps.length + 1}`;
+
+    openModal(`Log Nap / Rest (${DAY_LABELS[dayKey]})`, `
+        <form id="quick-nap-form" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Nap Label</label>
+                <input name="label" value="${escapeHtml(defaultLabel)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Afternoon Nap">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Duration (Minutes)</label>
+                <input type="number" name="mins" id="nap-mins-input" min="5" max="360" value="60" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold">
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                    ${[30, 45, 60, 90, 120].map((m) => `
+                        <button type="button" data-nap-preset="${m}" class="duration-chip-btn">${m >= 60 ? `${m / 60}h` : `${m}m`}</button>
+                    `).join("")}
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="nap-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Nap 🌙</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-sm",
+        onMount: (bodyEl) => {
+            const inp = bodyEl.querySelector("#nap-mins-input");
+            bodyEl.querySelectorAll("[data-nap-preset]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    if (inp) inp.value = btn.dataset.napPreset;
+                });
+            });
+            bodyEl.querySelector("#nap-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#quick-nap-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const mins = Math.max(5, Number(fd.get("mins")) || 45);
+                const label = String(fd.get("label") || defaultLabel).trim();
+                const nextDayNaps = [...existingNaps, { id: `nap_${Date.now()}`, label, mins }];
+                await saveHealthLogPatch(profile, {
+                    naps: { ...(logData.naps || {}), [dayKey]: nextDayNaps }
+                });
+                closeModal();
+                showToast(`Logged ${label} (${mins}m)!`, "success");
+            });
+        }
     });
 }
 
@@ -2140,16 +2445,18 @@ function openWellnessGoalModal(profile, existingGoal = null) {
     });
 }
 
-function openEditActivityModal(profile, logData, editIdx) {
+function openEditActivityModal(profile, logData, editIdx, stageActivities) {
     const logs = [...(logData.activityLogs || [])];
     const cur = logs[editIdx];
     if (!cur) return;
+
+    const mergedActs = { ...MOVEMENT_ACTIVITIES, ...stageActivities };
 
     openModal("Edit Activity Session", `
         <form id="edit-act-form" class="space-y-3">
             <div class="grid grid-cols-2 gap-3">
                 <select name="activityKey" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${Object.entries(MOVEMENT_ACTIVITIES).map(([k, a]) => `<option value="${k}" ${cur.activityKey === k ? "selected" : ""}>${a.icon} ${escapeHtml(a.label)}</option>`).join("")}
+                    ${Object.entries(mergedActs).map(([k, a]) => `<option value="${k}" ${cur.activityKey === k ? "selected" : ""}>${a.icon} ${escapeHtml(a.label)}</option>`).join("")}
                 </select>
                 <select name="dayKey" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
                     ${DAYS_ORDER.map((dk) => `<option value="${dk}" ${cur.dayKey === dk ? "selected" : ""}>${DAY_LABELS[dk]}</option>`).join("")}
@@ -2184,7 +2491,7 @@ function openEditActivityModal(profile, logData, editIdx) {
                 const dayKey = fd.get("dayKey") || cur.dayKey;
                 const durationMins = Math.max(1, Number(fd.get("durationMins")) || 1);
                 const intensity = Math.min(5, Math.max(1, Number(fd.get("intensity")) || 3));
-                const act = MOVEMENT_ACTIVITIES[activityKey] || MOVEMENT_ACTIVITIES.walking;
+                const act = mergedActs[activityKey] || MOVEMENT_ACTIVITIES.walking;
 
                 logs[editIdx] = {
                     ...cur,
@@ -2193,7 +2500,7 @@ function openEditActivityModal(profile, logData, editIdx) {
                     label: act.label,
                     durationMins,
                     intensity,
-                    caloriesBurned: Math.round(act.calPerMin * (INTENSITY_MULTIPLIERS[intensity] || 1) * durationMins),
+                    caloriesBurned: Math.round((act.calPerMin || 0) * (INTENSITY_MULTIPLIERS[intensity] || 1) * durationMins),
                     steps: Math.max(0, Number(fd.get("steps")) || 0)
                 };
 
@@ -2205,7 +2512,7 @@ function openEditActivityModal(profile, logData, editIdx) {
 
                 await saveHealthLogPatch(profile, { activityLogs: logs, calmSummary: nextCalm });
                 closeModal();
-                showToast("Workout updated!", "success");
+                showToast("Session updated!", "success");
             });
         }
     });
@@ -2304,27 +2611,42 @@ function openTargetWeightModal(profile) {
     });
 }
 
-function openQuickPlannedMealModal(weekId, dayKey, slotKey) {
+function openQuickPlannedMealModal(profile, stage, weekId, dayKey, slotKey) {
     const plan = state.mealPlans[weekId] || {};
     const customNutrients = plan.customNutrients || {};
     const slotMeta = MEAL_SLOTS_INFO.find((s) => s.key === slotKey) || MEAL_SLOTS_INFO[0];
-    const currentVal = plan[slotKey]?.[dayKey] || "";
+    const isPersonalScope = Boolean(profile && profile.id);
+    const resolved = resolveMealPlanSlot(plan, slotKey, dayKey, profile);
+    const currentVal = resolved.mealName;
     const curInfo = currentVal
-        ? resolveMealNutrition(currentVal, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat })
+        ? resolveMealNutrition(currentVal, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat, extraCatalog: ALL_LITTLE_CATALOG })
         : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
 
-    const slotIdeas = MEAL_CATALOG.filter((m) => m.category === slotMeta.catalogCat);
+    const stageCatalog = getMealCatalogForStage(stage.tier, MEAL_CATALOG);
+    const slotIdeas = stageCatalog.filter((m) => m.category === slotMeta.catalogCat);
 
-    openModal(`${slotMeta.label} (${DAY_LABELS[dayKey]}) — Synced with Meal Planner`, `
+    openModal(`${profile ? `${profile.name}'s ` : ""}${slotMeta.label} (${DAY_LABELS[dayKey]})`, `
         <form id="health-quick-meal-form" class="space-y-3.5">
+            ${isPersonalScope && resolved.isOverride && resolved.mode === "family" && resolved.sharedMeal ? `
+                <div class="subtle-card p-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span class="font-bold">✨ Personal Plate Swap</span>
+                    <button type="button" id="hqm-rejoin" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">↩ Rejoin Family</button>
+                </div>
+            ` : isPersonalScope && resolved.mode === "family" && resolved.sharedMeal ? `
+                <p class="text-[11px] muted-text">Editing here creates a <strong>Personal Plate</strong> just for ${escapeHtml(profile.name)} without changing the Family Table.</p>
+            ` : ""}
+
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">Meal Name</label>
                 <input name="mealName" id="hqm-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Type any meal or tap a suggestion below...">
+                <div id="hqm-safety">${renderFoodSafetyBadgesHtml(currentVal, profile)}</div>
             </div>
-            <div class="subtle-card p-3 flex items-center justify-between text-xs">
-                <span class="muted-text font-semibold">Auto-Calculated Energy:</span>
-                <span id="hqm-kcal" class="font-display font-extrabold">${curInfo.calories || 0} kcal</span>
-            </div>
+            ${!stage.isUnder18 ? `
+                <div class="subtle-card p-3 flex items-center justify-between text-xs">
+                    <span class="muted-text font-semibold">Auto-Calculated Energy:</span>
+                    <span id="hqm-kcal" class="font-display font-extrabold">${curInfo.calories || 0} kcal</span>
+                </div>
+            ` : ""}
             <div class="max-h-48 overflow-y-auto custom-scroll space-y-1.5 pr-1">
                 ${slotIdeas.map((m) => `
                     <button type="button" data-hqm-pick="${escapeHtml(m.name)}" class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold hover:bg-white/25">
@@ -2332,27 +2654,29 @@ function openQuickPlannedMealModal(weekId, dayKey, slotKey) {
                             ${renderProductIcon(m.name, { size: "xs" })}
                             <span class="truncate">${escapeHtml(m.name)}</span>
                         </span>
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${m.calories} kcal</span>
+                        ${!stage.isUnder18 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${m.calories} kcal</span>` : ""}
                     </button>
                 `).join("")}
             </div>
             <div class="flex gap-2 pt-1">
                 ${currentVal ? `<button type="button" id="hqm-clear" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Clear</button>` : ""}
                 <button type="button" id="hqm-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Meal</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Plate</button>
             </div>
         </form>
     `, {
         onMount: (bodyEl) => {
             const inp = bodyEl.querySelector("#hqm-input");
             const kcalEl = bodyEl.querySelector("#hqm-kcal");
+            const safetyEl = bodyEl.querySelector("#hqm-safety");
 
             const syncCal = () => {
                 const v = (inp?.value || "").trim();
                 const info = v
-                    ? resolveMealNutrition(v, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat })
+                    ? resolveMealNutrition(v, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat, extraCatalog: ALL_LITTLE_CATALOG })
                     : { calories: 0 };
                 if (kcalEl) kcalEl.textContent = `${info.calories || 0} kcal`;
+                if (safetyEl) safetyEl.innerHTML = renderFoodSafetyBadgesHtml(v, profile);
             };
 
             inp?.addEventListener("input", syncCal);
@@ -2363,33 +2687,64 @@ function openQuickPlannedMealModal(weekId, dayKey, slotKey) {
                 });
             });
 
-            bodyEl.querySelector("#hqm-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#hqm-clear")?.addEventListener("click", async () => {
-                if (!state.householdId) return;
-                const nextSlotMap = { ...(plan[slotKey] || {}), [dayKey]: "" };
+            bodyEl.querySelector("#hqm-rejoin")?.addEventListener("click", async () => {
+                if (!state.householdId || !isPersonalScope) return;
+                const patch = buildMemberMealPatch(plan, profile.id, slotKey, dayKey, "");
                 await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
                     weekId,
-                    [slotKey]: nextSlotMap,
+                    ...patch,
                     updatedBy: state.userId,
                     updatedAt: serverTimestamp()
                 }, { merge: true });
                 closeModal();
-                showToast("Meal cleared from plan", "info");
+                showToast(`${profile.name} rejoined the Family Table!`, "success");
+            });
+
+            bodyEl.querySelector("#hqm-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#hqm-clear")?.addEventListener("click", async () => {
+                if (!state.householdId) return;
+                if (isPersonalScope) {
+                    const clearVal = resolved.mode === "family" && resolved.sharedMeal ? "__SKIP__" : "";
+                    const patch = buildMemberMealPatch(plan, profile.id, slotKey, dayKey, clearVal);
+                    await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
+                        weekId,
+                        ...patch,
+                        updatedBy: state.userId,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                } else {
+                    const nextSlotMap = { ...(plan[slotKey] || {}), [dayKey]: "" };
+                    await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
+                        weekId,
+                        [slotKey]: nextSlotMap,
+                        updatedBy: state.userId,
+                        updatedAt: serverTimestamp()
+                    }, { merge: true });
+                }
+                closeModal();
+                showToast("Meal cleared from plate", "info");
             });
 
             bodyEl.querySelector("#health-quick-meal-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 if (!state.householdId) return;
                 const val = (inp?.value || "").trim();
-                const nextSlotMap = { ...(plan[slotKey] || {}), [dayKey]: val };
-                const payload = {
+                let payload = {
                     weekId,
-                    [slotKey]: nextSlotMap,
                     updatedBy: state.userId,
                     updatedAt: serverTimestamp()
                 };
+
+                if (isPersonalScope) {
+                    const sameAsShared = resolved.mode === "family" && val && val === resolved.sharedMeal;
+                    const patch = buildMemberMealPatch(plan, profile.id, slotKey, dayKey, sameAsShared ? "" : val);
+                    payload = { ...payload, ...patch };
+                } else {
+                    payload[slotKey] = { ...(plan[slotKey] || {}), [dayKey]: val };
+                }
+
                 if (val) {
-                    const info = resolveMealNutrition(val, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat });
+                    const info = resolveMealNutrition(val, { customNutrients, recipes: state.recipes, slot: slotMeta.catalogCat, extraCatalog: ALL_LITTLE_CATALOG });
                     payload.customNutrients = {
                         ...customNutrients,
                         [val]: { calories: info.calories, ...info.nutrients }
@@ -2397,7 +2752,7 @@ function openQuickPlannedMealModal(weekId, dayKey, slotKey) {
                 }
                 await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), payload, { merge: true });
                 closeModal();
-                showToast(val ? `Saved "${val}" to Meal Planner & Nutrition!` : "Meal cleared", "success");
+                showToast(val ? `Saved "${val}" & synced to Meal Planner!` : "Meal cleared", "success");
             });
         }
     });
@@ -2477,7 +2832,7 @@ function openEditDayLogModal(profile, logData, dayKey) {
                 </div>
             </div>
             <div>
-                <p class="text-xs font-bold muted-text mb-2">Water Intake (glasses)</p>
+                <p class="text-xs font-bold muted-text mb-2">Hydration Count</p>
                 <input type="number" id="ed-water-inp" min="0" max="24" value="${water}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm font-bold text-center">
             </div>
             <div class="flex gap-2.5 pt-1">
@@ -2513,11 +2868,11 @@ function openEditDayLogModal(profile, logData, dayKey) {
 
 function openNutritionHistoryModal(profile, weekId, logData) {
     const rowsHtml = DAYS_ORDER.map((dk) => {
-        const { totals, statusMap } = computeNutritionForDay(profile, weekId, dk, logData, nutritionCountMode);
+        const { totals, statusMap, eatenCount, plannedCount } = computeNutritionForDay(profile, weekId, dk, logData, nutritionCountMode);
         return `
             <div class="subtle-card p-3 space-y-1.5">
                 <div class="flex justify-between text-xs font-bold">
-                    <span>${DAY_LABELS[dk]}</span>
+                    <span>${DAY_LABELS[dk]} (${eatenCount}/${plannedCount} eaten)</span>
                     <span class="muted-text">${totals.calories} kcal</span>
                 </div>
                 <div class="grid grid-cols-3 gap-1.5 text-[11px]">
@@ -2540,7 +2895,7 @@ function openSupplementModal(profile, dayKey, logData, editIdx = null) {
 
     openModal(isEdit ? "Edit Supplement" : "Log Supplement", `
         <form id="supp-add-form" class="space-y-3">
-            <input name="name" required value="${escapeHtml(cur.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Multivitamin, Iron, Vitamin D, Calcium, Omega-3">
+            <input name="name" required value="${escapeHtml(cur.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Multivitamin, Iron, Vitamin D Drops, Calcium, Omega-3">
             <p class="text-xs muted-text">Select nutrient boost points (0 = None, 3 = High):</p>
             <div class="grid grid-cols-3 gap-2 text-xs">
                 ${NUTRIENT_KEYS.map((k) => `
@@ -2604,7 +2959,7 @@ function openFoodDiaryModal(profile, dayKey, logData, editOrigIdx = null) {
                 </select>
                 <input type="number" name="calories" id="diary-cal-inp" min="0" value="${escapeHtml(String(initEst.calories || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs font-bold" placeholder="Auto kcal">
             </div>
-            <input name="food" id="diary-food-inp" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="What did you eat? (e.g., Grilled chicken wrap & apple)">
+            <input name="food" id="diary-food-inp" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="What did you eat? (e.g., Mashed avocado, Grilled chicken wrap)">
 
             <div class="subtle-card p-3 space-y-2">
                 <div class="flex items-center justify-between text-[11px] font-bold">
@@ -2625,7 +2980,7 @@ function openFoodDiaryModal(profile, dayKey, logData, editOrigIdx = null) {
                 </details>
             </div>
 
-            <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes (e.g., felt energized, homemade)">
+            <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes (e.g., loved it!, felt energized, homemade)">
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="diary-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Entry"}</button>
@@ -2752,7 +3107,9 @@ function openWeightModal(profile, editOrigIdx = null) {
     });
 }
 
-function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData, targets, canEdit) {
+function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData, targets, stageActivities, trackerFlags, canEdit) {
+    const stage = trackerFlags.stage;
+
     container.querySelector("#health-private-toggle")?.addEventListener("change", (e) => {
         privateLogMode = e.target.checked;
         showToast(privateLogMode ? "New logs will save to your Private Vault" : "Logs shared with household care team", "info");
@@ -2820,6 +3177,10 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         if (canEdit) openEditDayLogModal(profile, logData, dayKey);
     });
 
+    container.querySelector("#edit-vitals-btn-daily")?.addEventListener("click", () => {
+        if (canEdit) openVitalsModal(profile, dayKey, logData);
+    });
+
     container.querySelector("#water-plus-btn")?.addEventListener("click", async () => {
         const cur = Number((logData.weeklyLog || {})[dayKey]?.waterIntake) || 0;
         const cap = Math.max(targets.waterGoal || 8, 16);
@@ -2841,6 +3202,86 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
 
     container.querySelector("#open-sleep-modal-card")?.addEventListener("click", () => {
         if (canEdit) openSleepScheduleModal(profile, logData);
+    });
+    container.querySelector("#open-sleep-modal-btn")?.addEventListener("click", () => {
+        if (canEdit) openSleepScheduleModal(profile, logData);
+    });
+
+    container.querySelector("#quick-add-nap-btn")?.addEventListener("click", () => {
+        if (canEdit) openQuickNapModal(profile, dayKey, logData);
+    });
+
+    container.querySelectorAll("[data-del-nap-idx]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const idx = Number(btn.dataset.delNapIdx);
+            const curNaps = [...((logData.naps || {})[dayKey] || [])];
+            curNaps.splice(idx, 1);
+            await saveHealthLogPatch(profile, {
+                naps: { ...(logData.naps || {}), [dayKey]: curNaps }
+            });
+            showToast("Nap removed.", "info");
+        });
+    });
+
+    container.querySelectorAll("[data-babycare-key]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            const key = btn.dataset.babycareKey;
+            const delta = Number(btn.dataset.babycareDelta) || 0;
+            const cur = { ...((logData.babyCare || {})[dayKey] || { feeds: 0, wet: 0, dirty: 0 }) };
+            const nextVal = Math.max(0, (Number(cur[key]) || 0) + delta);
+            cur[key] = nextVal;
+            const nowLabel = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+            if (delta > 0 && key === "feeds") cur.lastFeedAt = nowLabel;
+            if (delta > 0 && (key === "wet" || key === "dirty")) cur.lastDiaperAt = nowLabel;
+
+            await saveHealthLogPatch(profile, {
+                babyCare: { ...(logData.babyCare || {}), [dayKey]: cur }
+            });
+            if (delta > 0) {
+                const rect = e.currentTarget.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 12, rect.top + 12);
+            }
+        });
+    });
+
+    container.querySelectorAll("[data-allergen-toggle]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            if (!profile || !state.householdId) return;
+            const id = btn.dataset.allergenToggle;
+            const curMap = { ...(profile.allergenWatch || {}) };
+            const curState = curMap[id] || "none";
+            const nextState = curState === "none" ? "safe" : curState === "safe" ? "watch" : "none";
+            curMap[id] = nextState;
+
+            await updateDoc(householdDocRef(state.householdId, "profiles", profile.id), {
+                allergenWatch: curMap,
+                updatedAt: serverTimestamp()
+            });
+            if (nextState === "safe") {
+                const rect = e.currentTarget.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            }
+        });
+    });
+
+    container.querySelectorAll("[data-pillbox-slot]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            const slotId = btn.dataset.pillboxSlot;
+            const prevPb = logData.pillbox || {};
+            const dayPb = { ...(prevPb[dayKey] || {}) };
+            const nextVal = !Boolean(dayPb[slotId]);
+            dayPb[slotId] = nextVal;
+
+            await saveHealthLogPatch(profile, {
+                pillbox: { ...prevPb, [dayKey]: dayPb }
+            });
+            if (nextVal) {
+                const rect = e.currentTarget.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                showToast(`Marked ${slotId} pillbox taken!`, "success");
+            }
+        });
     });
 
     container.querySelectorAll("[data-nutr-mode]").forEach((btn) => {
@@ -2867,7 +3308,7 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
 
     container.querySelectorAll("[data-quick-edit-slot]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            openQuickPlannedMealModal(weekId, dayKey, btn.dataset.quickEditSlot);
+            openQuickPlannedMealModal(profile, stage, weekId, dayKey, btn.dataset.quickEditSlot);
         });
     });
 
@@ -2950,10 +3391,14 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
     const updateMoveDisplays = () => {
         const tEl = container.querySelector("#move-timer-display");
         const cEl = container.querySelector("#move-cal-display");
-        const act = MOVEMENT_ACTIVITIES[selectedMoveActivity] || MOVEMENT_ACTIVITIES.walking;
-        const cals = Math.round(act.calPerMin * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
+        const act = stageActivities[selectedMoveActivity] || Object.values(stageActivities)[0] || MOVEMENT_ACTIVITIES.walking;
+        const cals = Math.round((act.calPerMin || 0) * (INTENSITY_MULTIPLIERS[selectedMoveIntensity] || 1) * (moveElapsedSec / 60));
         if (tEl) tEl.textContent = fmtHHMMSS(moveElapsedSec);
-        if (cEl) cEl.textContent = `~${cals} kcal estimated burn`;
+        if (cEl) {
+            cEl.textContent = stage.showCalorieBurn
+                ? `~${cals} kcal estimated burn`
+                : `${act.icon} ${act.label} • ${stage.activityGoalLabel}`;
+        }
     };
 
     container.querySelector("#move-activity-select")?.addEventListener("change", (e) => {
@@ -2992,14 +3437,17 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         moveRunning = false;
         const mins = Math.max(1, Math.round(moveElapsedSec / 60));
         moveElapsedSec = 0;
-        const res = await logActivitySession(profile, logData, dayKey, {
+        const res = await logActivitySession(profile, logData, dayKey, stageActivities, {
             activityKey: selectedMoveActivity,
             durationMins: mins,
             intensity: selectedMoveIntensity
         });
         const rect = e.target.getBoundingClientRect();
         createSparkleAnimation(rect.left + 15, rect.top + 10);
-        showToast(`Logged ${res.mins}m ${res.label} (−${res.caloriesBurned} kcal)!`, "success");
+        showToast(
+            stage.showCalorieBurn ? `Logged ${res.mins}m ${res.label} (−${res.caloriesBurned} kcal)!` : `Logged ${res.mins}m ${res.label}! ✨`,
+            "success"
+        );
     });
 
     container.querySelector("#move-manual-form")?.addEventListener("submit", async (e) => {
@@ -3008,18 +3456,21 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
         const mins = parseInt(fd.get("mins"), 10);
         const steps = parseInt(fd.get("steps"), 10) || 0;
         if (!mins || mins <= 0) return;
-        const res = await logActivitySession(profile, logData, dayKey, {
+        const res = await logActivitySession(profile, logData, dayKey, stageActivities, {
             activityKey: selectedMoveActivity,
             durationMins: mins,
             intensity: selectedMoveIntensity,
             steps
         });
         e.target.reset();
-        showToast(`Logged ${res.mins}m ${res.label} (−${res.caloriesBurned} kcal)!`, "success");
+        showToast(
+            stage.showCalorieBurn ? `Logged ${res.mins}m ${res.label} (−${res.caloriesBurned} kcal)!` : `Logged ${res.mins}m ${res.label}! ✨`,
+            "success"
+        );
     });
 
     container.querySelectorAll("[data-edit-act-idx]").forEach((btn) => {
-        btn.addEventListener("click", () => openEditActivityModal(profile, logData, Number(btn.dataset.editActIdx)));
+        btn.addEventListener("click", () => openEditActivityModal(profile, logData, Number(btn.dataset.editActIdx), stageActivities));
     });
 
     container.querySelectorAll("[data-del-act-idx]").forEach((btn) => {
@@ -3028,8 +3479,8 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
             const logs = [...(logData.activityLogs || [])];
             const target = logs[idx];
             const ok = await confirmDeleteModal({
-                title: "Delete workout?",
-                itemName: target ? `${target.label} (${target.durationMins} min)` : "Workout"
+                title: "Delete session?",
+                itemName: target ? `${target.label} (${target.durationMins} min)` : "Session"
             });
             if (!ok) return;
             logs.splice(idx, 1);
@@ -3039,7 +3490,7 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
                 nextCalm[dk] = { ...(nextCalm[dk] || {}), movementMinutes: tot };
             });
             await saveHealthLogPatch(profile, { activityLogs: logs, calmSummary: nextCalm });
-            showToast("Workout removed.", "info");
+            showToast("Session removed.", "info");
         });
     });
 
@@ -3086,13 +3537,14 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
     });
 
     const allGoals = getProfileWellnessGoals(profile);
+    const stageTemplates = getGoalTemplatesForStage(stage.tier);
 
     container.querySelector("#add-wellness-goal-btn")?.addEventListener("click", () => openWellnessGoalModal(profile, null));
 
     container.querySelectorAll("[data-quick-goal-preset]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             if (!profile || !state.householdId) return;
-            const tpl = WELLNESS_GOAL_TEMPLATES[Number(btn.dataset.quickGoalPreset)];
+            const tpl = stageTemplates[Number(btn.dataset.quickGoalPreset)];
             if (!tpl) return;
             const nextList = [
                 ...(profile.wellnessGoals || []),

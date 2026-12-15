@@ -1,7 +1,9 @@
 import {
     householdCol,
     householdDocRef,
+    privateDocRef,
     addDoc,
+    setDoc,
     updateDoc,
     deleteDoc,
     serverTimestamp
@@ -56,6 +58,11 @@ import {
     openAppointmentWrapUpModal
 } from "../appointments.js";
 
+import {
+    resolveLifeStage,
+    resolveMealPlanSlot
+} from "../life-stage.js";
+
 let myDayDateISO = getTodayISO();
 let myDayCategoryFilter = "all";
 let myDayPriorityFilter = "all";
@@ -82,11 +89,41 @@ const DURATION_PRESETS = [
     { label: "+2h",   mins: 120 }
 ];
 
+const MYDAY_MEAL_SLOTS = [
+    { key: "breakfast", label: "Breakfast", short: "Bfast" },
+    { key: "snackAM",   label: "AM Snack",  short: "AM" },
+    { key: "lunch",     label: "Lunch",     short: "Lunch" },
+    { key: "snackPM",   label: "PM Snack",  short: "PM" },
+    { key: "dinner",    label: "Dinner",    short: "Dinner" }
+];
+
 const PRIORITY_META = {
     high:   { label: "High",   icon: "🔥", badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30" },
     medium: { label: "Medium", icon: "✨", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
     low:    { label: "Low",    icon: "🌿", badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30" }
 };
+
+async function toggleMyDayMealEaten(profileId, weekId, dayKey, slotKey, nextVal) {
+    if (!profileId || !state.householdId || !state.userId) return;
+    const docId = `${profileId}_${weekId}`;
+    const existing = state.healthLogs[docId] || {};
+    const prevCheckins = existing.mealCheckins || {};
+    const dayMap = { ...(prevCheckins[dayKey] || {}), [slotKey]: Boolean(nextVal) };
+    const isPrivate = existing._storage === "private";
+    const targetRef = isPrivate
+        ? privateDocRef(state.userId, "healthLogs", docId)
+        : householdDocRef(state.householdId, "healthLogs", docId);
+
+    await setDoc(targetRef, {
+        profileId,
+        weekId,
+        ownerUid: existing.ownerUid || state.userId,
+        sharedWithHousehold: !isPrivate,
+        isPrivate,
+        mealCheckins: { ...prevCheckins, [dayKey]: dayMap },
+        updatedAt: serverTimestamp()
+    }, { merge: true });
+}
 
 function getCategoryMeta(catId) {
     return TASK_CATEGORIES.find((c) => c.id === catId) || { id: catId || "Personal", icon: "✨", color: "#8b5cf6" };
@@ -440,14 +477,34 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
         .filter((t) => !t.time || !t.time.includes(":"))
         .sort((a, b) => Number(a.completed) - Number(b.completed));
 
-    const mealWeekId = getWeekId(new Date(myDayDateISO + "T00:00:00"));
-    const mealDayKey = getDayKey(new Date(myDayDateISO + "T00:00:00"));
+    const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
+        ? getProfileById(state.activeProfileId)
+        : null;
+    const focusedStage = focusedProfile ? resolveLifeStage(focusedProfile) : null;
+    const mealDateObj = new Date(myDayDateISO + "T00:00:00");
+    const mealWeekId = getWeekId(mealDateObj);
+    const mealDayKey = getDayKey(mealDateObj);
     const mealPlan = state.mealPlans[mealWeekId] || {};
-    const dayMeals = [
-        { label: "Breakfast", val: mealPlan.breakfast?.[mealDayKey] },
-        { label: "Lunch",     val: mealPlan.lunch?.[mealDayKey] },
-        { label: "Dinner",    val: mealPlan.dinner?.[mealDayKey] }
-    ].filter((m) => m.val);
+    const mealCheckins = focusedProfile
+        ? (state.healthLogs[`${focusedProfile.id}_${mealWeekId}`]?.mealCheckins?.[mealDayKey] || {})
+        : {};
+
+    const dayMeals = MYDAY_MEAL_SLOTS
+        .map((slot) => {
+            const res = resolveMealPlanSlot(mealPlan, slot.key, mealDayKey, focusedProfile);
+            return {
+                ...slot,
+                val: res.mealName,
+                source: res.source,
+                eaten: Boolean(focusedProfile && res.mealName && mealCheckins[slot.key])
+            };
+        })
+        .filter((m) => m.val);
+
+    const eatenMealsCount = dayMeals.filter((m) => m.eaten).length;
+    const mealCardHeading = focusedProfile
+        ? (focusedStage?.isLittle ? `🧸 ${focusedProfile.name}'s Little Menu` : `${focusedProfile.name}'s Plate`)
+        : "🏡 Family Table Meals";
 
     const dateObj = new Date(myDayDateISO + "T00:00:00");
     const displayDate = dateObj.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
@@ -489,7 +546,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
             </section>
 
             <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-7 flex flex-col justify-center" style="--stagger-i: 1;">
+                <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-6 flex flex-col justify-center" style="--stagger-i: 1;">
                     <div class="flex items-center justify-between text-xs font-bold mb-1.5">
                         <span>Day Progress (${completedCount} of ${totalCount} completed)</span>
                         <span class="accent-gradient-text">${progressPct}%</span>
@@ -499,23 +556,49 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     </div>
                 </div>
 
-                <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-5 flex items-center justify-between gap-3" style="--stagger-i: 2;">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        ${renderKawaiiIcon("meals", { size: "md", animate: false })}
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Meals Planned</p>
-                            <p class="text-xs font-semibold truncate mt-0.5">
-                                ${dayMeals.length > 0
-                                    ? dayMeals.map((m) => `${m.label}: ${escapeHtml(m.val)}`).join(" • ")
-                                    : "No meals scheduled for this day"
-                                }
+                <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-6 space-y-2" style="--stagger-i: 2;">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            ${renderKawaiiIcon("meals", { size: "sm", animate: false })}
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text truncate">
+                                ${escapeHtml(mealCardHeading)}
+                                ${focusedProfile && dayMeals.length > 0 ? `<span class="ml-1.5 px-2 py-0.5 rounded-full app-pill normal-case text-[10px]">${eatenMealsCount}/${dayMeals.length} eaten</span>` : ""}
                             </p>
                         </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <button type="button" id="myday-jump-meals" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
+                                <span>Meals</span>
+                            </button>
+                            <button type="button" id="myday-jump-calendar" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1">
+                                ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
+                                <span>Calendar</span>
+                            </button>
+                        </div>
                     </div>
-                    <button type="button" id="myday-jump-calendar" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 flex-shrink-0">
-                        ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
-                        <span>Calendar</span>
-                    </button>
+
+                    ${dayMeals.length === 0 ? `
+                        <p class="text-xs muted-text">No meals scheduled for this day yet.</p>
+                    ` : `
+                        <div class="flex flex-wrap gap-1.5">
+                            ${dayMeals.map((m) => `
+                                <div class="subtle-card px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 text-[11px] max-w-full ${m.eaten ? "ring-1 ring-emerald-400/60" : ""}">
+                                    ${focusedProfile ? `
+                                        <button
+                                            type="button"
+                                            data-myday-meal-eaten="${m.key}"
+                                            class="meal-eaten-chip !w-4 !h-4 !text-[9px] ${m.eaten ? "checked" : ""}"
+                                            title="${m.eaten ? "Eaten (tap to undo)" : "Mark as Eaten"}"
+                                        >
+                                            ${m.eaten ? "✓" : "○"}
+                                        </button>
+                                    ` : ""}
+                                    <span class="font-extrabold muted-text flex-shrink-0">${escapeHtml(m.short)}:</span>
+                                    <span class="font-semibold truncate max-w-[150px] ${m.eaten ? "text-emerald-600 dark:text-emerald-300" : ""}">${escapeHtml(m.val)}</span>
+                                    ${focusedProfile && m.source === "personal" ? `<span class="text-[9.5px]" title="Personal Plate">✨</span>` : ""}
+                                </div>
+                            `).join("")}
+                        </div>
+                    `}
                 </div>
             </section>
 
@@ -688,7 +771,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
         </div>
     `;
 
-    bindMyDayEvents(container, navigate);
+    bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile });
 }
 
 function renderTimelineEventCard(task, isViewingToday = false) {
@@ -976,7 +1059,7 @@ function renderCalendarDetailCard(ev) {
     `;
 }
 
-function bindMyDayEvents(container, navigate) {
+function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile } = {}) {
     container.querySelector("#myday-prev-btn")?.addEventListener("click", () => {
         myDayDateISO = shiftISO(myDayDateISO, -1);
         renderMyDay(container, navigate, { animate: false });
@@ -998,6 +1081,22 @@ function bindMyDayEvents(container, navigate) {
     container.querySelector("#myday-add-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: myDayDateISO }));
     container.querySelector("#myday-add-appt-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: myDayDateISO, category: "Appointment" }));
     container.querySelector("#myday-jump-calendar")?.addEventListener("click", () => navigate("calendar"));
+    container.querySelector("#myday-jump-meals")?.addEventListener("click", () => navigate("meals"));
+
+    container.querySelectorAll("[data-myday-meal-eaten]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (!focusedProfile || !mealWeekId || !mealDayKey) return;
+            const slotKey = btn.dataset.mydayMealEaten;
+            const cur = Boolean(state.healthLogs[`${focusedProfile.id}_${mealWeekId}`]?.mealCheckins?.[mealDayKey]?.[slotKey]);
+            await toggleMyDayMealEaten(focusedProfile.id, mealWeekId, mealDayKey, slotKey, !cur);
+            if (!cur) {
+                const rect = btn.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                showToast(`Marked eaten for ${focusedProfile.name}!`, "success");
+            }
+        });
+    });
 
     container.querySelector("#myday-cat-filter")?.addEventListener("change", (e) => {
         myDayCategoryFilter = e.target.value;

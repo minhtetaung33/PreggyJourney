@@ -1,10 +1,3 @@
-// ============================================================================
-// NestKnot — Predefined Knowledge Catalog, 10 Daily Hero Themes & Rule Tables
-// Zero AI: 100% deterministic lookup tables, Smart Nutrition Estimator & presets
-// ============================================================================
-
-// --- 1. NAVIGATION, SPATIAL ENVIRONMENTS, GLASS CLARITY & ACCENT THEMES ---
-
 export const NAV_MODULES = [
     { id: "home",        label: "Home",             icon: "🏡", color: "indigo",  alwaysVisible: true },
     { id: "my-day",      label: "My Day",           icon: "🌤️", color: "coral" },
@@ -95,8 +88,6 @@ export const LUMA_QUIPS = [
     "Sparkle mode activated 🪄",
     "Take a deep breath 🌸"
 ];
-
-// --- 1B. 10 AUTO-DAILY GLASSMORPHISM HERO DESIGNS ---
 
 export const DAILY_HERO_THEMES = [
     {
@@ -293,8 +284,6 @@ export function getDailyHeroTheme(overrideIndex = null, baseDate = new Date()) {
     return { theme: DAILY_HERO_THEMES[index], index, isAuto: true };
 }
 
-// --- 2. PEOPLE, RELATIONSHIPS, ADORABLE AVATARS & LIFE STAGES ---
-
 export const RELATIONSHIPS = [
     { id: "me",            label: "Me (Account Owner)", icon: "🌟" },
     { id: "spouse",        label: "Spouse / Partner",   icon: "💕" },
@@ -332,15 +321,15 @@ export const LIFE_STAGES = {
         id: "newborn_baby",
         label: "Newborn / Baby",
         icon: "🍼",
-        recommendedModules: ["baby_feeding", "baby_diapers", "baby_sleep", "baby_milestones", "baby_vaccines", "health_appointments"],
-        trackers: ["Feeding & Milk Log", "Diaper Tracker", "Nap & Sleep Schedule", "Growth Milestones", "Vaccination Records", "Pediatric Visits"]
+        recommendedModules: ["baby_feeding", "baby_diapers", "baby_sleep", "baby_milestones", "baby_vaccines", "allergen_watch", "health_appointments"],
+        trackers: ["Feeding & Milk Log", "Diaper Tracker", "Nap & Sleep Schedule", "Growth Milestones", "First Foods & Allergen Watch", "Pediatric Visits"]
     },
     toddler: {
         id: "toddler",
         label: "Infant / Toddler",
         icon: "🧸",
-        recommendedModules: ["toddler_meals", "toddler_potty", "baby_sleep", "baby_milestones", "toddler_learning", "baby_vaccines"],
-        trackers: ["Meal & Snack Log", "Nap Routines", "Potty Training", "Development Milestones", "Play & Learning", "Daily Routines"]
+        recommendedModules: ["toddler_meals", "allergen_watch", "toddler_potty", "baby_sleep", "baby_milestones", "toddler_learning", "baby_vaccines"],
+        trackers: ["Little Menu & Snacks", "Allergen Watch", "Nap Routines", "Potty Training", "Development Milestones", "Play & Learning"]
     },
     preschool: {
         id: "preschool",
@@ -395,21 +384,21 @@ export const LIFE_STAGES = {
         id: "older_adult",
         label: "Older Adult",
         icon: "🌻",
-        recommendedModules: ["medications", "health_appointments", "elder_mobility", "care_routines", "health_records"],
-        trackers: ["Medication Schedule", "Medical Appointments", "Daily Care Routines", "Mobility & Activity", "Health Records"]
+        recommendedModules: ["medications", "pillbox_4time", "health_appointments", "elder_mobility", "care_routines", "health_records"],
+        trackers: ["4-Time Pillbox", "Medical Appointments", "Daily Care Routines", "Mobility & Balance", "Health Records"]
     },
     retired: {
         id: "retired",
         label: "Retired",
         icon: "🍵",
-        recommendedModules: ["health_wellness", "medications", "finance_budget", "travel_hobbies", "personal_goals"],
-        trackers: ["Wellness & Walking", "Medications", "Retirement Budget", "Travel & Hobbies", "Community & Volunteering"]
+        recommendedModules: ["health_wellness", "medications", "pillbox_4time", "elder_mobility", "finance_budget", "travel_hobbies", "personal_goals"],
+        trackers: ["Wellness & Mobility", "4-Time Pillbox", "Retirement Budget", "Travel & Hobbies", "Community & Volunteering"]
     },
     caregiver: {
         id: "caregiver",
         label: "Caregiver",
         icon: "🫶",
-        recommendedModules: ["care_coordination", "medications", "health_appointments", "calm_space", "reminders"],
+        recommendedModules: ["care_coordination", "medications", "pillbox_4time", "health_appointments", "calm_space", "reminders"],
         trackers: ["Caregiver Handoff Log", "Medication Tracking", "Appointments", "Respite & Stress Recovery"]
     },
     pet: {
@@ -422,48 +411,48 @@ export const LIFE_STAGES = {
 };
 
 export const TRACKABLE_MODULES = [
-    { id: "baby_feeding",        label: "Baby Feeding & Milk Log",     icon: "🍼", group: "Early Childhood" },
-    { id: "baby_diapers",        label: "Diaper Tracking",             icon: "🧷", group: "Early Childhood" },
-    { id: "baby_sleep",          label: "Nap & Sleep Routine",         icon: "🌙", group: "Early Childhood" },
-    { id: "baby_milestones",     label: "Growth & Milestones",         icon: "📏", group: "Early Childhood" },
-    { id: "baby_vaccines",       label: "Vaccination Records",         icon: "💉", group: "Early Childhood" },
-    { id: "toddler_meals",       label: "Toddler Meals & Snacks",      icon: "🍓", group: "Early Childhood" },
-    { id: "toddler_potty",       label: "Potty Training Log",          icon: "⭐", group: "Early Childhood" },
-    { id: "toddler_learning",    label: "Play & Learning Activities",  icon: "🧩", group: "Early Childhood" },
-    { id: "pregnancy_tracker",   label: "Pregnancy Week & Trimester",  icon: "🤰", group: "Health & Care" },
-    { id: "health_wellness",     label: "Daily Health & Hydration",    icon: "💖", group: "Health & Care" },
-    { id: "health_fitness",      label: "Exercise & Activity",         icon: "🏃", group: "Health & Care" },
-    { id: "medications",         label: "Medications & Supplements",   icon: "💊", group: "Health & Care" },
-    { id: "health_appointments", label: "Medical Appointments",        icon: "🩺", group: "Health & Care" },
-    { id: "health_records",      label: "Health Records & Notes",      icon: "📋", group: "Health & Care" },
-    { id: "calm_space",          label: "Breathing & Mindfulness",     icon: "🪷", group: "Health & Care" },
-    { id: "elder_mobility",      label: "Mobility & Daily Activity",   icon: "🚶", group: "Care & Senior" },
-    { id: "care_routines",       label: "Daily Care Routines",         icon: "🌤️", group: "Care & Senior" },
-    { id: "care_coordination",   label: "Caregiver Coordination",      icon: "🫶", group: "Care & Senior" },
-    { id: "school_homework",     label: "Homework & Assignments",      icon: "📚", group: "School & Work" },
-    { id: "school_exams",        label: "Exams & Study Planner",       icon: "📝", group: "School & Work" },
-    { id: "school_grades",       label: "Grades & GPA Tracker",        icon: "🎓", group: "School & Work" },
-    { id: "school_calendar",     label: "School Calendar",             icon: "📅", group: "School & Work" },
-    { id: "extracurriculars",    label: "Extracurricular Activities",  icon: "⚽", group: "School & Work" },
-    { id: "reading",             label: "Reading Progress",            icon: "📖", group: "School & Work" },
-    { id: "work_schedule",       label: "Work Schedule & Deadlines",   icon: "💼", group: "School & Work" },
-    { id: "finance_budget",      label: "Budget & Finance",            icon: "🐷", group: "Money & Home" },
-    { id: "allowance_budget",    label: "Allowance & Teen Spending",   icon: "🪙", group: "Money & Home" },
-    { id: "chores",              label: "Chores & Responsibilities",   icon: "🫧", group: "Money & Home" },
-    { id: "household_chores",    label: "Household Management",        icon: "🪴", group: "Money & Home" },
-    { id: "meal_planning",       label: "Meal & Grocery Planning",     icon: "🍓", group: "Money & Home" },
-    { id: "family_coordination", label: "Family Dashboard & Sync",     icon: "🧸", group: "Money & Home" },
-    { id: "personal_goals",      label: "Personal Goals",              icon: "🌟", group: "Growth" },
-    { id: "habits",              label: "Daily Habits",                icon: "🔥", group: "Growth" },
-    { id: "travel_hobbies",      label: "Travel & Hobbies",            icon: "✈️", group: "Growth" },
-    { id: "reminders",           label: "Important Dates & Renewals",  icon: "🔔", group: "Growth" },
-    { id: "pet_feeding",         label: "Pet Feeding Schedule",        icon: "🥣", group: "Pet Care" },
-    { id: "pet_vet",             label: "Vet Visits & Vaccinations",   icon: "🩺", group: "Pet Care" },
-    { id: "pet_meds",            label: "Pet Medications",             icon: "💊", group: "Pet Care" },
-    { id: "pet_grooming",        label: "Pet Grooming & Walks",        icon: "🐾", group: "Pet Care" }
+    { id: "baby_feeding",        label: "Baby Feeding & Milk Log",         icon: "🍼", group: "Early Childhood" },
+    { id: "baby_diapers",        label: "Diaper Tracking",                 icon: "🧷", group: "Early Childhood" },
+    { id: "baby_sleep",          label: "Nap & Sleep Routine",             icon: "🌙", group: "Early Childhood" },
+    { id: "baby_milestones",     label: "Growth & Milestones",             icon: "📏", group: "Early Childhood" },
+    { id: "baby_vaccines",       label: "Vaccination Records",             icon: "💉", group: "Early Childhood" },
+    { id: "toddler_meals",       label: "Toddler Little Menu & Snacks",    icon: "🍓", group: "Early Childhood" },
+    { id: "allergen_watch",      label: "First Foods & Top-9 Allergens",   icon: "🥜", group: "Early Childhood" },
+    { id: "toddler_potty",       label: "Potty Training Log",              icon: "⭐", group: "Early Childhood" },
+    { id: "toddler_learning",    label: "Play & Learning Activities",      icon: "🧩", group: "Early Childhood" },
+    { id: "pregnancy_tracker",   label: "Pregnancy Week & Trimester",      icon: "🤰", group: "Health & Care" },
+    { id: "health_wellness",     label: "Daily Health & Hydration",        icon: "💖", group: "Health & Care" },
+    { id: "health_fitness",      label: "Exercise & Activity",             icon: "🏃", group: "Health & Care" },
+    { id: "medications",         label: "Medications & Supplements",       icon: "💊", group: "Health & Care" },
+    { id: "health_appointments", label: "Medical Appointments",            icon: "🩺", group: "Health & Care" },
+    { id: "health_records",      label: "Health Records & Notes",          icon: "📋", group: "Health & Care" },
+    { id: "calm_space",          label: "Breathing & Mindfulness",         icon: "🪷", group: "Health & Care" },
+    { id: "pillbox_4time",       label: "4-Time Daily Pillbox (AM–Bed)",   icon: "💊", group: "Care & Senior" },
+    { id: "elder_mobility",      label: "Gentle Mobility & Balance",       icon: "🚶", group: "Care & Senior" },
+    { id: "care_routines",       label: "Daily Care Routines",             icon: "🌤️", group: "Care & Senior" },
+    { id: "care_coordination",   label: "Caregiver Coordination",          icon: "🫶", group: "Care & Senior" },
+    { id: "school_homework",     label: "Homework & Assignments",          icon: "📚", group: "School & Work" },
+    { id: "school_exams",        label: "Exams & Study Planner",           icon: "📝", group: "School & Work" },
+    { id: "school_grades",       label: "Grades & GPA Tracker",            icon: "🎓", group: "School & Work" },
+    { id: "school_calendar",     label: "School Calendar",                 icon: "📅", group: "School & Work" },
+    { id: "extracurriculars",    label: "Extracurricular Activities",      icon: "⚽", group: "School & Work" },
+    { id: "reading",             label: "Reading Progress",                icon: "📖", group: "School & Work" },
+    { id: "work_schedule",       label: "Work Schedule & Deadlines",       icon: "💼", group: "School & Work" },
+    { id: "finance_budget",      label: "Budget & Finance",                icon: "🐷", group: "Money & Home" },
+    { id: "allowance_budget",    label: "Allowance & Teen Spending",       icon: "🪙", group: "Money & Home" },
+    { id: "chores",              label: "Chores & Responsibilities",       icon: "🫧", group: "Money & Home" },
+    { id: "household_chores",    label: "Household Management",            icon: "🪴", group: "Money & Home" },
+    { id: "meal_planning",       label: "Meal & Grocery Planning",         icon: "🍓", group: "Money & Home" },
+    { id: "family_coordination", label: "Family Dashboard & Sync",         icon: "🧸", group: "Money & Home" },
+    { id: "personal_goals",      label: "Personal Goals",                  icon: "🌟", group: "Growth" },
+    { id: "habits",              label: "Daily Habits",                    icon: "🔥", group: "Growth" },
+    { id: "travel_hobbies",      label: "Travel & Hobbies",                icon: "✈️", group: "Growth" },
+    { id: "reminders",           label: "Important Dates & Renewals",      icon: "🔔", group: "Growth" },
+    { id: "pet_feeding",         label: "Pet Feeding Schedule",            icon: "🥣", group: "Pet Care" },
+    { id: "pet_vet",             label: "Vet Visits & Vaccinations",       icon: "🩺", group: "Pet Care" },
+    { id: "pet_meds",            label: "Pet Medications",                 icon: "💊", group: "Pet Care" },
+    { id: "pet_grooming",        label: "Pet Grooming & Walks",            icon: "🐾", group: "Pet Care" }
 ];
-
-// --- 3. ALLERGENS, DIETARY RESTRICTIONS & NUTRITION TARGETS ---
 
 export const COMMON_ALLERGENS = [
     "Peanuts", "Tree Nuts", "Dairy", "Eggs", "Gluten / Wheat",
@@ -477,7 +466,7 @@ export const DIETARY_RESTRICTIONS = [
 ];
 
 export const NUTRITION_TARGETS_BY_STAGE = {
-    newborn_baby: { waterGoal: 4,  calories: 650,  iron: 4,  calcium: 6,  folate: 4,  fiber: 2,  protein: 5,  carbs: 6 },
+    newborn_baby: { waterGoal: 6,  calories: 650,  iron: 4,  calcium: 6,  folate: 4,  fiber: 2,  protein: 5,  carbs: 6 },
     toddler:      { waterGoal: 5,  calories: 1100, iron: 6,  calcium: 8,  folate: 6,  fiber: 5,  protein: 6,  carbs: 8 },
     preschool:    { waterGoal: 5,  calories: 1300, iron: 6,  calcium: 8,  folate: 6,  fiber: 6,  protein: 7,  carbs: 8 },
     school_age:   { waterGoal: 6,  calories: 1650, iron: 7,  calcium: 9,  folate: 7,  fiber: 7,  protein: 8,  carbs: 9 },
@@ -491,8 +480,6 @@ export const NUTRITION_TARGETS_BY_STAGE = {
     caregiver:    { waterGoal: 8,  calories: 2000, iron: 8,  calcium: 9,  folate: 8,  fiber: 8,  protein: 10, carbs: 10 },
     default:      { waterGoal: 8,  calories: 2000, iron: 8,  calcium: 10, folate: 8,  fiber: 8,  protein: 10, carbs: 10 }
 };
-
-// --- 4. PREDEFINED MEAL CATALOG & STARTER RECIPES (NO AI) ---
 
 export const MEAL_CATALOG = [
     {
@@ -773,10 +760,7 @@ export const STARTER_RECIPES = [
     }
 ];
 
-// --- 4B. ZERO-AI SMART NUTRITION ESTIMATOR (100+ FOODS & INGREDIENTS) ---
-
 export const FOOD_NUTRITION_INDEX = [
-    // Multi-word combos first so they match before shorter root words
     { kw: "peanut butter",   cal: 190, iron: 1, calcium: 0, folate: 1, fiber: 1, protein: 2, carbs: 1 },
     { kw: "almond butter",   cal: 190, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 2, carbs: 1 },
     { kw: "sweet potato",    cal: 160, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 0, carbs: 2 },
@@ -802,8 +786,6 @@ export const FOOD_NUTRITION_INDEX = [
     { kw: "mac and cheese",  cal: 460, iron: 1, calcium: 3, folate: 1, fiber: 1, protein: 2, carbs: 3 },
     { kw: "grilled cheese",  cal: 380, iron: 1, calcium: 3, folate: 1, fiber: 1, protein: 2, carbs: 3 },
     { kw: "chicken nugget",  cal: 320, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 2, carbs: 2 },
-
-    // Proteins (Meat, Poultry, Seafood, Eggs, Plant)
     { kw: "salmon",          cal: 280, iron: 1, calcium: 1, folate: 1, fiber: 0, protein: 3, carbs: 0 },
     { kw: "tuna",            cal: 210, iron: 1, calcium: 0, folate: 0, fiber: 0, protein: 3, carbs: 0 },
     { kw: "shrimp",          cal: 170, iron: 1, calcium: 1, folate: 0, fiber: 0, protein: 3, carbs: 0 },
@@ -827,16 +809,12 @@ export const FOOD_NUTRITION_INDEX = [
     { kw: "chickpea",        cal: 180, iron: 2, calcium: 1, folate: 3, fiber: 3, protein: 2, carbs: 2 },
     { kw: "hummus",          cal: 140, iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 1, carbs: 1 },
     { kw: "bean",            cal: 160, iron: 2, calcium: 1, folate: 2, fiber: 3, protein: 2, carbs: 2 },
-
-    // Dairy & Calcium-Rich
     { kw: "milk",            cal: 120, iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 1, carbs: 1 },
     { kw: "yogurt",          cal: 140, iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 2, carbs: 1 },
     { kw: "cheese",          cal: 140, iron: 0, calcium: 3, folate: 0, fiber: 0, protein: 2, carbs: 0 },
     { kw: "feta",            cal: 110, iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 1, carbs: 0 },
     { kw: "parmesan",        cal: 90,  iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 1, carbs: 0 },
     { kw: "latte",           cal: 140, iron: 0, calcium: 2, folate: 0, fiber: 0, protein: 1, carbs: 1 },
-
-    // Grains, Carbs & Main Dishes
     { kw: "oatmeal",         cal: 210, iron: 1, calcium: 1, folate: 1, fiber: 3, protein: 1, carbs: 3 },
     { kw: "oat",             cal: 170, iron: 1, calcium: 1, folate: 1, fiber: 2, protein: 1, carbs: 2 },
     { kw: "quinoa",          cal: 220, iron: 2, calcium: 1, folate: 2, fiber: 2, protein: 2, carbs: 2 },
@@ -871,8 +849,6 @@ export const FOOD_NUTRITION_INDEX = [
     { kw: "potato",          cal: 160, iron: 1, calcium: 0, folate: 1, fiber: 2, protein: 0, carbs: 2 },
     { kw: "cracker",         cal: 130, iron: 0, calcium: 0, folate: 1, fiber: 1, protein: 0, carbs: 2 },
     { kw: "muffin",          cal: 260, iron: 1, calcium: 1, folate: 1, fiber: 1, protein: 1, carbs: 3 },
-
-    // Vegetables & Greens
     { kw: "spinach",         cal: 30,  iron: 3, calcium: 2, folate: 3, fiber: 2, protein: 1, carbs: 0 },
     { kw: "kale",            cal: 35,  iron: 2, calcium: 2, folate: 2, fiber: 2, protein: 1, carbs: 0 },
     { kw: "broccoli",        cal: 50,  iron: 1, calcium: 1, folate: 3, fiber: 2, protein: 1, carbs: 1 },
@@ -888,8 +864,6 @@ export const FOOD_NUTRITION_INDEX = [
     { kw: "pea",             cal: 80,  iron: 1, calcium: 0, folate: 2, fiber: 2, protein: 1, carbs: 1 },
     { kw: "veggie",          cal: 70,  iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 0, carbs: 1 },
     { kw: "vegetable",       cal: 70,  iron: 1, calcium: 1, folate: 2, fiber: 2, protein: 0, carbs: 1 },
-
-    // Fruits, Nuts, Seeds & Extras
     { kw: "banana",          cal: 105, iron: 0, calcium: 0, folate: 1, fiber: 2, protein: 0, carbs: 2 },
     { kw: "apple",           cal: 95,  iron: 0, calcium: 0, folate: 0, fiber: 2, protein: 0, carbs: 2 },
     { kw: "orange",          cal: 70,  iron: 0, calcium: 1, folate: 2, fiber: 2, protein: 0, carbs: 1 },
@@ -930,10 +904,6 @@ export function normalizeMealSlotKey(slot = "") {
     return "lunch";
 }
 
-/**
- * Deterministic Zero-AI nutrition estimator.
- * Parses any meal name or ingredient text and computes calories + 6 nutrient scores.
- */
 export function estimateMealNutrition(text = "", slotHint = "lunch") {
     const clean = String(text || "").trim();
     const slotKey = normalizeMealSlotKey(slotHint);
@@ -948,7 +918,6 @@ export function estimateMealNutrition(text = "", slotHint = "lunch") {
         };
     }
 
-    // 1. Exact match in curated MEAL_CATALOG
     const lower = clean.toLowerCase();
     const catalogHit = MEAL_CATALOG.find((m) => m.name.toLowerCase() === lower);
     if (catalogHit) {
@@ -960,7 +929,6 @@ export function estimateMealNutrition(text = "", slotHint = "lunch") {
         };
     }
 
-    // 2. Scan ingredients/foods (longest keywords first, masking matched ranges to prevent double-counting)
     let masked = lower;
     let totalCal = 0;
     const sums = { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 };
@@ -989,7 +957,6 @@ export function estimateMealNutrition(text = "", slotHint = "lunch") {
         };
     }
 
-    // Keep calories realistic for a single meal/snack while reflecting ingredient richness
     const minCal = slotKey === "snack" ? 90 : 180;
     const maxCal = slotKey === "snack" ? 420 : 880;
     const finalCalories = Math.round(Math.min(maxCal, Math.max(minCal, totalCal)) / 10) * 10;
@@ -1009,11 +976,7 @@ export function estimateMealNutrition(text = "", slotHint = "lunch") {
     };
 }
 
-/**
- * Unified nutrition lookup used identically by BOTH Meal Planner and Health Hub.
- * Priority: 1) Saved customNutrients -> 2) MEAL_CATALOG -> 3) Saved Recipes -> 4) Smart Auto-Estimator
- */
-export function resolveMealNutrition(mealName, { customNutrients = {}, recipes = [], slot = "lunch" } = {}) {
+export function resolveMealNutrition(mealName, { customNutrients = {}, recipes = [], slot = "lunch", extraCatalog = [] } = {}) {
     const clean = String(mealName || "").trim();
     if (!clean) {
         return {
@@ -1023,7 +986,6 @@ export function resolveMealNutrition(mealName, { customNutrients = {}, recipes =
         };
     }
 
-    // 1. Saved custom nutrition override on this meal plan
     const savedCustom = customNutrients?.[clean];
     if (savedCustom && typeof savedCustom === "object") {
         const nObj = savedCustom.nutrients || savedCustom;
@@ -1042,8 +1004,16 @@ export function resolveMealNutrition(mealName, { customNutrients = {}, recipes =
         };
     }
 
-    // 2. Built-in curated catalog
     const lower = clean.toLowerCase();
+    const extraHit = (extraCatalog || []).find((m) => String(m.name || "").toLowerCase() === lower);
+    if (extraHit) {
+        return {
+            calories: Number(extraHit.calories) || 0,
+            nutrients: { ...extraHit.nutrients },
+            source: "little-catalog"
+        };
+    }
+
     const catalogHit = MEAL_CATALOG.find((m) => m.name.toLowerCase() === lower);
     if (catalogHit) {
         return {
@@ -1053,7 +1023,6 @@ export function resolveMealNutrition(mealName, { customNutrients = {}, recipes =
         };
     }
 
-    // 3. Saved family recipe (combines title + ingredients for auto-estimate if nutrient scores weren't saved)
     const recipeHit = (recipes || []).find((r) => String(r.title || "").trim().toLowerCase() === lower);
     if (recipeHit) {
         const est = estimateMealNutrition(`${recipeHit.title} ${recipeHit.ingredients || ""}`, recipeHit.mealType || slot);
@@ -1064,7 +1033,6 @@ export function resolveMealNutrition(mealName, { customNutrients = {}, recipes =
         };
     }
 
-    // 4. Smart deterministic auto-estimator
     return estimateMealNutrition(clean, slot);
 }
 
@@ -1077,8 +1045,6 @@ export function getNutrientHighlightTags(nutrients = {}) {
     if ((Number(nutrients.fiber) || 0) >= 3)   tags.push({ label: "High Fiber",   cls: "bg-amber-500/15 text-amber-700 dark:text-amber-300" });
     return tags.slice(0, 3);
 }
-
-// --- 5. CALM SPACE (INCLUSIVE FOR ALL AGES + OPTIONAL PRENATAL BONDING) ---
 
 export const BREATHING_EXERCISES = {
     "4-7-8": {
@@ -1270,8 +1236,6 @@ export const CALM_AFFIRMATIONS = [
     "Progress over perfection—celebrate what you completed."
 ];
 
-// --- 6. OPTIONAL PREGNANCY GUIDE ---
-
 export const PREGNANCY_BABY_SIZES = {
     4:  { fruit: "poppy seed", emoji: "🌱" },       5:  { fruit: "peppercorn", emoji: "🌶️" },
     6:  { fruit: "sweet pea", emoji: "🟢" },        7:  { fruit: "blueberry", emoji: "🫐" },
@@ -1310,8 +1274,6 @@ export const PREGNANCY_WEEKLY_TIPS = {
     40: "Final countdown—rest, breathe deeply, and check your hospital bag checklist."
 };
 
-// --- 7. BABY & TODDLER MILESTONE TEMPLATES ---
-
 export const BABY_MILESTONES_TEMPLATE = [
     { age: "0-3 mo",  title: "First social smile" },
     { age: "0-3 mo",  title: "Lifts head during tummy time" },
@@ -1323,8 +1285,6 @@ export const BABY_MILESTONES_TEMPLATE = [
     { age: "18-24 mo",title: "Two-word phrases & kicks a ball" },
     { age: "2-3 yr",  title: "Potty training readiness & dresses with help" }
 ];
-
-// --- 8. DASHBOARD PRESETS & WIDGET DEFINITIONS ---
 
 export const DASHBOARD_WIDGETS = [
     { id: "schedule",   title: "Today's Schedule & Timeline",  icon: "🌤️", defaultSize: "standard" },
@@ -1416,8 +1376,6 @@ export const DASHBOARD_PRESETS = {
     }
 };
 
-// --- 9. SHARED CATEGORIES (PLANNER, REMINDERS, FINANCE, HOME, TIMELINE) ---
-
 export const TASK_CATEGORIES = [
     { id: "Personal",    icon: "✨", color: "#8b5cf6" },
     { id: "Family",      icon: "🧸", color: "#ec4899" },
@@ -1470,8 +1428,6 @@ export const TIMELINE_CATEGORIES = [
     { id: "memory",       label: "Personal Memory",     icon: "💛" }
 ];
 
-// --- 10. WEATHER CODE INTERPRETER (OPEN-METEO WMO CODES) ---
-
 export function getWeatherMeta(code, isDay = 1) {
     if (!isDay) {
         if (code >= 51 && code <= 82) return { label: "Rainy Night", icon: "🌧️", themeClass: "weather-rainy" };
@@ -1487,8 +1443,6 @@ export function getWeatherMeta(code, isDay = 1) {
     return { label: "Mild Weather", icon: "🌤️", themeClass: "weather-sunny" };
 }
 
-// --- 11. DETERMINISTIC HELPER FUNCTIONS ---
-
 export function getRecommendedModulesForStages(stageIds = []) {
     const set = new Set();
     stageIds.forEach((stageId) => {
@@ -1500,10 +1454,6 @@ export function getRecommendedModulesForStages(stageIds = []) {
     return Array.from(set);
 }
 
-/**
- * Checks if any of the given tracker IDs are enabled on a profile.
- * If a profile hasn't customized `enabledModules` yet (empty/missing), returns `fallbackWhenEmpty` (default: true).
- */
 export function hasEnabledTracker(profile, trackerIds = [], { fallbackWhenEmpty = true } = {}) {
     if (!profile) return fallbackWhenEmpty;
     const mods = Array.isArray(profile.enabledModules) ? profile.enabledModules : [];
@@ -1537,13 +1487,28 @@ export function calculateAgeInfo(dobStr) {
 export function getNutritionTargetsForProfile(profile) {
     if (!profile) return NUTRITION_TARGETS_BY_STAGE.default;
     const stages = profile.lifeStages || [];
-    if (stages.includes("pregnant")) return NUTRITION_TARGETS_BY_STAGE.pregnant;
+    const mods = profile.enabledModules || [];
+    if (stages.includes("pregnant") || mods.includes("pregnancy_tracker")) {
+        return NUTRITION_TARGETS_BY_STAGE.pregnant;
+    }
     const priorityOrder = [
         "newborn_baby", "toddler", "preschool", "school_age",
         "teenager", "older_adult", "retired", "new_parent", "young_adult", "adult", "caregiver"
     ];
     for (const s of priorityOrder) {
         if (stages.includes(s)) return NUTRITION_TARGETS_BY_STAGE[s];
+    }
+    if (profile.dob) {
+        const age = calculateAgeInfo(profile.dob);
+        if (age.months !== null) {
+            if (age.months < 12) return NUTRITION_TARGETS_BY_STAGE.newborn_baby;
+            if (age.months < 36) return NUTRITION_TARGETS_BY_STAGE.toddler;
+            if (age.years < 6)   return NUTRITION_TARGETS_BY_STAGE.preschool;
+            if (age.years < 13)  return NUTRITION_TARGETS_BY_STAGE.school_age;
+            if (age.years < 18)  return NUTRITION_TARGETS_BY_STAGE.teenager;
+            if (age.years >= 65) return NUTRITION_TARGETS_BY_STAGE.older_adult;
+            return NUTRITION_TARGETS_BY_STAGE.adult;
+        }
     }
     return NUTRITION_TARGETS_BY_STAGE.default;
 }

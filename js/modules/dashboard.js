@@ -1,13 +1,9 @@
-// ============================================================================
-// NestKnot — Spatial Home Dashboard (Auto-Daily 3D Heroes + Kawaii Icons)
-// Pure Auto-Daily 21:9 Heroes • Kawaii Calendar, Location Pin & 3D Weather
-// Site-Wide Kawaii SVG Dock, Vital Orbs & Bento Cards • Appointment Wrap-Up
-// ============================================================================
-
 import {
     householdCol,
     householdDocRef,
+    privateDocRef,
     addDoc,
+    setDoc,
     updateDoc,
     serverTimestamp
 } from "../firebase.js";
@@ -15,10 +11,10 @@ import {
 import {
     DASHBOARD_WIDGETS,
     DASHBOARD_PRESETS,
-    MEAL_CATALOG,
     getDailyHeroTheme,
     getWeatherMeta,
-    getNutritionTargetsForProfile
+    getNutritionTargetsForProfile,
+    resolveMealNutrition
 } from "../data-catalog.js";
 
 import {
@@ -66,10 +62,18 @@ import {
     openAppointmentWrapUpModal
 } from "../appointments.js";
 
+import {
+    LITTLE_MENU_CATALOG,
+    resolveLifeStage,
+    resolveMealPlanSlot
+} from "../life-stage.js";
+
 let isFetchingWeather = false;
 let lastWeatherFetchKey = "";
 let isForecastExpanded = false;
 let weatherSvgCounter = 0;
+
+const ALL_LITTLE_CATALOG = [...LITTLE_MENU_CATALOG.baby, ...LITTLE_MENU_CATALOG.toddler];
 
 const WIDGET_KW_ICON = {
     schedule:  "my-day",
@@ -84,15 +88,35 @@ const WIDGET_KW_ICON = {
 };
 
 const PRESET_KW_ICON = {
-    personal: "sparkles",
-    family:   "family",
-    student:  "school-work",
-    wellness: "health"
+    personal:  "sparkles",
+    family:    "family",
+    student:   "school-work",
+    work:      "school-work",
+    household: "household",
+    wellness:  "health"
 };
 
-// ============================================================================
-// MAIN RENDER ENTRYPOINT
-// ============================================================================
+async function toggleDashboardMealEaten(profileId, weekId, dayKey, slotKey, nextVal) {
+    if (!profileId || !state.householdId || !state.userId) return;
+    const docId = `${profileId}_${weekId}`;
+    const existing = state.healthLogs[docId] || {};
+    const prevCheckins = existing.mealCheckins || {};
+    const dayMap = { ...(prevCheckins[dayKey] || {}), [slotKey]: Boolean(nextVal) };
+    const isPrivate = existing._storage === "private";
+    const targetRef = isPrivate
+        ? privateDocRef(state.userId, "healthLogs", docId)
+        : householdDocRef(state.householdId, "healthLogs", docId);
+
+    await setDoc(targetRef, {
+        profileId,
+        weekId,
+        ownerUid: existing.ownerUid || state.userId,
+        sharedWithHousehold: !isPrivate,
+        isPrivate,
+        mealCheckins: { ...prevCheckins, [dayKey]: dayMap },
+        updatedAt: serverTimestamp()
+    }, { merge: true });
+}
 
 export function renderDashboard(container, navigate, { animate = true } = {}) {
     if (!container) return;
@@ -103,6 +127,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     const greetingPrefix = hr < 5 ? "Good night" : hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : hr < 21 ? "Good evening" : "Good night";
     const activeProfile = getProfileById(state.activeProfileId);
     const primaryProfile = getPrimaryProfile();
+    const primaryStage = resolveLifeStage(primaryProfile);
     const displayName = activeProfile
         ? activeProfile.name
         : (state.user?.isAnonymous ? "Friend" : (state.user?.displayName?.split(" ")[0] || "Friend"));
@@ -115,17 +140,14 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     });
     const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-    // Pure Automatic Daily Hero Design (rotates automatically every day)
     const { theme: heroTheme } = getDailyHeroTheme(null, now);
 
-    // Refresh local 7-day weather silently in background (updates weather blocks in-place)
     maybeFetchWeather(container, navigate);
 
     const activePreset = state.userPrefs.dashboardPreset || "personal";
     const widgetsConfig = getNormalizedWidgetsConfig();
     const visibleWidgets = widgetsConfig.filter((w) => w.visible);
 
-    // Compute Spatial Vitals Strip Metrics
     const todayTasksAll = filterByActiveProfile(state.tasks).filter((t) => t.date === todayISO);
     const todayTasksDone = todayTasksAll.filter((t) => t.completed).length;
     const tasksPct = todayTasksAll.length > 0 ? Math.round((todayTasksDone / todayTasksAll.length) * 100) : 0;
@@ -137,7 +159,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     const habitsDone = habits.filter((h) => (h.completedDates || []).includes(todayISO)).length;
     const habitsPct = habits.length > 0 ? Math.round((habitsDone / habits.length) * 100) : 0;
 
-    // Hydration metric from active/primary profile's weekly health log
     const weekId = getWeekId(now);
     const dayKey = getDayKey(now);
     const healthDoc = state.healthLogs[`${primaryProfile?.id || "default"}_${weekId}`] || {};
@@ -146,8 +167,12 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     const waterToday = Number((healthDoc.weeklyLog || {})[dayKey]?.waterIntake) || 0;
     const waterPct = Math.min(100, Math.round((waterToday / waterGoal) * 100));
     const moodToday = (healthDoc.weeklyLog || {})[dayKey]?.mood || "🙂";
+    const hydrationTitle = primaryStage.tier === "baby"
+        ? "Feeds / Oz"
+        : primaryStage.tier === "toddler"
+            ? "Sippy Cups"
+            : "Hydration";
 
-    // Month spending for 4th vital orb (falls back to School count for Child role)
     const canSeeFinance = canViewModule("finance");
     const monthPrefix = todayISO.slice(0, 7);
     let monthSpent = 0;
@@ -165,14 +190,12 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- 1. FLOATING 3D FULL-WIDTH AUTO-DAILY HERO + EXPANDABLE 7-DAY LIVE WEATHER -->
             <div class="hero-stage-perspective">
                 <section
                     id="dash-daily-hero"
                     data-hero-tone="${escapeHtml(heroTheme.tone)}"
                     class="daily-hero gaze-target hero-theme-${escapeHtml(heroTheme.id)} ${animate ? "hero-animate-in" : ""}"
                 >
-                    <!-- Full-Frame 21:9 Daily Illustration (Zero-Flash Load) -->
                     <img
                         id="hero-bg-img"
                         src="${escapeHtml(heroTheme.customArtPath)}"
@@ -183,20 +206,16 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         decoding="async"
                     >
 
-                    <!-- Fallback Illustrated SVG (stays hidden unless custom art files are missing) -->
                     <div class="hero-scene-art" aria-hidden="true">
                         ${renderHeroSceneSVG(heroTheme.id)}
                     </div>
 
-                    <!-- Live Ambient Theme Particles (non-blocking) -->
                     <div class="hero-particles" aria-hidden="true">
                         ${renderHeroParticles(heroTheme.particleType)}
                     </div>
 
-                    <!-- Arrival Specular Glass Sheen (non-blocking) -->
                     <div class="hero-sheen-sweep" aria-hidden="true"></div>
 
-                    <!-- Optional Alert & Overdue Pills (Pure Auto-Daily Hero) -->
                     ${(overdueCount > 0 || alertCount > 0) ? `
                         <div class="hero-top-controls">
                             ${overdueCount > 0 ? `
@@ -214,11 +233,9 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                         </div>
                     ` : ""}
 
-                    <!-- Click-Safe Hero Foreground -->
                     <div class="hero-foreground">
                         <div class="my-auto w-full flex flex-col lg:flex-row lg:items-center justify-between gap-6 pt-5 sm:pt-4 lg:pt-2">
 
-                            <!-- Center Column: Greeting, Tagline & 5 Kawaii Dock Tiles -->
                             <div class="flex-1 min-w-0 lg:pl-[31%] xl:pl-[33%] flex flex-col justify-center">
                                 <h1 class="hero-script-title">
                                     <span id="hero-greeting-text" data-user-name="${escapeHtml(displayName)}">${escapeHtml(greetingPrefix)}, ${escapeHtml(displayName)}</span>
@@ -245,7 +262,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                                 </div>
                             </div>
 
-                            <!-- Right Column: Frameless Floating Clock, Kawaii Calendar Date & Kawaii 3D Weather -->
                             <div class="weather-float-panel ${animate ? "hero-capsule-pop" : ""} flex-shrink-0 self-center">
                                 <div class="space-y-1.5">
                                     <div id="hero-live-clock" class="clock-playful-time whitespace-nowrap">
@@ -270,7 +286,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     </div>
                 </section>
 
-                <!-- Smooth Frameless Expandable 7-Day Live Weather Horizon -->
                 <div id="weather-forecast-drawer" class="weather-forecast-drawer ${isForecastExpanded ? "is-open" : ""}">
                     <div class="weather-forecast-inner">
                         <div id="dash-weather-forecast-body">
@@ -280,13 +295,12 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </div>
             </div>
 
-            <!-- 2. HIERARCHICAL SPATIAL BENTO VITALS STRIP (4 KAWAII METRIC ORBS) -->
             <section class="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
                 ${renderVitalOrbCard({
                     nav: "health",
-                    title: "Hydration",
+                    title: hydrationTitle,
                     value: `${waterToday}/${waterGoal}`,
-                    subtitle: `glasses • Mood ${moodToday}`,
+                    subtitle: `${primaryStage.hydrationUnit} • Mood ${moodToday}`,
                     pct: waterPct,
                     ringColor: "#38bdf8",
                     kwIcon: "hydration",
@@ -341,7 +355,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 }
             </section>
 
-            <!-- 3. FLOATING PRESET PILLS & WIDGET CUSTOMIZER -->
             <section class="flex flex-wrap items-center justify-between gap-3 ${boxAnimClass}" style="--stagger-i: 4;">
                 <div class="subtab-bar">
                     ${Object.entries(DASHBOARD_PRESETS).map(([presetKey, preset]) => `
@@ -362,7 +375,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </button>
             </section>
 
-            <!-- 4. CUSTOMIZABLE SPATIAL BENTO WIDGET GRID (INDIVIDUAL BOX ARRIVAL) -->
             ${visibleWidgets.length === 0 ? `
                 <div class="surface-card rounded-[30px] p-10 text-center ${boxAnimClass}" style="--stagger-i: 5;">
                     <div class="mb-2 flex justify-center">${renderKawaiiIcon("customize", { size: "xl" })}</div>
@@ -381,10 +393,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     bindHeroImageLoader(container);
     bindDashboardEvents(container, navigate, todayISO);
 }
-
-// ============================================================================
-// PLAYFUL ANIMATED KAWAII CALENDAR & HEART LOCATION PIN SVG ICONS
-// ============================================================================
 
 function renderKawaiiCalendarIcon(dayNumber = new Date().getDate()) {
     const uid = ++weatherSvgCounter;
@@ -442,10 +450,6 @@ function renderKawaiiLocationPinIcon(extraClass = "") {
     `;
 }
 
-// ============================================================================
-// ZERO-FLASH HERO IMAGE LOADER (.png → .jpg → .jpeg → Fallback SVG)
-// ============================================================================
-
 function bindHeroImageLoader(container) {
     const heroEl = container.querySelector("#dash-daily-hero");
     const img = container.querySelector("#hero-bg-img");
@@ -478,10 +482,6 @@ function bindHeroImageLoader(container) {
         else handleError();
     }
 }
-
-// ============================================================================
-// CUTE LIVE-ANIMATED KAWAII 3D WEATHER SVG CHARACTERS + 7-DAY LIVE FORECAST
-// ============================================================================
 
 function getWeatherSceneKind(code = 0, isDay = 1) {
     if (code >= 95) return "storm";
@@ -923,7 +923,6 @@ async function resolveCityNameFromCoords(lat, lon) {
             if (localName) return localName;
         }
     } catch (_) {
-        // Fall through
     }
 
     try {
@@ -940,7 +939,6 @@ async function resolveCityNameFromCoords(lat, lon) {
             if (localName) return localName;
         }
     } catch (_) {
-        // Ignore
     }
 
     return "Local Area";
@@ -1164,10 +1162,6 @@ function detectBrowserWeather(container, navigate) {
     );
 }
 
-// ============================================================================
-// BUILT-IN FALLBACK SCENIC SVGs & LIVE AMBIENT PARTICLES (10 THEMES)
-// ============================================================================
-
 function renderHeroSceneSVG(themeId) {
     switch (themeId) {
         case "pastel-family-cozy":
@@ -1308,10 +1302,6 @@ function renderHeroParticles(particleType) {
     }).join("");
 }
 
-// ============================================================================
-// SPATIAL BENTO VITAL ORB CARD (KAWAII SVG INSIDE RING)
-// ============================================================================
-
 function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, kwIcon, staggerIdx = 0, animClass = "" }) {
     const r = 21;
     const circ = 2 * Math.PI * r;
@@ -1339,10 +1329,6 @@ function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, kwIco
         </button>
     `;
 }
-
-// ============================================================================
-// SPATIAL BENTO WIDGET SHELL & INDIVIDUAL WIDGET RENDERERS
-// ============================================================================
 
 function getNormalizedWidgetsConfig() {
     const saved = Array.isArray(state.userPrefs.dashboardWidgets) ? state.userPrefs.dashboardWidgets : [];
@@ -1436,7 +1422,6 @@ function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") 
     `;
 }
 
-// 1. Today's Schedule & Timeline
 function renderScheduleWidget(todayISO) {
     const items = filterByActiveProfile(state.tasks)
         .filter((t) => t.date === todayISO)
@@ -1483,7 +1468,6 @@ function renderScheduleWidget(todayISO) {
     `;
 }
 
-// 2. Priority & Overdue Tasks
 function renderTasksWidget(todayISO) {
     const overdue = getOverdueTasks(state.activeProfileId);
     const upcoming = filterByActiveProfile(state.tasks)
@@ -1542,7 +1526,6 @@ function renderTasksWidget(todayISO) {
     `;
 }
 
-// 3. Reminders & Expirations
 function renderRemindersWidget() {
     const alerts = state.notifications.slice(0, 5);
     if (alerts.length === 0) {
@@ -1563,7 +1546,6 @@ function renderRemindersWidget() {
     `;
 }
 
-// 4. Daily Goals & Habit Progress Rings
 function renderGoalsHabitsWidget(todayISO) {
     const habits = filterByActiveProfile(state.habits);
     const doneHabits = habits.filter((h) => Array.isArray(h.completedDates) && h.completedDates.includes(todayISO)).length;
@@ -1620,7 +1602,6 @@ function renderGoalsHabitsWidget(todayISO) {
     `;
 }
 
-// 5. Budget & Spending Overview
 function renderBudgetWidget(todayISO) {
     if (!canViewModule("finance")) {
         return `<div class="subtle-card p-5 text-center text-xs muted-text">🔒 Household finance overview is restricted for your role.</div>`;
@@ -1674,51 +1655,98 @@ function renderBudgetWidget(todayISO) {
     `;
 }
 
-// 6. Today's Meals & Nutrition Overview (With Kawaii Product Icons)
 function renderMealsWidget() {
     const weekId = getWeekId(new Date());
     const dayKey = getDayKey(new Date());
     const plan = state.mealPlans[weekId] || {};
+    const customNutrients = plan.customNutrients || {};
+    const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
+        ? getProfileById(state.activeProfileId)
+        : null;
+    const targetProfile = focusedProfile || getPrimaryProfile();
+    const stage = resolveLifeStage(targetProfile);
+    const healthDoc = focusedProfile ? (state.healthLogs[`${focusedProfile.id}_${weekId}`] || {}) : {};
+    const dayCheckins = (healthDoc.mealCheckins || {})[dayKey] || {};
+
+    const snackAMRes = resolveMealPlanSlot(plan, "snackAM", dayKey, focusedProfile);
+    const snackPMRes = resolveMealPlanSlot(plan, "snackPM", dayKey, focusedProfile);
+    const usePmSnack = !snackAMRes.mealName && Boolean(snackPMRes.mealName);
+
     const slots = [
-        { key: "breakfast", label: "Breakfast", fallbackIcon: "eggs" },
-        { key: "lunch",     label: "Lunch",     fallbackIcon: "rice" },
-        { key: "snackAM",   label: "Snack",     fallbackIcon: "strawberry" },
-        { key: "dinner",    label: "Dinner",    fallbackIcon: "soup" }
+        { key: "breakfast", label: "Breakfast", catalogCat: "breakfast", fallbackIcon: "eggs" },
+        { key: "lunch",     label: "Lunch",     catalogCat: "lunch",     fallbackIcon: "rice" },
+        { key: usePmSnack ? "snackPM" : "snackAM", label: usePmSnack ? "PM Snack" : "Snack", catalogCat: "snack", fallbackIcon: "strawberry" },
+        { key: "dinner",    label: "Dinner",    catalogCat: "dinner",    fallbackIcon: "soup" }
     ];
 
     let estCalories = 0;
+    let plannedCount = 0;
+    let eatenCount = 0;
+
     const rows = slots.map((s) => {
-        const val = plan[s.key]?.[dayKey] || "";
-        const found = MEAL_CATALOG.find((m) => m.name === val);
-        if (found) estCalories += found.calories || 0;
-        return { ...s, meal: val };
+        const res = resolveMealPlanSlot(plan, s.key, dayKey, focusedProfile);
+        const eaten = Boolean(focusedProfile && res.mealName && dayCheckins[s.key]);
+        if (res.mealName) {
+            plannedCount += 1;
+            if (eaten) eatenCount += 1;
+            const info = resolveMealNutrition(res.mealName, {
+                customNutrients,
+                recipes: state.recipes,
+                slot: s.catalogCat,
+                extraCatalog: ALL_LITTLE_CATALOG
+            });
+            estCalories += Number(info.calories) || 0;
+        }
+        return { ...s, meal: res.mealName, source: res.source, isSkipped: res.isSkipped, eaten };
     });
 
-    const primary = getPrimaryProfile();
-    const target = getNutritionTargetsForProfile(primary);
+    const target = getNutritionTargetsForProfile(targetProfile);
 
     return `
         <div class="space-y-2.5">
             <div class="grid grid-cols-2 gap-2">
                 ${rows.map((r) => `
-                    <div class="subtle-card p-2.5 flex items-center gap-2.5">
+                    <div class="subtle-card p-2.5 flex items-center gap-2 ${r.eaten ? "ring-1 ring-emerald-400/55" : ""}">
                         ${renderProductIcon(r.meal || r.fallbackIcon, { size: "sm" })}
                         <div class="min-w-0 flex-1">
-                            <p class="text-[10px] font-bold uppercase muted-text">${r.label}</p>
-                            <p class="text-xs font-semibold mt-0.5 truncate">${r.meal ? escapeHtml(r.meal) : `<span class="italic muted-text">Not planned</span>`}</p>
+                            <div class="flex items-center justify-between gap-1">
+                                <p class="text-[10px] font-bold uppercase muted-text truncate">
+                                    ${r.label}${focusedProfile && r.source === "personal" ? " ✨" : focusedProfile && r.source === "family" ? " 🏡" : ""}
+                                </p>
+                                ${focusedProfile && r.meal ? `
+                                    <button
+                                        type="button"
+                                        data-dash-meal-eaten="${r.key}"
+                                        class="meal-eaten-chip ${r.eaten ? "checked" : ""}"
+                                        title="${r.eaten ? "Eaten (tap to undo)" : "Mark as Eaten"}"
+                                    >
+                                        ${r.eaten ? "✓" : "○"}
+                                    </button>
+                                ` : ""}
+                            </div>
+                            <p class="text-xs font-semibold mt-0.5 truncate ${r.eaten ? "text-emerald-600 dark:text-emerald-300" : ""}">
+                                ${r.meal
+                                    ? escapeHtml(r.meal)
+                                    : `<span class="italic muted-text">${r.isSkipped ? "Eating out" : "Not planned"}</span>`
+                                }
+                            </p>
                         </div>
                     </div>
                 `).join("")}
             </div>
-            <div class="flex items-center justify-between text-xs pt-1">
-                <span class="muted-text">Est. Planned Calories (${escapeHtml(primary?.name || "Default")}):</span>
-                <span class="font-bold">${estCalories} / ${target.calories} kcal</span>
+            <div class="flex items-center justify-between text-xs pt-1 gap-2">
+                ${stage.isUnder18 ? `
+                    <span class="muted-text truncate">🌈 ${escapeHtml(stage.mealSectionTitle)} (${escapeHtml(targetProfile?.name || "Child")}):</span>
+                    <span class="font-bold flex-shrink-0">${focusedProfile ? `${eatenCount}/${plannedCount} eaten` : `${plannedCount}/4 planned`}</span>
+                ` : `
+                    <span class="muted-text truncate">${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s Plate` : "Family Table"} (${focusedProfile ? `${eatenCount}/${plannedCount} eaten` : `${plannedCount}/4`}):</span>
+                    <span class="font-bold flex-shrink-0">${estCalories} / ${target.calories} kcal</span>
+                `}
             </div>
         </div>
     `;
 }
 
-// 7. Family Activity, Animated Chibi Profiles & School Spotlight
 function renderFamilyWidget(todayISO) {
     const hwSoon = getHomeworkDueSoon(2);
     const choresToday = state.homeItems.filter((h) => h.recordType === "chore" && !h.completed && (!h.dueDate || h.dueDate <= todayISO));
@@ -1728,12 +1756,16 @@ function renderFamilyWidget(todayISO) {
             <div class="flex flex-wrap gap-2">
                 ${state.profiles.length === 0
                     ? `<p class="text-xs muted-text">Add family members in People.</p>`
-                    : state.profiles.map((p) => `
-                        <button type="button" data-dash-profile="${escapeHtml(p.id)}" class="subtle-card gaze-target pl-1.5 pr-3 py-1 rounded-full flex items-center gap-2 transition-all">
-                            ${renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name })}
-                            <span class="text-xs font-bold">${escapeHtml(p.name)}</span>
-                        </button>
-                    `).join("")
+                    : state.profiles.map((p) => {
+                        const pStage = resolveLifeStage(p);
+                        const stageEmoji = pStage.tier === "baby" ? "🍼" : pStage.tier === "toddler" ? "🧸" : pStage.tier === "senior" ? "🌿" : pStage.tier === "pet" ? "🐾" : "";
+                        return `
+                            <button type="button" data-dash-profile="${escapeHtml(p.id)}" class="subtle-card gaze-target pl-1.5 pr-3 py-1 rounded-full flex items-center gap-2 transition-all">
+                                ${renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name })}
+                                <span class="text-xs font-bold">${escapeHtml(p.name)}${stageEmoji ? ` ${stageEmoji}` : ""}</span>
+                            </button>
+                        `;
+                    }).join("")
                 }
             </div>
 
@@ -1781,7 +1813,6 @@ function renderFamilyWidget(todayISO) {
     `;
 }
 
-// 8. Birthdays, Anniversaries & Special Events
 function renderEventsWidget() {
     const events = getUpcomingBirthdaysAndEvents(60);
     if (events.length === 0) {
@@ -1807,7 +1838,6 @@ function renderEventsWidget() {
     `;
 }
 
-// 9. Life Inbox Quick Triage
 function renderInboxWidget() {
     return `
         <div class="space-y-3">
@@ -1832,10 +1862,6 @@ function renderInboxWidget() {
         </div>
     `;
 }
-
-// ============================================================================
-// WIDGET CUSTOMIZATION MODAL (SHOW/HIDE, REORDER, RESIZE)
-// ============================================================================
 
 function openCustomizeDashboardModal(container, navigate) {
     let working = JSON.parse(JSON.stringify(getNormalizedWidgetsConfig()));
@@ -1917,10 +1943,6 @@ function openCustomizeDashboardModal(container, navigate) {
     });
 }
 
-// ============================================================================
-// EVENT BINDINGS
-// ============================================================================
-
 function toggleSevenDayForecast(container, forceState = null) {
     isForecastExpanded = forceState !== null ? forceState : !isForecastExpanded;
     const drawer = container.querySelector("#weather-forecast-drawer");
@@ -1978,7 +2000,6 @@ function bindDashboardEvents(container, navigate, todayISO) {
     container.querySelector("#customize-dashboard-btn")?.addEventListener("click", () => openCustomizeDashboardModal(container, navigate));
     container.querySelector("#empty-customize-btn")?.addEventListener("click", () => openCustomizeDashboardModal(container, navigate));
 
-    // Post-Appointment Wrap-Up Modal Trigger Buttons
     container.querySelectorAll("[data-appt-wrapup-id]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -1988,7 +2009,26 @@ function bindDashboardEvents(container, navigate, todayISO) {
         });
     });
 
-    // Inline Task Toggle (Auto-opens Post-Appointment Wrap-Up when completing an Appointment)
+    container.querySelectorAll("[data-dash-meal-eaten]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
+                ? getProfileById(state.activeProfileId)
+                : null;
+            if (!focusedProfile) return;
+            const slotKey = btn.dataset.dashMealEaten;
+            const weekId = getWeekId(new Date());
+            const dayKey = getDayKey(new Date());
+            const cur = Boolean(state.healthLogs[`${focusedProfile.id}_${weekId}`]?.mealCheckins?.[dayKey]?.[slotKey]);
+            await toggleDashboardMealEaten(focusedProfile.id, weekId, dayKey, slotKey, !cur);
+            if (!cur) {
+                const rect = btn.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                showToast(`Marked eaten for ${focusedProfile.name}!`, "success");
+            }
+        });
+    });
+
     container.querySelectorAll(".dash-task-toggle").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const taskId = cb.dataset.taskId;
@@ -2015,7 +2055,6 @@ function bindDashboardEvents(container, navigate, todayISO) {
         });
     });
 
-    // Inline Habit Toggle
     container.querySelectorAll("[data-habit-toggle]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             const habitId = btn.dataset.habitToggle;
@@ -2041,7 +2080,6 @@ function bindDashboardEvents(container, navigate, todayISO) {
         btn.addEventListener("click", () => navigate("people"));
     });
 
-    // Inline Inbox Capture
     container.querySelector("#dash-inbox-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const inp = container.querySelector("#dash-inbox-input");
