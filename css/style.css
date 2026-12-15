@@ -186,27 +186,6 @@ body.spatial-body {
     border-color: var(--border-color);
 }
 
-.item-name-wrap {
-    overflow-wrap: anywhere;
-    word-break: break-word;
-    white-space: normal;
-    line-height: 1.32;
-}
-
-.aligned-card-grid {
-    align-items: stretch;
-}
-
-.aligned-card-grid > .surface-card,
-.aligned-card-grid > .subtle-card,
-.aligned-card-grid > section,
-.aligned-card-grid > article,
-.aligned-card-grid > aside {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-}
-
 html[data-mode="dark"] .bg-white\/60,
 html[data-mode="dark"] .bg-white\/70,
 html[data-mode="dark"] .bg-white\/80 {
@@ -837,12 +816,11 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.18rem 0.58rem;
+    padding: 0.16rem 0.55rem;
     border-radius: 9999px;
     font-size: 10.5px;
     font-weight: 700;
     white-space: nowrap;
-    max-width: 100%;
 }
 
 .bought-pill {
@@ -1684,24 +1662,8 @@ html[data-mode="dark"] .topbar-select option {
     opacity: 1;
 }
 
-#side-drawer {
-    transition: transform 0.36s var(--smooth), width 0.28s var(--smooth), box-shadow 0.3s ease;
-}
-
 #side-drawer.open {
     transform: translateX(0);
-}
-
-#side-drawer.drawer-wide {
-    width: min(500px, 96vw);
-    max-width: 96vw;
-}
-
-@media (min-width: 768px) {
-    #side-drawer {
-        border-top-left-radius: 30px;
-        border-bottom-left-radius: 30px;
-    }
 }
 
 .toast-item {
@@ -2469,15 +2431,6 @@ html[data-mode="dark"] .topbar-select option {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 1.2rem;
-    align-items: stretch;
-}
-
-.dashboard-widget-grid > .surface-card,
-.dashboard-widget-grid > section,
-.dashboard-widget-grid > article {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
 }
 
 .widget-compact  { grid-column: span 12 / span 12; }
@@ -2497,7 +2450,6 @@ html[data-mode="dark"] .topbar-select option {
 }
 
 .bento-metric-orb {
-    height: 100%;
     background: var(--glass-card-bg);
     backdrop-filter: blur(24px) saturate(185%);
     -webkit-backdrop-filter: blur(24px) saturate(185%);
@@ -2548,73 +2500,38 @@ html[data-mode="dark"] .topbar-select option {
 .calendar-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.55rem;
+    gap: 0.45rem;
 }
 
 .calendar-cell {
-    min-height: 118px;
-    padding: 0.55rem;
-    border-radius: 18px;
+    min-height: 88px;
+    padding: 0.45rem;
+    border-radius: 16px;
     background: var(--glass-subtle-bg);
     border: 1px solid var(--border-color);
     display: flex;
     flex-direction: column;
-    transition: transform 0.28s var(--spring), border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.2s ease;
+    transition: transform 0.28s var(--spring), border-color 0.18s ease, background-color 0.18s ease;
     cursor: pointer;
-}
-
-@media (min-width: 1280px) {
-    .calendar-cell {
-        min-height: 132px;
-        padding: 0.65rem;
-    }
 }
 
 .calendar-cell:hover:not(.other-month) {
     border-color: var(--specular-top);
     background: var(--glass-card-bg);
-    box-shadow: var(--shadow-sm);
     transform: translateY(-2px);
 }
 
 .calendar-cell:active:not(.other-month) {
-    transform: scale(0.97);
+    transform: scale(0.96);
 }
 
 .calendar-cell.other-month {
-    opacity: 0.30;
-    cursor: default;
+    opacity: 0.35;
 }
 
 .calendar-cell.is-today {
     border-color: var(--accent);
     box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-
-.calendar-cell.is-selected {
-    border-color: var(--accent);
-    background: var(--glass-card-bg);
-    box-shadow: 0 0 0 2px var(--accent-ring), var(--shadow-sm);
-}
-
-.calendar-event-chip {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1.25;
-    padding: 0.2rem 0.42rem;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.74);
-    border-left: 3px solid var(--accent);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-html[data-mode="dark"] .calendar-event-chip {
-    background: rgba(15, 23, 42, 0.44);
 }
 
 .calendar-dot {
@@ -2868,7 +2785,6 @@ html[data-mode="dark"] .appt-logged-badge {
 }
 
 .wellness-goal-card {
-    height: 100%;
     transition: transform 0.3s var(--spring), box-shadow 0.25s ease, border-color 0.22s ease;
 }
 
@@ -3810,15 +3726,6 @@ html[data-mode="dark"] .med-milestone-node.is-done .med-milestone-age {
     transform: scale(0.95);
 }
 
-.grocery-row-card {
-    height: 100%;
-    align-items: flex-start;
-}
-
-.pantry-item-card {
-    height: 100%;
-}
-
 .allergy-banner {
     background: rgba(239, 68, 68, 0.16);
     border: 1px solid rgba(239, 68, 68, 0.48);
@@ -3832,7 +3739,6 @@ html[data-mode="dark"] .allergy-banner {
 }
 
 .note-card {
-    height: 100%;
     border-radius: 22px;
     padding: 1.05rem;
     border: 1px solid var(--specular-edge);
@@ -3904,46 +3810,16 @@ html[data-mode="dark"] .allergy-banner {
     pointer-events: none;
 }
 
-@media (max-width: 1023px) {
-    .calendar-cell {
-        min-height: 92px;
-        padding: 0.45rem;
-    }
-}
-
 @media (max-width: 640px) {
-    .calendar-grid {
-        gap: 0.32rem;
-    }
     .calendar-cell {
-        min-height: 70px;
-        padding: 0.32rem;
-        border-radius: 14px;
-    }
-    .calendar-event-chip {
-        font-size: 9.5px;
-        padding: 0.12rem 0.28rem;
+        min-height: 64px;
+        padding: 0.3rem;
     }
     .daily-hero {
         padding: 1.25rem 1.2rem 1.4rem;
     }
     .subtab-bar {
         border-radius: 22px;
-    }
-    .bought-pill,
-    .freshness-pill {
-        white-space: normal;
-        line-height: 1.25;
-    }
-    .grocery-row-card {
-        flex-wrap: wrap;
-        gap: 0.55rem;
-    }
-    .grocery-row-actions {
-        width: 100%;
-        justify-content: flex-end;
-        padding-top: 0.4rem;
-        border-top: 1px solid var(--border-color);
     }
     #user-menu-dropdown {
         width: min(18rem, calc(100vw - 1.5rem));

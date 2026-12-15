@@ -1,3 +1,11 @@
+// ============================================================================
+// NestKnot — Meals, Smart Groceries, Food Inventory & Recipes Module
+// 23 Full Food & Household Categories + Custom Categories • Kawaii Icons
+// Storage Locations (Fridge, Freezer, Pantry, Counter, Shelf + Custom)
+// Slot-Aware Meal Picker • Live Daily Nutrition Sync • Zero-AI Estimator
+// Bought Date + Expiry Tracking • Auto Grocery→Inventory • Smooth Search
+// ============================================================================
+
 import {
     householdCol,
     householdDocRef,
@@ -120,6 +128,7 @@ const DEFAULT_SHELF_LIFE_DAYS = {
     "Household & Cleaning": 365,
     "Health & Personal Care": 180,
     "Other": 30,
+    // Legacy category fallbacks
     "Produce": 7,
     "Protein": 4,
     "Bakery": 5,
@@ -155,6 +164,7 @@ const DEFAULT_STORAGE_BY_CATEGORY = {
     "Household & Cleaning": "Shelf",
     "Health & Personal Care": "Shelf",
     "Other": "Pantry",
+    // Legacy category fallbacks
     "Produce": "Fridge",
     "Protein": "Fridge",
     "Bakery": "Counter",
@@ -192,16 +202,20 @@ const CATEGORY_ICON_HINTS = {
     "Other": "pantry"
 };
 
-let activeSubtab = "planner";
+let activeSubtab = "planner"; // 'planner' | 'groceries' | 'pantry' | 'recipes'
 let currentWeekDate = new Date();
 let selectedNutritionDayKey = getDayKey(new Date());
 let grocerySearch = "";
 let groceryCategoryFilter = "all";
 let pantrySearch = "";
 let pantryCategoryFilter = "all";
-let pantryFilter = "all";
-let pantrySort = "expiry";
+let pantryFilter = "all"; // 'all' | 'soon' | 'expired' | <storage location>
+let pantrySort = "expiry"; // 'expiry' | 'bought' | 'name'
 let recipeSearch = "";
+
+// ============================================================================
+// CATEGORY, STORAGE, ICON, DATE, FRESHNESS, NUTRITION & ALLERGY HELPERS
+// ============================================================================
 
 function getSavedCustomCategories() {
     const standardSet = new Set(PRODUCT_CATEGORIES.map((c) => c.toLowerCase()));
@@ -448,6 +462,13 @@ function computePlannedDayNutrition(plan, dayKey, profile) {
     return { targets, totals, statusMap, plannedCount };
 }
 
+/**
+ * Smart Restock to Groceries (Zero Duplicates):
+ * 1) If already under "Checked & Stocked in Food Inventory" -> unchecks it back to "To Buy"
+ *    and clears `pantryItemId` so the next purchase stocks a fresh Bought/Expiry batch.
+ * 2) If already unchecked in "To Buy" -> increments quantity by +1.
+ * 3) Otherwise -> adds a new unchecked item to Groceries.
+ */
 async function smartRestockToGroceries({ name, category = "Pantry & Dry Goods", unit = "", productIcon = "", sourceGroceryId = "" }) {
     if (!state.householdId) return { action: "none" };
     const cleanName = String(name || "").trim();
@@ -499,6 +520,10 @@ function showRestockToast(result) {
     }
 }
 
+// ============================================================================
+// MAIN RENDER ENTRYPOINT
+// ============================================================================
+
 export function renderMeals(container, navigate) {
     if (!container) return;
 
@@ -514,6 +539,7 @@ export function renderMeals(container, navigate) {
     container.innerHTML = `
         <div class="space-y-6 view-enter">
 
+            <!-- Module Header Banner -->
             <section class="module-banner surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(244,114,182,0.10));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
@@ -539,12 +565,13 @@ export function renderMeals(container, navigate) {
             </section>
 
             ${allergies.length > 0 ? `
-                <div class="allergy-banner flex items-start gap-2.5 text-xs font-semibold">
-                    <span class="flex-shrink-0">🛡️</span>
-                    <span class="item-name-wrap">Active Household Allergy Guard: ${allergies.map((a) => `${escapeHtml(a.allergen)} (${escapeHtml(a.person)})`).join(" • ")}</span>
+                <div class="allergy-banner flex items-center gap-2.5 text-xs font-semibold">
+                    <span>🛡️</span>
+                    <span>Active Household Allergy Guard: ${allergies.map((a) => `${escapeHtml(a.allergen)} (${escapeHtml(a.person)})`).join(" • ")}</span>
                 </div>
             ` : ""}
 
+            <!-- Subtab Switcher -->
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="subtab-bar">
                     <button type="button" data-meals-tab="planner" class="subtab-btn inline-flex items-center gap-1.5 ${activeSubtab === "planner" ? "active font-bold" : ""}">
@@ -566,6 +593,7 @@ export function renderMeals(container, navigate) {
                 </div>
             </div>
 
+            <!-- Active Subtab Body -->
             <div id="meals-subtab-body">
                 ${activeSubtab === "planner"   ? renderMealPlannerTab()
                 : activeSubtab === "groceries" ? renderGroceriesTab()
@@ -577,6 +605,10 @@ export function renderMeals(container, navigate) {
 
     bindMealsEvents(container, navigate);
 }
+
+// ============================================================================
+// SUBTAB 1: WEEKLY MEAL PLANNER (WITH LIVE DAILY NUTRITION SYNC TO HEALTH)
+// ============================================================================
 
 function renderMealPlannerTab() {
     const weekId = getWeekId(currentWeekDate);
@@ -592,6 +624,7 @@ function renderMealPlannerTab() {
     return `
         <div class="space-y-4">
 
+            <!-- LIVE DAILY NUTRITION PREVIEW STRIP (CONNECTED 1:1 WITH HEALTH HUB) -->
             <section class="surface-card p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-2.5 min-w-0">
@@ -627,9 +660,10 @@ function renderMealPlannerTab() {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 aligned-card-grid">
-                    <div class="subtle-card p-3.5 lg:col-span-4 flex flex-col justify-center space-y-2">
-                        <div class="flex items-center justify-between gap-2 text-xs font-bold">
+                <!-- Energy Bar + 6 Mini Nutrient Meters -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                    <div class="subtle-card p-3.5 lg:col-span-4 space-y-2">
+                        <div class="flex items-center justify-between text-xs font-bold">
                             <span class="muted-text">Planned Energy (${dayStats.plannedCount}/5 meals)</span>
                             <span class="font-display font-extrabold text-sm">${dayStats.totals.calories} <span class="text-[11px] font-semibold muted-text">/ ${dayStats.targets.calories} kcal</span></span>
                         </div>
@@ -638,11 +672,11 @@ function renderMealPlannerTab() {
                         </div>
                     </div>
 
-                    <div class="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 aligned-card-grid">
+                    <div class="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
                         ${NUTRIENT_KEYS.map((k) => {
                             const info = dayStats.statusMap[k];
                             return `
-                                <div class="subtle-card p-2.5 flex flex-col justify-center space-y-1">
+                                <div class="subtle-card p-2.5 space-y-1">
                                     <div class="flex items-center justify-between text-[11px] font-bold capitalize">
                                         <span>${escapeHtml(k)}</span>
                                         <span class="${info.textClass}">${info.pct}%</span>
@@ -657,6 +691,7 @@ function renderMealPlannerTab() {
                 </div>
             </section>
 
+            <!-- WEEKLY MEAL PLANNER GRID -->
             <div class="surface-card p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-2">
@@ -725,9 +760,9 @@ function renderMealPlannerTab() {
                                         title="Tap to pick or customize ${slot.label} for ${day.full}"
                                     >
                                         ${mealVal ? `
-                                            <div class="flex flex-col items-center gap-1 w-full">
+                                            <div class="flex flex-col items-center gap-1">
                                                 ${renderProductIcon(mealVal, { size: "xs" })}
-                                                <span class="text-[11px] font-bold item-name-wrap">${escapeHtml(mealVal)}</span>
+                                                <span class="text-[11px] font-bold leading-snug line-clamp-2">${escapeHtml(mealVal)}</span>
                                                 ${info?.calories ? `<span class="text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full subtle-card">${info.calories} kcal</span>` : ""}
                                                 ${allergyHits.length > 0 ? `<span class="text-[9px] font-extrabold text-rose-500">⚠️ ${escapeHtml(allergyHits[0].allergen)}</span>` : ""}
                                             </div>
@@ -742,6 +777,10 @@ function renderMealPlannerTab() {
         </div>
     `;
 }
+
+// ============================================================================
+// SUBTAB 2: SMART GROCERIES (23+ CATEGORIES, CUSTOM INPUT & SMOOTH SEARCH)
+// ============================================================================
 
 function renderGroceriesListMarkup() {
     const q = grocerySearch.trim().toLowerCase();
@@ -769,7 +808,7 @@ function renderGroceriesListMarkup() {
                 <p class="text-xs muted-text mt-1">${isFiltering ? "Try clearing your search or check the stocked items below." : "Add items above — when you check them off at the store, they automatically land in Food Inventory with today's purchase date."}</p>
             </div>
         ` : `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 aligned-card-grid">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 ${unbought.map((g) => renderGroceryRow(g)).join("")}
             </div>
         `}
@@ -777,7 +816,7 @@ function renderGroceriesListMarkup() {
         ${bought.length > 0 ? `
             <div class="pt-4 border-t app-border space-y-2.5">
                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Checked &amp; Stocked in Food Inventory (${bought.length})</p>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 aligned-card-grid">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     ${bought.map((g) => renderGroceryRow(g)).join("")}
                 </div>
             </div>
@@ -811,9 +850,9 @@ function renderGroceriesTab() {
             </form>
 
             <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 flex-1 w-full sm:w-auto">
+                <div class="flex flex-wrap items-center gap-2 flex-1">
                     <input type="search" id="grocery-search-input" value="${escapeHtml(grocerySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-64" placeholder="Search groceries...">
-                    <select id="grocery-cat-filter" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold w-full sm:w-auto">
+                    <select id="grocery-cat-filter" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
                         ${renderCategorySelectOptions(groceryCategoryFilter, { includeAllOption: true, includeCustomOption: false })}
                     </select>
                 </div>
@@ -824,7 +863,7 @@ function renderGroceriesTab() {
                 ` : ""}
             </div>
 
-            <div id="groceries-list-mount" class="surface-card p-4 sm:p-5 space-y-3">
+            <div id="groceries-list-mount" class="surface-card p-5 space-y-3">
                 ${renderGroceriesListMarkup()}
             </div>
         </div>
@@ -837,24 +876,20 @@ function renderGroceryRow(g) {
     const unitText = g.unit ? ` ${g.unit}` : "";
 
     return `
-        <div class="subtle-card grocery-row-card px-3.5 py-3 flex items-start justify-between gap-3 ${g.checked ? "opacity-75" : ""}" data-grocery-id="${escapeHtml(g.id)}">
-            <div class="flex items-start gap-3 flex-1 min-w-0">
-                <input type="checkbox" class="app-checkbox grocery-check-toggle mt-1 flex-shrink-0" ${g.checked ? "checked" : ""} title="${g.checked ? "Uncheck item" : "Check off & auto-add to Food Inventory"}">
-                <div class="flex-shrink-0 mt-0.5">
-                    ${renderProductIcon(iconId, { category: g.category, size: "md" })}
+        <div class="subtle-card px-3.5 py-3 flex items-center gap-3 ${g.checked ? "opacity-75" : ""}" data-grocery-id="${escapeHtml(g.id)}">
+            <input type="checkbox" class="app-checkbox grocery-check-toggle flex-shrink-0" ${g.checked ? "checked" : ""} title="${g.checked ? "Uncheck item" : "Check off & auto-add to Food Inventory"}">
+            ${renderProductIcon(iconId, { category: g.category, size: "md" })}
+            <div class="flex-1 min-w-0">
+                <p class="text-sm font-bold truncate ${g.checked ? "line-through" : ""}">${escapeHtml(g.name)}</p>
+                <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] muted-text">
+                    <span class="font-semibold">${escapeHtml(g.category || "Pantry & Dry Goods")}</span>
+                    <span>•</span>
+                    <span>Qty ${qty}${escapeHtml(unitText)}</span>
+                    ${g.checked && g.pantryItemId ? `<span class="freshness-pill freshness-fresh !py-0">✓ In Inventory</span>` : ""}
                 </div>
-                <div class="flex-1 min-w-0">
-                    <p class="text-sm font-bold item-name-wrap ${g.checked ? "line-through" : ""}">${escapeHtml(g.name)}</p>
-                    <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1 text-[11px] muted-text">
-                        <span class="font-semibold item-name-wrap">${escapeHtml(g.category || "Pantry & Dry Goods")}</span>
-                        <span>•</span>
-                        <span>Qty ${qty}${escapeHtml(unitText)}</span>
-                        ${g.checked && g.pantryItemId ? `<span class="freshness-pill freshness-fresh !py-0">✓ In Inventory</span>` : ""}
-                    </div>
-                    ${g.notes ? `<p class="text-[11px] muted-text item-name-wrap mt-1">${escapeHtml(g.notes)}</p>` : ""}
-                </div>
+                ${g.notes ? `<p class="text-[11px] muted-text truncate mt-0.5">${escapeHtml(g.notes)}</p>` : ""}
             </div>
-            <div class="grocery-row-actions flex items-center gap-1.5 flex-shrink-0">
+            <div class="flex items-center gap-1 flex-shrink-0">
                 <button type="button" class="grocery-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit item">
                     ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                 </button>
@@ -865,6 +900,10 @@ function renderGroceryRow(g) {
         </div>
     `;
 }
+
+// ============================================================================
+// SUBTAB 3: FOOD INVENTORY (CATEGORY + CUSTOM STORAGE FILTERS & SMART RESTOCK)
+// ============================================================================
 
 function renderPantryListMarkup() {
     const q = pantrySearch.trim().toLowerCase();
@@ -908,7 +947,7 @@ function renderPantryListMarkup() {
     }
 
     return `
-        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 aligned-card-grid">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
             ${filtered.map((item) => {
                 const iconId = item.productIcon || smartGuessFoodIcon(item.name, item.category);
                 const qty = Math.max(0, Number(item.quantity) || 1);
@@ -924,17 +963,15 @@ function renderPantryListMarkup() {
                     : "+ Groceries";
 
                 return `
-                    <article class="surface-card pantry-item-card p-4 flex flex-col justify-between gap-3" data-pantry-id="${escapeHtml(item.id)}">
+                    <article class="surface-card p-4 flex flex-col justify-between gap-3" data-pantry-id="${escapeHtml(item.id)}">
                         <div class="flex items-start gap-3">
-                            <div class="flex-shrink-0">
-                                ${renderProductIcon(iconId, { category: item.category, size: "lg" })}
-                            </div>
+                            ${renderProductIcon(iconId, { category: item.category, size: "lg" })}
                             <div class="flex-1 min-w-0">
-                                <div class="flex flex-wrap items-start justify-between gap-1.5">
-                                    <h3 class="font-display font-extrabold text-sm sm:text-base item-name-wrap flex-1 min-w-[120px]">${escapeHtml(item.name)}</h3>
+                                <div class="flex items-start justify-between gap-2">
+                                    <h3 class="font-display font-extrabold text-sm sm:text-base leading-tight break-words">${escapeHtml(item.name)}</h3>
                                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(item.storage || "Pantry")}</span>
                                 </div>
-                                <p class="text-[11px] muted-text item-name-wrap mt-1">${escapeHtml(item.category || "Pantry & Dry Goods")} • Qty: <strong>${qty}${escapeHtml(unitStr)}</strong></p>
+                                <p class="text-[11px] muted-text mt-0.5">${escapeHtml(item.category || "Pantry & Dry Goods")} • Qty: <strong>${qty}${escapeHtml(unitStr)}</strong></p>
 
                                 <div class="flex flex-wrap gap-1.5 mt-2">
                                     <span class="bought-pill" title="Date Purchased">
@@ -944,18 +981,18 @@ function renderPantryListMarkup() {
                                         ⏳ ${escapeHtml(freshness.label)}
                                     </span>
                                 </div>
-                                ${item.notes ? `<p class="text-[11px] muted-text mt-1.5 item-name-wrap">${escapeHtml(item.notes)}</p>` : ""}
+                                ${item.notes ? `<p class="text-[11px] muted-text mt-1.5 break-words">${escapeHtml(item.notes)}</p>` : ""}
                             </div>
                         </div>
 
-                        <div class="pt-2.5 border-t app-border flex flex-wrap items-center justify-between gap-2 mt-auto">
+                        <div class="pt-2.5 border-t app-border flex items-center justify-between gap-2">
                             <div class="flex items-center gap-1">
                                 <button type="button" class="pantry-qty-minus icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Decrease quantity">−</button>
                                 <span class="text-xs font-extrabold px-1.5">${qty}</span>
                                 <button type="button" class="pantry-qty-plus icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Increase quantity">+</button>
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-1.5">
+                            <div class="flex items-center gap-1.5">
                                 <button type="button" class="pantry-restock-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold" title="Restock in Groceries (unchecks if already listed)">
                                     ${escapeHtml(restockLabel)}
                                 </button>
@@ -998,12 +1035,12 @@ function renderPantryTab() {
     return `
         <div class="space-y-4">
             <div class="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 flex-1">
-                    <input type="search" id="pantry-search-input" value="${escapeHtml(pantrySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full lg:w-52" placeholder="Search food inventory...">
-                    <select id="pantry-cat-filter" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold w-full lg:w-auto">
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="search" id="pantry-search-input" value="${escapeHtml(pantrySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-52" placeholder="Search food inventory...">
+                    <select id="pantry-cat-filter" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
                         ${renderCategorySelectOptions(pantryCategoryFilter, { includeAllOption: true, includeCustomOption: false })}
                     </select>
-                    <select id="pantry-filter-select" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold w-full lg:w-auto">
+                    <select id="pantry-filter-select" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
                         <option value="all" ${pantryFilter === "all" ? "selected" : ""}>All Storage (${state.pantry.length})</option>
                         <option value="soon" ${pantryFilter === "soon" ? "selected" : ""}>Expiring Soon (${soonCount})</option>
                         <option value="expired" ${pantryFilter === "expired" ? "selected" : ""}>Expired (${expiredCount})</option>
@@ -1014,7 +1051,7 @@ function renderPantryTab() {
                             </optgroup>
                         ` : ""}
                     </select>
-                    <select id="pantry-sort-select" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold w-full lg:w-auto">
+                    <select id="pantry-sort-select" class="app-input px-3.5 py-2 rounded-full text-xs font-semibold">
                         <option value="expiry" ${pantrySort === "expiry" ? "selected" : ""}>Sort: Soonest Expiry</option>
                         <option value="bought" ${pantrySort === "bought" ? "selected" : ""}>Sort: Recently Bought</option>
                         <option value="name" ${pantrySort === "name" ? "selected" : ""}>Sort: A–Z</option>
@@ -1032,6 +1069,10 @@ function renderPantryTab() {
         </div>
     `;
 }
+
+// ============================================================================
+// SUBTAB 4: RECIPES (SMOOTH LIVE SEARCH + AUTO-NUTRITION + SMART GROCERIES)
+// ============================================================================
 
 function renderRecipesListMarkup() {
     const q = recipeSearch.trim().toLowerCase();
@@ -1057,7 +1098,7 @@ function renderRecipesListMarkup() {
     }
 
     return `
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 aligned-card-grid">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${list.map((r) => {
                 const iconId = r.productIcon || guessProductIcon(r.title, r.mealType);
                 const allergyHits = findAllergyMatches(`${r.title} ${r.ingredients}`);
@@ -1069,12 +1110,10 @@ function renderRecipesListMarkup() {
                     <article class="surface-card p-5 flex flex-col justify-between gap-3" data-recipe-id="${escapeHtml(r.id)}">
                         <div class="space-y-2.5">
                             <div class="flex items-start gap-3">
-                                <div class="flex-shrink-0">
-                                    ${renderProductIcon(iconId, { size: "lg" })}
-                                </div>
+                                ${renderProductIcon(iconId, { size: "lg" })}
                                 <div class="flex-1 min-w-0">
-                                    <div class="flex flex-wrap items-start justify-between gap-1.5">
-                                        <h3 class="font-display font-extrabold text-base item-name-wrap flex-1 min-w-[140px]">${escapeHtml(r.title)}</h3>
+                                    <div class="flex items-start justify-between gap-2">
+                                        <h3 class="font-display font-extrabold text-base leading-snug break-words">${escapeHtml(r.title)}</h3>
                                         <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(r.mealType || "Meal")}</span>
                                     </div>
                                     <p class="text-xs muted-text mt-0.5">
@@ -1085,24 +1124,24 @@ function renderRecipesListMarkup() {
                                             ${tags.map((t) => `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
                                         </div>
                                     ` : ""}
-                                    ${allergyHits.length > 0 ? `<p class="text-[11px] font-bold text-rose-500 mt-1 item-name-wrap">⚠️ Allergy Alert: ${allergyHits.map((a) => escapeHtml(a.allergen)).join(", ")}</p>` : ""}
+                                    ${allergyHits.length > 0 ? `<p class="text-[11px] font-bold text-rose-500 mt-1">⚠️ Allergy Alert: ${allergyHits.map((a) => escapeHtml(a.allergen)).join(", ")}</p>` : ""}
                                 </div>
                             </div>
                             ${r.ingredients ? `
                                 <div class="subtle-card p-3">
                                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-1">Ingredients</p>
-                                    <p class="text-xs whitespace-pre-line item-name-wrap">${escapeHtml(r.ingredients)}</p>
+                                    <p class="text-xs whitespace-pre-line break-words">${escapeHtml(r.ingredients)}</p>
                                 </div>
                             ` : ""}
                             ${r.instructions ? `
                                 <div class="subtle-card p-3">
                                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-1">Steps</p>
-                                    <p class="text-xs whitespace-pre-line item-name-wrap line-clamp-5">${escapeHtml(r.instructions)}</p>
+                                    <p class="text-xs whitespace-pre-line break-words line-clamp-5">${escapeHtml(r.instructions)}</p>
                                 </div>
                             ` : ""}
                         </div>
 
-                        <div class="pt-2.5 border-t app-border flex flex-wrap items-center justify-between gap-2 mt-auto">
+                        <div class="pt-2.5 border-t app-border flex flex-wrap items-center justify-between gap-2">
                             <button type="button" class="recipe-to-groceries-btn btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">
                                 + Send Ingredients to Groceries
                             </button>
@@ -1148,6 +1187,10 @@ function renderRecipesTab() {
     `;
 }
 
+// ============================================================================
+// QUANTITY-0 FINISHED ITEM MODAL (ADD TO GROCERIES OR DELETE)
+// ============================================================================
+
 function openFinishedInventoryChoiceModal(item) {
     if (!item || !state.householdId) return;
     const iconId = item.productIcon || smartGuessFoodIcon(item.name, item.category);
@@ -1168,7 +1211,7 @@ function openFinishedInventoryChoiceModal(item) {
                 ${renderProductIcon(iconId, { category: item.category, size: "lg" })}
             </div>
             <div class="space-y-1">
-                <h3 class="font-display text-lg font-extrabold item-name-wrap">${escapeHtml(item.name)} reached Qty 0</h3>
+                <h3 class="font-display text-lg font-extrabold">${escapeHtml(item.name)} reached Qty 0</h3>
                 <p class="text-xs muted-text">Would you like to add it back to your Grocery List or just remove it from Food Inventory?</p>
             </div>
             <div class="flex flex-col gap-2 pt-1">
@@ -1219,6 +1262,10 @@ function openFinishedInventoryChoiceModal(item) {
         }
     });
 }
+
+// ============================================================================
+// SLOT-AWARE MEAL PICKER MODAL (LIVE NUTRITION + CURATED + RECIPES)
+// ============================================================================
 
 function openMealSlotEditorModal(slotKey, dayKey) {
     const weekId = getWeekId(currentWeekDate);
@@ -1290,12 +1337,12 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                 <button
                     type="button"
                     data-pick-meal="${escapeHtml(item.name)}"
-                    class="subtle-card w-full text-left px-3 py-2.5 flex items-start gap-2.5 hover:bg-white/25 transition-all ${hasAllergy ? "border-rose-400/70" : ""}"
+                    class="subtle-card w-full text-left px-3 py-2.5 flex items-center gap-2.5 hover:bg-white/25 transition-all ${hasAllergy ? "border-rose-400/70" : ""}"
                 >
-                    <span class="flex-shrink-0 mt-0.5">${renderProductIcon(item.name, { size: "sm" })}</span>
+                    ${renderProductIcon(item.name, { size: "sm" })}
                     <div class="flex-1 min-w-0">
-                        <div class="flex flex-wrap items-start justify-between gap-1.5">
-                            <span class="text-xs font-bold item-name-wrap flex-1 min-w-[120px]">${escapeHtml(item.name)}</span>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-bold truncate">${escapeHtml(item.name)}</span>
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${item.calories} kcal</span>
                         </div>
                         <div class="flex flex-wrap items-center gap-1 mt-1">
@@ -1503,6 +1550,10 @@ function openMealSlotEditorModal(slotKey, dayKey) {
         }
     });
 }
+
+// ============================================================================
+// MODALS: FOOD INVENTORY, GROCERY & RECIPES (FULL + CUSTOM CATEGORIES & STORAGE)
+// ============================================================================
 
 function openFoodInventoryModal(existingItem = null) {
     const isEdit = Boolean(existingItem);
@@ -1864,6 +1915,10 @@ function openRecipeModal(existingRecipe = null) {
     });
 }
 
+// ============================================================================
+// CHECK GROCERY → AUTO-ADD TO FOOD INVENTORY & AUTO-FILL WEEK HELPERS
+// ============================================================================
+
 async function handleGroceryCheckToggle(groceryItem, nextChecked, sourceEvent) {
     if (!groceryItem || !state.householdId) return;
 
@@ -1983,6 +2038,10 @@ async function handleLoadStarterRecipes() {
     }));
     showToast("Added 3 family starter recipes!", "success");
 }
+
+// ============================================================================
+// PARTIAL LIST EVENT BINDERS (KEEP SEARCH INPUT FOCUS INTACT WHILE TYPING)
+// ============================================================================
 
 function bindGroceryListEvents(listRoot) {
     if (!listRoot) return;
@@ -2111,6 +2170,10 @@ function bindRecipesListEvents(listRoot) {
     });
 }
 
+// ============================================================================
+// MAIN EVENT BINDINGS
+// ============================================================================
+
 function bindMealsEvents(container, navigate) {
     container.querySelector("#meals-add-grocery-btn")?.addEventListener("click", () => openGroceryModal(null));
     container.querySelector("#meals-add-pantry-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
@@ -2122,6 +2185,7 @@ function bindMealsEvents(container, navigate) {
         });
     });
 
+    // --- Meal Planner Bindings ---
     container.querySelectorAll("[data-nutr-day]").forEach((btn) => {
         btn.addEventListener("click", () => {
             selectedNutritionDayKey = btn.dataset.nutrDay || "monday";
@@ -2176,6 +2240,7 @@ function bindMealsEvents(container, navigate) {
         });
     });
 
+    // --- Groceries Bindings ---
     const groceriesMount = container.querySelector("#groceries-list-mount");
     const refreshGroceriesList = () => {
         if (!groceriesMount) return;
@@ -2259,6 +2324,7 @@ function bindMealsEvents(container, navigate) {
         showToast("Cleared checked grocery items!", "info");
     });
 
+    // --- Food Inventory Bindings ---
     const pantryMount = container.querySelector("#pantry-list-mount");
     const refreshPantryList = () => {
         if (!pantryMount) return;
@@ -2285,6 +2351,7 @@ function bindMealsEvents(container, navigate) {
     });
     container.querySelector("#pantry-open-add-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
 
+    // --- Recipes Bindings ---
     const recipesMount = container.querySelector("#recipes-list-mount");
     const refreshRecipesList = () => {
         if (!recipesMount) return;
