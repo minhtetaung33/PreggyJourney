@@ -647,13 +647,13 @@ export function renderHealth(container, navigate) {
                         ${renderProductIcon("baby", { size: "md" })}
                         <div class="min-w-0">
                             <p class="text-[11px] font-extrabold uppercase tracking-wider text-pink-500">Prenatal Milestone (Enabled Tracker)</p>
-                            <p class="font-display font-bold text-base mt-0.5">
+                            <p class="font-display font-bold text-base item-name-wrap mt-0.5">
                                 ${pregInfo
                                     ? `Week ${pregInfo.week} (Trimester ${pregInfo.trimester}) — size of a ${escapeHtml(pregInfo.size.fruit)}`
                                     : "Set pregnancy start date in People → Edit Profile to view weekly milestones."
                                 }
                             </p>
-                            ${pregInfo ? `<p class="text-xs muted-text mt-0.5">${escapeHtml(pregInfo.tip)}</p>` : ""}
+                            ${pregInfo ? `<p class="text-xs muted-text mt-0.5 item-name-wrap">${escapeHtml(pregInfo.tip)}</p>` : ""}
                         </div>
                     </div>
                     <button type="button" id="health-goto-people-preg" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">Manage in People →</button>
@@ -777,7 +777,7 @@ function renderHealthSnapshotStrip({
         : (v.bpSys && v.bpDia ? `🩺 ${v.bpSys}/${v.bpDia}` : `✨ ${deltaStr}`);
 
     return `
-        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 aligned-card-grid">
 
             <button
                 type="button"
@@ -888,11 +888,11 @@ function renderHealthSnapshotStrip({
                         ${renderKawaiiIcon("health", { size: "lg" })}
                     </div>
                     <div class="min-w-0 flex-1 space-y-1">
-                        <p class="font-display text-lg font-extrabold leading-tight truncate">
+                        <p class="font-display text-lg font-extrabold leading-tight item-name-wrap">
                             ${latestW ? `${escapeHtml(latestW.value)} <span class="text-xs font-semibold muted-text">${escapeHtml(latestW.unit || "lbs")}</span>` : "Log Weight"}
                         </p>
                         <div class="flex flex-wrap gap-1 text-[10.5px] font-semibold">
-                            <span class="px-2 py-0.5 rounded-full subtle-card truncate max-w-full">${escapeHtml(vitalsPill)}</span>
+                            <span class="px-2 py-0.5 rounded-full subtle-card item-name-wrap">${escapeHtml(vitalsPill)}</span>
                         </div>
                     </div>
                 </div>
@@ -928,7 +928,7 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
 
     return `
         <div class="space-y-6">
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 aligned-card-grid">
 
                 <div class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3">
                     <div class="space-y-2.5">
@@ -949,7 +949,7 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                         <div class="flex justify-between text-sm"><span class="muted-text">Sleep</span><span class="font-bold">${sleepHrs > 0 ? `${sleepHrs} hrs` : "Not logged"}</span></div>
                         <div class="flex justify-between text-sm"><span class="muted-text">Active Time</span><span class="font-bold text-emerald-500">${activityStats.todayMins} min</span></div>
                     </div>
-                    <div class="subtle-card p-3 text-xs secondary-text border-l-4 border-emerald-500">
+                    <div class="subtle-card p-3 text-xs secondary-text border-l-4 border-emerald-500 mt-auto">
                         ${escapeHtml(summaryText)}
                     </div>
                 </div>
@@ -975,25 +975,27 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                     </div>
                 </div>
 
-                <div class="surface-card rounded-3xl p-5 space-y-4">
+                <div class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-4">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
                         <span>Mood &amp; Energy</span>
                     </h2>
-                    <div>
-                        <p class="text-xs muted-text mb-2">How are you feeling?</p>
-                        <div class="flex justify-between">
-                            ${Object.keys(MOOD_TO_SCORE).map((em) => `
-                                <button type="button" class="mood-btn text-2xl ${mood === em ? "selected" : ""}" data-set-mood="${em}" ${canEdit ? "" : "disabled"}>${em}</button>
-                            `).join("")}
+                    <div class="space-y-4 my-auto">
+                        <div>
+                            <p class="text-xs muted-text mb-2">How are you feeling?</p>
+                            <div class="flex justify-between">
+                                ${Object.keys(MOOD_TO_SCORE).map((em) => `
+                                    <button type="button" class="mood-btn text-2xl ${mood === em ? "selected" : ""}" data-set-mood="${em}" ${canEdit ? "" : "disabled"}>${em}</button>
+                                `).join("")}
+                            </div>
                         </div>
-                    </div>
-                    <div>
-                        <p class="text-xs muted-text mb-2">Energy level</p>
-                        <div class="flex justify-between">
-                            ${Object.entries(ENERGY_META).map(([lvl, meta]) => `
-                                <button type="button" class="energy-btn text-xl ${energy === Number(lvl) ? "selected" : ""}" data-set-energy="${lvl}" title="${meta.label}" ${canEdit ? "" : "disabled"}>${meta.emoji}</button>
-                            `).join("")}
+                        <div>
+                            <p class="text-xs muted-text mb-2">Energy level</p>
+                            <div class="flex justify-between">
+                                ${Object.entries(ENERGY_META).map(([lvl, meta]) => `
+                                    <button type="button" class="energy-btn text-xl ${energy === Number(lvl) ? "selected" : ""}" data-set-energy="${lvl}" title="${meta.label}" ${canEdit ? "" : "disabled"}>${meta.emoji}</button>
+                                `).join("")}
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1017,7 +1019,7 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                             </p>
                         </div>
                     </div>
-                    <p class="text-xs muted-text text-center">
+                    <p class="text-xs muted-text text-center mt-auto">
                         ${sleepHrs === 0 ? "Consistent sleep boosts your Body Readiness score." : sleepHrs < 7 ? "Under 7 hours—aim for an earlier wind-down tonight." : "Solid rest logged for recovery!"}
                     </p>
                 </div>
@@ -1233,14 +1235,14 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     ${supps.length > 0 ? `
                         <div class="flex flex-wrap gap-2 pt-2 border-t app-border">
                             ${supps.map((s, idx) => `
-                                <span class="text-xs font-semibold pl-1.5 pr-2 py-1 rounded-full app-pill inline-flex items-center gap-1.5">
+                                <span class="text-xs font-semibold pl-1.5 pr-2 py-1 rounded-full app-pill inline-flex items-center gap-1.5 max-w-full">
                                     ${renderProductIcon("medicine", { size: "xs" })}
-                                    <span>${escapeHtml(s.name)}</span>
+                                    <span class="item-name-wrap">${escapeHtml(s.name)}</span>
                                     ${canEdit ? `
-                                        <button type="button" data-edit-supp-idx="${idx}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center" title="Edit supplement">
+                                        <button type="button" data-edit-supp-idx="${idx}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" title="Edit supplement">
                                             ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                         </button>
-                                        <button type="button" data-rm-supp-idx="${idx}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center" title="Remove supplement">
+                                        <button type="button" data-rm-supp-idx="${idx}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" title="Remove supplement">
                                             ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
                                         </button>
                                     ` : ""}
@@ -1272,18 +1274,18 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                         ${plannedMeals.map((pm) => {
                             const tags = pm.mealName ? getNutrientHighlightTags(pm.nutrients) : [];
                             return `
-                                <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-3 ${pm.mealName && pm.eaten ? "ring-1 ring-emerald-400/50" : ""}">
-                                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div class="subtle-card px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5 ${pm.mealName && pm.eaten ? "ring-1 ring-emerald-400/50" : ""}">
+                                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
                                         ${pm.mealName ? `
-                                            <input type="checkbox" class="app-checkbox health-meal-eaten-cb flex-shrink-0" data-slot-key="${pm.key}" ${pm.eaten ? "checked" : ""} ${canEdit ? "" : "disabled"} title="Mark as eaten">
-                                            ${renderProductIcon(pm.mealName, { size: "sm" })}
+                                            <input type="checkbox" class="app-checkbox health-meal-eaten-cb mt-1 flex-shrink-0" data-slot-key="${pm.key}" ${pm.eaten ? "checked" : ""} ${canEdit ? "" : "disabled"} title="Mark as eaten">
+                                            <span class="flex-shrink-0 mt-0.5">${renderProductIcon(pm.mealName, { size: "sm" })}</span>
                                         ` : `
                                             <span class="w-8 h-8 rounded-2xl bg-white/30 dark:bg-white/5 inline-flex items-center justify-center text-xs muted-text flex-shrink-0">+</span>
                                         `}
                                         <div class="min-w-0 flex-1">
                                             <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(pm.label)}</p>
                                             ${pm.mealName ? `
-                                                <p class="text-xs sm:text-sm font-bold truncate ${pm.eaten ? "text-emerald-600 dark:text-emerald-300" : ""}">${escapeHtml(pm.mealName)}</p>
+                                                <p class="text-xs sm:text-sm font-bold item-name-wrap ${pm.eaten ? "text-emerald-600 dark:text-emerald-300" : ""}">${escapeHtml(pm.mealName)}</p>
                                                 <div class="flex flex-wrap items-center gap-1 mt-0.5">
                                                     <span class="text-[10px] font-bold muted-text">${pm.calories} kcal</span>
                                                     ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
@@ -1294,7 +1296,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                                         </div>
                                     </div>
                                     ${canEdit ? `
-                                        <button type="button" data-quick-edit-slot="${pm.key}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold flex-shrink-0">
+                                        <button type="button" data-quick-edit-slot="${pm.key}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold flex-shrink-0 ml-auto sm:ml-0">
                                             ${pm.mealName ? "Change" : "+ Pick"}
                                         </button>
                                     ` : ""}
@@ -1305,7 +1307,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                 </div>
 
                 <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
                             ${renderProductIcon("broccoli", { size: "sm" })}
                             <span>Extra Food Diary (${DAY_LABELS[dayKey]})</span>
@@ -1322,20 +1324,20 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                                 const nuts = entry.nutrients || est.nutrients;
                                 const tags = getNutrientHighlightTags(nuts);
                                 return `
-                                    <div class="subtle-card p-3 flex items-center justify-between gap-2.5">
-                                        <div class="flex items-center gap-2.5 min-w-0">
-                                            ${renderProductIcon(entry.food, { size: "sm" })}
-                                            <div class="min-w-0">
-                                                <p class="text-sm font-bold truncate">${escapeHtml(entry.mealType || "Meal")}: ${escapeHtml(entry.food)}</p>
+                                    <div class="subtle-card p-3 flex flex-wrap sm:flex-nowrap items-start justify-between gap-2.5">
+                                        <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                                            <span class="flex-shrink-0 mt-0.5">${renderProductIcon(entry.food, { size: "sm" })}</span>
+                                            <div class="min-w-0 flex-1">
+                                                <p class="text-sm font-bold item-name-wrap">${escapeHtml(entry.mealType || "Meal")}: ${escapeHtml(entry.food)}</p>
                                                 <div class="flex flex-wrap items-center gap-1.5 text-[11px] muted-text mt-0.5">
                                                     <span class="font-semibold">${cals} kcal</span>
                                                     ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
-                                                    ${entry.notes ? `<span>• ${escapeHtml(entry.notes)}</span>` : ""}
+                                                    ${entry.notes ? `<span class="item-name-wrap">• ${escapeHtml(entry.notes)}</span>` : ""}
                                                 </div>
                                             </div>
                                         </div>
                                         ${canEdit ? `
-                                            <div class="flex items-center gap-1 flex-shrink-0">
+                                            <div class="flex items-center gap-1 flex-shrink-0 ml-auto sm:ml-0">
                                                 <button type="button" data-edit-diary-idx="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit food entry">
                                                     ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                                 </button>
@@ -1354,7 +1356,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
 
             <aside class="xl:col-span-5 space-y-5">
                 <div class="surface-card rounded-3xl p-5 space-y-4">
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-lg flex items-center gap-2">
                             ${renderProductIcon("medicine", { size: "sm" })}
                             <span>Medications &amp; Doses</span>
@@ -1368,15 +1370,15 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                     ` : `
                         <div class="space-y-2">
                             ${meds.map((m, idx) => `
-                                <div class="subtle-card p-3 flex items-center justify-between gap-2">
-                                    <div class="flex items-center gap-2.5 min-w-0">
-                                        ${renderProductIcon("medicine", { size: "sm" })}
-                                        <div class="min-w-0">
-                                            <p class="text-sm font-bold truncate">${escapeHtml(m.name)}</p>
-                                            <p class="text-[11px] muted-text">${escapeHtml(m.dosage || "")} ${m.schedule ? `• ${escapeHtml(m.schedule)}` : ""}</p>
+                                <div class="subtle-card p-3 flex flex-wrap sm:flex-nowrap items-start justify-between gap-2">
+                                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                                        <span class="flex-shrink-0 mt-0.5">${renderProductIcon("medicine", { size: "sm" })}</span>
+                                        <div class="min-w-0 flex-1">
+                                            <p class="text-sm font-bold item-name-wrap">${escapeHtml(m.name)}</p>
+                                            <p class="text-[11px] muted-text item-name-wrap">${escapeHtml(m.dosage || "")} ${m.schedule ? `• ${escapeHtml(m.schedule)}` : ""}</p>
                                         </div>
                                     </div>
-                                    ${canEdit ? `<button type="button" data-health-take-med="${idx}" class="btn-primary px-3 py-1.5 rounded-full text-xs flex-shrink-0">✓ Taken</button>` : ""}
+                                    ${canEdit ? `<button type="button" data-health-take-med="${idx}" class="btn-primary px-3 py-1.5 rounded-full text-xs flex-shrink-0 ml-auto sm:ml-0">✓ Taken</button>` : ""}
                                 </div>
                             `).join("")}
                         </div>
@@ -1390,7 +1392,7 @@ function renderNutritionAndMedsTab(profile, weekId, dayKey, logData, nutritionSt
                             <div class="space-y-1.5 max-h-64 overflow-y-auto custom-scroll pr-1">
                                 ${medCompletions.slice(0, 12).map((c) => `
                                     <div class="p-2.5 rounded-xl bg-white/60 dark:bg-black/20 border app-border text-xs flex items-center justify-between gap-2">
-                                        <span class="font-semibold truncate">✓ ${escapeHtml(c.name)}</span>
+                                        <span class="font-semibold item-name-wrap flex-1">✓ ${escapeHtml(c.name)}</span>
                                         <div class="flex items-center gap-1.5 flex-shrink-0">
                                             <span class="muted-text">${escapeHtml(new Date(c.completedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>
                                             ${canEdit ? `
@@ -1451,44 +1453,46 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
     return `
         <div class="space-y-6">
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 aligned-card-grid">
 
-                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
-                            <span>Activity &amp; Movement Timer</span>
-                        </h2>
-                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">${DAY_LABELS[dayKey]}</span>
-                    </div>
-
-                    <div class="subtle-card p-5 text-center" style="background: linear-gradient(135deg, rgba(16,185,129,0.10), rgba(56,189,248,0.10));">
-                        <p id="move-timer-display" class="font-mono text-4xl font-extrabold tracking-tight">${fmtHHMMSS(moveElapsedSec)}</p>
-                        <p id="move-cal-display" class="text-sm font-bold text-amber-500 mt-1">~${estCals} kcal estimated burn</p>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-semibold muted-text mb-1">Activity Type</label>
-                            <select id="move-activity-select" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                                ${Object.entries(MOVEMENT_ACTIVITIES).map(([k, a]) => `
-                                    <option value="${k}" ${selectedMoveActivity === k ? "selected" : ""}>${a.icon} ${escapeHtml(a.label)}</option>
-                                `).join("")}
-                            </select>
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                                ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                                <span>Activity &amp; Movement Timer</span>
+                            </h2>
+                            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">${DAY_LABELS[dayKey]}</span>
                         </div>
-                        <div>
-                            <label class="block text-xs font-semibold muted-text mb-1">Intensity (<span id="move-int-val">${selectedMoveIntensity}</span>/5${selectedMoveIntensity >= 4 ? " • 2×" : ""})</label>
-                            <input type="range" id="move-intensity-slider" min="1" max="5" value="${selectedMoveIntensity}" class="w-full accent-emerald-500 mt-2">
-                        </div>
-                    </div>
 
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" id="move-start-btn" class="btn-primary flex-1 py-2.5 rounded-full text-xs">${moveRunning ? "⏸ Pause" : (moveElapsedSec > 0 ? "▶ Resume" : "▶ Start Timer")}</button>
-                        <button type="button" id="move-stop-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold" ${moveElapsedSec > 0 ? "" : "disabled"}>✓ Stop &amp; Log</button>
+                        <div class="subtle-card p-5 text-center" style="background: linear-gradient(135deg, rgba(16,185,129,0.10), rgba(56,189,248,0.10));">
+                            <p id="move-timer-display" class="font-mono text-4xl font-extrabold tracking-tight">${fmtHHMMSS(moveElapsedSec)}</p>
+                            <p id="move-cal-display" class="text-sm font-bold text-amber-500 mt-1">~${estCals} kcal estimated burn</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold muted-text mb-1">Activity Type</label>
+                                <select id="move-activity-select" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                                    ${Object.entries(MOVEMENT_ACTIVITIES).map(([k, a]) => `
+                                        <option value="${k}" ${selectedMoveActivity === k ? "selected" : ""}>${a.icon} ${escapeHtml(a.label)}</option>
+                                    `).join("")}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold muted-text mb-1">Intensity (<span id="move-int-val">${selectedMoveIntensity}</span>/5${selectedMoveIntensity >= 4 ? " • 2×" : ""})</label>
+                                <input type="range" id="move-intensity-slider" min="1" max="5" value="${selectedMoveIntensity}" class="w-full accent-emerald-500 mt-2">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" id="move-start-btn" class="btn-primary flex-1 py-2.5 rounded-full text-xs">${moveRunning ? "⏸ Pause" : (moveElapsedSec > 0 ? "▶ Resume" : "▶ Start Timer")}</button>
+                            <button type="button" id="move-stop-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold" ${moveElapsedSec > 0 ? "" : "disabled"}>✓ Stop &amp; Log</button>
+                        </div>
                     </div>
 
                     ${canEdit ? `
-                        <form id="move-manual-form" class="grid grid-cols-12 gap-2 pt-2 border-t app-border">
+                        <form id="move-manual-form" class="grid grid-cols-12 gap-2 pt-3 border-t app-border mt-auto">
                             <input type="number" name="mins" min="1" max="360" required class="app-input col-span-5 px-3 py-2 rounded-full text-xs" placeholder="Mins (e.g. 30)">
                             <input type="number" name="steps" min="0" max="100000" class="app-input col-span-4 px-3 py-2 rounded-full text-xs" placeholder="Steps (opt)">
                             <button type="submit" class="btn-secondary col-span-3 rounded-full text-xs font-bold">Log</button>
@@ -1496,7 +1500,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     ` : ""}
                 </section>
 
-                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 flex flex-col gap-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
                             ${renderKawaiiIcon("goals", { size: "md" })}
@@ -1515,7 +1519,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 aligned-card-grid">
                         <div class="sm:col-span-5 subtle-card p-4 flex flex-col items-center justify-center text-center gap-2" style="background: linear-gradient(145deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
                             <div class="relative w-32 h-32 flex items-center justify-center">
                                 <svg class="w-32 h-32" viewBox="0 0 112 112">
@@ -1546,7 +1550,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                             </div>
                         </div>
 
-                        <div class="sm:col-span-7 subtle-card p-4 space-y-2.5">
+                        <div class="sm:col-span-7 subtle-card p-4 flex flex-col justify-between gap-2.5">
                             <div class="flex items-center justify-between text-[11px] font-bold">
                                 <span class="muted-text">Daily Movement Minutes</span>
                                 <span class="text-emerald-500 font-extrabold">${activityStats.weeklyMins} min total</span>
@@ -1583,10 +1587,10 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </div>
                     </div>
 
-                    <div class="space-y-2">
+                    <div class="space-y-2 flex-1 flex flex-col">
                         <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Workouts This Week (${recentActivities.length})</p>
                         ${recentActivities.length === 0 ? `
-                            <div class="subtle-card p-5 text-center space-y-1.5">
+                            <div class="subtle-card p-5 text-center space-y-1.5 flex-1 flex flex-col items-center justify-center">
                                 <div class="flex justify-center">${renderKawaiiIcon("sparkles", { size: "md" })}</div>
                                 <p class="text-xs font-bold">Ready for your first movement spark this week!</p>
                                 <p class="text-[11px] muted-text">Tap Start Timer or log a quick walk, stretch, or workout on the left.</p>
@@ -1597,9 +1601,9 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                     const meta = MOVEMENT_ACTIVITIES[act.activityKey] || { icon: "🏃", label: act.label || "Activity" };
                                     const lvl = Math.min(5, Math.max(1, Number(act.intensity) || 3));
                                     return `
-                                        <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                                            <div class="min-w-0">
-                                                <p class="font-bold text-sm truncate">
+                                        <div class="subtle-card px-3.5 py-2.5 flex items-start justify-between gap-2 text-xs">
+                                            <div class="min-w-0 flex-1">
+                                                <p class="font-bold text-sm item-name-wrap">
                                                     ${meta.icon} ${escapeHtml(act.label || meta.label)}
                                                     <span class="text-[10.5px] font-bold px-2 py-0.2 rounded-full app-pill ml-1">${DAY_LABELS[act.dayKey] || act.dayKey}</span>
                                                 </p>
@@ -1629,9 +1633,9 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                 </section>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 aligned-card-grid">
 
-                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 flex flex-col gap-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
@@ -1658,14 +1662,14 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     ` : ""}
 
                     ${weightSummary.sortedDesc.length === 0 ? `
-                        <div class="subtle-card p-6 text-center text-xs muted-text">No weight entries logged yet. Log 2+ entries to unlock the live trend line chart!</div>
+                        <div class="subtle-card p-6 text-center text-xs muted-text flex-1 flex items-center justify-center">No weight entries logged yet. Log 2+ entries to unlock the live trend line chart!</div>
                     ` : `
                         <div class="space-y-2 max-h-52 overflow-y-auto custom-scroll pr-1">
                             ${weightSummary.sortedDesc.slice(0, 20).map((w) => `
-                                <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                                    <div class="min-w-0">
+                                <div class="subtle-card px-3.5 py-2.5 flex items-start justify-between gap-2 text-xs">
+                                    <div class="min-w-0 flex-1">
                                         <p class="font-bold text-sm">${escapeHtml(w.value)} ${escapeHtml(w.unit || "lbs")}</p>
-                                        <p class="muted-text text-[11px]">${escapeHtml(formatDateShort(w.date))}${w.note ? ` • ${escapeHtml(w.note)}` : ""}</p>
+                                        <p class="muted-text text-[11px] item-name-wrap">${escapeHtml(formatDateShort(w.date))}${w.note ? ` • ${escapeHtml(w.note)}` : ""}</p>
                                     </div>
                                     ${canEdit && profile ? `
                                         <div class="flex items-center gap-1 flex-shrink-0">
@@ -1683,41 +1687,43 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     `}
                 </section>
 
-                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                            ${renderKawaiiIcon("health", { size: "sm", animate: false })}
-                            <span>Vitals &amp; Biometrics (${DAY_LABELS[dayKey]})</span>
-                        </h2>
-                        ${canEdit ? `<button type="button" id="edit-vitals-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">Log Vitals</button>` : ""}
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                                ${renderKawaiiIcon("health", { size: "sm", animate: false })}
+                                <span>Vitals &amp; Biometrics (${DAY_LABELS[dayKey]})</span>
+                            </h2>
+                            ${canEdit ? `<button type="button" id="edit-vitals-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">Log Vitals</button>` : ""}
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 aligned-card-grid">
+                            <div class="subtle-card p-3.5 flex flex-col justify-center space-y-1">
+                                <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Resting HR</p>
+                                <p class="font-display text-2xl font-extrabold text-rose-500">${v.restingHr ? `${escapeHtml(v.restingHr)}` : "--"} <span class="text-xs font-semibold muted-text">bpm</span></p>
+                            </div>
+                            <div class="subtle-card p-3.5 flex flex-col justify-center space-y-1">
+                                <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Blood Pressure</p>
+                                <p class="font-display text-2xl font-extrabold text-indigo-500">${v.bpSys && v.bpDia ? `${escapeHtml(v.bpSys)}/${escapeHtml(v.bpDia)}` : "--/--"}</p>
+                            </div>
+                            <div class="subtle-card p-3.5 flex flex-col justify-center space-y-1">
+                                <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Daily Steps</p>
+                                <p class="font-display text-2xl font-extrabold text-emerald-500">${activityStats.todaySteps > 0 ? activityStats.todaySteps.toLocaleString() : "--"}</p>
+                            </div>
+                            <div class="subtle-card p-3.5 flex flex-col justify-center space-y-1">
+                                <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Body Temp</p>
+                                <p class="font-display text-2xl font-extrabold text-amber-500">${v.tempF ? `${escapeHtml(v.tempF)}°F` : "--"}</p>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3">
-                        <div class="subtle-card p-3.5 space-y-1">
-                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Resting HR</p>
-                            <p class="font-display text-2xl font-extrabold text-rose-500">${v.restingHr ? `${escapeHtml(v.restingHr)}` : "--"} <span class="text-xs font-semibold muted-text">bpm</span></p>
-                        </div>
-                        <div class="subtle-card p-3.5 space-y-1">
-                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Blood Pressure</p>
-                            <p class="font-display text-2xl font-extrabold text-indigo-500">${v.bpSys && v.bpDia ? `${escapeHtml(v.bpSys)}/${escapeHtml(v.bpDia)}` : "--/--"}</p>
-                        </div>
-                        <div class="subtle-card p-3.5 space-y-1">
-                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Daily Steps</p>
-                            <p class="font-display text-2xl font-extrabold text-emerald-500">${activityStats.todaySteps > 0 ? activityStats.todaySteps.toLocaleString() : "--"}</p>
-                        </div>
-                        <div class="subtle-card p-3.5 space-y-1">
-                            <p class="text-[10.5px] font-bold uppercase tracking-wider muted-text">Body Temp</p>
-                            <p class="font-display text-2xl font-extrabold text-amber-500">${v.tempF ? `${escapeHtml(v.tempF)}°F` : "--"}</p>
-                        </div>
-                    </div>
-
-                    <p class="text-[11px] muted-text">Keep daily heart rate, blood pressure, temperature, and step counts synced directly into the Milestones clinical charts.</p>
+                    <p class="text-[11px] muted-text pt-2 border-t app-border mt-auto">Keep daily heart rate, blood pressure, temperature, and step counts synced directly into the Milestones clinical charts.</p>
                 </section>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 aligned-card-grid">
 
-                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 flex flex-col gap-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2.5">
                             ${renderKawaiiIcon("sparkles", { size: "md" })}
@@ -1733,24 +1739,24 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     </div>
 
                     ${wellnessGoals.length === 0 ? `
-                        <div class="subtle-card p-5 space-y-3.5">
+                        <div class="subtle-card p-5 space-y-3.5 flex-1 flex flex-col justify-center">
                             <div class="text-center space-y-1">
                                 <div class="flex justify-center">${renderKawaiiIcon("goals", { size: "lg" })}</div>
                                 <p class="font-display font-bold text-sm">Pick a Cute Starter Goal or Create Your Own</p>
                                 <p class="text-xs muted-text">Tap any inspiration chip below to add it instantly:</p>
                             </div>
                             ${canEdit && profile ? `
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch">
                                     ${WELLNESS_GOAL_TEMPLATES.map((tpl, tIdx) => {
                                         const cat = WELLNESS_GOAL_CATEGORIES[tpl.category] || WELLNESS_GOAL_CATEGORIES.mind;
                                         return `
-                                            <button type="button" data-quick-goal-preset="${tIdx}" class="subtle-card p-3 text-left flex items-center gap-2.5 hover:bg-white/25 transition-all cursor-pointer">
+                                            <button type="button" data-quick-goal-preset="${tIdx}" class="subtle-card p-3 h-full text-left flex items-center gap-2.5 hover:bg-white/25 transition-all cursor-pointer">
                                                 <span class="w-9 h-9 rounded-2xl flex items-center justify-center flex-shrink-0" style="background:${cat.bg};">
                                                     ${renderKawaiiIcon(cat.kwIcon, { size: "sm", animate: false })}
                                                 </span>
                                                 <div class="min-w-0 flex-1">
-                                                    <p class="text-xs font-bold truncate">${escapeHtml(tpl.title)}</p>
-                                                    <p class="text-[10px] muted-text truncate">Target: ${tpl.targetValue} ${escapeHtml(tpl.unit)} • + Add</p>
+                                                    <p class="text-xs font-bold item-name-wrap">${escapeHtml(tpl.title)}</p>
+                                                    <p class="text-[10px] muted-text item-name-wrap">Target: ${tpl.targetValue} ${escapeHtml(tpl.unit)} • + Add</p>
                                                 </div>
                                             </button>
                                         `;
@@ -1759,7 +1765,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                             ` : ""}
                         </div>
                     ` : `
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 aligned-card-grid">
                             ${wellnessGoals.map((g) => {
                                 const cat = WELLNESS_GOAL_CATEGORIES[g.category] || WELLNESS_GOAL_CATEGORIES.mind;
                                 const targetVal = Math.max(1, Number(g.targetValue) || 100);
@@ -1791,7 +1797,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                                         <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.2 rounded-full ${isDone ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
                                                             ${isDone ? "🏆 Achieved!" : escapeHtml(cat.label)}
                                                         </span>
-                                                        <h3 class="font-display font-bold text-sm leading-snug mt-1 break-words">${escapeHtml(g.title)}</h3>
+                                                        <h3 class="font-display font-bold text-sm leading-snug mt-1 item-name-wrap">${escapeHtml(g.title)}</h3>
                                                     </div>
                                                 </div>
 
@@ -1807,7 +1813,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                                 ` : ""}
                                             </div>
 
-                                            ${g.details ? `<p class="text-[11px] secondary-text line-clamp-2">${escapeHtml(g.details)}</p>` : ""}
+                                            ${g.details ? `<p class="text-[11px] secondary-text item-name-wrap">${escapeHtml(g.details)}</p>` : ""}
 
                                             <div class="space-y-1.5">
                                                 <div class="flex justify-between text-[11px] font-bold">
@@ -1820,7 +1826,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                             </div>
                                         </div>
 
-                                        <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t app-border">
+                                        <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t app-border mt-auto">
                                             <span class="text-[10px] muted-text font-semibold">
                                                 ${g.targetDate ? `Target ${escapeHtml(formatDateShort(g.targetDate))}` : "Ongoing"}
                                             </span>
@@ -1848,7 +1854,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                     `}
                 </section>
 
-                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-3.5">
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 flex flex-col gap-3.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
                             ${renderKawaiiIcon("appointment", { size: "sm", animate: false })}
@@ -1864,14 +1870,14 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                         </button>
                     </div>
 
-                    <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1 text-[11px] font-bold">
+                    <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1 text-[11px] font-bold self-start">
                         <button type="button" data-care-filter="all" class="px-2.5 py-1 rounded-full ${careVisitFilter === "all" ? "btn-primary" : ""}">All (${careVisits.all.length})</button>
                         <button type="button" data-care-filter="upcoming" class="px-2.5 py-1 rounded-full ${careVisitFilter === "upcoming" ? "btn-primary" : ""}">Upcoming (${careVisits.upcoming.length})</button>
                         <button type="button" data-care-filter="wrapups" class="px-2.5 py-1 rounded-full ${careVisitFilter === "wrapups" ? "btn-primary" : ""}">Wrap-Ups (${careVisits.wrapUps.length})</button>
                     </div>
 
                     ${visibleVisits.length === 0 ? `
-                        <div class="subtle-card p-6 text-center space-y-1.5">
+                        <div class="subtle-card p-6 text-center space-y-1.5 flex-1 flex flex-col items-center justify-center">
                             <div class="flex justify-center">${renderKawaiiIcon("appointment", { size: "md", animate: false })}</div>
                             <p class="text-xs font-bold">No synced care visits here yet</p>
                             <p class="text-[11px] muted-text">Schedule any medical, dental, pediatric, or checkup appointment in Calendar or + Quick Add—it will appear here automatically along with its Post-Visit Wrap-Up!</p>
@@ -1903,7 +1909,7 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                                         </span>
                                                     ` : ""}
                                                 </div>
-                                                <p class="font-bold text-sm mt-1.5 break-words">${escapeHtml(visit.title)}</p>
+                                                <p class="font-bold text-sm mt-1.5 item-name-wrap">${escapeHtml(visit.title)}</p>
                                                 <p class="text-[11px] muted-text">${visit.date ? escapeHtml(formatDateShort(visit.date)) : "No date"}${visit.time ? ` • ${escapeHtml(formatTime12h(visit.time))}` : ""}</p>
                                             </div>
                                         </div>
@@ -1914,13 +1920,13 @@ function renderActivityWeightGoalsTab(profile, logData, dayKey, activityStats, w
                                                 ${visit.notes ? `
                                                     <div class="rounded-xl px-3 py-2 bg-white/45 dark:bg-black/20 border app-border">
                                                         <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text mb-0.5">📝 Notes</p>
-                                                        <p class="text-xs secondary-text whitespace-pre-wrap break-words">${escapeHtml(visit.notes)}</p>
+                                                        <p class="text-xs secondary-text whitespace-pre-wrap item-name-wrap">${escapeHtml(visit.notes)}</p>
                                                     </div>
                                                 ` : ""}
                                             `
                                             : `
                                                 <div class="appt-detail-box space-y-1">
-                                                    ${visit.notes ? `<p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(visit.notes)}</p>` : ""}
+                                                    ${visit.notes ? `<p class="text-xs secondary-text whitespace-pre-wrap item-name-wrap">${escapeHtml(visit.notes)}</p>` : ""}
                                                     <p class="text-[10.5px] muted-text">Synced from Calendar → Reminders</p>
                                                 </div>
                                             `
@@ -2327,10 +2333,10 @@ function openQuickPlannedMealModal(weekId, dayKey, slotKey) {
             </div>
             <div class="max-h-48 overflow-y-auto custom-scroll space-y-1.5 pr-1">
                 ${slotIdeas.map((m) => `
-                    <button type="button" data-hqm-pick="${escapeHtml(m.name)}" class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold hover:bg-white/25">
-                        <span class="flex items-center gap-2 min-w-0">
-                            ${renderProductIcon(m.name, { size: "xs" })}
-                            <span class="truncate">${escapeHtml(m.name)}</span>
+                    <button type="button" data-hqm-pick="${escapeHtml(m.name)}" class="subtle-card w-full text-left px-3 py-2 flex items-start justify-between gap-2 text-xs font-semibold hover:bg-white/25">
+                        <span class="flex items-start gap-2 min-w-0 flex-1">
+                            <span class="flex-shrink-0 mt-0.5">${renderProductIcon(m.name, { size: "xs" })}</span>
+                            <span class="item-name-wrap">${escapeHtml(m.name)}</span>
                         </span>
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${m.calories} kcal</span>
                     </button>

@@ -35,6 +35,8 @@ import {
 import {
     openModal,
     closeModal,
+    openDrawer,
+    closeDrawer,
     confirmDeleteModal,
     renderProfileSelectOptions,
     showToast,
@@ -281,7 +283,7 @@ function renderSubtasksMini(task) {
                 ${subs.map((st, idx) => `
                     <label class="flex items-center gap-2 text-xs cursor-pointer">
                         <input type="checkbox" class="app-checkbox subtask-cb !w-3.5 !h-3.5" data-task-id="${escapeHtml(task.id)}" data-sub-idx="${idx}" ${st.done ? "checked" : ""}>
-                        <span class="break-words ${st.done ? "line-through muted-text" : "font-medium"}">${escapeHtml(st.title)}</span>
+                        <span class="item-name-wrap ${st.done ? "line-through muted-text" : "font-medium"}">${escapeHtml(st.title)}</span>
                     </label>
                 `).join("")}
             </div>
@@ -488,7 +490,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                 </div>
             </section>
 
-            <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 aligned-card-grid">
                 <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-7 flex flex-col justify-center" style="--stagger-i: 1;">
                     <div class="flex items-center justify-between text-xs font-bold mb-1.5">
                         <span>Day Progress (${completedCount} of ${totalCount} completed)</span>
@@ -499,12 +501,12 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     </div>
                 </div>
 
-                <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-5 flex items-center justify-between gap-3" style="--stagger-i: 2;">
+                <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-5 flex flex-row items-center justify-between gap-3" style="--stagger-i: 2;">
                     <div class="flex items-center gap-2.5 min-w-0">
                         ${renderKawaiiIcon("meals", { size: "md", animate: false })}
                         <div class="min-w-0">
                             <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Meals Planned</p>
-                            <p class="text-xs font-semibold truncate mt-0.5">
+                            <p class="text-xs font-semibold item-name-wrap mt-0.5">
                                 ${dayMeals.length > 0
                                     ? dayMeals.map((m) => `${m.label}: ${escapeHtml(m.val)}`).join(" • ")
                                     : "No meals scheduled for this day"
@@ -528,7 +530,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                         </p>
                         <button type="button" id="reschedule-all-overdue-btn" class="btn-secondary px-3 py-1 rounded-full text-xs font-bold">Move All to Today</button>
                     </div>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 aligned-card-grid">
                         ${overdueTasks.slice(0, 6).map((t) => renderCompactTaskCard(t, true)).join("")}
                     </div>
                 </section>
@@ -737,9 +739,9 @@ function renderTimelineEventCard(task, isViewingToday = false) {
                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
                     <div class="min-w-0 flex-1 space-y-1.5">
-                        <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${task.completed ? "line-through opacity-80" : ""}">
-                            ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
-                            <span>${escapeHtml(task.title || task.text)}</span>
+                        <p class="text-sm font-extrabold item-name-wrap flex items-start gap-1.5 ${task.completed ? "line-through opacity-80" : ""}">
+                            <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}</span>
+                            <span class="item-name-wrap">${escapeHtml(task.title || task.text)}</span>
                         </p>
 
                         <div class="event-graphic-bar-wrap space-y-1.5">
@@ -764,7 +766,7 @@ function renderTimelineEventCard(task, isViewingToday = false) {
                             ${person ? renderMiniPersonPill(person) : ""}
                             ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
                         </div>
-                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text">📍 ${escapeHtml(task.location)}</p>` : ""}
+                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text item-name-wrap">📍 ${escapeHtml(task.location)}</p>` : ""}
                     </div>
                 </div>
                 <div class="flex items-center gap-1 flex-shrink-0">
@@ -802,9 +804,9 @@ function renderFullTaskCard(task) {
                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
                     <div class="min-w-0 flex-1 space-y-1.5">
-                        <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${task.completed ? "line-through opacity-75" : ""}">
-                            ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
-                            <span>${escapeHtml(task.title || task.text)}</span>
+                        <p class="text-sm font-extrabold item-name-wrap flex items-start gap-1.5 ${task.completed ? "line-through opacity-75" : ""}">
+                            <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}</span>
+                            <span class="item-name-wrap">${escapeHtml(task.title || task.text)}</span>
                         </p>
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
@@ -812,7 +814,7 @@ function renderFullTaskCard(task) {
                             ${person ? renderMiniPersonPill(person) : ""}
                             ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
                         </div>
-                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text">📍 ${escapeHtml(task.location)}</p>` : ""}
+                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text item-name-wrap">📍 ${escapeHtml(task.location)}</p>` : ""}
                     </div>
                 </div>
                 <div class="flex items-center gap-1 flex-shrink-0">
@@ -839,14 +841,14 @@ function renderCompactTaskCard(task, isOverdue = false) {
     const timeRange = formatTimeRange12h(task.time, task.endTime);
 
     return `
-        <div class="p-3 rounded-2xl bg-white/70 dark:bg-black/20 border app-border space-y-2">
+        <div class="subtle-card p-3 bg-white/70 dark:bg-black/20 border app-border space-y-2">
             <div class="flex items-start justify-between gap-2">
                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
                     <div class="min-w-0 flex-1 space-y-1">
-                        <p class="text-xs font-extrabold break-words flex items-center gap-1.5">
-                            ${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}
-                            <span>${escapeHtml(task.title || task.text)}</span>
+                        <p class="text-xs font-extrabold item-name-wrap flex items-start gap-1.5">
+                            <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(kwIcon, { size: "xs", animate: false })}</span>
+                            <span class="item-name-wrap">${escapeHtml(task.title || task.text)}</span>
                         </p>
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-[10px] ${isOverdue ? "text-rose-500 font-bold" : "muted-text"}">${escapeHtml(formatDateShort(task.date))}${timeRange ? ` • ${escapeHtml(timeRange)}` : ""}</span>
@@ -887,9 +889,9 @@ function renderCalendarDetailCard(ev) {
                     <div class="flex items-start gap-2.5 min-w-0 flex-1">
                         <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>
                         <div class="min-w-0 flex-1 space-y-1.5">
-                            <p class="text-sm font-extrabold break-words flex items-center gap-1.5 ${ev.completed ? "line-through opacity-75" : ""}">
-                                ${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
-                                <span>${escapeHtml(ev.title)}</span>
+                            <p class="text-sm font-extrabold item-name-wrap flex items-start gap-1.5 ${ev.completed ? "line-through opacity-75" : ""}">
+                                <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}</span>
+                                <span class="item-name-wrap">${escapeHtml(ev.title)}</span>
                             </p>
 
                             <div class="flex flex-wrap items-center gap-1.5">
@@ -902,8 +904,8 @@ function renderCalendarDetailCard(ev) {
                             </div>
 
                             ${(!isAppt && raw.location) ? `
-                                <p class="text-xs muted-text flex items-center gap-1">
-                                    <span>📍</span><span class="break-words">${escapeHtml(raw.location)}</span>
+                                <p class="text-xs muted-text flex items-start gap-1">
+                                    <span>📍</span><span class="item-name-wrap">${escapeHtml(raw.location)}</span>
                                 </p>
                             ` : ""}
                         </div>
@@ -934,7 +936,7 @@ function renderCalendarDetailCard(ev) {
                     <div class="flex items-start gap-2.5 min-w-0 flex-1">
                         <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
                         <div class="min-w-0 flex-1 space-y-1.5">
-                            <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
+                            <p class="text-sm font-extrabold item-name-wrap ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${escapeHtml(meta.label)}</span>
                                 ${ev.time ? `<span class="text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">⏰ ${escapeHtml(formatTime12h(ev.time))}</span>` : ""}
@@ -964,7 +966,7 @@ function renderCalendarDetailCard(ev) {
             <div class="flex items-start gap-2.5">
                 <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
                 <div class="min-w-0 flex-1 space-y-1">
-                    <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
+                    <p class="text-sm font-extrabold item-name-wrap ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${badgeLabel}</span>
                         ${person ? renderMiniPersonPill(person) : ""}
@@ -1180,6 +1182,11 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
     `;
 
     bindCalendarEvents(container, navigate);
+
+    const drawerEl = document.getElementById("side-drawer");
+    if (calendarMode === "month" && drawerEl?.classList.contains("open") && drawerEl.querySelector("#cal-drawer-root")) {
+        openSelectedDateDrawer(calendarSelectedISO, container, navigate);
+    }
 }
 
 function buildCalendarEventsMap(yearForAnnual) {
@@ -1280,25 +1287,29 @@ function renderMonthCalendarView() {
 
     for (let d = 1; d <= lastDay.getDate(); d++) {
         const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-        const items = eventsMap[iso] || [];
+        const items = (eventsMap[iso] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
         const isToday = iso === todayISO;
         const isSelected = iso === calendarSelectedISO;
 
         cells.push(`
-            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""}" data-cal-day="${iso}">
-                <div class="flex items-center justify-between">
-                    <span class="text-xs font-bold ${isToday ? "px-1.5 py-0.5 rounded-full brand-logo-badge" : ""}">${d}</span>
-                    ${items.length > 0 ? `<span class="text-[10px] font-bold muted-text">${items.length}</span>` : ""}
+            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "is-selected" : ""}" data-cal-day="${iso}">
+                <div class="flex items-center justify-between gap-1">
+                    <span class="text-xs sm:text-sm font-extrabold ${isToday ? "px-2 py-0.5 rounded-full brand-logo-badge" : ""}">${d}</span>
+                    ${items.length > 0 ? `<span class="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full subtle-card">${items.length}</span>` : ""}
                 </div>
-                <div class="mt-1.5 space-y-1 overflow-hidden">
-                    ${items.slice(0, 2).map((ev) => `
-                        <div class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-black/25 ${ev.completed ? "line-through opacity-55" : ""}" style="border-left: 3px solid ${ev.color};">
-                            ${escapeHtml(ev.title)}
+                <div class="mt-1.5 space-y-1 flex-1 overflow-hidden">
+                    ${items.slice(0, 3).map((ev) => `
+                        <div class="calendar-event-chip ${ev.completed ? "line-through opacity-55" : ""}" style="border-left-color: ${ev.completed ? "#10b981" : ev.color};" title="${escapeHtml(ev.title)}">
+                            ${ev.time ? `<span class="text-[9.5px] font-mono opacity-75 hidden md:inline flex-shrink-0">${escapeHtml(formatTime12h(ev.time).replace(" AM", "a").replace(" PM", "p"))}</span>` : ""}
+                            <span class="truncate">${escapeHtml(ev.title)}</span>
                         </div>
                     `).join("")}
-                    ${items.length > 2 ? `
-                        <div class="flex gap-1 pt-0.5">
-                            ${items.slice(2, 6).map((ev) => `<span class="calendar-dot" style="background:${ev.color};"></span>`).join("")}
+                    ${items.length > 3 ? `
+                        <div class="flex items-center justify-between pt-0.5 px-0.5">
+                            <span class="text-[10px] font-extrabold muted-text">+${items.length - 3} more</span>
+                            <div class="flex gap-1">
+                                ${items.slice(3, 6).map((ev) => `<span class="calendar-dot" style="background:${ev.color};"></span>`).join("")}
+                            </div>
                         </div>
                     ` : ""}
                 </div>
@@ -1306,53 +1317,170 @@ function renderMonthCalendarView() {
         `);
     }
 
-    const selectedItems = (eventsMap[calendarSelectedISO] || [])
-        .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
-
     return `
-        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <div class="surface-card rounded-3xl p-4 sm:p-5 xl:col-span-7 space-y-4">
-                <div class="flex items-center justify-between">
-                    <button type="button" id="cal-prev-month" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev</button>
-                    <h2 class="font-display text-lg sm:text-xl font-extrabold">${escapeHtml(monthLabel)}</h2>
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" id="cal-today-month" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Today</button>
-                        <button type="button" id="cal-next-month" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next →</button>
-                    </div>
+        <section class="surface-card rounded-3xl p-4 sm:p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button type="button" id="cal-prev-month" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">← Prev</button>
+                    <button type="button" id="cal-today-month" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">Today</button>
+                    <button type="button" id="cal-next-month" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">Next →</button>
                 </div>
 
-                <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-extrabold uppercase tracking-wider muted-text">
-                    <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
-                </div>
+                <h2 class="font-display text-xl sm:text-2xl font-extrabold">${escapeHtml(monthLabel)}</h2>
 
-                <div class="calendar-grid">
-                    ${cells.join("")}
-                </div>
+                <span class="text-[11px] font-semibold px-3 py-1.5 rounded-full subtle-card muted-text">
+                    Tap any date to slide open details →
+                </span>
             </div>
 
-            <aside class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Selected Date</p>
-                        <h3 class="font-display text-lg font-extrabold">${escapeHtml(formatDateShort(calendarSelectedISO))}</h3>
-                    </div>
-                    <button type="button" id="cal-add-selected-day" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add</button>
-                </div>
+            <div class="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-[11px] font-extrabold uppercase tracking-wider muted-text pt-1">
+                <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+            </div>
 
-                ${selectedItems.length === 0 ? `
-                    <div class="subtle-card p-6 text-center text-xs muted-text">No scheduled items on this day.</div>
-                ` : `
-                    <div class="space-y-3">
-                        ${selectedItems.map((ev) => renderCalendarDetailCard(ev)).join("")}
-                    </div>
-                `}
+            <div class="calendar-grid">
+                ${cells.join("")}
+            </div>
+        </section>
+    `;
+}
 
-                <button type="button" id="cal-open-day-timeline" class="btn-secondary w-full py-2 rounded-full text-xs font-bold">
-                    Open Hourly Timeline for This Day →
-                </button>
-            </aside>
+function openSelectedDateDrawer(iso, container, navigate) {
+    calendarSelectedISO = iso;
+    const dateObj = new Date(iso + "T00:00:00");
+    const weekdayLabel = dateObj.toLocaleDateString(undefined, { weekday: "long" });
+    const fullDateLabel = dateObj.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+    const isToday = iso === getTodayISO();
+
+    const year = Number(iso.slice(0, 4)) || calendarCursorDate.getFullYear();
+    const eventsMap = buildCalendarEventsMap(year);
+    const selectedItems = (eventsMap[iso] || [])
+        .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+
+    const drawerEl = document.getElementById("side-drawer");
+    if (drawerEl) {
+        drawerEl.classList.add("drawer-wide");
+        if (!drawerEl._nkDrawerWideWatcher) {
+            drawerEl._nkDrawerWideWatcher = new MutationObserver(() => {
+                if (!drawerEl.classList.contains("open")) {
+                    drawerEl.classList.remove("drawer-wide");
+                }
+            });
+            drawerEl._nkDrawerWideWatcher.observe(drawerEl, { attributes: true, attributeFilter: ["class"] });
+        }
+    }
+
+    const actionsHtml = `
+        <div class="inline-flex items-center gap-1">
+            <button type="button" id="cal-drawer-prev-day" class="icon-btn w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center" title="Previous Day">‹</button>
+            <button type="button" id="cal-drawer-next-day" class="icon-btn w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center" title="Next Day">›</button>
         </div>
     `;
+
+    const bodyHtml = `
+        <div id="cal-drawer-root" class="space-y-4">
+            <div class="subtle-card p-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${escapeHtml(weekdayLabel)}</p>
+                    <p class="font-display text-lg font-extrabold flex items-center gap-2 mt-0.5">
+                        <span>${escapeHtml(fullDateLabel)}</span>
+                        ${isToday ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">Today</span>` : ""}
+                    </p>
+                </div>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">
+                    ${selectedItems.length} item${selectedItems.length === 1 ? "" : "s"}
+                </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+                <button type="button" id="cal-drawer-add-task" class="btn-primary py-2 px-2.5 rounded-full text-xs font-bold">
+                    + Task
+                </button>
+                <button type="button" id="cal-drawer-add-appt" class="btn-secondary py-2 px-2.5 rounded-full text-xs font-bold">
+                    + Appointment
+                </button>
+                <button type="button" id="cal-drawer-add-rem" class="btn-secondary py-2 px-2.5 rounded-full text-xs font-bold">
+                    + Reminder
+                </button>
+            </div>
+
+            ${selectedItems.length === 0 ? `
+                <div class="subtle-card p-8 text-center space-y-2">
+                    <div class="flex justify-center">${renderKawaiiIcon("calendar", { size: "lg" })}</div>
+                    <p class="text-sm font-bold">Open day — nothing scheduled yet</p>
+                    <p class="text-xs muted-text">Tap + Task, + Appointment, or + Reminder above to plan ${escapeHtml(formatDateShort(iso))}.</p>
+                </div>
+            ` : `
+                <div class="space-y-3">
+                    ${selectedItems.map((ev) => renderCalendarDetailCard(ev)).join("")}
+                </div>
+            `}
+
+            <button type="button" id="cal-drawer-open-timeline" class="btn-secondary w-full py-2.5 rounded-full text-xs font-bold">
+                Open Hourly Timeline for This Day →
+            </button>
+        </div>
+    `;
+
+    openDrawer(`Selected Date • ${formatDateShort(iso)}`, bodyHtml, {
+        actionsHtml,
+        mode: "calendar-day",
+        onMount: (bodyEl) => {
+            const actionsBox = document.getElementById("side-drawer-actions");
+
+            const stepDrawerDay = (delta) => {
+                const nextIso = shiftISO(calendarSelectedISO, delta);
+                calendarSelectedISO = nextIso;
+                const nextDt = new Date(nextIso + "T00:00:00");
+                if (nextDt.getMonth() !== calendarCursorDate.getMonth() || nextDt.getFullYear() !== calendarCursorDate.getFullYear()) {
+                    calendarCursorDate = new Date(nextDt.getFullYear(), nextDt.getMonth(), 1);
+                }
+                renderCalendar(container, navigate, { animate: false });
+                openSelectedDateDrawer(nextIso, container, navigate);
+            };
+
+            actionsBox?.querySelector("#cal-drawer-prev-day")?.addEventListener("click", () => stepDrawerDay(-1));
+            actionsBox?.querySelector("#cal-drawer-next-day")?.addEventListener("click", () => stepDrawerDay(1));
+
+            bodyEl.querySelector("#cal-drawer-add-task")?.addEventListener("click", () => {
+                openTaskEditorModal(null, { date: calendarSelectedISO });
+            });
+            bodyEl.querySelector("#cal-drawer-add-appt")?.addEventListener("click", () => {
+                openTaskEditorModal(null, { date: calendarSelectedISO, category: "Appointment" });
+            });
+            bodyEl.querySelector("#cal-drawer-add-rem")?.addEventListener("click", () => {
+                openReminderEditorModal(null, { date: calendarSelectedISO });
+            });
+            bodyEl.querySelector("#cal-drawer-open-timeline")?.addEventListener("click", () => {
+                myDayDateISO = calendarSelectedISO;
+                closeDrawer();
+                navigate("my-day");
+            });
+
+            bodyEl.querySelectorAll(".edit-rem-btn").forEach((btn) => {
+                btn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
+                    if (rem) openReminderEditorModal(rem);
+                });
+            });
+
+            bodyEl.querySelectorAll(".del-rem-btn").forEach((btn) => {
+                btn.addEventListener("click", async (e) => {
+                    e.stopPropagation();
+                    const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
+                    const ok = await confirmDeleteModal({
+                        title: "Delete reminder?",
+                        itemName: rem?.title || "Reminder"
+                    });
+                    if (!ok || !state.householdId) return;
+                    await deleteDoc(householdDocRef(state.householdId, "reminders", btn.dataset.remId));
+                    showToast("Reminder deleted.", "info");
+                });
+            });
+
+            bindSharedTaskActions(bodyEl);
+        }
+    });
 }
 
 function renderWeekCalendarView() {
@@ -1384,12 +1512,12 @@ function renderWeekCalendarView() {
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-7 gap-2.5">
+            <div class="grid grid-cols-1 md:grid-cols-7 gap-2.5 aligned-card-grid">
                 ${weekDays.map((wd) => {
                     const items = (eventsMap[wd.iso] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
                     const isToday = wd.iso === todayISO;
                     return `
-                        <div class="week-drop-col subtle-card p-2.5 min-h-[220px] flex flex-col gap-2 ${isToday ? "ring-2 ring-indigo-500" : ""}" data-week-drop-iso="${wd.iso}">
+                        <div class="week-drop-col subtle-card p-2.5 min-h-[240px] flex flex-col gap-2 ${isToday ? "ring-2 ring-indigo-500" : ""}" data-week-drop-iso="${wd.iso}">
                             <div class="flex items-center justify-between pb-1.5 border-b app-border">
                                 <span class="text-xs font-extrabold">${escapeHtml(wd.dayName)} ${wd.dayNum}</span>
                                 <button type="button" class="week-quick-add icon-btn w-6 h-6 rounded-full text-xs font-bold" data-iso="${wd.iso}" title="Add">+</button>
@@ -1404,9 +1532,9 @@ function renderWeekCalendarView() {
                                             style="border-left: 3px solid ${ev.completed ? "#10b981" : ev.color};"
                                         >
                                             <div class="flex items-start justify-between gap-1">
-                                                <p class="font-bold break-words flex items-start gap-1 min-w-0">
-                                                    ${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
-                                                    <span class="truncate">${escapeHtml(ev.title)}</span>
+                                                <p class="font-bold item-name-wrap flex items-start gap-1 min-w-0">
+                                                    <span class="flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}</span>
+                                                    <span class="item-name-wrap">${escapeHtml(ev.title)}</span>
                                                 </p>
                                                 ${ev.kind === "task" ? `
                                                     <button type="button" class="edit-task-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" title="Edit">
@@ -1520,13 +1648,13 @@ function renderRemindersManagerView() {
                     <p class="text-xs muted-text">Track birthdays, anniversaries, bills, rent, insurance renewals, passports, driver's licenses, vehicle registration, and warranties.</p>
                 </div>
             ` : `
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 aligned-card-grid">
                     ${reminders.map((r) => {
                         const meta = getReminderMeta(r.type);
                         const person = getProfileById(r.profileId);
                         const urgent = !r.completed && r.daysLeft !== null && r.daysLeft <= 7;
                         return `
-                            <div class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${r.completed ? "opacity-55" : ""}">
+                            <article class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${r.completed ? "opacity-55" : ""}">
                                 <div>
                                     <div class="flex items-start justify-between gap-2">
                                         <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${urgent ? "bg-rose-500/15 text-rose-600 dark:text-rose-300" : "app-pill"}">
@@ -1537,7 +1665,7 @@ function renderRemindersManagerView() {
                                             ${r.completed ? "Done ✓" : (r.daysLeft === 0 ? "TODAY!" : r.daysLeft < 0 ? `${Math.abs(r.daysLeft)}d ago` : `In ${r.daysLeft}d`)}
                                         </span>
                                     </div>
-                                    <h3 class="font-display font-bold text-base mt-2 ${r.completed ? "line-through" : ""}">${escapeHtml(r.title)}</h3>
+                                    <h3 class="font-display font-bold text-base item-name-wrap mt-2 ${r.completed ? "line-through" : ""}">${escapeHtml(r.title)}</h3>
                                     <p class="text-xs muted-text mt-1">
                                         ${escapeHtml(formatDateShort(r.effectiveDate))}
                                         ${r.time ? ` • ${escapeHtml(formatTime12h(r.time))}` : ""}
@@ -1547,9 +1675,9 @@ function renderRemindersManagerView() {
                                         <span>Alert ${Number(r.leadDays) || meta.leadDays}d before (${escapeHtml(r.notifyPref || "In-App Banner")})</span>
                                         ${person ? renderMiniPersonPill(person) : ""}
                                     </div>
-                                    ${r.notes ? `<p class="text-xs secondary-text mt-2 whitespace-pre-wrap">${escapeHtml(r.notes)}</p>` : ""}
+                                    ${r.notes ? `<p class="text-xs secondary-text mt-2 whitespace-pre-wrap item-name-wrap">${escapeHtml(r.notes)}</p>` : ""}
                                 </div>
-                                <div class="flex items-center justify-between pt-2 border-t app-border">
+                                <div class="flex items-center justify-between pt-2 border-t app-border mt-auto">
                                     <button type="button" class="toggle-rem-btn btn-secondary px-3 py-1 rounded-full text-xs font-bold" data-rem-id="${escapeHtml(r.id)}">
                                         ${r.completed ? "Reopen" : "✓ Complete"}
                                     </button>
@@ -1562,7 +1690,7 @@ function renderRemindersManagerView() {
                                         </button>
                                     </div>
                                 </div>
-                            </div>
+                            </article>
                         `;
                     }).join("")}
                 </div>
@@ -1574,7 +1702,7 @@ function renderRemindersManagerView() {
 function bindCalendarEvents(container, navigate) {
     container.querySelector("#cal-add-task-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: calendarSelectedISO }));
     container.querySelector("#cal-add-appt-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: calendarSelectedISO, category: "Appointment" }));
-    container.querySelector("#cal-add-reminder-btn")?.addEventListener("click", () => openReminderEditorModal(null));
+    container.querySelector("#cal-add-reminder-btn")?.addEventListener("click", () => openReminderEditorModal(null, { date: calendarSelectedISO }));
 
     container.querySelectorAll("[data-cal-mode]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -1595,17 +1723,18 @@ function bindCalendarEvents(container, navigate) {
         calendarCursorDate = new Date();
         calendarSelectedISO = getTodayISO();
         renderCalendar(container, navigate, { animate: false });
+        openSelectedDateDrawer(calendarSelectedISO, container, navigate);
     });
 
     container.querySelectorAll("[data-cal-day]").forEach((cell) => {
         cell.addEventListener("click", () => {
-            calendarSelectedISO = cell.dataset.calDay;
-            renderCalendar(container, navigate, { animate: false });
+            const pickedIso = cell.dataset.calDay;
+            calendarSelectedISO = pickedIso;
+            container.querySelectorAll("[data-cal-day]").forEach((c) => {
+                c.classList.toggle("is-selected", c.dataset.calDay === pickedIso);
+            });
+            openSelectedDateDrawer(pickedIso, container, navigate);
         });
-    });
-
-    container.querySelector("#cal-add-selected-day")?.addEventListener("click", () => {
-        openTaskEditorModal(null, { date: calendarSelectedISO });
     });
 
     container.querySelector("#cal-open-day-timeline")?.addEventListener("click", () => {
@@ -2145,12 +2274,12 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
     );
 }
 
-function openReminderEditorModal(existingRem = null) {
+function openReminderEditorModal(existingRem = null, defaults = {}) {
     const isEdit = Boolean(existingRem);
     const r = existingRem || {
         title: "",
         type: "bill",
-        date: getTodayISO(),
+        date: defaults.date || getTodayISO(),
         time: "",
         recurring: "once",
         leadDays: 14,
