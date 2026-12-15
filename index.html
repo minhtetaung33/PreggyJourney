@@ -10,19 +10,17 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&family=Pacifico&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./css/style.css">
+    <link rel="stylesheet" href="./css/style-detail.css">
+    <link rel="stylesheet" href="./css/style-creator.css">
 </head>
 <body class="antialiased spatial-body selection:bg-white/30 selection:text-white">
 
-    <!-- =======================================================================
-         LIVE PHYSICAL / NATURE ENVIRONMENT BACKDROP (visionOS Passthrough Stage)
-    ======================================================================== -->
     <div id="spatial-environment" aria-hidden="true">
         <div id="env-photo-layer" class="env-photo-layer"></div>
         <div id="env-caustics-layer" class="env-caustics-layer"></div>
         <div id="env-vignette-layer" class="env-vignette-layer"></div>
     </div>
 
-    <!-- Soft Spatial Page Load Overlay with Live Animated NestKnot Logo -->
     <div id="page-load-overlay" aria-hidden="true">
         <div class="loader-badge spatial-glass">
             <div class="nk-mascot nk-loader mx-auto">
@@ -49,14 +47,12 @@
                         </linearGradient>
                     </defs>
                     <g class="nk-nest-sway">
-                        <!-- Back Braided Yarn Nest Ring -->
                         <ellipse cx="70" cy="72" rx="49" ry="44" fill="rgba(120, 68, 42, 0.24)"/>
                         <path d="M24 68 C24 36 52 20 82 24 C106 28 120 48 118 72" fill="none" stroke="#f3b649" stroke-width="11" stroke-linecap="round"/>
                         <path d="M28 54 C42 26 78 18 106 36 C118 44 122 60 116 78" fill="none" stroke="#5bb4b6" stroke-width="10" stroke-linecap="round"/>
                         <path d="M22 76 C22 46 46 28 74 28 C100 28 118 46 116 74" fill="none" stroke="#ef7c58" stroke-width="9.5" stroke-linecap="round"/>
                         <path d="M28 58 C44 30 82 24 108 42" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="2.2" stroke-dasharray="6 7" stroke-linecap="round"/>
 
-                        <!-- Snuggled Family Characters -->
                         <g class="nk-char-left">
                             <ellipse class="nk-wing-left" cx="37" cy="70" rx="10" ry="5.5" transform="rotate(24 37 70)" fill="url(#nkL_blue)"/>
                             <ellipse cx="55" cy="71" rx="19" ry="21" fill="url(#nkL_blue)"/>
@@ -89,13 +85,11 @@
                             <path d="M68 85 Q71 90 74 85 Z" fill="#dc2626"/>
                         </g>
 
-                        <!-- Front Braided Yarn Nest Rim -->
                         <path d="M22 72 C24 106 52 120 84 116 C108 112 120 94 118 70" fill="none" stroke="#ef7c58" stroke-width="11" stroke-linecap="round"/>
                         <path d="M26 78 C36 108 72 118 102 104 C116 96 122 82 118 66" fill="none" stroke="#5bb4b6" stroke-width="10" stroke-linecap="round"/>
                         <path d="M22 66 C30 96 64 110 96 98 C110 92 118 80 116 64" fill="none" stroke="#f3b649" stroke-width="9.5" stroke-linecap="round"/>
                         <path d="M30 84 C48 106 86 108 108 88" fill="none" stroke="rgba(255,255,255,0.36)" stroke-width="2.2" stroke-dasharray="6 7" stroke-linecap="round"/>
 
-                        <!-- Floating Pastel Hearts & Sparkles -->
                         <path class="nk-heart-main" d="M72 58 C72 58 62 51 62 45 C62 41.5 65 39 68 39 C70 39 71.3 40.3 72 42 C72.7 40.3 74 39 76 39 C79 39 82 41.5 82 45 C82 51 72 58 72 58 Z" fill="url(#nkL_heart)"/>
                         <path class="nk-heart-float-1" d="M114 31 C114 31 107 26.5 107 22.5 C107 20.3 108.8 18.8 110.8 18.8 C112.1 18.8 113.2 19.6 114 20.8 C114.8 19.6 115.9 18.8 117.2 18.8 C119.2 18.8 121 20.3 121 22.5 C121 26.5 114 31 114 31 Z" fill="#fbd374"/>
                         <path class="nk-heart-float-2" d="M22 39 C22 39 17 35.8 17 33 C17 31.4 18.3 30.2 19.7 30.2 C20.7 30.2 21.5 30.8 22 31.7 C22.5 30.8 23.3 30.2 24.3 30.2 C25.7 30.2 27 31.4 27 33 C27 35.8 22 39 22 39 Z" fill="#fda4af"/>
@@ -110,19 +104,13 @@
         </div>
     </div>
 
-    <!-- Celebratory Sparkle Layer -->
     <div id="sparkle-container" class="fixed inset-0 pointer-events-none z-[140]"></div>
 
-    <!-- Floating Spatial Toast Stack -->
     <div id="toast-container" class="fixed bottom-24 lg:bottom-10 left-1/2 -translate-x-1/2 z-[150] flex flex-col gap-2 items-center pointer-events-none"></div>
 
-    <!-- =======================================================================
-         SPATIAL LANDING / WELCOME STAGE (Shown before signing in)
-    ======================================================================== -->
     <section id="hero-section" class="min-h-screen flex flex-col justify-center items-center px-4 py-10 relative z-10">
         <div class="spatial-window max-w-5xl w-full p-6 sm:p-10 md:p-12 text-center gaze-target">
 
-            <!-- Playful Live Animated NestKnot Hero Mascot Logo -->
             <div class="flex flex-col items-center mb-6">
                 <button
                     type="button"
@@ -256,7 +244,6 @@
                 </button>
             </div>
 
-            <!-- Spatial Bento Feature Preview (Kawaii Icons) -->
             <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 text-left">
                 <div class="surface-card gaze-target p-4 rounded-3xl">
                     <div class="mb-2" data-kw-icon="people" data-kw-size="lg"></div>
@@ -282,20 +269,12 @@
         </div>
     </section>
 
-    <!-- =======================================================================
-         MAIN SPATIAL APPLICATION STAGE (Pinned Left Orb Rail + Centered Window)
-    ======================================================================== -->
     <div id="main-app" class="hidden min-h-screen spatial-stage relative z-10">
 
-        <!-- Mobile Orb Rail Backdrop -->
         <div id="sidebar-backdrop" class="fixed inset-0 bg-black/45 backdrop-blur-sm z-40 hidden lg:hidden"></div>
 
-        <!-- ===================================================================
-             PINNED FLOATING LEFT "TAB BAR" ORB RAIL (12 Live Kawaii Orbs)
-        ==================================================================== -->
         <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed top-0 lg:top-6 left-0 lg:left-6 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
 
-            <!-- Mobile Drawer Header (Hidden on Desktop — Logo lives in the Top Bar) -->
             <div class="lg:hidden px-4 py-3.5 flex items-center justify-between border-b app-border flex-shrink-0">
                 <span class="font-display font-extrabold text-sm tracking-tight nk-wordmark">
                     <span class="nk-word-nest">Nest</span><span class="nk-word-knot">Knot</span>
@@ -307,7 +286,6 @@
                 </button>
             </div>
 
-            <!-- 12 Eye-Targeted Adorable Kawaii Spatial Orbs -->
             <nav id="sidebar-nav" class="flex-1 overflow-y-auto custom-scroll py-3.5 px-2.5 space-y-1.5" aria-label="Main Spatial Navigation">
                 <button class="nav-item orb-btn gaze-target active" data-view="home" data-module-color="indigo" title="Home">
                     <span class="nav-icon orb-bubble" data-kw-icon="home" data-kw-size="md"></span>
@@ -359,7 +337,6 @@
                 </button>
             </nav>
 
-            <!-- Rail Utility Orbs (Kawaii Icons) -->
             <div class="p-2.5 border-t app-border space-y-1 flex-shrink-0">
                 <button id="customize-nav-btn" class="nav-utility-btn orb-utility gaze-target w-full flex items-center gap-2.5 px-2.5 py-2 rounded-full text-xs font-semibold" title="Customize Menu">
                     <span class="w-8 h-8 rounded-full flex items-center justify-center orb-utility-circle flex-shrink-0" data-kw-icon="customize" data-kw-size="sm"></span>
@@ -372,16 +349,11 @@
             </div>
         </aside>
 
-        <!-- ===================================================================
-             CENTERED FLOATING SPATIAL GLASS WINDOW (Flush Top Bar + Hero + Bento)
-        ==================================================================== -->
         <div class="spatial-window-wrapper flex-1 flex flex-col items-center min-w-0">
             <div id="spatial-main-window" class="spatial-window w-full flex-1 flex flex-col min-w-0">
 
-                <!-- Floating Top Glass Ornament Bar -->
                 <header id="app-topbar" class="app-topbar sticky top-0 z-30 h-16 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b app-border">
 
-                    <!-- Left: Mobile Menu Trigger + Live Animated NestKnot Brand Logo & Wordmark -->
                     <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-shrink-0">
                         <button id="mobile-menu-btn" class="lg:hidden icon-btn w-9 h-9 flex items-center justify-center rounded-full flex-shrink-0" aria-label="Open Navigation">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -467,7 +439,6 @@
                         </button>
                     </div>
 
-                    <!-- Center: Recessed Glass Universal Search Pill -->
                     <div class="flex-1 max-w-md relative hidden sm:block">
                         <div class="relative">
                             <svg class="w-4 h-4 muted-text absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -485,7 +456,6 @@
                         <div id="universal-search-results" class="hidden absolute top-full left-0 right-0 mt-2.5 spatial-popover rounded-3xl p-2 z-50 max-h-96 overflow-y-auto custom-scroll"></div>
                     </div>
 
-                    <!-- Right: Clock Pill, Quick Add (+), Life Inbox, Alerts, Environments & Combined Profile/Workspace Switcher -->
                     <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
                         <div id="topbar-clock" class="hidden xl:flex items-center gap-1.5 px-3.5 py-1.5 rounded-full spatial-pill text-xs font-mono font-bold" title="Local Time">
                             <span data-kw-icon="clock" data-kw-size="xs"></span>
@@ -498,7 +468,6 @@
                             </svg>
                         </button>
 
-                        <!-- Quick Add Orb (Placed right next to Life Inbox) -->
                         <button id="quick-add-fab" class="btn-primary gaze-target w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white text-lg sm:text-xl font-bold flex-shrink-0" title="Quick Add Anything" aria-label="Quick Add">
                             <span>+</span>
                         </button>
@@ -513,35 +482,27 @@
                             <span id="notification-badge" class="badge-dot badge-urgent hidden">0</span>
                         </button>
 
-                        <!-- Combined Profile & Household Workspace Switcher -->
                         <div class="relative">
                             <button id="user-menu-btn" class="flex items-center gap-1.5 sm:gap-2 p-1 md:pl-1 md:pr-3 md:py-1 rounded-full user-chip gaze-target transition-all" aria-label="Workspace and Account Menu" title="Switch Profile or Open Account Menu">
-                                <span id="user-avatar-badge" class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 shadow-sm border border-white/60">
-                                    <!-- Animated Chibi SVG character avatar renders here via js/avatars.js -->
-                                </span>
+                                <span id="user-avatar-badge" class="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center flex-shrink-0 shadow-sm border border-white/60"></span>
                                 <span id="user-name" class="hidden md:inline text-xs font-bold max-w-[100px] truncate">All Household</span>
                                 <span class="hidden md:inline text-[10px] muted-text">▾</span>
                             </button>
 
                             <div id="user-menu-dropdown" class="hidden absolute right-0 mt-2.5 w-72 spatial-popover rounded-3xl p-3 z-50">
-                                <!-- Account Summary -->
                                 <div class="px-2.5 pb-2.5 border-b app-border mb-2">
                                     <p id="user-menu-fullname" class="font-bold text-sm truncate">Guest Account</p>
                                     <p id="user-menu-role" class="text-xs muted-text">Owner • Local Guest</p>
                                 </div>
 
-                                <!-- Combined Household & Family Profile Workspace Switcher -->
                                 <div class="pb-2.5 mb-2 border-b app-border">
                                     <div class="px-2 pb-1.5 flex items-center justify-between gap-2">
                                         <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Switch Workspace</span>
                                         <span id="workspace-active-pill" class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill truncate max-w-[115px]">All Household</span>
                                     </div>
-                                    <div id="profile-workspace-list" class="space-y-1 max-h-52 overflow-y-auto custom-scroll">
-                                        <!-- All Household + animated Chibi profile switchers render here -->
-                                    </div>
+                                    <div id="profile-workspace-list" class="space-y-1 max-h-52 overflow-y-auto custom-scroll"></div>
                                 </div>
 
-                                <!-- Account & Hub Settings -->
                                 <button id="menu-upgrade-account-btn" class="hidden w-full text-left px-3 py-2 rounded-2xl text-sm font-semibold hover:bg-white/15 flex items-center gap-2.5">
                                     <span data-kw-icon="sparkles" data-kw-size="xs"></span><span>Sign In with Google</span>
                                 </button>
@@ -559,15 +520,10 @@
                     </div>
                 </header>
 
-                <!-- Active Spatial Bento Module Mount (Exact Flush Alignment with Top Bar & Hero) -->
-                <main id="main-view-container" class="flex-1 px-4 sm:px-6 py-5 sm:py-6 pb-24 lg:pb-8 w-full">
-                    <!-- Active module view renders dynamically here -->
-                </main>
+                <main id="main-view-container" class="flex-1 px-4 sm:px-6 py-5 sm:py-6 pb-24 lg:pb-8 w-full"></main>
             </div>
 
-            <!-- Interactive visionOS Bottom Spatial Window Handle Bar (Desktop) -->
             <div id="spatial-window-bar" class="spatial-window-bar hidden lg:flex items-center justify-center gap-3 pt-3.5 pb-1 select-none">
-                <!-- Standard Controls: Minimize • Width Toggle Pill • Quick Environment Cycle -->
                 <div id="window-bar-controls" class="flex items-center gap-3">
                     <button
                         type="button"
@@ -598,7 +554,6 @@
                     </button>
                 </div>
 
-                <!-- Floating Restore Dock (Shown only while window is minimized) -->
                 <div id="window-restore-bar" class="hidden items-center gap-2.5">
                     <button
                         type="button"
@@ -623,7 +578,6 @@
             </div>
         </div>
 
-        <!-- Mobile Floating Glass Bottom Orb Dock (Live Kawaii Icons) -->
         <nav id="mobile-bottom-nav" class="lg:hidden fixed bottom-3 inset-x-3 z-30 h-16 px-2 flex items-center justify-around spatial-mobile-dock rounded-full" aria-label="Quick Mobile Navigation">
             <button class="mobile-nav-item active" data-view="home">
                 <span data-kw-icon="home" data-kw-size="sm"></span>
@@ -648,9 +602,6 @@
         </nav>
     </div>
 
-    <!-- =======================================================================
-         SPATIAL AUTH MODAL (Z-Axis Elevated Glass Sheet)
-    ======================================================================== -->
     <div id="auth-modal" class="modal-backdrop fixed inset-0 z-[120] hidden flex items-center justify-center p-4">
         <div id="auth-modal-content" class="modal-panel spatial-modal-glass rounded-[32px] p-6 sm:p-8 w-full max-w-md text-center">
             <div class="nk-mascot mx-auto mb-3">
@@ -720,9 +671,6 @@
         </div>
     </div>
 
-    <!-- =======================================================================
-         REUSABLE SPATIAL DYNAMIC MODAL (Z-Axis Pop-Forward Layer)
-    ======================================================================== -->
     <div id="dynamic-modal" class="modal-backdrop fixed inset-0 z-[115] hidden flex items-center justify-center p-4">
         <div id="dynamic-modal-panel" class="modal-panel spatial-modal-glass rounded-[30px] w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
             <div class="px-6 py-4 border-b app-border flex items-center justify-between flex-shrink-0">
@@ -737,9 +685,6 @@
         </div>
     </div>
 
-    <!-- =======================================================================
-         CUTE KAWAII YES / NO DELETE CONFIRMATION MODAL (Always Top-Layer z-130)
-    ======================================================================== -->
     <div id="confirm-delete-modal" class="modal-backdrop fixed inset-0 z-[130] hidden flex items-center justify-center p-4">
         <div id="confirm-delete-stage" class="modal-panel delete-confirm-stage spatial-modal-glass rounded-[32px] p-6 sm:p-7 w-full max-w-sm text-center space-y-4">
             <div id="confirm-delete-buddy" class="mx-auto"></div>
@@ -758,9 +703,6 @@
         </div>
     </div>
 
-    <!-- =======================================================================
-         REUSABLE SPATIAL RIGHT SLIDE-OVER GLASS SHEET (Life Inbox & Alerts)
-    ======================================================================== -->
     <div id="side-drawer-backdrop" class="fixed inset-0 bg-black/35 backdrop-blur-sm z-[110] hidden"></div>
     <aside id="side-drawer" class="fixed top-0 lg:top-4 right-0 lg:right-4 h-screen lg:h-[calc(100vh-2rem)] w-full max-w-md z-[112] spatial-modal-glass lg:rounded-[30px] flex flex-col translate-x-[110%] transition-transform duration-300 overflow-hidden">
         <div class="h-16 px-5 border-b app-border flex items-center justify-between flex-shrink-0">
@@ -777,7 +719,6 @@
         <div id="side-drawer-body" class="p-5 overflow-y-auto custom-scroll flex-1"></div>
     </aside>
 
-    <!-- Single ES Module Entry Point -->
     <script type="module" src="./js/main.js"></script>
 </body>
 </html>
