@@ -68,6 +68,14 @@ import {
     resolveMealPlanSlot
 } from "../life-stage.js";
 
+import {
+    render3DHydrationTumblerSVG,
+    render3DFocusPrismSVG,
+    render3DHabitsCubesSVG,
+    render3DSpendVaultSVG,
+    render3DSchoolPrismSVG
+} from "../visual-charts.js";
+
 let isFetchingWeather = false;
 let lastWeatherFetchKey = "";
 let isForecastExpanded = false;
@@ -106,6 +114,13 @@ async function toggleDashboardMealEaten(profileId, weekId, dayKey, slotKey, next
     const targetRef = isPrivate
         ? privateDocRef(state.userId, "healthLogs", docId)
         : householdDocRef(state.householdId, "healthLogs", docId);
+
+    state.healthLogs[docId] = {
+        ...existing,
+        profileId,
+        weekId,
+        mealCheckins: { ...prevCheckins, [dayKey]: dayMap }
+    };
 
     await setDoc(targetRef, {
         profileId,
@@ -184,6 +199,8 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
         });
     }
     const budgetPct = monthBudget > 0 ? Math.min(100, Math.round((monthSpent / monthBudget) * 100)) : 0;
+    const isOverBudget = monthBudget > 0 && monthSpent > monthBudget;
+    const schoolDueCount = getHomeworkDueSoon(7).length;
 
     const boxAnimClass = animate ? "stagger-box" : "";
 
@@ -295,60 +312,69 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </div>
             </div>
 
-            <section class="grid grid-cols-2 xl:grid-cols-4 gap-3.5">
-                ${renderVitalOrbCard({
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
+                ${render3DHomeMetricCard({
                     nav: "health",
                     title: hydrationTitle,
                     value: `${waterToday}/${waterGoal}`,
                     subtitle: `${primaryStage.hydrationUnit} • Mood ${moodToday}`,
-                    pct: waterPct,
-                    ringColor: "#38bdf8",
-                    kwIcon: "hydration",
+                    badge: `${waterPct}%`,
+                    badgeClass: waterPct >= 80 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/20 text-sky-600 dark:text-sky-300",
+                    tint: "linear-gradient(145deg, rgba(56,189,248,0.16), rgba(14,165,233,0.06), transparent 82%)",
+                    artHtml: render3DHydrationTumblerSVG(waterPct, { sizeClass: "w-14 h-16", showFace: true }),
                     staggerIdx: 0,
                     animClass: boxAnimClass
                 })}
-                ${renderVitalOrbCard({
+                ${render3DHomeMetricCard({
                     nav: "my-day",
                     title: "Today's Focus",
                     value: `${todayTasksDone}/${todayTasksAll.length}`,
                     subtitle: todayTasksAll.length > 0 ? `${tasksPct}% tasks done` : "Open day ahead",
-                    pct: tasksPct,
-                    ringColor: "#fb923c",
-                    kwIcon: "my-day",
+                    badge: todayTasksAll.length > 0 ? `${tasksPct}%` : "Clear",
+                    badgeClass: tasksPct >= 80 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-amber-500/20 text-amber-700 dark:text-amber-300",
+                    tint: "linear-gradient(145deg, rgba(251,146,60,0.16), rgba(244,63,94,0.06), transparent 82%)",
+                    artHtml: render3DFocusPrismSVG(tasksPct),
                     staggerIdx: 1,
                     animClass: boxAnimClass
                 })}
-                ${renderVitalOrbCard({
+                ${render3DHomeMetricCard({
                     nav: "goals",
                     title: "Daily Habits",
                     value: `${habitsDone}/${habits.length}`,
                     subtitle: habits.length > 0 ? `${habitsPct}% streak progress` : "Add daily habits",
-                    pct: habitsPct,
-                    ringColor: "#a855f7",
-                    kwIcon: "goals",
+                    badge: habits.length > 0 ? `${habitsPct}%` : "Start",
+                    badgeClass: habitsPct >= 80 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-violet-500/20 text-violet-600 dark:text-violet-300",
+                    tint: "linear-gradient(145deg, rgba(168,85,247,0.16), rgba(236,72,153,0.06), transparent 82%)",
+                    artHtml: render3DHabitsCubesSVG(habitsPct),
                     staggerIdx: 2,
                     animClass: boxAnimClass
                 })}
                 ${canSeeFinance
-                    ? renderVitalOrbCard({
+                    ? render3DHomeMetricCard({
                         nav: "money",
                         title: "Month Spend",
                         value: formatCurrency(monthSpent),
                         subtitle: monthBudget > 0 ? `${budgetPct}% of ${formatCurrency(monthBudget)}` : "Tap to view budgets",
-                        pct: budgetPct,
-                        ringColor: budgetPct > 90 ? "#f43f5e" : "#14b8a6",
-                        kwIcon: "money",
+                        badge: monthBudget > 0 ? (isOverBudget ? "Over" : `${budgetPct}%`) : "Vault",
+                        badgeClass: isOverBudget || budgetPct > 90
+                            ? "bg-rose-500/20 text-rose-600 dark:text-rose-300"
+                            : "bg-teal-500/20 text-teal-700 dark:text-teal-300",
+                        tint: isOverBudget
+                            ? "linear-gradient(145deg, rgba(244,63,94,0.16), rgba(245,158,11,0.08), transparent 82%)"
+                            : "linear-gradient(145deg, rgba(20,184,166,0.16), rgba(251,191,36,0.08), transparent 82%)",
+                        artHtml: render3DSpendVaultSVG(budgetPct, isOverBudget || budgetPct > 90),
                         staggerIdx: 3,
                         animClass: boxAnimClass
                     })
-                    : renderVitalOrbCard({
+                    : render3DHomeMetricCard({
                         nav: "school-work",
                         title: "School & Tasks",
-                        value: String(getHomeworkDueSoon(7).length),
+                        value: String(schoolDueCount),
                         subtitle: "Due this week",
-                        pct: Math.min(100, getHomeworkDueSoon(7).length * 20),
-                        ringColor: "#3b82f6",
-                        kwIcon: "school-work",
+                        badge: schoolDueCount > 0 ? `${schoolDueCount} due` : "All set",
+                        badgeClass: "bg-blue-500/20 text-blue-600 dark:text-blue-300",
+                        tint: "linear-gradient(145deg, rgba(59,130,246,0.16), rgba(99,102,241,0.08), transparent 82%)",
+                        artHtml: render3DSchoolPrismSVG(Math.min(100, schoolDueCount * 20)),
                         staggerIdx: 3,
                         animClass: boxAnimClass
                     })
@@ -392,6 +418,27 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
 
     bindHeroImageLoader(container);
     bindDashboardEvents(container, navigate, todayISO);
+}
+
+function render3DHomeMetricCard({ nav, title, value, subtitle, badge, badgeClass, tint, artHtml, staggerIdx = 0, animClass = "" }) {
+    return `
+        <button
+            type="button"
+            data-dash-nav="${escapeHtml(nav)}"
+            class="bc-3d-card bento-metric-orb gaze-target ${animClass} p-4 text-left flex items-center gap-3.5 w-full h-full"
+            style="--stagger-i: ${staggerIdx}; --bc-i: ${staggerIdx}; background: ${tint};"
+        >
+            ${artHtml}
+            <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center justify-between gap-1.5">
+                    <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text truncate">${escapeHtml(title)}</p>
+                    <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${badgeClass}">${escapeHtml(badge)}</span>
+                </div>
+                <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate">${escapeHtml(value)}</p>
+                <p class="text-[11px] muted-text truncate">${escapeHtml(subtitle)}</p>
+            </div>
+        </button>
+    `;
 }
 
 function renderKawaiiCalendarIcon(dayNumber = new Date().getDate()) {
@@ -1302,34 +1349,6 @@ function renderHeroParticles(particleType) {
     }).join("");
 }
 
-function renderVitalOrbCard({ nav, title, value, subtitle, pct, ringColor, kwIcon, staggerIdx = 0, animClass = "" }) {
-    const r = 21;
-    const circ = 2 * Math.PI * r;
-    const offset = circ - (Math.min(100, Math.max(0, pct)) / 100) * circ;
-
-    return `
-        <button
-            type="button"
-            data-dash-nav="${escapeHtml(nav)}"
-            class="bento-metric-orb gaze-target ${animClass} p-4 text-left flex items-center gap-3.5 w-full"
-            style="--stagger-i: ${staggerIdx};"
-        >
-            <div class="relative w-14 h-14 flex-shrink-0 flex items-center justify-center">
-                <svg class="w-14 h-14" viewBox="0 0 52 52">
-                    <circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"></circle>
-                    <circle cx="26" cy="26" r="${r}" fill="none" stroke="${ringColor}" stroke-width="5" stroke-linecap="round" class="progress-ring-circle" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"></circle>
-                </svg>
-                <span class="absolute flex items-center justify-center">${renderKawaiiIcon(kwIcon || "sparkles", { size: "sm" })}</span>
-            </div>
-            <div class="min-w-0 flex-1">
-                <p class="text-[11px] font-bold uppercase tracking-wider muted-text truncate">${escapeHtml(title)}</p>
-                <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate mt-0.5">${escapeHtml(value)}</p>
-                <p class="text-[11px] muted-text truncate mt-0.5">${escapeHtml(subtitle)}</p>
-            </div>
-        </button>
-    `;
-}
-
 function getNormalizedWidgetsConfig() {
     const saved = Array.isArray(state.userPrefs.dashboardWidgets) ? state.userPrefs.dashboardWidgets : [];
     const savedMap = new Map(saved.map((w) => [w.id, w]));
@@ -2020,9 +2039,10 @@ function bindDashboardEvents(container, navigate, todayISO) {
             const weekId = getWeekId(new Date());
             const dayKey = getDayKey(new Date());
             const cur = Boolean(state.healthLogs[`${focusedProfile.id}_${weekId}`]?.mealCheckins?.[dayKey]?.[slotKey]);
+            const rect = btn.getBoundingClientRect();
             await toggleDashboardMealEaten(focusedProfile.id, weekId, dayKey, slotKey, !cur);
+            renderDashboard(container, navigate, { animate: false });
             if (!cur) {
-                const rect = btn.getBoundingClientRect();
                 createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
                 showToast(`Marked eaten for ${focusedProfile.name}!`, "success");
             }

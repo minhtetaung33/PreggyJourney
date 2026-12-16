@@ -71,6 +71,8 @@ import {
     getBreastMilkStashItems
 } from "./baby-care.js";
 
+import { render3DNutritionPreviewBanner } from "../visual-charts.js";
+
 const MEAL_SLOTS = [
     { key: "breakfast", label: "Breakfast", catalogCat: "breakfast", kwIcon: "my-day" },
     { key: "snackAM",   label: "AM Snack",  catalogCat: "snack",     kwIcon: "meals" },
@@ -581,6 +583,7 @@ function computePlannedDayNutrition(plan, weekId, dayKey, profile, { isAllHouseh
         .map((entry, origIdx) => ({ ...entry, _origIdx: origIdx }))
         .filter((f) => f.dayKey === dayKey);
 
+    let milkFeedCount = 0;
     if (!isAllHousehold) {
         diaryEntries.forEach((entry) => {
             const meta = getExtraDiaryMeta(entry.mealType);
@@ -603,6 +606,7 @@ function computePlannedDayNutrition(plan, weekId, dayKey, profile, { isAllHouseh
         const dayBabyFeeds = (healthDoc.babyFeeds || {})[dayKey] || [];
         if (dayBabyFeeds.length > 0) {
             const milkStats = computeBabyFeedsNutrition(dayBabyFeeds);
+            milkFeedCount = milkStats.feedCount;
             totals.calories += milkStats.calories;
             NUTRIENT_KEYS.forEach((k) => {
                 totals[k] += Number(milkStats.nutrients?.[k]) || 0;
@@ -622,7 +626,7 @@ function computePlannedDayNutrition(plan, weekId, dayKey, profile, { isAllHouseh
         statusMap[k] = evalBar(totals[k], targets[k]);
     });
 
-    return { targets, totals, statusMap, plannedCount, eatenCount, diaryEntries };
+    return { targets, totals, statusMap, plannedCount, eatenCount, diaryEntries, milkFeedCount };
 }
 
 async function smartRestockToGroceries({ name, category = "Pantry & Dry Goods", unit = "", productIcon = "", sourceGroceryId = "" }) {
@@ -790,6 +794,19 @@ function renderMealPlannerTab() {
 
     const hasFamilyMealsOnFocusDay = MEAL_SLOTS.some((s) => Boolean(String(plan[s.key]?.[selectedNutritionDayKey] || "").trim()));
 
+    const previewSubtitle = isAllHousehold
+        ? `Previewing Family Table nutrition against ${escapeHtml(nutritionProfile?.name || "primary")}'s targets. Select a person above to build their plate &amp; mark Eaten.`
+        : stage.isUnder18
+            ? `Positive growth &amp; nutrient balance for ${escapeHtml(focusedProfile.name)} (${dayStats.eatenCount}/${dayStats.plannedCount} eaten + ${diaryEntries.length} extra bites).`
+            : `Tracking ${escapeHtml(focusedProfile.name)}'s plate (${dayStats.eatenCount}/${dayStats.plannedCount} eaten + ${diaryEntries.length} extra bites) synced 1:1 with Health Hub.`;
+
+    const extraNutrChips = !isAllHousehold && (diaryEntries.length > 0 || dayStats.milkFeedCount > 0)
+        ? `
+            ${diaryEntries.length > 0 ? `<span class="text-[9.5px] font-bold px-2 py-0.2 rounded-full subtle-card">✨ ${diaryEntries.length} extra</span>` : ""}
+            ${dayStats.milkFeedCount > 0 ? `<span class="text-[9.5px] font-bold px-2 py-0.2 rounded-full subtle-card text-pink-600 dark:text-pink-300">🍼 ${dayStats.milkFeedCount} milk</span>` : ""}
+        `
+        : "";
+
     return `
         <div class="space-y-4">
 
@@ -831,92 +848,33 @@ function renderMealPlannerTab() {
                 </div>
             </section>
 
-            <section class="surface-card p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        ${nutritionProfile
-                            ? renderAnimatedAvatar(nutritionProfile.avatar, { size: "sm", photoUrl: nutritionProfile.photoUrl || "", name: nutritionProfile.name, interactive: false })
-                            : renderKawaiiIcon("health", { size: "sm", animate: false })
-                        }
-                        <div class="min-w-0">
-                            <h2 class="font-display font-extrabold text-sm sm:text-base flex flex-wrap items-center gap-1.5">
-                                <span>${stage.isUnder18 ? `${escapeHtml(stage.mealSectionTitle)}` : "Live Nutrition Preview"} • ${escapeHtml(activeDayMeta.full)}</span>
-                                <span class="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full ${stage.pillClass}">${escapeHtml(stage.badge)}</span>
-                                <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full app-pill">Synced to Health</span>
-                            </h2>
-                            <p class="text-[11px] muted-text">
-                                ${isAllHousehold
-                                    ? `Previewing Family Table nutrition against ${escapeHtml(nutritionProfile?.name || "primary")}'s targets. Select a person above to build their plate &amp; mark Eaten.`
-                                    : stage.isUnder18
-                                        ? `Positive growth &amp; nutrient balance for ${escapeHtml(focusedProfile.name)} (${dayStats.eatenCount}/${dayStats.plannedCount} eaten + ${diaryEntries.length} extra bites).`
-                                        : `Tracking ${escapeHtml(focusedProfile.name)}'s plate (${dayStats.eatenCount}/${dayStats.plannedCount} eaten + ${diaryEntries.length} extra bites) synced 1:1 with Health Hub.`
-                                }
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        ${focusedProfile ? `
-                            <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[10.5px] font-bold mr-1">
-                                <button type="button" data-preview-count-mode="planned" class="px-2 py-0.5 rounded-full ${previewCountMode === "planned" ? "btn-primary" : ""}">All Planned</button>
-                                <button type="button" data-preview-count-mode="eaten" class="px-2 py-0.5 rounded-full ${previewCountMode === "eaten" ? "btn-primary" : ""}">Eaten (${dayStats.eatenCount}/${dayStats.plannedCount})</button>
-                            </div>
-                        ` : ""}
-                        ${WEEK_DAYS.map((d) => `
-                            <button
-                                type="button"
-                                data-nutr-day="${d.key}"
-                                class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${d.key === selectedNutritionDayKey ? "btn-primary" : "btn-secondary"}"
-                            >
-                                ${d.short}
-                            </button>
-                        `).join("")}
-                        <button type="button" id="mp-open-health-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 ml-1">
-                            ${renderKawaiiIcon("health", { size: "xs", animate: false })}
-                            <span>Health →</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                    <div class="subtle-card p-3.5 lg:col-span-4 space-y-2">
-                        ${stage.isUnder18 ? `
-                            <div class="flex items-center justify-between text-xs font-bold">
-                                <span class="muted-text">${stage.tier === "toddler" ? "🌈 Rainbow Mini-Meals" : "🌱 Growth Fuel Meals"}</span>
-                                <span class="font-display font-extrabold text-sm">${dayStats.plannedCount}/5 <span class="text-[11px] font-semibold muted-text">(${dayStats.eatenCount} eaten)</span></span>
-                            </div>
-                            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                <div class="h-full rounded-full transition-all duration-500" style="width:${mealFillPct}%; background: linear-gradient(90deg, #34d399, #fbbf24, #f472b6);"></div>
-                            </div>
-                        ` : `
-                            <div class="flex items-center justify-between text-xs font-bold">
-                                <span class="muted-text">${activeCountMode === "eaten" ? "Eaten Energy" : "Planned Energy"} (${dayStats.plannedCount}/5)</span>
-                                <span class="font-display font-extrabold text-sm">${dayStats.totals.calories} <span class="text-[11px] font-semibold muted-text">/ ${dayStats.targets.calories} kcal</span></span>
-                            </div>
-                            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                <div class="h-full rounded-full transition-all duration-500" style="width:${calPct}%; background: var(--accent-gradient);"></div>
-                            </div>
-                        `}
-                    </div>
-
-                    <div class="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
-                        ${NUTRIENT_KEYS.map((k) => {
-                            const info = dayStats.statusMap[k];
-                            return `
-                                <div class="subtle-card p-2.5 space-y-1">
-                                    <div class="flex items-center justify-between text-[11px] font-bold capitalize">
-                                        <span>${escapeHtml(k)}</span>
-                                        <span class="${info.textClass}">${info.pct}%</span>
-                                    </div>
-                                    <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                        <div class="h-full rounded-full ${info.barClass}" style="width:${info.pct}%"></div>
-                                    </div>
-                                </div>
-                            `;
-                        }).join("")}
-                    </div>
-                </div>
-            </section>
+            ${render3DNutritionPreviewBanner({
+                profile: nutritionProfile,
+                title: stage.isUnder18 ? stage.mealSectionTitle : "Live Nutrition Preview",
+                dayFull: activeDayMeta.full,
+                stageBadge: stage.badge,
+                stagePillClass: stage.pillClass,
+                subtitle: previewSubtitle,
+                weekDays: WEEK_DAYS,
+                selectedDayKey: selectedNutritionDayKey,
+                dayBtnAttr: "data-nutr-day",
+                healthBtnId: "mp-open-health-btn",
+                healthBtnLabel: "Health →",
+                showCountToggle: Boolean(focusedProfile),
+                countMode: previewCountMode,
+                eatenCount: dayStats.eatenCount,
+                plannedCount: dayStats.plannedCount,
+                isUnder18: stage.isUnder18,
+                primaryLabel: stage.isUnder18
+                    ? (stage.tier === "toddler" ? "🌈 Rainbow Mini-Meals" : "🌱 Growth Fuel Meals")
+                    : `${activeCountMode === "eaten" ? "Eaten Energy" : "Planned Energy"} (${dayStats.plannedCount}/5)`,
+                primaryValueHtml: stage.isUnder18
+                    ? `${dayStats.plannedCount}/5 <span class="text-[11px] font-semibold muted-text">(${dayStats.eatenCount} eaten)</span>`
+                    : `${dayStats.totals.calories} <span class="text-[11px] font-semibold muted-text">/ ${dayStats.targets.calories} kcal</span>`,
+                primaryPct: stage.isUnder18 ? mealFillPct : calPct,
+                statusMap: dayStats.statusMap,
+                extraChipsHtml: extraNutrChips
+            })}
 
             <div class="surface-card p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">

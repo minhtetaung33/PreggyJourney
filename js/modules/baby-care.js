@@ -68,8 +68,19 @@ import {
     splitMilkIntoBags
 } from "../life-stage.js";
 
+import { render3DNutritionPreviewBanner } from "../visual-charts.js";
+
 const DAYS_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const DAY_LABELS = { monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu", friday: "Fri", saturday: "Sat", sunday: "Sun" };
+const WEEK_DAYS = [
+    { key: "monday",    short: "Mon", full: "Monday" },
+    { key: "tuesday",   short: "Tue", full: "Tuesday" },
+    { key: "wednesday", short: "Wed", full: "Wednesday" },
+    { key: "thursday",  short: "Thu", full: "Thursday" },
+    { key: "friday",    short: "Fri", full: "Friday" },
+    { key: "saturday",  short: "Sat", full: "Saturday" },
+    { key: "sunday",    short: "Sun", full: "Sunday" }
+];
 const NUTRIENT_KEYS = ["iron", "calcium", "folate", "fiber", "protein", "carbs"];
 const ALL_LITTLE_CATALOG = [...LITTLE_MENU_CATALOG.baby, ...LITTLE_MENU_CATALOG.toddler];
 
@@ -365,7 +376,7 @@ function renderMilkBottle3DCard({ milkStats, dailyMilkGoalOz, milkPct, lastFeed,
     const fillY = 88 - fillHeight;
 
     return `
-        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5" style="--bc-i: 0; background: linear-gradient(145deg, rgba(244,114,182,0.16), rgba(251,191,36,0.12), transparent 82%);">
+        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5 h-full" style="--bc-i: 0; background: linear-gradient(145deg, rgba(244,114,182,0.16), rgba(251,191,36,0.12), transparent 82%);">
             <div class="w-16 h-20 flex-shrink-0 flex items-center justify-center relative">
                 <svg viewBox="0 0 80 100" class="w-full h-full overflow-visible bc-bottle-float">
                     <defs>
@@ -445,7 +456,7 @@ function renderIsometricStash3DCard({ fridgeOz, freezerOz, stashCount }) {
     };
 
     return `
-        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5" style="--bc-i: 1; background: linear-gradient(145deg, rgba(251,191,36,0.18), rgba(99,102,241,0.10), transparent 82%);">
+        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5 h-full" style="--bc-i: 1; background: linear-gradient(145deg, rgba(251,191,36,0.18), rgba(99,102,241,0.10), transparent 82%);">
             <div class="w-16 h-20 flex-shrink-0 flex items-center justify-center relative">
                 <svg viewBox="0 0 84 94" class="w-full h-full overflow-visible">
                     <defs>
@@ -489,7 +500,7 @@ function renderDiaper3DCard({ wetCount, dirtyCount, dryCount, lastDiaper, dayKey
     const dBar = Math.round((dirtyCount / total) * 100);
 
     return `
-        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5" style="--bc-i: 2; background: linear-gradient(145deg, rgba(56,189,248,0.16), rgba(16,185,129,0.10), transparent 82%);">
+        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5 h-full" style="--bc-i: 2; background: linear-gradient(145deg, rgba(56,189,248,0.16), rgba(16,185,129,0.10), transparent 82%);">
             <div class="w-16 h-20 flex-shrink-0 flex items-center justify-center relative">
                 <svg viewBox="0 0 80 96" class="w-full h-full overflow-visible bc-bottle-float" style="animation-delay:-0.9s;">
                     <defs>
@@ -549,7 +560,7 @@ function renderSweetSpotOrbitCard({ totalSleepHrs, napCount, napTotalMins, napEs
     const isSweetSpot = napEstimate.minsUntil !== undefined && napEstimate.minsUntil <= 20;
 
     return `
-        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5" style="--bc-i: 3; background: linear-gradient(145deg, rgba(139,92,246,0.16), rgba(56,189,248,0.10), transparent 82%);">
+        <article class="bc-3d-card bento-metric-orb p-4 flex items-center gap-3.5 h-full" style="--bc-i: 3; background: linear-gradient(145deg, rgba(139,92,246,0.16), rgba(56,189,248,0.10), transparent 82%);">
             <div class="w-20 h-20 flex-shrink-0 flex items-center justify-center relative">
                 <svg viewBox="0 0 90 76" class="w-full h-full overflow-visible">
                     <defs>
@@ -1636,6 +1647,7 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
     const stage = trackerFlags.stage;
     const { weekId, data: logData } = getHealthDocMeta(profile, babyWeekDate);
     const dayKey = getSelectedDayKey();
+    const activeDayMeta = WEEK_DAYS.find((d) => d.key === dayKey) || WEEK_DAYS[0];
 
     const dayFeeds = (logData.babyFeeds || {})[dayKey] || [];
     const dayDiapers = (logData.diaperLogs || {})[dayKey] || [];
@@ -1783,6 +1795,19 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
     const totalBitesCount = eatenCount + diaryEntries.length + milkStats.feedCount;
     const growthPct = Math.min(100, Math.round((totalBitesCount / 5) * 100));
 
+    const nutritionExtraChips = `
+        <span class="text-[9.5px] font-bold px-2 py-0.2 rounded-full subtle-card text-pink-600 dark:text-pink-300">🍼 ${escapeHtml(formatMilkVolume(milkStats.totalOz, volumeUnit))}</span>
+        <span class="text-[9.5px] font-bold px-2 py-0.2 rounded-full subtle-card">🍽️ ${eatenCount}/${plannedCount}</span>
+        <span class="text-[9.5px] font-bold px-2 py-0.2 rounded-full subtle-card">🥣 ${diaryEntries.length}</span>
+        ${supps.length > 0 ? `<span class="text-[9.5px] font-bold px-2 py-0.2 rounded-full subtle-card">💊 ${supps.length}</span>` : ""}
+    `;
+
+    // Balanced equal-height row flags
+    const hasRow1Left = trackerFlags.babyFeeding;
+    const hasRow1Right = trackerFlags.babyDiapers || trackerFlags.toddlerPotty;
+    const hasRow2Left = trackerFlags.babySleep;
+    const hasRow2Right = trackerFlags.allergenWatch;
+
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
@@ -1830,280 +1855,374 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                             <span>${escapeHtml(p.name)}</span>
                         </button>
                     `).join("")}
-                    <button type="button" id="bc-open-health-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">💖 Health Hub →</button>
-                    <button type="button" id="bc-open-inventory-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">🍼 Stash Inventory →</button>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-1">
-                    ${DAYS_ORDER.map((dk) => `
-                        <button type="button" data-bc-day="${dk}" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${dk === dayKey ? "btn-primary" : "btn-secondary"}">
-                            ${DAY_LABELS[dk]}
-                        </button>
-                    `).join("")}
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="bc-open-health-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">💖 Full Health Hub →</button>
+                    <button type="button" id="bc-open-inventory-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">🍼 Liquid Gold Inventory →</button>
                 </div>
             </div>
 
-            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
                 ${renderMilkBottle3DCard({ milkStats, dailyMilkGoalOz, milkPct, lastFeed, dayKey })}
                 ${renderIsometricStash3DCard({ fridgeOz, freezerOz, stashCount: stashItems.length })}
                 ${renderDiaper3DCard({ wetCount, dirtyCount, dryCount, lastDiaper, dayKey })}
                 ${renderSweetSpotOrbitCard({ totalSleepHrs, napCount: dayNaps.length, napTotalMins, napEstimate, sleepGoal: stage.sleepGoal })}
             </section>
 
-            <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            ${render3DNutritionPreviewBanner({
+                profile,
+                title: "Little Menu & Milk Nutrition Preview",
+                dayFull: activeDayMeta.full,
+                stageBadge: stage.badge,
+                stagePillClass: stage.pillClass,
+                subtitle: `Previewing ${escapeHtml(profile.name)}'s milk, Little Menu &amp; solids for ${escapeHtml(activeDayMeta.full)} — tap <strong>Health →</strong> for full breakdown &amp; drops.`,
+                weekDays: WEEK_DAYS,
+                selectedDayKey: dayKey,
+                dayBtnAttr: "data-bc-day",
+                healthBtnId: "bc-open-health-nutr-btn",
+                healthBtnLabel: "Health →",
+                showCountToggle: false,
+                isUnder18: true,
+                primaryLabel: "🌈 Growth & Milk Fuel",
+                primaryValueHtml: `${totalBitesCount} logged <span class="text-[11px] font-semibold muted-text">(${growthPct}%)</span>`,
+                primaryPct: growthPct,
+                statusMap,
+                extraChipsHtml: nutritionExtraChips
+            })}
 
-                <div class="xl:col-span-7 space-y-6">
-
-                    ${trackerFlags.babyFeeding ? `
-                        <section class="surface-card rounded-3xl p-5 space-y-4">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div class="flex items-center gap-2.5">
-                                    ${renderProductIcon("baby", { size: "md" })}
-                                    <div>
-                                        <h2 class="font-display font-bold text-lg">Smart Feeding &amp; Pumping Studio</h2>
-                                        <p class="text-[11px] muted-text">Tap quick chips or type any exact manual volume — syncs to Nutrition &amp; Food Inventory</p>
+            ${(hasRow1Left || hasRow1Right) ? `
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+                    ${hasRow1Left ? `
+                        <section class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-4 h-full ${hasRow1Right ? "xl:col-span-7" : "xl:col-span-12"}">
+                            <div class="space-y-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2.5">
+                                        ${renderProductIcon("baby", { size: "md" })}
+                                        <div>
+                                            <h2 class="font-display font-bold text-lg">Smart Feeding &amp; Pumping Studio</h2>
+                                            <p class="text-[11px] muted-text">Tap quick chips or type any exact manual volume — syncs to Nutrition &amp; Food Inventory</p>
+                                        </div>
+                                    </div>
+                                    <div class="w-full sm:w-44 space-y-1">
+                                        <div class="flex justify-between text-[10.5px] font-bold">
+                                            <span class="muted-text">Daily Milk Goal</span>
+                                            <span class="text-pink-500">${milkPct}%</span>
+                                        </div>
+                                        <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                            <div class="h-full rounded-full transition-all duration-500" style="width:${milkPct}%; background: linear-gradient(90deg, #f472b6, #fbbf24);"></div>
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="w-full sm:w-44 space-y-1">
-                                    <div class="flex justify-between text-[10.5px] font-bold">
-                                        <span class="muted-text">Daily Milk Goal</span>
-                                        <span class="text-pink-500">${milkPct}%</span>
-                                    </div>
-                                    <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                        <div class="h-full rounded-full transition-all duration-500" style="width:${milkPct}%; background: linear-gradient(90deg, #f472b6, #fbbf24);"></div>
-                                    </div>
+
+                                <div class="subtab-bar w-full justify-between">
+                                    <button type="button" data-feed-mode="bottle" class="subtab-btn flex-1 text-center ${activeFeedTab === "bottle" ? "active font-bold" : ""}">🍼 Bottle</button>
+                                    <button type="button" data-feed-mode="nursing" class="subtab-btn flex-1 text-center ${activeFeedTab === "nursing" ? "active font-bold" : ""}">🤱 Nursing</button>
+                                    <button type="button" data-feed-mode="pumping" class="subtab-btn flex-1 text-center ${activeFeedTab === "pumping" ? "active font-bold" : ""}">✨ Pumping</button>
+                                    <button type="button" data-feed-mode="solids" class="subtab-btn flex-1 text-center ${activeFeedTab === "solids" ? "active font-bold" : ""}">🥣 Solids</button>
                                 </div>
-                            </div>
 
-                            <div class="subtab-bar w-full justify-between">
-                                <button type="button" data-feed-mode="bottle" class="subtab-btn flex-1 text-center ${activeFeedTab === "bottle" ? "active font-bold" : ""}">🍼 Bottle</button>
-                                <button type="button" data-feed-mode="nursing" class="subtab-btn flex-1 text-center ${activeFeedTab === "nursing" ? "active font-bold" : ""}">🤱 Nursing</button>
-                                <button type="button" data-feed-mode="pumping" class="subtab-btn flex-1 text-center ${activeFeedTab === "pumping" ? "active font-bold" : ""}">✨ Pumping</button>
-                                <button type="button" data-feed-mode="solids" class="subtab-btn flex-1 text-center ${activeFeedTab === "solids" ? "active font-bold" : ""}">🥣 Solids</button>
-                            </div>
-
-                            ${activeFeedTab === "bottle" ? `
-                                <div class="space-y-3.5">
-                                    <div class="flex flex-wrap items-center justify-between gap-2">
-                                        <div class="flex flex-wrap gap-1.5">
-                                            ${["Breast Milk", "Formula", "Whole Milk", "Mixed"].map((kind) => `
-                                                <button type="button" data-bottle-kind="${kind}" class="duration-chip-btn ${bottleMilkKind === kind ? "active" : ""}">${kind}</button>
-                                            `).join("")}
-                                        </div>
-                                        ${stashItems.length > 0 && canEdit ? `
-                                            <button type="button" id="bc-use-stash-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-extrabold border-amber-400/60">
-                                                ✨ Use from Stash (${stashItems.length})
-                                            </button>
-                                        ` : ""}
-                                    </div>
-
-                                    <div class="subtle-card p-4 space-y-3">
-                                        <div class="flex items-center justify-between gap-2">
-                                            <span class="text-xs font-bold muted-text">Select or Type Manual Volume (${volumeUnit})</span>
-                                            <div class="text-right">
-                                                <span id="bc-bottle-vol-label" class="font-display text-2xl font-extrabold text-pink-500">${escapeHtml(formatMilkVolume(bottleOzDraft, volumeUnit))}</span>
-                                                <span id="bc-bottle-alt-label" class="block text-[10px] font-bold muted-text">≈ ${escapeHtml(bottleAltText)}</span>
-                                            </div>
-                                        </div>
-                                        <div class="flex flex-wrap gap-1.5">
-                                            ${quickVols.map((v) => {
-                                                const vOz = volumeUnit === "mL" ? mlToOz(v) : v;
-                                                const isAct = Math.abs(bottleOzDraft - vOz) < 0.15;
-                                                return `<button type="button" data-bottle-quick="${v}" class="duration-chip-btn ${isAct ? "active" : ""}">${v} ${volumeUnit}</button>`;
-                                            }).join("")}
-                                        </div>
-                                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 items-center">
-                                            <div class="sm:col-span-6 flex items-center gap-1.5">
-                                                <button type="button" id="bc-bottle-step-minus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Decrease">−</button>
-                                                <input type="number" step="${volumeUnit === "mL" ? "5" : "0.25"}" min="0.25" inputmode="decimal" id="bc-bottle-custom-inp" value="${volumeUnit === "mL" ? ozToMl(bottleOzDraft) : bottleOzDraft}" class="app-input flex-1 min-w-0 px-3 py-2 rounded-full text-sm font-extrabold text-center" placeholder="Manual ${volumeUnit}">
-                                                <button type="button" id="bc-bottle-step-plus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Increase">+</button>
-                                            </div>
-                                            <input type="text" id="bc-bottle-notes-inp" class="app-input sm:col-span-6 px-3.5 py-2 rounded-full text-xs" placeholder="Optional note (e.g., warmed, finished happy)">
-                                        </div>
-                                        ${canEdit ? `<button type="button" id="bc-log-bottle-btn" class="btn-primary w-full py-2.5 rounded-full text-sm font-bold">🍼 Log Bottle Feed</button>` : ""}
-                                    </div>
-                                </div>
-                            ` : activeFeedTab === "nursing" ? `
-                                <div class="space-y-3.5">
-                                    ${lastNursing ? `
-                                        <div class="subtle-card px-3.5 py-2 text-xs font-bold flex items-center justify-between">
-                                            <span>🤱 Last side: <strong>${escapeHtml(lastNursing.side || "Left")}</strong> (${lastNursing.durationMins}m • ${escapeHtml(formatAgoLabel(lastNursing.loggedAt))})</span>
-                                            <span class="text-pink-500">Try ${lastNursing.side === "Left" ? "Right" : "Left"} next ✨</span>
-                                        </div>
-                                    ` : ""}
-
-                                    <div class="grid grid-cols-2 gap-3">
-                                        <button type="button" id="bc-nurse-left-btn" class="nursing-orb-btn ${nursingRunning && nursingActiveSide === "Left" ? "is-live" : ""}">
-                                            <span class="text-xs font-extrabold uppercase tracking-wider">Left Side</span>
-                                            <span id="bc-nurse-left-time" class="font-mono text-2xl font-extrabold mt-1">${fmtMMSS(nursingLeftSec)}</span>
-                                            <span class="text-[11px] font-bold mt-1">${nursingRunning && nursingActiveSide === "Left" ? "⏸ Pause Left" : "▶ Start Left"}</span>
-                                        </button>
-                                        <button type="button" id="bc-nurse-right-btn" class="nursing-orb-btn ${nursingRunning && nursingActiveSide === "Right" ? "is-live" : ""}">
-                                            <span class="text-xs font-extrabold uppercase tracking-wider">Right Side</span>
-                                            <span id="bc-nurse-right-time" class="font-mono text-2xl font-extrabold mt-1">${fmtMMSS(nursingRightSec)}</span>
-                                            <span class="text-[11px] font-bold mt-1">${nursingRunning && nursingActiveSide === "Right" ? "⏸ Pause Right" : "▶ Start Right"}</span>
-                                        </button>
-                                    </div>
-
-                                    <div class="flex flex-wrap gap-2">
-                                        <button type="button" id="bc-nurse-save-btn" class="btn-primary flex-1 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 && canEdit ? "" : "disabled"}>
-                                            ✓ Save Nursing (${fmtMMSS(nursingLeftSec + nursingRightSec)})
-                                        </button>
-                                        <button type="button" id="bc-nurse-reset-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 ? "" : "disabled"}>Reset</button>
-                                    </div>
-
-                                    ${canEdit ? `
-                                        <form id="bc-nurse-manual-form" class="grid grid-cols-12 gap-2 pt-2 border-t app-border">
-                                            <select name="side" class="app-input col-span-4 px-2.5 py-2 rounded-full text-xs font-bold">
-                                                <option value="Left">Left</option>
-                                                <option value="Right">Right</option>
-                                                <option value="Both">Both</option>
-                                            </select>
-                                            <input type="number" name="mins" min="1" max="120" required class="app-input col-span-5 px-3 py-2 rounded-full text-xs font-bold" placeholder="Manual mins (e.g. 15)">
-                                            <button type="submit" class="btn-secondary col-span-3 rounded-full text-xs font-bold">Log</button>
-                                        </form>
-                                    ` : ""}
-                                </div>
-                            ` : activeFeedTab === "pumping" ? `
-                                <div class="space-y-3.5">
-                                    <div class="liquid-gold-summary p-4 rounded-2xl space-y-3">
+                                ${activeFeedTab === "bottle" ? `
+                                    <div class="space-y-3.5">
                                         <div class="flex flex-wrap items-center justify-between gap-2">
-                                            <div>
-                                                <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">✨ Pumping Timer &amp; Liquid Gold Logger</p>
-                                                <p class="text-xs muted-text">Pumped today: <strong>${escapeHtml(formatMilkVolume(pumpedTodayOz, volumeUnit))}</strong> (${pumpedToday.length} session${pumpedToday.length === 1 ? "" : "s"})</p>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                ${["Breast Milk", "Formula", "Whole Milk", "Mixed"].map((kind) => `
+                                                    <button type="button" data-bottle-kind="${kind}" class="duration-chip-btn ${bottleMilkKind === kind ? "active" : ""}">${kind}</button>
+                                                `).join("")}
                                             </div>
-                                            <div class="flex items-center gap-1.5">
-                                                <span id="bc-pump-timer-disp" class="font-mono text-xl font-extrabold px-3 py-1 rounded-full subtle-card">${fmtMMSS(pumpElapsedSec)}</span>
-                                                <button type="button" id="bc-pump-timer-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">${pumpRunning ? "⏸ Pause" : "▶ Timer"}</button>
-                                            </div>
+                                            ${stashItems.length > 0 && canEdit ? `
+                                                <button type="button" id="bc-use-stash-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-extrabold border-amber-400/60">
+                                                    ✨ Use from Stash (${stashItems.length})
+                                                </button>
+                                            ` : ""}
                                         </div>
 
-                                        <div class="flex flex-wrap gap-1.5">
-                                            ${["Double", "Left", "Right"].map((s) => `
-                                                <button type="button" data-pump-side="${s}" class="duration-chip-btn ${pumpSideMode === s ? "active" : ""}">${s} Pump</button>
-                                            `).join("")}
-                                        </div>
-
-                                        <div class="space-y-2">
-                                            <div class="flex items-center justify-between text-xs font-bold">
-                                                <span class="muted-text">Select or Type Manual Volume (${volumeUnit})</span>
+                                        <div class="subtle-card p-4 space-y-3">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="text-xs font-bold muted-text">Select or Type Manual Volume (${volumeUnit})</span>
                                                 <div class="text-right">
-                                                    <span id="bc-pump-vol-label" class="font-display text-lg font-extrabold text-amber-600 dark:text-amber-300">${escapeHtml(formatMilkVolume(pumpOzDraft, volumeUnit))}</span>
-                                                    <span id="bc-pump-alt-label" class="block text-[10px] font-bold muted-text">≈ ${escapeHtml(pumpAltText)}</span>
+                                                    <span id="bc-bottle-vol-label" class="font-display text-2xl font-extrabold text-pink-500">${escapeHtml(formatMilkVolume(bottleOzDraft, volumeUnit))}</span>
+                                                    <span id="bc-bottle-alt-label" class="block text-[10px] font-bold muted-text">≈ ${escapeHtml(bottleAltText)}</span>
                                                 </div>
                                             </div>
                                             <div class="flex flex-wrap gap-1.5">
                                                 ${quickVols.map((v) => {
                                                     const vOz = volumeUnit === "mL" ? mlToOz(v) : v;
-                                                    const isAct = Math.abs(pumpOzDraft - vOz) < 0.15;
-                                                    return `<button type="button" data-pump-quick="${v}" class="duration-chip-btn ${isAct ? "active" : ""}">${v} ${volumeUnit}</button>`;
+                                                    const isAct = Math.abs(bottleOzDraft - vOz) < 0.15;
+                                                    return `<button type="button" data-bottle-quick="${v}" class="duration-chip-btn ${isAct ? "active" : ""}">${v} ${volumeUnit}</button>`;
                                                 }).join("")}
                                             </div>
-                                            <div class="flex items-center gap-1.5">
-                                                <button type="button" id="bc-pump-step-minus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Decrease">−</button>
-                                                <input type="number" step="${volumeUnit === "mL" ? "5" : "0.25"}" min="0.25" inputmode="decimal" id="bc-pump-custom-inp" value="${volumeUnit === "mL" ? ozToMl(pumpOzDraft) : pumpOzDraft}" class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-extrabold text-center" placeholder="Manual ${volumeUnit}">
-                                                <button type="button" id="bc-pump-step-plus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Increase">+</button>
+                                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 items-center">
+                                                <div class="sm:col-span-6 flex items-center gap-1.5">
+                                                    <button type="button" id="bc-bottle-step-minus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Decrease">−</button>
+                                                    <input type="number" step="${volumeUnit === "mL" ? "5" : "0.25"}" min="0.25" inputmode="decimal" id="bc-bottle-custom-inp" value="${volumeUnit === "mL" ? ozToMl(bottleOzDraft) : bottleOzDraft}" class="app-input flex-1 min-w-0 px-3 py-2 rounded-full text-sm font-extrabold text-center" placeholder="Manual ${volumeUnit}">
+                                                    <button type="button" id="bc-bottle-step-plus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Increase">+</button>
+                                                </div>
+                                                <input type="text" id="bc-bottle-notes-inp" class="app-input sm:col-span-6 px-3.5 py-2 rounded-full text-xs" placeholder="Optional note (e.g., warmed, finished happy)">
                                             </div>
+                                            ${canEdit ? `<button type="button" id="bc-log-bottle-btn" class="btn-primary w-full py-2.5 rounded-full text-sm font-bold">🍼 Log Bottle Feed</button>` : ""}
                                         </div>
-
-                                        <div class="space-y-1.5">
-                                            <p class="text-[11px] font-bold muted-text">Storage Location (Auto-Sets CDC Safety Expiry)</p>
-                                            <div class="grid grid-cols-3 gap-2">
-                                                ${BREAST_MILK_STORAGE_OPTIONS.map((opt) => `
-                                                    <button type="button" data-pump-storage="${opt.id}" class="subtle-card p-2 text-center ${pumpStorageDest === opt.id ? "ring-2 ring-amber-400 bg-amber-500/15" : ""}">
-                                                        <p class="text-xs font-extrabold">${opt.icon} ${opt.id}</p>
-                                                        <p class="text-[9.5px] muted-text">${opt.id === "Counter" ? "4 hrs" : opt.id === "Fridge" ? "4 days" : "6 mos"}</p>
-                                                    </button>
-                                                `).join("")}
-                                            </div>
-                                        </div>
-
-                                        <label class="flex items-center justify-between gap-2 text-xs font-bold cursor-pointer pt-1">
-                                            <span>📦 Auto-add labeled batch to Food Inventory</span>
-                                            <input type="checkbox" id="bc-pump-auto-inv" class="app-checkbox" ${pumpAutoInventory ? "checked" : ""}>
-                                        </label>
-
-                                        ${canEdit ? `
-                                            <div class="flex flex-wrap gap-2 pt-1">
-                                                <button type="button" id="bc-log-pump-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">✨ Save Pumping Session</button>
-                                                <button type="button" id="bc-open-combine-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-extrabold" title="Combine 2+ chilled batches or split into freezer bags">
-                                                    🧊 Combine / Split (${eligibleCombineCount})
-                                                </button>
+                                    </div>
+                                ` : activeFeedTab === "nursing" ? `
+                                    <div class="space-y-3.5">
+                                        ${lastNursing ? `
+                                            <div class="subtle-card px-3.5 py-2 text-xs font-bold flex items-center justify-between">
+                                                <span>🤱 Last side: <strong>${escapeHtml(lastNursing.side || "Left")}</strong> (${lastNursing.durationMins}m • ${escapeHtml(formatAgoLabel(lastNursing.loggedAt))})</span>
+                                                <span class="text-pink-500">Try ${lastNursing.side === "Left" ? "Right" : "Left"} next ✨</span>
                                             </div>
                                         ` : ""}
+
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <button type="button" id="bc-nurse-left-btn" class="nursing-orb-btn ${nursingRunning && nursingActiveSide === "Left" ? "is-live" : ""}">
+                                                <span class="text-xs font-extrabold uppercase tracking-wider">Left Side</span>
+                                                <span id="bc-nurse-left-time" class="font-mono text-2xl font-extrabold mt-1">${fmtMMSS(nursingLeftSec)}</span>
+                                                <span class="text-[11px] font-bold mt-1">${nursingRunning && nursingActiveSide === "Left" ? "⏸ Pause Left" : "▶ Start Left"}</span>
+                                            </button>
+                                            <button type="button" id="bc-nurse-right-btn" class="nursing-orb-btn ${nursingRunning && nursingActiveSide === "Right" ? "is-live" : ""}">
+                                                <span class="text-xs font-extrabold uppercase tracking-wider">Right Side</span>
+                                                <span id="bc-nurse-right-time" class="font-mono text-2xl font-extrabold mt-1">${fmtMMSS(nursingRightSec)}</span>
+                                                <span class="text-[11px] font-bold mt-1">${nursingRunning && nursingActiveSide === "Right" ? "⏸ Pause Right" : "▶ Start Right"}</span>
+                                            </button>
+                                        </div>
+
+                                        <div class="flex flex-wrap gap-2">
+                                            <button type="button" id="bc-nurse-save-btn" class="btn-primary flex-1 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 && canEdit ? "" : "disabled"}>
+                                                ✓ Save Nursing (${fmtMMSS(nursingLeftSec + nursingRightSec)})
+                                            </button>
+                                            <button type="button" id="bc-nurse-reset-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 ? "" : "disabled"}>Reset</button>
+                                        </div>
+
+                                        ${canEdit ? `
+                                            <form id="bc-nurse-manual-form" class="grid grid-cols-12 gap-2 pt-2 border-t app-border">
+                                                <select name="side" class="app-input col-span-4 px-2.5 py-2 rounded-full text-xs font-bold">
+                                                    <option value="Left">Left</option>
+                                                    <option value="Right">Right</option>
+                                                    <option value="Both">Both</option>
+                                                </select>
+                                                <input type="number" name="mins" min="1" max="120" required class="app-input col-span-5 px-3 py-2 rounded-full text-xs font-bold" placeholder="Manual mins (e.g. 15)">
+                                                <button type="submit" class="btn-secondary col-span-3 rounded-full text-xs font-bold">Log</button>
+                                            </form>
+                                        ` : ""}
                                     </div>
-                                </div>
-                            ` : `
-                                <form id="bc-solids-form" class="subtle-card p-4 space-y-3">
-                                    <p class="text-xs font-bold">Log a puree, finger food, or solid bite — syncs to <strong>Nutrition Preview</strong>, <strong>Meal Planner Diary</strong> &amp; <strong>Health Hub</strong>.</p>
-                                    <input name="food" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Mashed avocado &amp; soft egg, Sweet potato puree">
-                                    <input name="notes" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Reaction or favorite note (e.g., loved it!, 3 tbsp)">
-                                    <div class="flex gap-2">
-                                        <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">🥣 Log Solid Meal</button>
-                                        <button type="button" id="bc-open-meals-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Little Menu →</button>
+                                ` : activeFeedTab === "pumping" ? `
+                                    <div class="space-y-3.5">
+                                        <div class="liquid-gold-summary p-4 rounded-2xl space-y-3">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">✨ Pumping Timer &amp; Liquid Gold Logger</p>
+                                                    <p class="text-xs muted-text">Pumped today: <strong>${escapeHtml(formatMilkVolume(pumpedTodayOz, volumeUnit))}</strong> (${pumpedToday.length} session${pumpedToday.length === 1 ? "" : "s"})</p>
+                                                </div>
+                                                <div class="flex items-center gap-1.5">
+                                                    <span id="bc-pump-timer-disp" class="font-mono text-xl font-extrabold px-3 py-1 rounded-full subtle-card">${fmtMMSS(pumpElapsedSec)}</span>
+                                                    <button type="button" id="bc-pump-timer-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">${pumpRunning ? "⏸ Pause" : "▶ Timer"}</button>
+                                                </div>
+                                            </div>
+
+                                            <div class="flex flex-wrap gap-1.5">
+                                                ${["Double", "Left", "Right"].map((s) => `
+                                                    <button type="button" data-pump-side="${s}" class="duration-chip-btn ${pumpSideMode === s ? "active" : ""}">${s} Pump</button>
+                                                `).join("")}
+                                            </div>
+
+                                            <div class="space-y-2">
+                                                <div class="flex items-center justify-between text-xs font-bold">
+                                                    <span class="muted-text">Select or Type Manual Volume (${volumeUnit})</span>
+                                                    <div class="text-right">
+                                                        <span id="bc-pump-vol-label" class="font-display text-lg font-extrabold text-amber-600 dark:text-amber-300">${escapeHtml(formatMilkVolume(pumpOzDraft, volumeUnit))}</span>
+                                                        <span id="bc-pump-alt-label" class="block text-[10px] font-bold muted-text">≈ ${escapeHtml(pumpAltText)}</span>
+                                                    </div>
+                                                </div>
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    ${quickVols.map((v) => {
+                                                        const vOz = volumeUnit === "mL" ? mlToOz(v) : v;
+                                                        const isAct = Math.abs(pumpOzDraft - vOz) < 0.15;
+                                                        return `<button type="button" data-pump-quick="${v}" class="duration-chip-btn ${isAct ? "active" : ""}">${v} ${volumeUnit}</button>`;
+                                                    }).join("")}
+                                                </div>
+                                                <div class="flex items-center gap-1.5">
+                                                    <button type="button" id="bc-pump-step-minus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Decrease">−</button>
+                                                    <input type="number" step="${volumeUnit === "mL" ? "5" : "0.25"}" min="0.25" inputmode="decimal" id="bc-pump-custom-inp" value="${volumeUnit === "mL" ? ozToMl(pumpOzDraft) : pumpOzDraft}" class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-extrabold text-center" placeholder="Manual ${volumeUnit}">
+                                                    <button type="button" id="bc-pump-step-plus" class="btn-secondary w-9 h-9 rounded-full font-extrabold flex-shrink-0" title="Increase">+</button>
+                                                </div>
+                                            </div>
+
+                                            <div class="space-y-1.5">
+                                                <p class="text-[11px] font-bold muted-text">Storage Location (Auto-Sets CDC Safety Expiry)</p>
+                                                <div class="grid grid-cols-3 gap-2">
+                                                    ${BREAST_MILK_STORAGE_OPTIONS.map((opt) => `
+                                                        <button type="button" data-pump-storage="${opt.id}" class="subtle-card p-2 text-center ${pumpStorageDest === opt.id ? "ring-2 ring-amber-400 bg-amber-500/15" : ""}">
+                                                            <p class="text-xs font-extrabold">${opt.icon} ${opt.id}</p>
+                                                            <p class="text-[9.5px] muted-text">${opt.id === "Counter" ? "4 hrs" : opt.id === "Fridge" ? "4 days" : "6 mos"}</p>
+                                                        </button>
+                                                    `).join("")}
+                                                </div>
+                                            </div>
+
+                                            <label class="flex items-center justify-between gap-2 text-xs font-bold cursor-pointer pt-1">
+                                                <span>📦 Auto-add labeled batch to Food Inventory</span>
+                                                <input type="checkbox" id="bc-pump-auto-inv" class="app-checkbox" ${pumpAutoInventory ? "checked" : ""}>
+                                            </label>
+
+                                            ${canEdit ? `
+                                                <div class="flex flex-wrap gap-2 pt-1">
+                                                    <button type="button" id="bc-log-pump-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">✨ Save Pumping Session</button>
+                                                    <button type="button" id="bc-open-combine-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-extrabold" title="Combine 2+ chilled batches or split into freezer bags">
+                                                        🧊 Combine / Split (${eligibleCombineCount})
+                                                    </button>
+                                                </div>
+                                            ` : ""}
+                                        </div>
                                     </div>
-                                </form>
-                            `}
+                                ` : `
+                                    <form id="bc-solids-form" class="subtle-card p-4 space-y-3">
+                                        <p class="text-xs font-bold">Log a puree, finger food, or solid bite — syncs to <strong>Nutrition Preview</strong>, <strong>Meal Planner Diary</strong> &amp; <strong>Health Hub</strong>.</p>
+                                        <input name="food" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Mashed avocado &amp; soft egg, Sweet potato puree">
+                                        <input name="notes" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Reaction or favorite note (e.g., loved it!, 3 tbsp)">
+                                        <div class="flex gap-2">
+                                            <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">🥣 Log Solid Meal</button>
+                                            <button type="button" id="bc-open-meals-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Little Menu →</button>
+                                        </div>
+                                    </form>
+                                `}
+                            </div>
                         </section>
                     ` : ""}
 
-                    ${trackerFlags.babySleep ? `
-                        <section class="surface-card rounded-3xl p-5 space-y-4">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div class="flex items-center gap-2.5">
-                                    ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
-                                    <div>
-                                        <h2 class="font-display font-bold text-lg">Sleep, Naps &amp; SweetSpot Wake Window</h2>
-                                        <p class="text-[11px] muted-text">
-                                            24h Sleep: <strong>${totalSleepHrs > 0 ? `${totalSleepHrs}h` : `${napTotalMins}m`}</strong>
-                                            ${nightSleepHrs > 0 ? `(🌙 ${nightSleepHrs}h night + ${napTotalMins}m naps)` : ""} • ${escapeHtml(napEstimate.statusLabel)}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                                    ${canEdit ? `<button type="button" id="bc-edit-night-sleep-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">🌙 Night Sleep${nightSleepHrs > 0 ? ` (${nightSleepHrs}h)` : ""}</button>` : ""}
-                                    <div class="flex items-center gap-1 subtle-card px-2 py-0.5 rounded-full">
-                                        <span class="muted-text text-[11px] font-semibold">Woke:</span>
-                                        <input type="time" id="bc-last-wake-inp" value="${escapeHtml(effectiveLastWake)}" class="bg-transparent text-xs font-bold focus:outline-none">
-                                    </div>
-                                </div>
-                            </div>
+                    ${hasRow1Right ? `
+                        <div class="${hasRow1Left ? "xl:col-span-5" : "xl:col-span-12"} flex flex-col gap-5 h-full">
+                            ${trackerFlags.babyDiapers ? `
+                                <section class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3.5 flex-1">
+                                    <div class="space-y-3.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="flex items-center gap-2.5">
+                                                ${renderProductIcon("babycare", { size: "sm" })}
+                                                <div>
+                                                    <h2 class="font-display font-bold text-lg">Diaper Studio</h2>
+                                                    <p class="text-[11px] muted-text">💧 ${wetCount} wet • 💩 ${dirtyCount} dirty ${wetCount >= 6 ? "• ✨ Well Hydrated!" : ""}</p>
+                                                </div>
+                                            </div>
+                                            <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">${dayDiapers.length} today</span>
+                                        </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
-                                <div class="sm:col-span-5 subtle-card p-3.5 text-center flex flex-col justify-center space-y-2">
-                                    <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Live Nap Timer</span>
-                                    <p id="bc-nap-timer-disp" class="font-mono text-2xl font-extrabold">${fmtMMSS(napElapsedSec)}</p>
-                                    <div class="flex gap-1.5 justify-center">
-                                        <button type="button" id="bc-nap-toggle-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold">${napRunning ? "⏸ Pause" : "🌙 Start Nap"}</button>
-                                        <button type="button" id="bc-nap-save-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold" ${napElapsedSec > 0 && canEdit ? "" : "disabled"}>✓ Save</button>
-                                    </div>
-                                </div>
-
-                                <div class="sm:col-span-7 subtle-card p-3.5 space-y-2.5">
-                                    <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Manual Nap Entry or Quick Add</p>
-                                    ${canEdit ? `
-                                        <div class="flex flex-wrap gap-1.5">
-                                            ${[30, 45, 60, 90, 120].map((m) => `
-                                                <button type="button" data-bc-quick-nap="${m}" class="duration-chip-btn">+${m >= 60 ? `${m / 60}h` : `${m}m`}</button>
+                                        <div class="grid grid-cols-4 gap-2">
+                                            ${DIAPER_TYPES.map((dt) => `
+                                                <button type="button" data-bc-diaper-log="${dt.id}" class="diaper-action-btn" ${canEdit ? "" : "disabled"}>
+                                                    <span class="text-xl leading-none">${dt.icon}</span>
+                                                    <span class="text-[11px] font-extrabold mt-1">${dt.label}</span>
+                                                </button>
                                             `).join("")}
                                         </div>
-                                        <form id="bc-nap-manual-form" class="space-y-2 pt-1.5 border-t app-border">
-                                            <div class="grid grid-cols-3 gap-1.5">
-                                                <input type="time" name="startTime" id="bc-mnap-start" class="app-input px-2 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap Start Time">
-                                                <input type="time" name="endTime" id="bc-mnap-end" class="app-input px-2 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap End Time">
-                                                <input type="number" name="mins" id="bc-mnap-mins" min="1" max="480" required class="app-input px-2.5 py-1.5 rounded-xl text-xs font-bold text-center" placeholder="Mins">
+                                    </div>
+
+                                    <details class="subtle-card px-3.5 py-2.5">
+                                        <summary class="text-[11px] font-bold muted-text cursor-pointer select-none">Optional Details (Texture, Color &amp; Rash Cream) ▾</summary>
+                                        <div class="space-y-2.5 pt-2.5">
+                                            <div class="flex flex-wrap gap-1">
+                                                ${DIAPER_TEXTURES.map((tx) => `
+                                                    <button type="button" data-dp-texture="${tx}" class="duration-chip-btn !text-[10px] ${diaperTextureDraft === tx ? "active" : ""}">${tx}</button>
+                                                `).join("")}
                                             </div>
-                                            <div class="flex gap-1.5">
-                                                <input name="label" class="app-input flex-1 px-3 py-1.5 rounded-full text-xs" placeholder="Label (e.g., Morning Nap, Crib Nap)">
-                                                <button type="submit" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold flex-shrink-0">+ Add Nap</button>
+                                            <div class="flex flex-wrap gap-1">
+                                                ${DIAPER_COLORS.map((cl) => `
+                                                    <button type="button" data-dp-color="${cl}" class="duration-chip-btn !text-[10px] ${diaperColorDraft === cl ? "active" : ""}">${cl}</button>
+                                                `).join("")}
                                             </div>
-                                        </form>
-                                    ` : ""}
+                                            <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                                                <input type="checkbox" id="bc-dp-cream" class="app-checkbox" ${diaperCreamDraft ? "checked" : ""}>
+                                                <span>🩹 Diaper cream / balm applied</span>
+                                            </label>
+                                        </div>
+                                    </details>
+                                </section>
+                            ` : ""}
+
+                            ${trackerFlags.toddlerPotty ? `
+                                <section class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3.5 flex-1">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div>
+                                            <h2 class="font-display font-bold text-base">⭐ Potty Wins (${DAY_LABELS[dayKey]})</h2>
+                                            <p class="text-[11px] muted-text">Tap to celebrate every potty try &amp; success!</p>
+                                        </div>
+                                        <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/18 text-amber-700 dark:text-amber-300">
+                                            ⭐ ${pottyWins} Win${pottyWins === 1 ? "" : "s"}
+                                        </span>
+                                    </div>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        ${POTTY_OUTCOMES.map((po) => `
+                                            <button type="button" data-bc-potty-log="${po.id}" class="diaper-action-btn" ${canEdit ? "" : "disabled"}>
+                                                <span class="text-lg leading-none">${po.icon}</span>
+                                                <span class="text-[10px] font-extrabold mt-1">${escapeHtml(po.label)}</span>
+                                            </button>
+                                        `).join("")}
+                                    </div>
+                                </section>
+                            ` : ""}
+                        </div>
+                    ` : ""}
+                </div>
+            ` : ""}
+
+            ${(hasRow2Left || hasRow2Right) ? `
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+                    ${hasRow2Left ? `
+                        <section class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-4 h-full ${hasRow2Right ? "xl:col-span-7" : "xl:col-span-12"}">
+                            <div class="space-y-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2.5">
+                                        ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                                        <div>
+                                            <h2 class="font-display font-bold text-lg">Sleep, Naps &amp; SweetSpot Wake Window</h2>
+                                            <p class="text-[11px] muted-text">
+                                                24h Sleep: <strong>${totalSleepHrs > 0 ? `${totalSleepHrs}h` : `${napTotalMins}m`}</strong>
+                                                ${nightSleepHrs > 0 ? `(🌙 ${nightSleepHrs}h night + ${napTotalMins}m naps)` : ""} • ${escapeHtml(napEstimate.statusLabel)}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                        ${canEdit ? `<button type="button" id="bc-edit-night-sleep-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">🌙 Night Sleep${nightSleepHrs > 0 ? ` (${nightSleepHrs}h)` : ""}</button>` : ""}
+                                        <div class="flex items-center gap-1 subtle-card px-2 py-0.5 rounded-full">
+                                            <span class="muted-text text-[11px] font-semibold">Woke:</span>
+                                            <input type="time" id="bc-last-wake-inp" value="${escapeHtml(effectiveLastWake)}" class="bg-transparent text-xs font-bold focus:outline-none">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+                                    <div class="sm:col-span-5 subtle-card p-3.5 text-center flex flex-col justify-center space-y-2">
+                                        <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Live Nap Timer</span>
+                                        <p id="bc-nap-timer-disp" class="font-mono text-2xl font-extrabold">${fmtMMSS(napElapsedSec)}</p>
+                                        <div class="flex gap-1.5 justify-center">
+                                            <button type="button" id="bc-nap-toggle-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold">${napRunning ? "⏸ Pause" : "🌙 Start Nap"}</button>
+                                            <button type="button" id="bc-nap-save-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold" ${napElapsedSec > 0 && canEdit ? "" : "disabled"}>✓ Save</button>
+                                        </div>
+                                    </div>
+
+                                    <div class="sm:col-span-7 subtle-card p-3.5 space-y-2.5">
+                                        <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Manual Nap Entry or Quick Add</p>
+                                        ${canEdit ? `
+                                            <div class="flex flex-wrap gap-1.5">
+                                                ${[30, 45, 60, 90, 120].map((m) => `
+                                                    <button type="button" data-bc-quick-nap="${m}" class="duration-chip-btn">+${m >= 60 ? `${m / 60}h` : `${m}m`}</button>
+                                                `).join("")}
+                                            </div>
+                                            <form id="bc-nap-manual-form" class="space-y-2 pt-1.5 border-t app-border">
+                                                <div class="grid grid-cols-3 gap-1.5">
+                                                    <input type="time" name="startTime" id="bc-mnap-start" class="app-input px-2 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap Start Time">
+                                                    <input type="time" name="endTime" id="bc-mnap-end" class="app-input px-2 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap End Time">
+                                                    <input type="number" name="mins" id="bc-mnap-mins" min="1" max="480" required class="app-input px-2.5 py-1.5 rounded-xl text-xs font-bold text-center" placeholder="Mins">
+                                                </div>
+                                                <div class="flex gap-1.5">
+                                                    <input name="label" class="app-input flex-1 px-3 py-1.5 rounded-full text-xs" placeholder="Label (e.g., Morning Nap, Crib Nap)">
+                                                    <button type="submit" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold flex-shrink-0">+ Add Nap</button>
+                                                </div>
+                                            </form>
+                                        ` : ""}
+                                    </div>
                                 </div>
                             </div>
 
                             ${dayNaps.length > 0 ? `
-                                <div class="flex flex-wrap gap-1.5 pt-1">
+                                <div class="flex flex-wrap gap-1.5 pt-2 border-t app-border">
                                     ${dayNaps.map((n, idx) => `
                                         <span class="nap-pill">
                                             <span>🌙 ${escapeHtml(n.label || `Nap ${idx + 1}`)}: ${n.mins}m${n.startTime && n.endTime ? ` (${escapeHtml(formatTime12h(n.startTime))}–${escapeHtml(formatTime12h(n.endTime))})` : ""}</span>
@@ -2114,119 +2233,12 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                         </span>
                                     `).join("")}
                                 </div>
-                            ` : `<p class="text-xs muted-text">No daytime naps logged for ${DAY_LABELS[dayKey]} yet.</p>`}
+                            ` : `<p class="text-xs muted-text pt-2 border-t app-border">No daytime naps logged for ${DAY_LABELS[dayKey]} yet.</p>`}
                         </section>
                     ` : ""}
 
-                    <section class="surface-card rounded-3xl p-4 space-y-3" style="background: linear-gradient(145deg, rgba(16,185,129,0.09), rgba(251,191,36,0.09), rgba(244,114,182,0.06));">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2 min-w-0">
-                                ${renderKawaiiIcon("meals", { size: "sm", animate: false })}
-                                <div class="min-w-0">
-                                    <h2 class="font-display font-bold text-base truncate">🌈 Little Menu &amp; Milk Nutrition Preview</h2>
-                                    <p class="text-[11px] muted-text">Quick glance for ${DAY_LABELS[dayKey]} — open Health Hub for full breakdown &amp; supplements</p>
-                                </div>
-                            </div>
-                            <button type="button" id="bc-open-health-nutr-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold flex-shrink-0">
-                                💖 Full Details in Health →
-                            </button>
-                        </div>
-
-                        <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
-                            <span class="subtle-card px-2.5 py-1 rounded-full text-pink-600 dark:text-pink-300">🍼 Milk: ${escapeHtml(formatMilkVolume(milkStats.totalOz, volumeUnit))} (${milkStats.feedCount})</span>
-                            <span class="subtle-card px-2.5 py-1 rounded-full">🍽️ Menu: ${eatenCount}/${plannedCount} eaten</span>
-                            <span class="subtle-card px-2.5 py-1 rounded-full">🥣 Solids: ${diaryEntries.length}</span>
-                            ${supps.length > 0 ? `<span class="subtle-card px-2.5 py-1 rounded-full">💊 Drops: ${supps.length}</span>` : ""}
-                        </div>
-
-                        <div class="space-y-1.5">
-                            <div class="flex items-center justify-between text-[11px] font-bold">
-                                <span class="muted-text">🌱 Daily Growth Nourishment</span>
-                                <span class="text-emerald-600 dark:text-emerald-300 font-extrabold">${totalBitesCount} logged (${growthPct}%)</span>
-                            </div>
-                            <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                <div class="h-full rounded-full transition-all duration-500" style="width:${growthPct}%; background: linear-gradient(90deg, #34d399, #fbbf24, #f472b6);"></div>
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap gap-1.5">
-                            ${NUTRIENT_KEYS.map((key) => {
-                                const info = statusMap[key];
-                                return `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[10.5px] font-bold capitalize">${escapeHtml(key)}: <strong class="${info.textClass}">${info.pct}%</strong></span>`;
-                            }).join("")}
-                        </div>
-                    </section>
-                </div>
-
-                <aside class="xl:col-span-5 space-y-6">
-
-                    ${trackerFlags.babyDiapers ? `
-                        <section class="surface-card rounded-3xl p-5 space-y-3.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-2">
-                                    ${renderProductIcon("babycare", { size: "sm" })}
-                                    <div>
-                                        <h2 class="font-display font-bold text-lg">Diaper Studio</h2>
-                                        <p class="text-[11px] muted-text">💧 ${wetCount} wet • 💩 ${dirtyCount} dirty ${wetCount >= 6 ? "• ✨ Well Hydrated!" : ""}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-4 gap-2">
-                                ${DIAPER_TYPES.map((dt) => `
-                                    <button type="button" data-bc-diaper-log="${dt.id}" class="diaper-action-btn" ${canEdit ? "" : "disabled"}>
-                                        <span class="text-xl leading-none">${dt.icon}</span>
-                                        <span class="text-[11px] font-extrabold mt-1">${dt.label}</span>
-                                    </button>
-                                `).join("")}
-                            </div>
-
-                            <details class="subtle-card px-3.5 py-2.5">
-                                <summary class="text-[11px] font-bold muted-text cursor-pointer select-none">Optional Details (Texture, Color &amp; Rash Cream) ▾</summary>
-                                <div class="space-y-2.5 pt-2.5">
-                                    <div class="flex flex-wrap gap-1">
-                                        ${DIAPER_TEXTURES.map((tx) => `
-                                            <button type="button" data-dp-texture="${tx}" class="duration-chip-btn !text-[10px] ${diaperTextureDraft === tx ? "active" : ""}">${tx}</button>
-                                        `).join("")}
-                                    </div>
-                                    <div class="flex flex-wrap gap-1">
-                                        ${DIAPER_COLORS.map((cl) => `
-                                            <button type="button" data-dp-color="${cl}" class="duration-chip-btn !text-[10px] ${diaperColorDraft === cl ? "active" : ""}">${cl}</button>
-                                        `).join("")}
-                                    </div>
-                                    <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                                        <input type="checkbox" id="bc-dp-cream" class="app-checkbox" ${diaperCreamDraft ? "checked" : ""}>
-                                        <span>🩹 Diaper cream / balm applied</span>
-                                    </label>
-                                </div>
-                            </details>
-                        </section>
-                    ` : ""}
-
-                    ${trackerFlags.toddlerPotty ? `
-                        <section class="surface-card rounded-3xl p-5 space-y-3.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <div>
-                                    <h2 class="font-display font-bold text-base">⭐ Potty Wins (${DAY_LABELS[dayKey]})</h2>
-                                    <p class="text-[11px] muted-text">Tap to celebrate every potty try &amp; success!</p>
-                                </div>
-                                <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/18 text-amber-700 dark:text-amber-300">
-                                    ⭐ ${pottyWins} Win${pottyWins === 1 ? "" : "s"}
-                                </span>
-                            </div>
-                            <div class="grid grid-cols-3 gap-2">
-                                ${POTTY_OUTCOMES.map((po) => `
-                                    <button type="button" data-bc-potty-log="${po.id}" class="diaper-action-btn" ${canEdit ? "" : "disabled"}>
-                                        <span class="text-lg leading-none">${po.icon}</span>
-                                        <span class="text-[10px] font-extrabold mt-1">${escapeHtml(po.label)}</span>
-                                    </button>
-                                `).join("")}
-                            </div>
-                        </section>
-                    ` : ""}
-
-                    ${trackerFlags.allergenWatch ? `
-                        <section class="surface-card rounded-3xl p-5 space-y-3.5" style="background: linear-gradient(145deg, rgba(245,158,11,0.10), rgba(236,72,153,0.08));">
+                    ${hasRow2Right ? `
+                        <section class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-3.5 h-full ${hasRow2Left ? "xl:col-span-5" : "xl:col-span-12"}" style="background: linear-gradient(145deg, rgba(245,158,11,0.10), rgba(236,72,153,0.08));">
                             <div class="flex items-center justify-between gap-2">
                                 <div>
                                     <h2 class="font-display font-bold text-base">🥜 First Foods &amp; Top-9 Allergens</h2>
@@ -2234,7 +2246,7 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                 </div>
                                 <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/18 text-emerald-600 dark:text-emerald-300">${safeAllergens}/9 Safe</span>
                             </div>
-                            <div class="grid grid-cols-3 gap-2">
+                            <div class="grid grid-cols-3 gap-2 flex-1 content-center">
                                 ${TOP_9_ALLERGENS.map((a) => {
                                     const st = allergenWatch[a.id] || "none";
                                     const stCls = st === "safe" ? "is-safe" : st === "watch" ? "is-watch" : "";
@@ -2250,8 +2262,8 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                             </div>
                         </section>
                     ` : ""}
-                </aside>
-            </div>
+                </div>
+            ` : ""}
 
             ${renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit)}
         </div>

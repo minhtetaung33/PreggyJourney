@@ -1506,6 +1506,162 @@ html[data-mode="dark"] .pillbox-slot-card.is-taken {
 }
 
 /* ==========================================================================
+   SHARED 3D / ISOMETRIC CHARTS • HYDRATION PRO • 3D WELLNESS SKYLINE
+   ========================================================================== */
+
+@keyframes vcFloatSoft {
+    0%, 100% { transform: translateY(0px); }
+    50%      { transform: translateY(-4px); }
+}
+
+@keyframes vcCrystalFloat {
+    0%, 100% { transform: translateY(0px) scale(1); filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.20)); }
+    50%      { transform: translateY(-3.5px) scale(1.04); filter: drop-shadow(0 10px 14px rgba(16, 185, 129, 0.34)); }
+}
+
+@keyframes vcSteamRise {
+    0%   { transform: translateY(4px) scaleY(0.8); opacity: 0; }
+    45%  { opacity: 0.85; }
+    100% { transform: translateY(-8px) scaleY(1.1); opacity: 0; }
+}
+
+@keyframes vcHeartBeat {
+    0%, 100% { transform: scale(1); }
+    14%      { transform: scale(1.1); }
+    28%      { transform: scale(1); }
+    42%      { transform: scale(1.07); }
+    58%      { transform: scale(1); }
+}
+
+@keyframes vcIsoTowerRise {
+    0%   { opacity: 0; transform: translateY(10px) scaleY(0.35); }
+    100% { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+
+@keyframes vcMoodOrbBob {
+    0%, 100% { transform: translateY(0px) scale(1); }
+    50%      { transform: translateY(-4.5px) scale(1.08); }
+}
+
+.vc-float-soft {
+    animation: vcFloatSoft 3.8s ease-in-out infinite;
+    filter: drop-shadow(0 8px 12px rgba(15, 23, 42, 0.16));
+}
+
+.vc-crystal-float {
+    transform-origin: 38px 38px;
+    animation: vcCrystalFloat 3.4s ease-in-out infinite;
+}
+
+.vc-steam {
+    animation: vcSteamRise 2.4s ease-in-out infinite;
+}
+
+.vc-heart-beat {
+    transform-origin: 38px 38px;
+    animation: vcHeartBeat 2.2s ease-in-out infinite;
+    filter: drop-shadow(0 6px 12px rgba(236, 72, 153, 0.34));
+}
+
+.vc-iso-tower {
+    transform-origin: center bottom;
+    animation: vcIsoTowerRise 0.65s var(--spring) both;
+}
+
+.vc-nutr-banner {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.10), rgba(56, 189, 248, 0.09), rgba(244, 114, 182, 0.08));
+}
+
+.vc-iso-nutr-tile {
+    transition: transform 0.28s var(--spring), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.vc-iso-nutr-tile:hover {
+    transform: translateY(-3px) scale(1.025);
+    border-color: var(--specular-top);
+    box-shadow: var(--shadow-sm);
+}
+
+.vc-drink-btn {
+    transition: transform 0.28s var(--spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.22s ease;
+}
+
+.vc-drink-btn:hover:not(:disabled) {
+    transform: translateY(-2px) scale(1.03);
+    background: var(--glass-card-bg);
+    border-color: rgba(56, 189, 248, 0.65);
+    box-shadow: 0 8px 18px rgba(14, 165, 233, 0.20);
+}
+
+.vc-drink-btn:active:not(:disabled) {
+    transform: scale(0.94);
+}
+
+.vc-drink-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.vc-skyline-stage {
+    border-radius: 24px;
+    padding: 1rem 0.9rem 0.85rem;
+    background: linear-gradient(
+        160deg,
+        rgba(56, 189, 248, 0.11) 0%,
+        rgba(139, 92, 246, 0.10) 52%,
+        rgba(16, 185, 129, 0.10) 100%
+    );
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 1px 0 var(--specular-top);
+    overflow-x: auto;
+}
+
+.vc-skyline-day-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.2rem;
+    padding: 0.45rem 0.25rem;
+    border-radius: 20px;
+    border: 1.5px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    min-width: 56px;
+    transition: transform 0.3s var(--spring), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.vc-skyline-day-col:hover {
+    transform: translateY(-4px);
+    background: rgba(255, 255, 255, 0.24);
+    border-color: var(--specular-edge);
+}
+
+html[data-mode="dark"] .vc-skyline-day-col:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.vc-skyline-day-col.is-selected {
+    background: rgba(139, 92, 246, 0.16);
+    border-color: rgba(167, 139, 250, 0.68);
+    box-shadow: 0 10px 24px -10px rgba(139, 92, 246, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.vc-skyline-mood-orb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    font-size: 14px;
+    background: var(--glass-card-bg);
+    border: 1px solid var(--specular-top);
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+    animation: vcMoodOrbBob 3.4s ease-in-out infinite;
+}
+
+/* ==========================================================================
    BABY & LITTLE CARE STUDIO • 3D / ISOMETRIC CHARTS • EXPERT STORY TIMELINE
    ========================================================================== */
 
@@ -2522,5 +2678,8 @@ html[data-mode="dark"] .allergy-banner {
         width: 26px;
         height: 26px;
         font-size: 12px;
+    }
+    .vc-skyline-stage > .grid {
+        min-width: 470px;
     }
 }
