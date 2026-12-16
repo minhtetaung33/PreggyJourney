@@ -1506,8 +1506,240 @@ html[data-mode="dark"] .pillbox-slot-card.is-taken {
 }
 
 /* ==========================================================================
-   BABY & LITTLE CARE STUDIO • LIQUID GOLD STASH • EXTRA FOOD DIARY
+   BABY & LITTLE CARE STUDIO • 3D / ISOMETRIC CHARTS • EXPERT STORY TIMELINE
    ========================================================================== */
+
+@keyframes bcBottleFloat {
+    0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+    50%      { transform: translateY(-4.5px) rotate(1.8deg); }
+}
+
+@keyframes bcLiquidSlosh {
+    0%   { transform: translateX(-12px); }
+    100% { transform: translateX(10px); }
+}
+
+@keyframes bcBubbleRise {
+    0%   { transform: translateY(0px) scale(0.65); opacity: 0; }
+    25%  { opacity: 0.85; }
+    100% { transform: translateY(-28px) scale(1.15); opacity: 0; }
+}
+
+@keyframes bcIsoRise {
+    0%   { transform: translateY(10px) scaleY(0.45); opacity: 0; }
+    100% { transform: translateY(0) scaleY(1); opacity: 1; }
+}
+
+@keyframes bcSweetSpotPulse {
+    0%, 100% { transform: scale(1); opacity: 0.45; }
+    50%      { transform: scale(1.75); opacity: 0.9; }
+}
+
+@keyframes bcOrbitFloat {
+    0%, 100% { filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.65)); }
+    50%      { filter: drop-shadow(0 0 12px rgba(244, 114, 182, 0.92)); }
+}
+
+@keyframes bcRhythmDotPop {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.2); }
+    70%  { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+    100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes bcStoryCardIn {
+    0%   { opacity: 0; transform: translate3d(10px, 8px, 0) scale(0.97); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.bc-3d-card {
+    position: relative;
+    overflow: hidden;
+    animation: healthCardFloatIn 0.56s var(--arrive) both;
+    animation-delay: calc(var(--bc-i, 0) * 80ms);
+}
+
+.bc-3d-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 44%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.30), transparent);
+    transform: translateX(-140%) skewX(-18deg);
+    pointer-events: none;
+}
+
+.bc-3d-card:hover::after {
+    animation: healthSheen 0.9s var(--smooth);
+}
+
+.bc-bottle-float {
+    animation: bcBottleFloat 4.2s ease-in-out infinite;
+    filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.16));
+}
+
+.bc-milk-wave-group {
+    animation: bcLiquidSlosh 2.8s ease-in-out infinite alternate;
+    will-change: transform;
+}
+
+.bc-milk-bubble {
+    animation: bcBubbleRise 2.6s ease-out infinite;
+}
+
+.bc-iso-bar {
+    transform-origin: center 74px;
+    animation: bcIsoRise 0.72s var(--spring) both;
+}
+
+.bc-sweetspot-pulse {
+    transform-origin: 75px 57px;
+    animation: bcSweetSpotPulse 2s ease-in-out infinite;
+}
+
+.bc-orbit-orb {
+    animation: bcOrbitFloat 2.6s ease-in-out infinite;
+}
+
+.bc-rhythm-stage {
+    border-radius: 20px;
+    padding: 0.78rem 0.95rem 0.68rem;
+    background: linear-gradient(
+        90deg,
+        rgba(49, 46, 129, 0.14) 0%,
+        rgba(251, 146, 60, 0.14) 26%,
+        rgba(56, 189, 248, 0.14) 52%,
+        rgba(236, 72, 153, 0.14) 78%,
+        rgba(49, 46, 129, 0.16) 100%
+    );
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 1px 0 var(--specular-top);
+}
+
+.bc-rhythm-bar {
+    position: relative;
+    height: 20px;
+    border-radius: 9999px;
+    background: rgba(15, 23, 42, 0.08);
+    border: 1px solid var(--border-color);
+    box-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+}
+
+html[data-mode="dark"] .bc-rhythm-bar {
+    background: rgba(0, 0, 0, 0.30);
+}
+
+.bc-rhythm-dot {
+    position: absolute;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    border: 2px solid #ffffff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
+    transform: translate(-50%, -50%);
+    animation: bcRhythmDotPop 0.45s var(--spring) both;
+    animation-delay: calc(var(--dot-i, 0) * 45ms);
+    z-index: 3;
+}
+
+.bc-rhythm-now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2.5px;
+    background: linear-gradient(to bottom, #f43f5e, #ec4899);
+    box-shadow: 0 0 8px rgba(244, 63, 94, 0.85);
+    z-index: 5;
+    pointer-events: none;
+}
+
+.bc-story-rail {
+    position: relative;
+    padding-left: 2.35rem;
+}
+
+.bc-story-rail::before {
+    content: '';
+    position: absolute;
+    left: 0.92rem;
+    top: 0.5rem;
+    bottom: 0.5rem;
+    width: 2.5px;
+    border-radius: 9999px;
+    background: linear-gradient(to bottom, rgba(244, 114, 182, 0.72), rgba(139, 92, 246, 0.55), rgba(56, 189, 248, 0.32));
+}
+
+.bc-story-card {
+    position: relative;
+    overflow: visible;
+    animation: bcStoryCardIn 0.44s var(--arrive) both;
+    animation-delay: calc(var(--card-i, 0) * 45ms);
+    transition: transform 0.28s var(--spring), box-shadow 0.22s ease, border-color 0.2s ease;
+}
+
+.bc-story-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.bc-story-node {
+    position: absolute;
+    left: -2.28rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: #ffffff;
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.22);
+    z-index: 2;
+}
+
+/* ==========================================================================
+   MOBILE GROCERIES SLIDE-LEFT FULL-NAME GLIDER
+   ========================================================================== */
+
+.grocery-swipe-row {
+    touch-action: pan-y;
+}
+
+.grocery-name-viewport {
+    position: relative;
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 100%;
+    line-height: 1.35;
+}
+
+.grocery-name-viewport.is-overflowing {
+    cursor: pointer;
+    -webkit-mask-image: linear-gradient(90deg, #000000 0%, #000000 84%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000000 0%, #000000 84%, transparent 100%);
+}
+
+.grocery-name-viewport.is-gliding {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000000 7%, #000000 94%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000000 7%, #000000 94%, transparent 100%);
+}
+
+.grocery-name-track {
+    display: inline-block;
+    white-space: nowrap;
+    transform: translateX(0);
+    transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+}
+
+.grocery-name-viewport.is-gliding .grocery-name-track {
+    transform: translateX(var(--glide-x, 0px));
+    transition: transform var(--glide-dur, 2.8s) cubic-bezier(0.25, 0.1, 0.25, 1);
+}
 
 @keyframes nursingLivePulse {
     0%, 100% { box-shadow: 0 0 0 0 rgba(244, 114, 182, 0.48), 0 10px 26px rgba(236, 72, 153, 0.22); }
@@ -2281,5 +2513,14 @@ html[data-mode="dark"] .allergy-banner {
     }
     .daily-hero {
         padding: 1.25rem 1.2rem 1.4rem;
+    }
+    .bc-story-rail {
+        padding-left: 2.05rem;
+    }
+    .bc-story-node {
+        left: -2.02rem;
+        width: 26px;
+        height: 26px;
+        font-size: 12px;
     }
 }

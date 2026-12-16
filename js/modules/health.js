@@ -72,6 +72,7 @@ import {
     resolveProfileTrackers,
     resolveMealPlanSlot,
     computeBabyFeedsNutrition,
+    computeNextNapEstimate,
     formatMilkVolume,
     getActivitiesForStage,
     getGoalTemplatesForStage
@@ -985,6 +986,12 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
     const napSummary = formatNapSummary(dayNaps);
     const totalSleepHrs = Math.round((nightSleepHrs + napSummary.hrs) * 10) / 10;
 
+    // Unified Baby/Child Sleep Sync: only for profiles using Baby & Little Care's Sleep/SweetSpot studio
+    const usesBabySleepSync = Boolean(trackerFlags.babySleep && trackerFlags.hasBabyCare);
+    const lastNapEnd = dayNaps.slice().reverse().find((n) => n.endTime)?.endTime || "";
+    const effectiveLastWake = (logData.lastWakeTime || {})[dayKey] || lastNapEnd || sleepPair.wake || "";
+    const napEstimate = usesBabySleepSync ? computeNextNapEstimate(effectiveLastWake, profile) : null;
+
     const energyInfo = ENERGY_META[energy] || ENERGY_META[3];
     const summaryText = getDeterministicWellnessSummary({
         moodScore: MOOD_TO_SCORE[mood] || 3,
@@ -1151,10 +1158,25 @@ function renderDailyWellnessTab(profile, logData, dayKey, targets, activityStats
                             </p>
                         </div>
 
-                        ${trackerFlags.naps ? `
+                        ${usesBabySleepSync ? `
+                            <div class="pt-2.5 border-t app-border space-y-2">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="font-extrabold muted-text">🌙 Synced Naps: ${napSummary.count} (${napSummary.totalMins}m)</span>
+                                    <span class="text-[10px] font-bold text-violet-500">SweetSpot</span>
+                                </div>
+                                ${napEstimate ? `
+                                    <p class="text-[11px] font-semibold text-center px-2.5 py-1 rounded-full subtle-card truncate">
+                                        ✨ ${escapeHtml(napEstimate.statusLabel)}
+                                    </p>
+                                ` : ""}
+                                <button type="button" id="health-sleep-babycare-btn" class="btn-secondary w-full py-1.5 rounded-full text-[11px] font-bold">
+                                    🍼 Manage Naps &amp; SweetSpot →
+                                </button>
+                            </div>
+                        ` : trackerFlags.naps ? `
                             <div class="pt-2 border-t app-border space-y-2">
                                 <div class="flex items-center justify-between text-[11px]">
-                                    <span class="font-extrabold muted-text">🌙 Naps (${napSummary.count} • ${napSummary.totalMins}m)</span>
+                                    <span class="font-extrabold muted-text">🌙 Rest / Naps (${napSummary.count} • ${napSummary.totalMins}m)</span>
                                     ${canEdit ? `<button type="button" id="quick-add-nap-btn" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-bold">+ Nap</button>` : ""}
                                 </div>
                                 ${dayNaps.length > 0 ? `
@@ -2198,26 +2220,26 @@ async function saveWellnessGoalList(profile, nextGoals) {
 
 function openQuickNapModal(profile, dayKey, logData) {
     const existingNaps = (logData.naps || {})[dayKey] || [];
-    const defaultLabel = existingNaps.length === 0 ? "Morning Nap" : existingNaps.length === 1 ? "Afternoon Nap" : `Nap ${existingNaps.length + 1}`;
+    const defaultLabel = existingNaps.length === 0 ? "Afternoon Rest" : `Rest ${existingNaps.length + 1}`;
 
     openModal(`Log Nap / Rest (${DAY_LABELS[dayKey]})`, `
         <form id="quick-nap-form" class="space-y-3.5">
             <div>
-                <label class="block text-xs font-semibold muted-text mb-1">Nap Label</label>
-                <input name="label" value="${escapeHtml(defaultLabel)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Afternoon Nap">
+                <label class="block text-xs font-semibold muted-text mb-1">Rest Label</label>
+                <input name="label" value="${escapeHtml(defaultLabel)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Afternoon Rest">
             </div>
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">Duration (Minutes)</label>
-                <input type="number" name="mins" id="nap-mins-input" min="5" max="360" value="60" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold">
+                <input type="number" name="mins" id="nap-mins-input" min="5" max="360" value="45" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold">
                 <div class="flex flex-wrap gap-1.5 mt-2">
-                    ${[30, 45, 60, 90, 120].map((m) => `
+                    ${[20, 30, 45, 60, 90].map((m) => `
                         <button type="button" data-nap-preset="${m}" class="duration-chip-btn">${m >= 60 ? `${m / 60}h` : `${m}m`}</button>
                     `).join("")}
                 </div>
             </div>
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="nap-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Nap 🌙</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Rest 🌙</button>
             </div>
         </form>
     `, {
@@ -2522,13 +2544,13 @@ function openTargetWeightModal(profile) {
 function openSleepScheduleModal(profile, logData) {
     const sleepMap = logData.sleep || {};
     const pairs = [
-        { key: "sunday", label: "Sun → Mon" },
-        { key: "monday", label: "Mon → Tue" },
-        { key: "tuesday", label: "Tue → Wed" },
-        { key: "wednesday", label: "Wed → Thu" },
-        { key: "thursday", label: "Thu → Fri" },
-        { key: "friday", label: "Fri → Sat" },
-        { key: "saturday", label: "Sat → Sun" }
+        { key: "sunday",    wakeDay: "monday",    label: "Sun → Mon" },
+        { key: "monday",    wakeDay: "tuesday",   label: "Mon → Tue" },
+        { key: "tuesday",   wakeDay: "wednesday", label: "Tue → Wed" },
+        { key: "wednesday", wakeDay: "thursday",  label: "Wed → Thu" },
+        { key: "thursday",  wakeDay: "friday",    label: "Thu → Fri" },
+        { key: "friday",    wakeDay: "saturday",  label: "Fri → Sat" },
+        { key: "saturday",  wakeDay: "sunday",    label: "Sat → Sun" }
     ];
 
     openModal(`Weekly Sleep Schedule (${formatWeekRange(healthWeekDate)})`, `
@@ -2558,13 +2580,18 @@ function openSleepScheduleModal(profile, logData) {
                 e.preventDefault();
                 const fd = new FormData(e.target);
                 const nextSleep = {};
+                const nextWakeTimes = { ...(logData.lastWakeTime || {}) };
                 pairs.forEach((p) => {
+                    const wakeVal = fd.get(`wake_${p.key}`) || "";
                     nextSleep[p.key] = {
                         sleep: fd.get(`sleep_${p.key}`) || "",
-                        wake: fd.get(`wake_${p.key}`) || ""
+                        wake: wakeVal
                     };
+                    if (wakeVal && !nextWakeTimes[p.wakeDay]) {
+                        nextWakeTimes[p.wakeDay] = wakeVal;
+                    }
                 });
-                await saveHealthLogPatch(profile, { sleep: nextSleep });
+                await saveHealthLogPatch(profile, { sleep: nextSleep, lastWakeTime: nextWakeTimes });
                 closeModal();
                 showToast("Sleep schedule saved!", "success");
             });
@@ -2772,6 +2799,7 @@ function bindHealthEvents(container, navigate, profile, weekId, dayKey, logData,
     container.querySelector("#health-open-calendar-btn")?.addEventListener("click", () => navigate("calendar"));
     container.querySelector("#health-open-babycare-btn")?.addEventListener("click", () => navigate("baby-care"));
     container.querySelector("#health-open-babycare-nutr-btn")?.addEventListener("click", () => navigate("baby-care"));
+    container.querySelector("#health-sleep-babycare-btn")?.addEventListener("click", () => navigate("baby-care"));
 
     container.querySelector("#health-toggle-all-tabs-btn")?.addEventListener("click", () => {
         showAllTrackerTabs = !showAllTrackerTabs;

@@ -63,7 +63,7 @@ const VIEW_DEPENDENCIES = {
     "my-day":      new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "mealPlans", "healthLogs"]),
     "calendar":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork"]),
     "people":      new Set(["all", "listenersReady", "household", "activeProfileId", "profiles"]),
-    "baby-care":   new Set(["all", "listenersReady", "activeProfileId", "profiles", "healthLogs", "pantry"]),
+    "baby-care":   new Set(["all", "listenersReady", "activeProfileId", "profiles", "healthLogs", "pantry", "mealPlans", "recipes"]),
     "health":      new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "healthLogs", "mealPlans", "recipes", "tasks"]),
     "meals":       new Set(["all", "listenersReady", "activeProfileId", "profiles", "mealPlans", "healthLogs", "recipes", "pantry", "groceries"]),
     "school-work": new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork"]),

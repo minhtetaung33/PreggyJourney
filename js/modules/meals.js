@@ -62,7 +62,6 @@ import {
     computeBabyFeedsNutrition,
     computeBreastMilkExpiry,
     formatBreastMilkTitle,
-    formatMilkVolume,
     ozToMl,
     hasBabyCareEnabled
 } from "../life-stage.js";
@@ -265,7 +264,7 @@ async function saveHealthLogForProfile(profileId, weekId, patch) {
         ? privateDocRef(state.userId, "healthLogs", docId)
         : householdDocRef(state.householdId, "healthLogs", docId);
 
-    const mergedLocal = {
+    state.healthLogs[docId] = {
         ...existing,
         profileId,
         weekId,
@@ -274,7 +273,6 @@ async function saveHealthLogForProfile(profileId, weekId, patch) {
         isPrivate,
         ...patch
     };
-    state.healthLogs[docId] = mergedLocal;
 
     await setDoc(targetRef, {
         profileId,
@@ -1242,7 +1240,7 @@ function openExtraFoodDiaryModal(profile, weekId, dayKey, { preselectedType = "A
                 ${!stage.isUnder18 ? `
                     <div class="sm:col-span-4">
                         <label class="block text-xs font-semibold muted-text mb-1">Calories (Auto)</label>
-                        <input type="number" name="calories" id="mp-diary-cal-inp" min="0" value="${escapeHtml(String(initEst.calories || ""))}" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm font-bold text-center" placeholder="Auto">
+                        <input type="number" name="calories" id="mp-diary-cal-inp" min="0" value="${escapeHtml(String(initEst.calories || ""))}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold text-center" placeholder="Auto">
                     </div>
                 ` : ""}
             </div>
@@ -1391,7 +1389,10 @@ function renderGroceriesListMarkup() {
     const isFiltering = Boolean(q || groceryCategoryFilter !== "all");
 
     return `
-        <h2 class="font-display font-bold text-base">To Buy (${unbought.length})</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-display font-bold text-base">To Buy (${unbought.length})</h2>
+            ${unbought.length > 0 ? `<span class="sm:hidden text-[10.5px] font-semibold muted-text">← Slide left on long names</span>` : ""}
+        </div>
         ${unbought.length === 0 ? `
             <div class="subtle-card p-6 text-center">
                 <div class="mb-2 flex justify-center">${renderProductIcon("strawberry", { size: "lg" })}</div>
@@ -1467,11 +1468,13 @@ function renderGroceryRow(g) {
     const unitText = g.unit ? ` ${g.unit}` : "";
 
     return `
-        <div class="subtle-card px-3.5 py-3 flex items-center gap-3 ${g.checked ? "opacity-75" : ""}" data-grocery-id="${escapeHtml(g.id)}">
+        <div class="grocery-swipe-row subtle-card px-3.5 py-3 flex items-center gap-3 ${g.checked ? "opacity-75" : ""}" data-grocery-id="${escapeHtml(g.id)}">
             <input type="checkbox" class="app-checkbox grocery-check-toggle flex-shrink-0" ${g.checked ? "checked" : ""} title="${g.checked ? "Uncheck item" : "Check off & auto-add to Food Inventory"}">
             ${renderProductIcon(iconId, { category: g.category, size: "md" })}
             <div class="flex-1 min-w-0">
-                <p class="text-sm font-bold truncate ${g.checked ? "line-through" : ""}">${escapeHtml(g.name)}</p>
+                <div class="grocery-name-viewport" title="${escapeHtml(g.name)}">
+                    <span class="grocery-name-track text-sm font-bold ${g.checked ? "line-through" : ""}">${escapeHtml(g.name)}</span>
+                </div>
                 <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] muted-text">
                     <span class="font-semibold">${escapeHtml(g.category || "Pantry & Dry Goods")}</span>
                     <span>•</span>
@@ -1490,6 +1493,102 @@ function renderGroceryRow(g) {
             </div>
         </div>
     `;
+}
+
+function bindGrocerySlideGliders(listRoot) {
+    if (!listRoot) return;
+
+    const measureAll = () => {
+        listRoot.querySelectorAll("[data-grocery-id]").forEach((row) => {
+            const viewport = row.querySelector(".grocery-name-viewport");
+            const track = row.querySelector(".grocery-name-track");
+            if (!viewport || !track) return;
+
+            const overflow = Math.ceil(track.scrollWidth - viewport.clientWidth);
+            const hasOverflow = overflow > 4;
+            viewport.classList.toggle("is-overflowing", hasOverflow);
+
+            if (hasOverflow) {
+                const shiftPx = overflow + 14;
+                const durSec = Math.min(7.5, Math.max(1.8, shiftPx / 34));
+                track.style.setProperty("--glide-x", `-${shiftPx}px`);
+                track.style.setProperty("--glide-dur", `${durSec.toFixed(2)}s`);
+            } else {
+                viewport.classList.remove("is-gliding");
+                track.style.removeProperty("--glide-x");
+                track.style.removeProperty("--glide-dur");
+            }
+        });
+    };
+
+    requestAnimationFrame(measureAll);
+    setTimeout(measureAll, 180);
+
+    listRoot.querySelectorAll("[data-grocery-id]").forEach((row) => {
+        const viewport = row.querySelector(".grocery-name-viewport");
+        const track = row.querySelector(".grocery-name-track");
+        if (!viewport || !track) return;
+
+        let startX = 0;
+        let startY = 0;
+        let tracking = false;
+        let autoResetTimer = null;
+
+        const startSlowGlideLeft = () => {
+            const overflow = Math.ceil(track.scrollWidth - viewport.clientWidth);
+            if (overflow <= 4) return;
+            const shiftPx = overflow + 14;
+            const durSec = Math.min(7.5, Math.max(1.8, shiftPx / 34));
+            track.style.setProperty("--glide-x", `-${shiftPx}px`);
+            track.style.setProperty("--glide-dur", `${durSec.toFixed(2)}s`);
+            viewport.classList.add("is-overflowing", "is-gliding");
+
+            clearTimeout(autoResetTimer);
+            autoResetTimer = setTimeout(() => {
+                viewport.classList.remove("is-gliding");
+            }, Math.round(durSec * 1000) + 2800);
+        };
+
+        const resetGlide = () => {
+            clearTimeout(autoResetTimer);
+            viewport.classList.remove("is-gliding");
+        };
+
+        row.addEventListener("touchstart", (e) => {
+            if (e.target.closest("button, input, label, select")) return;
+            const pt = e.touches?.[0];
+            if (!pt) return;
+            startX = pt.clientX;
+            startY = pt.clientY;
+            tracking = true;
+        }, { passive: true });
+
+        row.addEventListener("touchmove", (e) => {
+            if (!tracking) return;
+            const pt = e.touches?.[0];
+            if (!pt) return;
+            const dx = pt.clientX - startX;
+            const dy = pt.clientY - startY;
+
+            if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+                if (dx < -16) startSlowGlideLeft();
+                else if (dx > 16) resetGlide();
+                tracking = false;
+            }
+        }, { passive: true });
+
+        row.addEventListener("touchend", () => {
+            tracking = false;
+        }, { passive: true });
+
+        viewport.addEventListener("click", (e) => {
+            const overflow = Math.ceil(track.scrollWidth - viewport.clientWidth);
+            if (overflow <= 4) return;
+            e.stopPropagation();
+            if (viewport.classList.contains("is-gliding")) resetGlide();
+            else startSlowGlideLeft();
+        });
+    });
 }
 
 function openFeedFromInventoryMilkModal(item) {
@@ -1523,7 +1622,7 @@ function openFeedFromInventoryMilkModal(item) {
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">Amount Used (oz)</label>
                 <div class="flex gap-2">
-                    <input type="number" step="0.5" min="0.5" max="${volOz}" name="useOz" id="inv-milk-use-oz" value="${volOz}" required class="app-input flex-1 px-3.5 py-2 rounded-2xl text-sm font-bold">
+                    <input type="number" step="0.25" min="0.25" max="${volOz}" inputmode="decimal" name="useOz" id="inv-milk-use-oz" value="${volOz}" required class="app-input flex-1 px-3.5 py-2 rounded-2xl text-sm font-bold">
                     <button type="button" id="inv-milk-use-all" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">All (${volOz} oz)</button>
                 </div>
                 <p class="text-[10.5px] muted-text mt-1">Logs a bottle feed in Baby Care &amp; Nutrition and updates remaining oz in Food Inventory.</p>
@@ -1546,7 +1645,7 @@ function openFeedFromInventoryMilkModal(item) {
                 e.preventDefault();
                 const fd = new FormData(e.target);
                 const pid = String(fd.get("profileId") || defaultProfileId);
-                const useOz = Math.round(Math.max(0.5, Math.min(volOz, parseFloat(fd.get("useOz")) || volOz)) * 10) / 10;
+                const useOz = Math.round(Math.max(0.25, Math.min(volOz, parseFloat(fd.get("useOz")) || volOz)) * 100) / 100;
                 const remaining = Math.round((volOz - useOz) * 10) / 10;
 
                 if (pid) {
@@ -2582,7 +2681,7 @@ function openFoodInventoryModal(existingItem = null) {
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">${initialCat === BREAST_MILK_CATEGORY ? "Volume (oz)" : "Quantity"}</label>
-                    <input type="number" step="${initialCat === BREAST_MILK_CATEGORY ? "0.5" : "1"}" name="quantity" min="${initialCat === BREAST_MILK_CATEGORY ? "0.5" : "1"}" value="${escapeHtml(String(existingItem?.volumeOz || existingItem?.quantity || 1))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                    <input type="number" step="${initialCat === BREAST_MILK_CATEGORY ? "0.25" : "1"}" name="quantity" min="${initialCat === BREAST_MILK_CATEGORY ? "0.25" : "1"}" value="${escapeHtml(String(existingItem?.volumeOz || existingItem?.quantity || 1))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Unit (Optional)</label>
@@ -2702,7 +2801,7 @@ function openFoodInventoryModal(existingItem = null) {
 
                 if (isMilk) {
                     payload.isBreastMilk = true;
-                    payload.volumeOz = Math.max(0.5, Math.round(rawQty * 10) / 10);
+                    payload.volumeOz = Math.max(0.25, Math.round(rawQty * 100) / 100);
                     payload.pumpedAt = existingItem?.pumpedAt || `${payload.boughtDate}T12:00:00`;
                     payload.milkState = existingItem?.milkState || (storage === "Freezer" ? "frozen" : "fresh");
                 }
@@ -3112,6 +3211,8 @@ function bindGroceryListEvents(listRoot) {
             showToast(`Deleted "${item.name}"`, "info");
         });
     });
+
+    bindGrocerySlideGliders(listRoot);
 }
 
 function bindPantryListEvents(listRoot) {
