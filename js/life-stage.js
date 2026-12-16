@@ -1,5 +1,59 @@
 import { escapeHtml } from "./state.js";
 
+export const BABY_CARE_TRACKER_IDS = [
+    "baby_feeding",
+    "baby_diapers",
+    "baby_sleep",
+    "toddler_potty",
+    "allergen_watch",
+    "baby_milestones"
+];
+
+export const BREAST_MILK_CATEGORY = "Breast Milk Stash";
+
+export const BREAST_MILK_STORAGE_OPTIONS = [
+    { id: "Counter", label: "Counter (4 hrs)", icon: "🧺", hours: 4,    desc: "Safe up to 4 hours at room temp (≤77°F)" },
+    { id: "Fridge",  label: "Fridge (4 days)", icon: "❄️", hours: 96,   desc: "Safe up to 4 days in refrigerator (40°F)" },
+    { id: "Freezer", label: "Freezer (6 mos)", icon: "🧊", hours: 4320, desc: "Best within 6 months (up to 12 mos acceptable)" }
+];
+
+export const EXTRA_FOOD_DIARY_TYPES = [
+    { id: "Breakfast",          label: "Breakfast",          icon: "🍳", slotHint: "breakfast" },
+    { id: "Brunch",             label: "Brunch",             icon: "🥐", slotHint: "breakfast" },
+    { id: "Lunch",              label: "Lunch",              icon: "🍱", slotHint: "lunch" },
+    { id: "Dinner",             label: "Dinner",             icon: "🍽️", slotHint: "dinner" },
+    { id: "Late Night Bite",    label: "Late Night Bite",    icon: "🌙", slotHint: "snack" },
+    { id: "Morning Snack",      label: "Morning Snack",      icon: "🍎", slotHint: "snack" },
+    { id: "Afternoon Snack",    label: "Afternoon Snack",    icon: "🥨", slotHint: "snack" },
+    { id: "Fruit & Veggies",    label: "Fruit & Veggies",    icon: "🍓", slotHint: "snack" },
+    { id: "Coffee & Tea",       label: "Coffee & Tea",       icon: "☕", slotHint: "snack" },
+    { id: "Drinks & Smoothies", label: "Drinks & Smoothies", icon: "🧋", slotHint: "snack" },
+    { id: "Dessert & Treat",    label: "Dessert & Treat",    icon: "🧁", slotHint: "snack" },
+    { id: "Pre / Post Workout", label: "Pre / Post Workout", icon: "💪", slotHint: "snack" },
+    { id: "Milk / Bottle / Puree", label: "Milk / Bottle / Puree", icon: "🍼", slotHint: "snack" },
+    { id: "Dining Out / Takeout",  label: "Dining Out / Takeout",  icon: "🥡", slotHint: "dinner" },
+    { id: "Custom",             label: "Custom",             icon: "✨", slotHint: "snack" }
+];
+
+export const DIAPER_TYPES = [
+    { id: "wet",   label: "Wet",   icon: "💧", badgeCls: "bg-sky-500/18 text-sky-600 dark:text-sky-300 border-sky-400/45" },
+    { id: "dirty", label: "Dirty", icon: "💩", badgeCls: "bg-amber-500/18 text-amber-700 dark:text-amber-300 border-amber-400/45" },
+    { id: "both",  label: "Both",  icon: "🌈", badgeCls: "bg-pink-500/18 text-pink-600 dark:text-pink-300 border-pink-400/45" },
+    { id: "dry",   label: "Dry",   icon: "✨", badgeCls: "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300 border-emerald-400/45" }
+];
+
+export const DIAPER_TEXTURES = ["Soft", "Seedy", "Runny", "Firm", "Mucus"];
+export const DIAPER_COLORS = ["Yellow", "Brown", "Green", "Tan", "Dark"];
+
+export const POTTY_OUTCOMES = [
+    { id: "pee",      label: "Pee Win!",   icon: "💧" },
+    { id: "poop",     label: "Poop Win!",  icon: "🏆" },
+    { id: "both",     label: "Both!",      icon: "🌟" },
+    { id: "sat",      label: "Sat & Tried",icon: "🪑" },
+    { id: "dry",      label: "Dry Check",  icon: "✨" },
+    { id: "accident", label: "Oops / Try Again", icon: "💛" }
+];
+
 export const TOP_9_ALLERGENS = [
     { id: "peanut",    label: "Peanut",      icon: "🥜", tip: "Serve thinned smooth peanut butter or powder—never whole nuts." },
     { id: "egg",       label: "Egg",         icon: "🥚", tip: "Serve well-cooked, mashed, or scrambled." },
@@ -36,12 +90,12 @@ export const STAGE_ACTIVITIES = {
         climbing:     { label: "Indoor Climbing",   icon: "🧗", calPerMin: 0 }
     },
     kid: {
-        outdoor_play: { label: "Outdoor Play",      icon: "⚽", calPerMin: 0 },
-        biking:       { label: "Biking / Scooter",  icon: "🚲", calPerMin: 0 },
-        swimming:     { label: "Swimming",          icon: "🏊", calPerMin: 0 },
-        sports:       { label: "Sports Practice",   icon: "🏀", calPerMin: 0 },
-        dance_gym:    { label: "Dance / Gymnastics",icon: "🤸", calPerMin: 0 },
-        family_walk:  { label: "Family Walk",       icon: "🚶", calPerMin: 0 }
+        outdoor_play: { label: "Outdoor Play",       icon: "⚽", calPerMin: 0 },
+        biking:       { label: "Biking / Scooter",   icon: "🚲", calPerMin: 0 },
+        swimming:     { label: "Swimming",           icon: "🏊", calPerMin: 0 },
+        sports:       { label: "Sports Practice",    icon: "🏀", calPerMin: 0 },
+        dance_gym:    { label: "Dance / Gymnastics", icon: "🤸", calPerMin: 0 },
+        family_walk:  { label: "Family Walk",        icon: "🚶", calPerMin: 0 }
     },
     senior: {
         gentle_walk:  { label: "Gentle Walk",       icon: "🚶", calPerMin: 3.4, isBalance: false },
@@ -162,15 +216,15 @@ export function resolveLifeStage(profile) {
         else if (ageMonths < 216) tier = "teen";
         else if (ageMonths >= 780) tier = "senior";
         else tier = "adult";
-    } else if (stages.includes("baby") || stages.includes("infant") || enabled.includes("baby_feeding") || enabled.includes("baby_sleep")) {
+    } else if (stages.includes("newborn_baby") || stages.includes("baby") || stages.includes("infant") || enabled.includes("baby_feeding")) {
         tier = "baby";
-    } else if (stages.includes("toddler") || enabled.includes("toddler_meals")) {
+    } else if (stages.includes("toddler") || enabled.includes("toddler_meals") || enabled.includes("toddler_potty")) {
         tier = "toddler";
-    } else if (stages.includes("teen")) {
+    } else if (stages.includes("teenager") || stages.includes("teen")) {
         tier = "teen";
-    } else if (stages.includes("child") || role === "child") {
+    } else if (stages.includes("school_age") || stages.includes("preschool") || stages.includes("child") || role === "child") {
         tier = "kid";
-    } else if (stages.includes("senior") || stages.includes("older_adult") || enabled.includes("elder_mobility")) {
+    } else if (stages.includes("senior") || stages.includes("older_adult") || stages.includes("retired") || enabled.includes("elder_mobility")) {
         tier = "senior";
     }
 
@@ -182,14 +236,12 @@ export function resolveLifeStage(profile) {
             pillClass: "bg-pink-500/18 text-pink-600 dark:text-pink-300",
             isUnder18: true,
             isLittle: true,
-            defaultIndependentMeals: true,
             showCalorieDeficit: false,
             showCalorieBurn: false,
             showNaps: true,
             maxNaps: 3,
             showCaregiverCard: true,
             showAllergenWatch: true,
-            showPillbox: false,
             showVitalsFirst: false,
             sleepGoal: { min: 12, max: 16, label: "12–16 hrs (incl. naps)" },
             hydrationUnit: "feeds / oz",
@@ -198,11 +250,11 @@ export function resolveLifeStage(profile) {
             activityGoalMins: 30,
             activityGoalType: "daily",
             activityGoalLabel: "30m daily tummy & play",
-            mealSectionTitle: "Little Menu & First Purees",
+            mealSectionTitle: "Little Menu & Milk Nutrition",
             nutritionStyle: "growth",
             snapshotLabels: {
                 card1: "Cozy Readiness",
-                card2: "Little Nourishment",
+                card2: "Milk & Bites",
                 card3: "Tummy & Play",
                 card4: "Growth & Curves"
             }
@@ -214,14 +266,12 @@ export function resolveLifeStage(profile) {
             pillClass: "bg-amber-500/18 text-amber-700 dark:text-amber-300",
             isUnder18: true,
             isLittle: true,
-            defaultIndependentMeals: true,
             showCalorieDeficit: false,
             showCalorieBurn: false,
             showNaps: true,
             maxNaps: 2,
             showCaregiverCard: true,
             showAllergenWatch: true,
-            showPillbox: false,
             showVitalsFirst: false,
             sleepGoal: { min: 11, max: 14, label: "11–14 hrs (incl. nap)" },
             hydrationUnit: "cups",
@@ -246,14 +296,12 @@ export function resolveLifeStage(profile) {
             pillClass: "bg-sky-500/18 text-sky-600 dark:text-sky-300",
             isUnder18: true,
             isLittle: false,
-            defaultIndependentMeals: false,
             showCalorieDeficit: false,
             showCalorieBurn: false,
             showNaps: false,
             maxNaps: 0,
             showCaregiverCard: false,
             showAllergenWatch: false,
-            showPillbox: false,
             showVitalsFirst: false,
             sleepGoal: { min: 9, max: 12, label: "9–12 hrs school-night" },
             hydrationUnit: "cups",
@@ -278,14 +326,12 @@ export function resolveLifeStage(profile) {
             pillClass: "bg-violet-500/18 text-violet-600 dark:text-violet-300",
             isUnder18: true,
             isLittle: false,
-            defaultIndependentMeals: false,
             showCalorieDeficit: false,
             showCalorieBurn: false,
             showNaps: false,
             maxNaps: 0,
             showCaregiverCard: false,
             showAllergenWatch: false,
-            showPillbox: false,
             showVitalsFirst: false,
             sleepGoal: { min: 8, max: 10, label: "8–10 hrs recharge" },
             hydrationUnit: "glasses",
@@ -312,14 +358,12 @@ export function resolveLifeStage(profile) {
                 : "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300",
             isUnder18: false,
             isLittle: false,
-            defaultIndependentMeals: false,
             showCalorieDeficit: !isPregnant,
             showCalorieBurn: !isPregnant,
             showNaps: isPregnant,
             maxNaps: isPregnant ? 1 : 0,
             showCaregiverCard: false,
             showAllergenWatch: false,
-            showPillbox: false,
             showVitalsFirst: false,
             sleepGoal: { min: 7, max: 9, label: "7–9 hrs recovery" },
             hydrationUnit: "glasses",
@@ -344,14 +388,12 @@ export function resolveLifeStage(profile) {
             pillClass: "bg-teal-500/18 text-teal-700 dark:text-teal-300",
             isUnder18: false,
             isLittle: false,
-            defaultIndependentMeals: false,
             showCalorieDeficit: false,
             showCalorieBurn: false,
             showNaps: true,
             maxNaps: 1,
             showCaregiverCard: true,
             showAllergenWatch: false,
-            showPillbox: true,
             showVitalsFirst: true,
             sleepGoal: { min: 7, max: 8, label: "7–8 hrs + rest" },
             hydrationUnit: "cups",
@@ -376,14 +418,12 @@ export function resolveLifeStage(profile) {
             pillClass: "bg-orange-500/18 text-orange-600 dark:text-orange-300",
             isUnder18: false,
             isLittle: true,
-            defaultIndependentMeals: true,
             showCalorieDeficit: false,
             showCalorieBurn: false,
             showNaps: false,
             maxNaps: 0,
             showCaregiverCard: true,
             showAllergenWatch: false,
-            showPillbox: false,
             showVitalsFirst: false,
             sleepGoal: { min: 10, max: 14, label: "Restful naps" },
             hydrationUnit: "bowls",
@@ -426,14 +466,30 @@ export function resolveProfileTrackers(profile) {
     const showMilestones = hasAny(["baby_milestones", "baby_vaccines", "health_appointments", "health_records", "health_wellness", "pregnancy_tracker", "pet_vet"]);
     const showActivity = hasAny(["health_fitness", "elder_mobility", "health_appointments", "health_records", "health_wellness", "pregnancy_tracker", "pet_vet"]);
 
-    const showMeds = hasAny(["medications", "pet_meds", "pregnancy_tracker"])
+    const showMeds = hasAny(["medications", "pet_meds", "pregnancy_tracker", "pillbox_4time"])
         || (Array.isArray(profile?.medications) && profile.medications.length > 0);
-    const showNaps = stage.showNaps || hasExplicit(["baby_sleep", "care_routines"]);
-    const showAllergenWatch = stage.showAllergenWatch || hasExplicit(["baby_feeding", "toddler_meals", "allergen_watch"]);
-    const showPillbox = (stage.showPillbox || hasExplicit(["elder_mobility", "pillbox_4time"])) && showMeds;
-    const showDiaperFeed = stage.tier === "baby" && hasAny(["baby_feeding", "care_routines", "diaper_feed"]);
+
+    const babyFeeding = hasCustom
+        ? hasExplicit(["baby_feeding"])
+        : stage.tier === "baby";
+    const babyDiapers = hasCustom
+        ? hasExplicit(["baby_diapers"])
+        : (stage.tier === "baby" || stage.tier === "toddler");
+    const babySleep = hasCustom
+        ? hasExplicit(["baby_sleep"])
+        : (stage.tier === "baby" || stage.tier === "toddler");
+    const toddlerPotty = hasCustom
+        ? hasExplicit(["toddler_potty"])
+        : stage.tier === "toddler";
+    const allergenWatch = hasCustom
+        ? hasExplicit(["allergen_watch"])
+        : (stage.tier === "baby" || stage.tier === "toddler");
+
+    const showNaps = babySleep || stage.showNaps || hasExplicit(["care_routines"]);
+    const showPillbox = hasExplicit(["pillbox_4time"]);
     const showPregnancy = stage.isPregnant;
     const showMobility = stage.tier === "senior" || hasExplicit(["elder_mobility"]);
+    const hasBabyCare = babyFeeding || babyDiapers || babySleep || toddlerPotty || allergenWatch || hasExplicit(["baby_milestones"]);
 
     const enabledTabs = [showDaily, showNutrition, showMilestones, showActivity].filter(Boolean).length;
 
@@ -447,20 +503,35 @@ export function resolveProfileTrackers(profile) {
         hiddenTabCount: enabledTabs === 0 ? 0 : 4 - enabledTabs,
         meds: showMeds,
         naps: showNaps,
-        allergenWatch: showAllergenWatch,
+        babyFeeding,
+        babyDiapers,
+        babySleep,
+        toddlerPotty,
+        allergenWatch,
+        hasBabyCare,
         pillbox: showPillbox,
-        diaperFeed: showDiaperFeed,
         pregnancy: showPregnancy,
         mobility: showMobility
     };
 }
 
+export function hasBabyCareEnabled(profile) {
+    if (!profile) return false;
+    return Boolean(resolveProfileTrackers(profile).hasBabyCare);
+}
+
+export function shouldShowBabyCareNav(profiles = [], activeProfileId = "all") {
+    const list = Array.isArray(profiles) ? profiles : [];
+    if (list.length === 0) return false;
+    if (activeProfileId && activeProfileId !== "all") {
+        const focused = list.find((p) => p.id === activeProfileId);
+        if (focused) return hasBabyCareEnabled(focused);
+    }
+    return list.some((p) => hasBabyCareEnabled(p));
+}
+
 export function getProfileMealMode(plan = {}, profile = null) {
-    if (!profile || !profile.id) return "family";
-    const explicit = plan?.memberModes?.[profile.id];
-    if (explicit === "independent" || explicit === "family") return explicit;
-    const stage = resolveLifeStage(profile);
-    return stage.defaultIndependentMeals ? "independent" : "family";
+    return profile && profile.id ? "personal" : "family";
 }
 
 export function resolveMealPlanSlot(plan = {}, slotKey, dayKey, profile = null) {
@@ -477,49 +548,33 @@ export function resolveMealPlanSlot(plan = {}, slotKey, dayKey, profile = null) 
         };
     }
 
-    const mode = getProfileMealMode(plan, profile);
-    const memberSlotVal = plan?.memberPlans?.[profile.id]?.[slotKey]?.[dayKey];
+    const rawMemberVal = plan?.memberPlans?.[profile.id]?.[slotKey]?.[dayKey];
+    const cleanVal = (typeof rawMemberVal === "string" && rawMemberVal !== "__SKIP__")
+        ? rawMemberVal.trim()
+        : "";
 
-    if (memberSlotVal === "__SKIP__") {
-        return {
-            mealName: "",
-            sharedMeal,
-            source: "skipped",
-            isOverride: true,
-            isSkipped: true,
-            mode
-        };
-    }
-
-    if (typeof memberSlotVal === "string" && memberSlotVal.trim()) {
-        return {
-            mealName: memberSlotVal.trim(),
-            sharedMeal,
-            source: "personal",
-            isOverride: true,
-            isSkipped: false,
-            mode
-        };
-    }
-
-    if (mode === "independent") {
+    if (!cleanVal) {
         return {
             mealName: "",
             sharedMeal,
             source: "empty",
             isOverride: false,
             isSkipped: false,
-            mode
+            mode: "personal"
         };
     }
 
+    const explicitSource = plan?.memberPlanSources?.[profile.id]?.[slotKey]?.[dayKey];
+    const matchesFamily = explicitSource === "family"
+        || (Boolean(sharedMeal) && cleanVal.toLowerCase() === sharedMeal.toLowerCase());
+
     return {
-        mealName: sharedMeal,
+        mealName: cleanVal,
         sharedMeal,
-        source: sharedMeal ? "family" : "empty",
-        isOverride: false,
+        source: matchesFamily ? "family" : "personal",
+        isOverride: !matchesFamily,
         isSkipped: false,
-        mode
+        mode: "personal"
     };
 }
 
@@ -531,22 +586,24 @@ export function getSlotFamilyBreakdown(plan = {}, slotKey, dayKey, profiles = []
     (profiles || []).forEach((p) => {
         if (!p || !p.id) return;
         const resolved = resolveMealPlanSlot(plan, slotKey, dayKey, p);
-        if (resolved.source === "personal") {
-            overrides.push({ profile: p, mealName: resolved.mealName, isSkipped: false });
-        } else if (resolved.source === "skipped") {
-            overrides.push({ profile: p, mealName: "Eating out / Skipped", isSkipped: true });
-        } else if (resolved.source === "family" && sharedMeal) {
+        if (resolved.source === "family" && resolved.mealName) {
             joiningFamily.push(p);
+        } else if (resolved.source === "personal" && resolved.mealName) {
+            overrides.push({ profile: p, mealName: resolved.mealName, isSkipped: false });
         }
     });
 
     return { sharedMeal, overrides, joiningFamily };
 }
 
-export function buildMemberMealPatch(plan = {}, profileId, slotKey, dayKey, mealValue) {
+export function buildMemberMealPatch(plan = {}, profileId, slotKey, dayKey, mealValue, sourceTag = "") {
     const existingMemberPlans = plan?.memberPlans || {};
     const existingProfilePlan = existingMemberPlans[profileId] || {};
     const existingSlot = existingProfilePlan[slotKey] || {};
+
+    const existingSources = plan?.memberPlanSources || {};
+    const existingProfileSources = existingSources[profileId] || {};
+    const existingSlotSources = existingProfileSources[slotKey] || {};
 
     return {
         memberPlans: {
@@ -556,6 +613,16 @@ export function buildMemberMealPatch(plan = {}, profileId, slotKey, dayKey, meal
                 [slotKey]: {
                     ...existingSlot,
                     [dayKey]: mealValue
+                }
+            }
+        },
+        memberPlanSources: {
+            ...existingSources,
+            [profileId]: {
+                ...existingProfileSources,
+                [slotKey]: {
+                    ...existingSlotSources,
+                    [dayKey]: mealValue ? (sourceTag || "personal") : ""
                 }
             }
         }
@@ -643,6 +710,303 @@ export function renderFoodSafetyBadgesHtml(mealName, profile) {
             }).join("")}
         </div>
     `;
+}
+
+export function ozToMl(oz) {
+    return Math.round((Number(oz) || 0) * 29.5735);
+}
+
+export function mlToOz(ml) {
+    return Math.round(((Number(ml) || 0) / 29.5735) * 10) / 10;
+}
+
+export function formatMilkVolume(oz, unit = "oz") {
+    const val = Math.max(0, Number(oz) || 0);
+    if (unit === "mL" || unit === "ml") {
+        return `${ozToMl(val)} mL`;
+    }
+    const clean = Math.round(val * 10) / 10;
+    return `${clean} oz`;
+}
+
+export function getDailyMilkTargetOz(profile) {
+    const months = getAgeInMonths(profile?.dob);
+    if (months === null) return 24;
+    if (months < 2)  return 24;
+    if (months < 6)  return 28;
+    if (months < 9)  return 26;
+    if (months < 12) return 22;
+    if (months < 24) return 16;
+    return 12;
+}
+
+export function computeBabyFeedsNutrition(feedLogs = []) {
+    const list = Array.isArray(feedLogs) ? feedLogs : [];
+    let totalOz = 0;
+    let bottleCount = 0;
+    let nursingCount = 0;
+    let nursingMins = 0;
+    let formulaOz = 0;
+    let breastMilkOz = 0;
+
+    list.forEach((f) => {
+        if (!f || f.feedType === "pumping") return;
+        if (f.feedType === "nursing") {
+            nursingCount += 1;
+            const mins = Math.max(1, Number(f.durationMins) || 10);
+            nursingMins += mins;
+            const estOz = Math.min(6, Math.max(1.5, Math.round(mins * 0.28 * 10) / 10));
+            totalOz += estOz;
+            breastMilkOz += estOz;
+        } else {
+            bottleCount += 1;
+            const oz = Number(f.volumeOz) || (Number(f.volumeMl) ? mlToOz(f.volumeMl) : 0);
+            totalOz += oz;
+            if (String(f.milkKind || "").toLowerCase().includes("formula")) {
+                formulaOz += oz;
+            } else {
+                breastMilkOz += oz;
+            }
+        }
+    });
+
+    totalOz = Math.round(totalOz * 10) / 10;
+    const calories = Math.round(totalOz * 20);
+    const scale = totalOz / 6;
+
+    return {
+        feedCount: bottleCount + nursingCount,
+        bottleCount,
+        nursingCount,
+        nursingMins,
+        totalOz,
+        totalMl: ozToMl(totalOz),
+        formulaOz: Math.round(formulaOz * 10) / 10,
+        breastMilkOz: Math.round(breastMilkOz * 10) / 10,
+        calories,
+        hydrationEquivalent: Math.round(totalOz / 4),
+        nutrients: {
+            iron:    Math.round(((formulaOz / 6) * 1.1 + (breastMilkOz / 6) * 0.45) * 10) / 10,
+            calcium: Math.round(scale * 1.35 * 10) / 10,
+            folate:  Math.round(scale * 0.9 * 10) / 10,
+            fiber:   0,
+            protein: Math.round(scale * 1.15 * 10) / 10,
+            carbs:   Math.round(scale * 1.3 * 10) / 10
+        }
+    };
+}
+
+export function getWakeWindowMins(profile) {
+    const months = getAgeInMonths(profile?.dob);
+    if (months === null) return 150;
+    if (months < 2)  return 60;
+    if (months < 4)  return 95;
+    if (months < 6)  return 130;
+    if (months < 9)  return 165;
+    if (months < 12) return 210;
+    if (months < 18) return 270;
+    if (months < 36) return 330;
+    return 360;
+}
+
+export function computeNextNapEstimate(lastWakeHHMM, profile) {
+    const windowMins = getWakeWindowMins(profile);
+    if (!lastWakeHHMM || !String(lastWakeHHMM).includes(":")) {
+        return { windowMins, awakeMins: null, nextNapHHMM: "", statusLabel: `Typical wake window: ${Math.round(windowMins / 60 * 10) / 10}h` };
+    }
+    const [h, m] = String(lastWakeHHMM).split(":").map(Number);
+    const now = new Date();
+    const wakeDt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m);
+    if (wakeDt > now) wakeDt.setDate(wakeDt.getDate() - 1);
+
+    const awakeMins = Math.max(0, Math.round((now.getTime() - wakeDt.getTime()) / 60000));
+    const nextDt = new Date(wakeDt.getTime() + windowMins * 60000);
+    const nextNapHHMM = `${String(nextDt.getHours()).padStart(2, "0")}:${String(nextDt.getMinutes()).padStart(2, "0")}`;
+    const minsUntil = Math.round((nextDt.getTime() - now.getTime()) / 60000);
+
+    let statusLabel = "";
+    if (minsUntil <= 0) statusLabel = "Cozy SweetSpot now ✨";
+    else if (minsUntil <= 25) statusLabel = `SweetSpot in ${minsUntil}m`;
+    else {
+        const hrs = Math.floor(minsUntil / 60);
+        const rem = minsUntil % 60;
+        statusLabel = `Next cozy nap in ${hrs > 0 ? `${hrs}h ` : ""}${rem}m`;
+    }
+
+    return { windowMins, awakeMins, nextNapHHMM, minsUntil, statusLabel };
+}
+
+function toLocalISODate(dt) {
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const d = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+export function computeBreastMilkExpiry(pumpedAtIso, storage = "Fridge", milkState = "fresh", thawedAtIso = "") {
+    const now = Date.now();
+    const baseIso = (milkState === "thawed" && thawedAtIso) ? thawedAtIso : (pumpedAtIso || new Date().toISOString());
+    const baseMs = Date.parse(baseIso) || now;
+
+    let ttlMs = 96 * 3600000;
+    let ruleLabel = "4-day Fridge (CDC)";
+    let maxExpiryDate = "";
+
+    if (milkState === "thawed") {
+        ttlMs = 24 * 3600000;
+        ruleLabel = "24-hr Thawed • Never Refreeze";
+    } else if (storage === "Counter") {
+        ttlMs = 4 * 3600000;
+        ruleLabel = "4-hr Counter (CDC)";
+    } else if (storage === "Freezer") {
+        ttlMs = 180 * 86400000;
+        ruleLabel = "6-mo Best / 12-mo Max Freezer";
+        maxExpiryDate = toLocalISODate(new Date(baseMs + 365 * 86400000));
+    } else {
+        ttlMs = 96 * 3600000;
+        ruleLabel = "4-day Fridge (CDC)";
+    }
+
+    const expMs = baseMs + ttlMs;
+    const expDateObj = new Date(expMs);
+    const diffMs = expMs - now;
+    const hoursLeft = Math.round((diffMs / 3600000) * 10) / 10;
+    const daysLeft = Math.floor(diffMs / 86400000);
+    const isExpired = diffMs <= 0;
+    const isUrgent = !isExpired && (
+        (storage === "Counter" && hoursLeft <= 1.5)
+        || (milkState === "thawed" && hoursLeft <= 6)
+        || (storage === "Fridge" && hoursLeft <= 24)
+        || (storage === "Freezer" && daysLeft <= 14)
+    );
+
+    let countdownLabel = "";
+    if (isExpired) {
+        countdownLabel = "Expired — Discard";
+    } else if (hoursLeft < 48) {
+        const hrs = Math.floor(hoursLeft);
+        const mins = Math.max(0, Math.round((hoursLeft - hrs) * 60));
+        countdownLabel = hrs > 0 ? `${hrs}h ${mins}m left` : `${mins}m left`;
+    } else {
+        countdownLabel = `${daysLeft}d left`;
+    }
+
+    return {
+        expiryIso: expDateObj.toISOString(),
+        expiryDate: toLocalISODate(expDateObj),
+        maxExpiryDate,
+        ruleLabel,
+        hoursLeft,
+        daysLeft,
+        isExpired,
+        isUrgent,
+        countdownLabel
+    };
+}
+
+export function formatBreastMilkTitle({
+    pumpedAtIso,
+    volumeOz,
+    unit = "oz",
+    batchCount = 1,
+    bagIndex = 0,
+    bagTotal = 0
+} = {}) {
+    const dt = new Date(pumpedAtIso || Date.now());
+    const datePart = dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const timePart = dt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const volText = formatMilkVolume(volumeOz, unit);
+
+    if (bagTotal > 1 && bagIndex > 0) {
+        return `Breast Milk Bag ${bagIndex}/${bagTotal} • ${datePart} (${volText})`;
+    }
+    if (batchCount > 1) {
+        return `Combined Breast Milk (${batchCount} batches • ${volText})`;
+    }
+    return `Breast Milk • ${datePart}, ${timePart} (${volText})`;
+}
+
+export function evaluateMilkCombineBatch(items = []) {
+    const list = (items || []).filter(Boolean);
+    if (list.length < 2) {
+        return { valid: false, reason: "Select 2 or more breast milk batches to combine." };
+    }
+
+    const now = Date.now();
+    let oldestMs = Infinity;
+    let oldestPumpedAt = "";
+    let totalOz = 0;
+    const recentBatches = [];
+
+    for (const item of list) {
+        if (item.milkState === "thawed") {
+            return { valid: false, reason: `Cannot combine "${item.name}" — thawed breast milk should never be mixed with fresh batches.` };
+        }
+        if (item.storage === "Freezer" || item.milkState === "frozen") {
+            return { valid: false, reason: `Cannot combine frozen batch "${item.name}" — only chilled Fridge/Counter fresh batches can be combined.` };
+        }
+        const pIso = item.pumpedAt || (item.boughtDate ? `${item.boughtDate}T12:00:00` : new Date().toISOString());
+        const exp = computeBreastMilkExpiry(pIso, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt);
+        if (exp.isExpired) {
+            return { valid: false, reason: `"${item.name}" is past its CDC safety window and cannot be combined.` };
+        }
+        const pMs = Date.parse(pIso) || now;
+        if (pMs < oldestMs) {
+            oldestMs = pMs;
+            oldestPumpedAt = pIso;
+        }
+        if ((now - pMs) < 2 * 3600000) {
+            recentBatches.push(item);
+        }
+        const oz = Number(item.volumeOz) || Number(item.quantity) || 0;
+        totalOz += oz;
+    }
+
+    totalOz = Math.round(totalOz * 10) / 10;
+    const oldestDt = new Date(oldestPumpedAt);
+    const oldestLabel = oldestDt.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const fridgeExpiry = computeBreastMilkExpiry(oldestPumpedAt, "Fridge", "fresh");
+    const freezerExpiry = computeBreastMilkExpiry(oldestPumpedAt, "Freezer", "fresh");
+
+    if (fridgeExpiry.isExpired) {
+        return { valid: false, reason: "The oldest selected batch is already past the 4-day refrigerator window." };
+    }
+
+    return {
+        valid: true,
+        reason: "",
+        totalOz,
+        oldestPumpedAt,
+        oldestLabel,
+        needsCoolFirstWarning: recentBatches.length > 0,
+        recentBatches,
+        fridgeExpiry,
+        freezerExpiry
+    };
+}
+
+export function splitMilkIntoBags(totalOz, bagSizeOz = 4) {
+    const total = Math.round((Number(totalOz) || 0) * 10) / 10;
+    const size = Math.max(1, Math.round((Number(bagSizeOz) || 4) * 10) / 10);
+    if (total <= 0) return [];
+    if (total <= size) return [total];
+
+    const bags = [];
+    let rem = total;
+    while (rem > 0.05) {
+        if (rem >= size) {
+            bags.push(size);
+            rem = Math.round((rem - size) * 10) / 10;
+        } else {
+            if (rem < 0.5 && bags.length > 0) {
+                bags[bags.length - 1] = Math.round((bags[bags.length - 1] + rem) * 10) / 10;
+            } else {
+                bags.push(rem);
+            }
+            rem = 0;
+        }
+    }
+    return bags;
 }
 
 export function getActivitiesForStage(stageTier, defaultActivities = {}) {

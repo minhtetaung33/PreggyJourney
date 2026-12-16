@@ -50,15 +50,27 @@ import {
 
 import {
     LITTLE_MENU_CATALOG,
+    BREAST_MILK_CATEGORY,
+    EXTRA_FOOD_DIARY_TYPES,
     resolveLifeStage,
-    getProfileMealMode,
     resolveMealPlanSlot,
     getSlotFamilyBreakdown,
     buildMemberMealPatch,
     checkFoodSafetyForProfile,
     renderFoodSafetyBadgesHtml,
-    getMealCatalogForStage
+    getMealCatalogForStage,
+    computeBabyFeedsNutrition,
+    computeBreastMilkExpiry,
+    formatBreastMilkTitle,
+    formatMilkVolume,
+    ozToMl,
+    hasBabyCareEnabled
 } from "../life-stage.js";
+
+import {
+    openCombineBreastMilkModal,
+    getBreastMilkStashItems
+} from "./baby-care.js";
 
 const MEAL_SLOTS = [
     { key: "breakfast", label: "Breakfast", catalogCat: "breakfast", kwIcon: "my-day" },
@@ -85,6 +97,7 @@ const CUSTOM_CAT_VALUE = "__custom__";
 const CUSTOM_STORAGE_VALUE = "__custom_storage__";
 
 const PRODUCT_CATEGORIES = [
+    BREAST_MILK_CATEGORY,
     "Vegetables",
     "Fruits",
     "Meat & Poultry",
@@ -113,6 +126,7 @@ const PRODUCT_CATEGORIES = [
 const STORAGE_LOCATIONS = ["Fridge", "Freezer", "Pantry", "Counter", "Shelf"];
 
 const DEFAULT_SHELF_LIFE_DAYS = {
+    [BREAST_MILK_CATEGORY]: 4,
     "Vegetables": 7,
     "Fruits": 7,
     "Meat & Poultry": 4,
@@ -148,6 +162,7 @@ const DEFAULT_SHELF_LIFE_DAYS = {
 };
 
 const DEFAULT_STORAGE_BY_CATEGORY = {
+    [BREAST_MILK_CATEGORY]: "Fridge",
     "Vegetables": "Fridge",
     "Fruits": "Fridge",
     "Meat & Poultry": "Fridge",
@@ -183,6 +198,7 @@ const DEFAULT_STORAGE_BY_CATEGORY = {
 };
 
 const CATEGORY_ICON_HINTS = {
+    [BREAST_MILK_CATEGORY]: "baby",
     "Vegetables": "broccoli",
     "Fruits": "strawberry",
     "Meat & Poultry": "meat",
@@ -225,22 +241,40 @@ function getFocusedMealProfile() {
     return getProfileById(state.activeProfileId) || null;
 }
 
-function getProfileHealthCheckins(profileId, weekId) {
+function getProfileHealthDoc(profileId, weekId) {
     if (!profileId) return {};
-    const docId = `${profileId}_${weekId}`;
-    return state.healthLogs[docId]?.mealCheckins || {};
+    return state.healthLogs[`${profileId}_${weekId}`] || {};
 }
 
-async function toggleMealEatenForProfile(profileId, weekId, dayKey, slotKey, nextVal) {
+function getProfileHealthCheckins(profileId, weekId) {
+    return getProfileHealthDoc(profileId, weekId).mealCheckins || {};
+}
+
+function getExtraDiaryMeta(mealType = "") {
+    const clean = String(mealType || "").trim();
+    return EXTRA_FOOD_DIARY_TYPES.find((t) => t.id.toLowerCase() === clean.toLowerCase())
+        || { id: clean || "Custom", label: clean || "Custom", icon: "✨", slotHint: "snack" };
+}
+
+async function saveHealthLogForProfile(profileId, weekId, patch) {
     if (!profileId || !state.householdId || !state.userId) return;
     const docId = `${profileId}_${weekId}`;
     const existing = state.healthLogs[docId] || {};
-    const prevCheckins = existing.mealCheckins || {};
-    const dayMap = { ...(prevCheckins[dayKey] || {}), [slotKey]: Boolean(nextVal) };
     const isPrivate = existing._storage === "private";
     const targetRef = isPrivate
         ? privateDocRef(state.userId, "healthLogs", docId)
         : householdDocRef(state.householdId, "healthLogs", docId);
+
+    const mergedLocal = {
+        ...existing,
+        profileId,
+        weekId,
+        ownerUid: existing.ownerUid || state.userId,
+        sharedWithHousehold: !isPrivate,
+        isPrivate,
+        ...patch
+    };
+    state.healthLogs[docId] = mergedLocal;
 
     await setDoc(targetRef, {
         profileId,
@@ -248,23 +282,60 @@ async function toggleMealEatenForProfile(profileId, weekId, dayKey, slotKey, nex
         ownerUid: existing.ownerUid || state.userId,
         sharedWithHousehold: !isPrivate,
         isPrivate,
-        mealCheckins: { ...prevCheckins, [dayKey]: dayMap },
+        ...patch,
         updatedAt: serverTimestamp()
     }, { merge: true });
 }
 
+async function toggleMealEatenForProfile(profileId, weekId, dayKey, slotKey, nextVal) {
+    if (!profileId || !state.householdId || !state.userId) return;
+    const existing = getProfileHealthDoc(profileId, weekId);
+    const prevCheckins = existing.mealCheckins || {};
+    const dayMap = { ...(prevCheckins[dayKey] || {}), [slotKey]: Boolean(nextVal) };
+    await saveHealthLogForProfile(profileId, weekId, {
+        mealCheckins: { ...prevCheckins, [dayKey]: dayMap }
+    });
+}
+
 async function markFamilyAteTogether(plan, weekId, slotKey, dayKey) {
+    const sharedMeal = String(plan?.[slotKey]?.[dayKey] || "").trim();
+    if (!sharedMeal) return 0;
+
     const breakdown = getSlotFamilyBreakdown(plan, slotKey, dayKey, state.profiles || []);
-    if (!breakdown.sharedMeal || breakdown.joiningFamily.length === 0) {
-        showToast("No household members are on the Family Table for this slot.", "info");
+    const targets = breakdown.joiningFamily.length > 0
+        ? breakdown.joiningFamily
+        : (state.profiles || []).filter((p) => {
+            const res = resolveMealPlanSlot(plan, slotKey, dayKey, p);
+            return !res.mealName;
+        });
+
+    if (targets.length === 0) {
+        showToast("Everyone has their own personal plate for this slot.", "info");
         return 0;
     }
 
+    let nextPlan = { ...plan };
+    for (const p of targets) {
+        const res = resolveMealPlanSlot(nextPlan, slotKey, dayKey, p);
+        if (!res.mealName) {
+            const patch = buildMemberMealPatch(nextPlan, p.id, slotKey, dayKey, sharedMeal, "family");
+            nextPlan = { ...nextPlan, ...patch };
+        }
+    }
+
+    await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
+        weekId,
+        memberPlans: nextPlan.memberPlans || {},
+        memberPlanSources: nextPlan.memberPlanSources || {},
+        updatedBy: state.userId,
+        updatedAt: serverTimestamp()
+    }, { merge: true });
+
     await Promise.all(
-        breakdown.joiningFamily.map((p) => toggleMealEatenForProfile(p.id, weekId, dayKey, slotKey, true))
+        targets.map((p) => toggleMealEatenForProfile(p.id, weekId, dayKey, slotKey, true))
     );
-    showToast(`Marked "${breakdown.sharedMeal}" eaten for ${breakdown.joiningFamily.map((p) => p.name).join(", ")}!`, "success");
-    return breakdown.joiningFamily.length;
+    showToast(`Marked "${sharedMeal}" eaten for ${targets.map((p) => p.name).join(", ")}!`, "success");
+    return targets.length;
 }
 
 function getSavedCustomCategories() {
@@ -355,6 +426,7 @@ function renderStorageSelectOptions(selectedStorage = "Fridge", { includeCustomO
 }
 
 function smartGuessFoodIcon(name = "", category = "") {
+    if (category === BREAST_MILK_CATEGORY) return "baby";
     const byName = guessProductIcon(name, "");
     if (byName && byName !== "pantry") return byName;
     if (CATEGORY_ICON_HINTS[category]) return CATEGORY_ICON_HINTS[category];
@@ -476,23 +548,24 @@ function findAllergyMatches(text, explicitAllergens = []) {
     });
 }
 
-function computePlannedDayNutrition(plan, weekId, dayKey, profile, countMode = "planned") {
+function computePlannedDayNutrition(plan, weekId, dayKey, profile, { isAllHousehold = false, countMode = "planned" } = {}) {
     const targets = getNutritionTargetsForProfile(profile);
     const customNutrients = plan?.customNutrients || {};
-    const dayCheckins = profile ? (getProfileHealthCheckins(profile.id, weekId)[dayKey] || {}) : {};
+    const healthDoc = profile ? getProfileHealthDoc(profile.id, weekId) : {};
+    const dayCheckins = (healthDoc.mealCheckins || {})[dayKey] || {};
     const totals = { calories: 0, iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 };
     let plannedCount = 0;
     let eatenCount = 0;
 
     MEAL_SLOTS.forEach((slot) => {
-        const resolved = resolveMealPlanSlot(plan, slot.key, dayKey, profile);
+        const resolved = resolveMealPlanSlot(plan, slot.key, dayKey, isAllHousehold ? null : profile);
         const mealName = resolved.mealName;
         if (!mealName) return;
         plannedCount += 1;
-        const isEaten = Boolean(dayCheckins[slot.key]);
+        const isEaten = Boolean(!isAllHousehold && dayCheckins[slot.key]);
         if (isEaten) eatenCount += 1;
 
-        if (countMode === "eaten" && !isEaten) return;
+        if (!isAllHousehold && countMode === "eaten" && !isEaten) return;
 
         const info = resolveMealNutrition(mealName, {
             customNutrients,
@@ -506,6 +579,39 @@ function computePlannedDayNutrition(plan, weekId, dayKey, profile, countMode = "
         });
     });
 
+    const diaryEntries = (healthDoc.foodDiary || [])
+        .map((entry, origIdx) => ({ ...entry, _origIdx: origIdx }))
+        .filter((f) => f.dayKey === dayKey);
+
+    if (!isAllHousehold) {
+        diaryEntries.forEach((entry) => {
+            const meta = getExtraDiaryMeta(entry.mealType);
+            const fallbackEst = estimateMealNutrition(entry.food || "", meta.slotHint);
+            const cals = Number(entry.calories) > 0 ? Number(entry.calories) : fallbackEst.calories;
+            const nuts = entry.nutrients && typeof entry.nutrients === "object" ? entry.nutrients : fallbackEst.nutrients;
+            totals.calories += cals;
+            NUTRIENT_KEYS.forEach((k) => {
+                totals[k] += Number(nuts[k]) || 0;
+            });
+        });
+
+        const supps = (healthDoc.dailySupplements || {})[dayKey] || [];
+        supps.forEach((s) => {
+            NUTRIENT_KEYS.forEach((k) => {
+                totals[k] += Number(s[k]) || 0;
+            });
+        });
+
+        const dayBabyFeeds = (healthDoc.babyFeeds || {})[dayKey] || [];
+        if (dayBabyFeeds.length > 0) {
+            const milkStats = computeBabyFeedsNutrition(dayBabyFeeds);
+            totals.calories += milkStats.calories;
+            NUTRIENT_KEYS.forEach((k) => {
+                totals[k] += Number(milkStats.nutrients?.[k]) || 0;
+            });
+        }
+    }
+
     const evalBar = (val, goal) => {
         const pct = goal > 0 ? Math.min(100, Math.round((val / goal) * 100)) : 0;
         if (pct >= 80) return { status: "Good", pct, textClass: "text-emerald-500", barClass: "bg-emerald-500" };
@@ -518,7 +624,7 @@ function computePlannedDayNutrition(plan, weekId, dayKey, profile, countMode = "
         statusMap[k] = evalBar(totals[k], targets[k]);
     });
 
-    return { targets, totals, statusMap, plannedCount, eatenCount };
+    return { targets, totals, statusMap, plannedCount, eatenCount, diaryEntries };
 }
 
 async function smartRestockToGroceries({ name, category = "Pantry & Dry Goods", unit = "", productIcon = "", sourceGroceryId = "" }) {
@@ -579,6 +685,10 @@ export function renderMeals(container, navigate) {
     const groceryCount = state.groceries.filter((g) => !g.checked).length;
     const pantryCount = state.pantry.length;
     const expiringCount = state.pantry.filter((item) => {
+        if (item.category === BREAST_MILK_CATEGORY || item.isBreastMilk) {
+            const exp = computeBreastMilkExpiry(item.pumpedAt || item.boughtDate, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
+            return exp.isExpired || exp.isUrgent;
+        }
         const d = diffDaysFromToday(item.expiryDate);
         return d !== null && d <= 5;
     }).length;
@@ -595,7 +705,7 @@ export function renderMeals(container, navigate) {
                     <div class="min-w-0">
                         <h1 class="font-display text-2xl font-extrabold tracking-tight">Meals, Groceries &amp; Food Inventory</h1>
                         <p class="text-xs sm:text-sm muted-text mt-0.5">
-                            Shared Family Table + Personal Plates &amp; Little Menus, 1-tap Mark as Eaten synced to Health Hub, and smart Food Inventory.
+                            Family Table &amp; Personal Plates, Extra Food Diary, instant Mark as Eaten synced to Health Hub, and smart Food Inventory + Liquid Gold Stash.
                         </p>
                     </div>
                 </div>
@@ -660,10 +770,12 @@ function renderMealPlannerTab() {
     const nutritionProfile = focusedProfile || getPrimaryProfile();
     const stage = resolveLifeStage(nutritionProfile);
     const focusedStage = focusedProfile ? resolveLifeStage(focusedProfile) : null;
-    const focusedMealMode = focusedProfile ? getProfileMealMode(plan, focusedProfile) : "family";
 
     const activeCountMode = focusedProfile ? previewCountMode : "planned";
-    const dayStats = computePlannedDayNutrition(plan, weekId, selectedNutritionDayKey, nutritionProfile, activeCountMode);
+    const dayStats = computePlannedDayNutrition(plan, weekId, selectedNutritionDayKey, nutritionProfile, {
+        isAllHousehold,
+        countMode: activeCountMode
+    });
     const calPct = dayStats.targets.calories > 0
         ? Math.min(100, Math.round((dayStats.totals.calories / dayStats.targets.calories) * 100))
         : 0;
@@ -671,10 +783,19 @@ function renderMealPlannerTab() {
     const activeDayMeta = WEEK_DAYS.find((d) => d.key === selectedNutritionDayKey) || WEEK_DAYS[0];
     const memberCheckins = focusedProfile ? getProfileHealthCheckins(focusedProfile.id, weekId) : {};
 
+    const diaryTargetProfile = focusedProfile || getPrimaryProfile();
+    const diaryEntries = diaryTargetProfile
+        ? (getProfileHealthDoc(diaryTargetProfile.id, weekId).foodDiary || [])
+            .map((entry, origIdx) => ({ ...entry, _origIdx: origIdx }))
+            .filter((f) => f.dayKey === selectedNutritionDayKey)
+        : [];
+
+    const hasFamilyMealsOnFocusDay = MEAL_SLOTS.some((s) => Boolean(String(plan[s.key]?.[selectedNutritionDayKey] || "").trim()));
+
     return `
         <div class="space-y-4">
 
-            <section class="surface-card p-4 space-y-3">
+            <section class="surface-card p-4 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button
@@ -687,14 +808,13 @@ function renderMealPlannerTab() {
                         </button>
                         ${(state.profiles || []).map((p) => {
                             const pStage = resolveLifeStage(p);
-                            const pMode = getProfileMealMode(plan, p);
                             const isSelected = focusedProfile?.id === p.id;
                             return `
                                 <button
                                     type="button"
                                     data-meal-scope-pick="${escapeHtml(p.id)}"
                                     class="plate-scope-pill inline-flex items-center gap-1.5 pl-1 pr-3 py-1 rounded-full text-xs font-bold transition-all ${isSelected ? "btn-primary" : "btn-secondary"}"
-                                    title="Switch to ${escapeHtml(p.name)}'s ${pMode === "independent" ? "Little / Separate Menu" : "Personal Plate"}"
+                                    title="Open ${escapeHtml(p.name)}'s personal meal grid"
                                 >
                                     ${renderAnimatedAvatar(p.avatar, { size: "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
                                     <span>${escapeHtml(p.name)}</span>
@@ -704,20 +824,12 @@ function renderMealPlannerTab() {
                         }).join("")}
                     </div>
 
-                    ${focusedProfile ? `
-                        <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[11px] font-bold">
-                            <button type="button" data-member-meal-mode="family" class="px-2.5 py-1 rounded-full ${focusedMealMode === "family" ? "btn-primary" : ""}" title="Inherit shared Family Table meals, with option to swap any slot">
-                                🏡 Join Family Table
-                            </button>
-                            <button type="button" data-member-meal-mode="independent" class="px-2.5 py-1 rounded-full ${focusedMealMode === "independent" ? "btn-primary" : ""}" title="Keep a completely separate menu (ideal for baby/toddler or special diets)">
-                                ${focusedStage?.isLittle ? "🧸 Little Menu" : "✨ Separate Menu"}
-                            </button>
-                        </div>
-                    ` : `
-                        <span class="text-[11px] font-semibold muted-text">
-                            Shared baseline menu — individuals can check ✓ Eaten or swap any slot for workdays!
-                        </span>
-                    `}
+                    <span class="text-[11px] font-semibold muted-text">
+                        ${isAllHousehold
+                            ? "Shared Family Table menu — individuals stay clean until they pick from Family Table or add their own meal!"
+                            : `Tap any slot to pick from 🏡 Family Table or add ✨ ${escapeHtml(focusedProfile.name)}'s own meal.`
+                        }
+                    </span>
                 </div>
             </section>
 
@@ -736,10 +848,10 @@ function renderMealPlannerTab() {
                             </h2>
                             <p class="text-[11px] muted-text">
                                 ${isAllHousehold
-                                    ? `Previewing Family Table nutrition against ${escapeHtml(nutritionProfile?.name || "primary")}'s targets. Select a person above to mark Eaten or swap meals.`
+                                    ? `Previewing Family Table nutrition against ${escapeHtml(nutritionProfile?.name || "primary")}'s targets. Select a person above to build their plate &amp; mark Eaten.`
                                     : stage.isUnder18
-                                        ? `Positive growth &amp; nutrient balance for ${escapeHtml(focusedProfile.name)} (${dayStats.eatenCount}/${dayStats.plannedCount} eaten today).`
-                                        : `Tracking ${escapeHtml(focusedProfile.name)}'s plate (${dayStats.eatenCount}/${dayStats.plannedCount} eaten today) synced 1:1 with Health Hub.`
+                                        ? `Positive growth &amp; nutrient balance for ${escapeHtml(focusedProfile.name)} (${dayStats.eatenCount}/${dayStats.plannedCount} eaten + ${diaryEntries.length} extra bites).`
+                                        : `Tracking ${escapeHtml(focusedProfile.name)}'s plate (${dayStats.eatenCount}/${dayStats.plannedCount} eaten + ${diaryEntries.length} extra bites) synced 1:1 with Health Hub.`
                                 }
                             </p>
                         </div>
@@ -817,12 +929,17 @@ function renderMealPlannerTab() {
                         <button type="button" id="mp-today-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-semibold">This Week</button>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        ${focusedProfile && hasFamilyMealsOnFocusDay ? `
+                            <button type="button" id="mp-copy-family-day-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1" title="Copy Family Table meals for ${activeDayMeta.full} into ${escapeHtml(focusedProfile.name)}'s blank slots">
+                                <span>🏡 Copy Family ${activeDayMeta.short}</span>
+                            </button>
+                        ` : ""}
                         <button type="button" id="mp-autofill-week-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5" title="Fill empty slots with age- &amp; allergy-safe meals">
                             ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
-                            <span>${focusedProfile ? `Auto-Fill ${escapeHtml(focusedProfile.name)}'s Menu` : "Auto-Fill Family Table"}</span>
+                            <span>${focusedProfile ? `Auto-Fill ${escapeHtml(focusedProfile.name)}` : "Auto-Fill Family Table"}</span>
                         </button>
                         <button type="button" id="mp-clear-week-btn" class="btn-danger px-3 py-1.5 rounded-full text-xs font-bold">
-                            ${focusedProfile ? "Reset Personal Swaps" : "Clear Family Table"}
+                            ${focusedProfile ? "Clear My Week" : "Clear Family Table"}
                         </button>
                     </div>
                 </div>
@@ -857,7 +974,7 @@ function renderMealPlannerTab() {
                                     type="button"
                                     data-nutr-day="${d.key}"
                                     class="text-center py-1.5 px-2 rounded-2xl transition-all cursor-pointer ${isFocusDay ? "app-pill ring-1 ring-white/70" : "hover:bg-white/15"}"
-                                    title="Click to inspect ${d.full}'s nutrition above"
+                                    title="Click to inspect ${d.full}'s nutrition &amp; Extra Food Diary"
                                 >
                                     <p class="font-display font-extrabold text-xs">${d.short}</p>
                                     <p class="text-[10px] ${dayPlanned > 0 ? "font-bold" : "muted-text"}">${subLabel}</p>
@@ -905,25 +1022,21 @@ function renderMealPlannerTab() {
                                 }
 
                                 let breakdownHtml = "";
-                                if (isAllHousehold) {
+                                if (isAllHousehold && mealVal) {
                                     const bd = getSlotFamilyBreakdown(plan, slot.key, day.key, state.profiles || []);
-                                    if (bd.overrides.length > 0) {
-                                        breakdownHtml = `
-                                            <span class="meal-source-badge meal-source-personal">
-                                                ✨ ${bd.overrides.length} custom
-                                            </span>
-                                        `;
+                                    if (bd.joiningFamily.length > 0) {
+                                        breakdownHtml = `<span class="meal-source-badge meal-source-family">🏡 ${bd.joiningFamily.length} joined</span>`;
+                                    } else if (bd.overrides.length > 0) {
+                                        breakdownHtml = `<span class="meal-source-badge meal-source-personal">✨ ${bd.overrides.length} own</span>`;
                                     }
                                 }
 
                                 const sourceChip = focusedProfile
-                                    ? (resolved.source === "personal"
-                                        ? `<span class="meal-source-badge meal-source-personal">✨ Personal</span>`
-                                        : resolved.source === "family"
-                                            ? `<span class="meal-source-badge meal-source-family">🏡 Family</span>`
-                                            : resolved.source === "skipped"
-                                                ? `<span class="meal-source-badge meal-source-skipped">🍽️ Out / Skip</span>`
-                                                : "")
+                                    ? (resolved.source === "family"
+                                        ? `<span class="meal-source-badge meal-source-family">🏡 Family</span>`
+                                        : resolved.source === "personal"
+                                            ? `<span class="meal-source-badge meal-source-personal">✨ Own</span>`
+                                            : "")
                                     : breakdownHtml;
 
                                 return `
@@ -933,7 +1046,7 @@ function renderMealPlannerTab() {
                                         data-meal-slot="${slot.key}"
                                         data-meal-day="${day.key}"
                                         class="meal-slot-card ${mealVal ? "filled" : ""} ${isEaten ? "is-eaten" : ""} ${resolved.source === "personal" ? "is-personal-plate" : ""} ${isFocusDay ? "ring-1 ring-violet-400/55" : ""} ${hasDanger ? "!border-rose-500" : ""}"
-                                        title="Tap to edit, swap, or mark ${slot.label} for ${day.full}"
+                                        title="${mealVal ? "Tap to edit or tap ✓ to Mark as Eaten" : (focusedProfile && resolved.sharedMeal ? `Tap to pick Family meal (${resolved.sharedMeal}) or add own` : `Tap to plan ${slot.label} for ${day.full}`)}"
                                     >
                                         ${mealVal ? `
                                             <div class="flex flex-col items-center gap-1 w-full">
@@ -945,7 +1058,7 @@ function renderMealPlannerTab() {
                                                             data-toggle-eaten-slot="${slot.key}"
                                                             data-toggle-eaten-day="${day.key}"
                                                             class="meal-eaten-chip ${isEaten ? "checked" : ""}"
-                                                            title="${isEaten ? "Marked Eaten (click to undo)" : "Tap to Mark as Eaten"}"
+                                                            title="${isEaten ? "Marked Eaten ✓ (tap to undo)" : "Tap to Mark as Eaten"}"
                                                         >
                                                             ${isEaten ? "✓" : "○"}
                                                         </button>
@@ -955,7 +1068,7 @@ function renderMealPlannerTab() {
                                                             data-family-ate-slot="${slot.key}"
                                                             data-family-ate-day="${day.key}"
                                                             class="meal-eaten-chip"
-                                                            title="Mark eaten for everyone on Family Table"
+                                                            title="Mark eaten for everyone eating this Family Table meal"
                                                         >
                                                             🍽️
                                                         </button>
@@ -966,15 +1079,10 @@ function renderMealPlannerTab() {
                                                 ${(!focusedStage?.isUnder18 && info?.calories) ? `<span class="text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full subtle-card">${info.calories} kcal</span>` : ""}
                                                 ${warnBadge}
                                             </div>
-                                        ` : resolved.source === "skipped" ? `
-                                            <div class="flex flex-col items-center gap-1">
-                                                ${sourceChip}
-                                                <span class="text-[10px] muted-text">Tap to edit</span>
-                                            </div>
                                         ` : `
                                             <div class="flex flex-col items-center gap-1">
-                                                ${sourceChip}
-                                                <span class="text-[11px] muted-text">${focusedProfile && focusedMealMode === "independent" && resolved.sharedMeal ? "+ Little Menu" : "+ Plan"}</span>
+                                                <span class="text-[11px] font-semibold muted-text">+ Plan</span>
+                                                ${focusedProfile && resolved.sharedMeal ? `<span class="text-[9px] font-bold px-1.5 py-0.2 rounded-full meal-source-family max-w-[96px] truncate" title="Family Table has: ${escapeHtml(resolved.sharedMeal)}">🏡 Available</span>` : ""}
                                             </div>
                                         `}
                                     </div>
@@ -984,8 +1092,285 @@ function renderMealPlannerTab() {
                     </div>
                 </div>
             </div>
+
+            ${renderConnectedExtraFoodDiarySection(diaryTargetProfile, activeDayMeta, diaryEntries, isAllHousehold)}
         </div>
     `;
+}
+
+function renderConnectedExtraFoodDiarySection(diaryProfile, activeDayMeta, diaryEntries, isAllHousehold) {
+    if (!diaryProfile) return "";
+    const stage = resolveLifeStage(diaryProfile);
+
+    return `
+        <section class="surface-card rounded-3xl p-5 space-y-4" style="background: linear-gradient(145deg, rgba(244,114,182,0.08), rgba(251,191,36,0.08), rgba(56,189,248,0.06));">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-11 h-11 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${renderProductIcon("icecream", { size: "md" })}
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="font-display font-extrabold text-base sm:text-lg flex flex-wrap items-center gap-2">
+                            <span>Extra Food Diary • ${escapeHtml(activeDayMeta.full)}</span>
+                            <span class="text-[10.5px] font-bold pl-1 pr-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1">
+                                ${renderAnimatedAvatar(diaryProfile.avatar, { size: "xs", photoUrl: diaryProfile.photoUrl || "", name: diaryProfile.name, interactive: false })}
+                                <span>${escapeHtml(diaryProfile.name)}${isAllHousehold ? " (Primary)" : ""}</span>
+                            </span>
+                        </h2>
+                        <p class="text-[11px] muted-text">
+                            Log coffee, boba, fruit, treats, workouts, takeout, or extra bites — connects directly with Live Nutrition Preview &amp; Health Hub!
+                        </p>
+                    </div>
+                </div>
+
+                <button type="button" id="mp-add-extra-diary-btn" class="btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 flex-shrink-0">
+                    <span>✨ + Log Extra Food / Drink</span>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+                ${EXTRA_FOOD_DIARY_TYPES.slice(0, 10).map((t) => `
+                    <button type="button" data-quick-diary-type="${escapeHtml(t.id)}" class="diary-choice-pill" title="Quick log ${escapeHtml(t.label)}">
+                        <span>${t.icon}</span>
+                        <span>${escapeHtml(t.label)}</span>
+                    </button>
+                `).join("")}
+            </div>
+
+            ${diaryEntries.length === 0 ? `
+                <div class="subtle-card p-6 text-center space-y-1.5">
+                    <div class="flex justify-center">${renderProductIcon("coffee", { size: "md" })}</div>
+                    <p class="text-xs font-bold">No extra bites or drinks logged for ${escapeHtml(diaryProfile.name)} on ${escapeHtml(activeDayMeta.full)} yet</p>
+                    <p class="text-[11px] muted-text">Tap any choice pill above (Coffee, Fruit, Dessert, Dining Out, Workout Fuel &amp; more) to log in 2 seconds!</p>
+                </div>
+            ` : `
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    ${diaryEntries.map((entry) => {
+                        const typeMeta = getExtraDiaryMeta(entry.mealType);
+                        const est = estimateMealNutrition(entry.food || "", typeMeta.slotHint);
+                        const cals = Number(entry.calories) > 0 ? Number(entry.calories) : est.calories;
+                        const nuts = entry.nutrients || est.nutrients;
+                        const tags = getNutrientHighlightTags(nuts);
+                        return `
+                            <article class="subtle-card p-3.5 flex flex-col justify-between gap-2.5">
+                                <div class="flex items-start gap-2.5">
+                                    ${renderProductIcon(entry.food, { size: "md" })}
+                                    <div class="flex-1 min-w-0">
+                                        <div class="flex items-center justify-between gap-1.5">
+                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill truncate">
+                                                ${typeMeta.icon} ${escapeHtml(typeMeta.label)}
+                                            </span>
+                                            ${!stage.isUnder18 ? `<span class="text-[10.5px] font-extrabold muted-text flex-shrink-0">${cals} kcal</span>` : ""}
+                                        </div>
+                                        <p class="text-sm font-bold mt-1.5 leading-snug break-words">${escapeHtml(entry.food)}</p>
+                                        ${tags.length > 0 ? `
+                                            <div class="flex flex-wrap gap-1 mt-1.5">
+                                                ${tags.map((t) => `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full ${t.cls}">${escapeHtml(t.label)}</span>`).join("")}
+                                            </div>
+                                        ` : ""}
+                                        ${renderFoodSafetyBadgesHtml(entry.food, diaryProfile)}
+                                        ${entry.notes ? `<p class="text-[11px] muted-text mt-1 break-words">${escapeHtml(entry.notes)}</p>` : ""}
+                                    </div>
+                                </div>
+                                <div class="pt-2 border-t app-border flex items-center justify-between gap-2">
+                                    <span class="text-[10px] muted-text">
+                                        ${entry.loggedAt ? escapeHtml(new Date(entry.loggedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) : "Logged"}
+                                    </span>
+                                    <div class="flex items-center gap-1">
+                                        <button type="button" data-mp-edit-diary="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit">
+                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                        </button>
+                                        <button type="button" data-mp-del-diary="${entry._origIdx}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Delete">
+                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                        </button>
+                                    </div>
+                                </div>
+                            </article>
+                        `;
+                    }).join("")}
+                </div>
+            `}
+        </section>
+    `;
+}
+
+function openExtraFoodDiaryModal(profile, weekId, dayKey, { preselectedType = "Afternoon Snack", editOrigIdx = null, onSaved = null } = {}) {
+    if (!profile) return;
+    const healthDoc = getProfileHealthDoc(profile.id, weekId);
+    const allDiary = [...(healthDoc.foodDiary || [])];
+    const isEdit = editOrigIdx !== null && allDiary[editOrigIdx];
+    const cur = isEdit ? allDiary[editOrigIdx] : { mealType: preselectedType, food: "", calories: "", notes: "", nutrients: null };
+    const isStandardType = EXTRA_FOOD_DIARY_TYPES.some((t) => t.id === cur.mealType && t.id !== "Custom");
+    const initSelectedType = isStandardType ? cur.mealType : (cur.mealType ? "Custom" : preselectedType);
+    const initCustomTypeVal = isStandardType ? "" : (cur.mealType === "Custom" ? "" : cur.mealType);
+
+    const initMeta = getExtraDiaryMeta(cur.mealType);
+    const initEst = cur.food
+        ? {
+            calories: Number(cur.calories) || estimateMealNutrition(cur.food, initMeta.slotHint).calories,
+            nutrients: cur.nutrients || estimateMealNutrition(cur.food, initMeta.slotHint).nutrients
+        }
+        : { calories: 0, nutrients: { iron: 0, calcium: 0, folate: 0, fiber: 0, protein: 0, carbs: 0 } };
+
+    const stage = resolveLifeStage(profile);
+    let selectedType = initSelectedType;
+    let manualTouched = Boolean(isEdit && cur.nutrients);
+    const dayMeta = WEEK_DAYS.find((d) => d.key === dayKey) || WEEK_DAYS[0];
+
+    openModal(isEdit ? `Edit Extra Food • ${profile.name}` : `✨ Log Extra Food / Drink (${dayMeta.full})`, `
+        <form id="mp-diary-form" class="space-y-4">
+            <div class="space-y-2">
+                <label class="block text-xs font-extrabold muted-text">Choose Type (15 Choices)</label>
+                <div class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto custom-scroll p-0.5">
+                    ${EXTRA_FOOD_DIARY_TYPES.map((t) => `
+                        <button type="button" data-diary-modal-type="${escapeHtml(t.id)}" class="diary-choice-pill ${selectedType === t.id ? "active" : ""}">
+                            <span>${t.icon}</span>
+                            <span>${escapeHtml(t.label)}</span>
+                        </button>
+                    `).join("")}
+                </div>
+                <div id="mp-diary-custom-type-wrap" class="${selectedType === "Custom" ? "" : "hidden"}">
+                    <input name="customType" id="mp-diary-custom-type-inp" value="${escapeHtml(initCustomTypeVal)}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Enter your custom category (e.g., Boba Run, Party Cake, Post-Swim)...">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div class="${stage.isUnder18 ? "sm:col-span-12" : "sm:col-span-8"}">
+                    <label class="block text-xs font-semibold muted-text mb-1">Food or Drink Name *</label>
+                    <input name="food" id="mp-diary-food-inp" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Iced Matcha Latte, Mango Slices, Protein Shake, Tacos">
+                </div>
+                ${!stage.isUnder18 ? `
+                    <div class="sm:col-span-4">
+                        <label class="block text-xs font-semibold muted-text mb-1">Calories (Auto)</label>
+                        <input type="number" name="calories" id="mp-diary-cal-inp" min="0" value="${escapeHtml(String(initEst.calories || ""))}" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm font-bold text-center" placeholder="Auto">
+                    </div>
+                ` : ""}
+            </div>
+
+            <div id="mp-diary-safety">${renderFoodSafetyBadgesHtml(cur.food, profile)}</div>
+
+            <div class="subtle-card p-3 space-y-2">
+                <div class="flex items-center justify-between text-[11px] font-bold">
+                    <span class="muted-text uppercase tracking-wider">Auto-Tracked Nutrients (Syncs to Health)</span>
+                    <span id="mp-diary-kcal-pill" class="px-2 py-0.5 rounded-full app-pill ${stage.isUnder18 ? "hidden" : ""}">${initEst.calories || 0} kcal</span>
+                </div>
+                <div id="mp-diary-nut-pills" class="flex flex-wrap gap-1.5 text-[10.5px]"></div>
+                <details class="pt-1 border-t app-border">
+                    <summary class="text-[11px] font-semibold muted-text cursor-pointer select-none">Fine-Tune 6 Nutrients (Optional) ▾</summary>
+                    <div class="grid grid-cols-3 gap-2 pt-2 text-xs">
+                        ${NUTRIENT_KEYS.map((k) => `
+                            <div>
+                                <label class="block text-[10px] font-bold capitalize muted-text mb-0.5">${k} (0–5)</label>
+                                <input type="number" name="nut_${k}" id="mp-diary-nut-${k}" min="0" max="5" value="${Number(initEst.nutrients?.[k]) || 0}" class="app-input w-full px-2 py-1 rounded-xl text-xs text-center font-bold">
+                            </div>
+                        `).join("")}
+                    </div>
+                </details>
+            </div>
+
+            <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes (e.g., iced, oat milk, half portion, loved it!)">
+
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="mp-diary-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Add to Food Diary"}</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-xl",
+        onMount: (bodyEl) => {
+            const foodInp = bodyEl.querySelector("#mp-diary-food-inp");
+            const calInp = bodyEl.querySelector("#mp-diary-cal-inp");
+            const kcalPill = bodyEl.querySelector("#mp-diary-kcal-pill");
+            const pillsEl = bodyEl.querySelector("#mp-diary-nut-pills");
+            const safetyEl = bodyEl.querySelector("#mp-diary-safety");
+            const customWrap = bodyEl.querySelector("#mp-diary-custom-type-wrap");
+            const customInp = bodyEl.querySelector("#mp-diary-custom-type-inp");
+
+            const syncPills = () => {
+                if (kcalPill) kcalPill.textContent = `${Number(calInp?.value) || 0} kcal`;
+                if (pillsEl) {
+                    pillsEl.innerHTML = NUTRIENT_KEYS.map((k) => {
+                        const v = Number(bodyEl.querySelector(`#mp-diary-nut-${k}`)?.value) || 0;
+                        const cls = v >= 3 ? "freshness-pill freshness-fresh" : v >= 1 ? "bought-pill" : "bought-pill opacity-55";
+                        return `<span class="${cls} capitalize">${k}: ${v}</span>`;
+                    }).join("");
+                }
+                if (safetyEl) safetyEl.innerHTML = renderFoodSafetyBadgesHtml(foodInp?.value || "", profile);
+            };
+
+            const autoEstimate = () => {
+                if (manualTouched) {
+                    syncPills();
+                    return;
+                }
+                const meta = getExtraDiaryMeta(selectedType);
+                const est = estimateMealNutrition(foodInp?.value || "", meta.slotHint);
+                if (calInp) calInp.value = est.calories ? String(est.calories) : "";
+                NUTRIENT_KEYS.forEach((k) => {
+                    const el = bodyEl.querySelector(`#mp-diary-nut-${k}`);
+                    if (el) el.value = String(Number(est.nutrients?.[k]) || 0);
+                });
+                syncPills();
+            };
+
+            bodyEl.querySelectorAll("[data-diary-modal-type]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    selectedType = btn.dataset.diaryModalType || "Custom";
+                    bodyEl.querySelectorAll("[data-diary-modal-type]").forEach((b) => b.classList.toggle("active", b === btn));
+                    const isCustom = selectedType === "Custom";
+                    customWrap?.classList.toggle("hidden", !isCustom);
+                    if (isCustom) setTimeout(() => customInp?.focus(), 20);
+                    autoEstimate();
+                });
+            });
+
+            syncPills();
+            foodInp?.addEventListener("input", autoEstimate);
+            calInp?.addEventListener("input", () => { manualTouched = true; syncPills(); });
+            NUTRIENT_KEYS.forEach((k) => {
+                bodyEl.querySelector(`#mp-diary-nut-${k}`)?.addEventListener("input", () => {
+                    manualTouched = true;
+                    syncPills();
+                });
+            });
+
+            bodyEl.querySelector("#mp-diary-cancel-btn")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#mp-diary-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const food = String(fd.get("food") || "").trim();
+                if (!food) return;
+                const finalType = selectedType === "Custom"
+                    ? (String(fd.get("customType") || "").trim() || "Custom")
+                    : selectedType;
+                const meta = getExtraDiaryMeta(finalType);
+                const fallback = estimateMealNutrition(food, meta.slotHint);
+                const nutrients = {};
+                NUTRIENT_KEYS.forEach((k) => {
+                    nutrients[k] = Math.max(0, Math.min(5, Number(fd.get(`nut_${k}`)) || 0));
+                });
+
+                const payload = {
+                    id: isEdit ? (cur.id || `fd_${Date.now()}`) : `fd_${Date.now()}`,
+                    dayKey: isEdit ? (cur.dayKey || dayKey) : dayKey,
+                    mealType: finalType,
+                    food,
+                    calories: Number(fd.get("calories")) || fallback.calories,
+                    nutrients,
+                    notes: String(fd.get("notes") || "").trim(),
+                    loggedAt: isEdit ? (cur.loggedAt || new Date().toISOString()) : new Date().toISOString()
+                };
+
+                if (isEdit) allDiary[editOrigIdx] = payload;
+                else allDiary.push(payload);
+
+                await saveHealthLogForProfile(profile.id, weekId, { foodDiary: allDiary });
+                closeModal();
+                showToast(isEdit ? "Extra Food Diary updated!" : `Logged "${food}" & synced nutrition!`, "success");
+                if (typeof onSaved === "function") onSaved();
+            });
+        }
+    });
 }
 
 function renderGroceriesListMarkup() {
@@ -1107,8 +1492,173 @@ function renderGroceryRow(g) {
     `;
 }
 
+function openFeedFromInventoryMilkModal(item) {
+    if (!item || !state.householdId) return;
+    const volOz = Math.round((Number(item.volumeOz) || Number(item.quantity) || 0) * 10) / 10;
+    const babyProfiles = (state.profiles || []).filter((p) => hasBabyCareEnabled(p));
+    const choices = babyProfiles.length > 0 ? babyProfiles : (state.profiles || []);
+    const defaultProfileId = item.profileId && choices.some((p) => p.id === item.profileId)
+        ? item.profileId
+        : (choices[0]?.id || "");
+
+    openModal("🍼 Feed Baby from Liquid Gold Stash", `
+        <form id="inv-feed-milk-form" class="space-y-4">
+            <div class="subtle-card p-3 flex items-center gap-3">
+                ${renderProductIcon("baby", { size: "md" })}
+                <div class="min-w-0">
+                    <p class="text-xs font-extrabold truncate">${escapeHtml(item.name)}</p>
+                    <p class="text-[11px] muted-text">${volOz} oz (${ozToMl(volOz)} mL) • ${escapeHtml(item.storage || "Fridge")}</p>
+                </div>
+            </div>
+
+            ${choices.length > 0 ? `
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Feed Which Child?</label>
+                    <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
+                        ${choices.map((p) => `<option value="${escapeHtml(p.id)}" ${p.id === defaultProfileId ? "selected" : ""}>${escapeHtml(p.name)}</option>`).join("")}
+                    </select>
+                </div>
+            ` : ""}
+
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Amount Used (oz)</label>
+                <div class="flex gap-2">
+                    <input type="number" step="0.5" min="0.5" max="${volOz}" name="useOz" id="inv-milk-use-oz" value="${volOz}" required class="app-input flex-1 px-3.5 py-2 rounded-2xl text-sm font-bold">
+                    <button type="button" id="inv-milk-use-all" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">All (${volOz} oz)</button>
+                </div>
+                <p class="text-[10.5px] muted-text mt-1">Logs a bottle feed in Baby Care &amp; Nutrition and updates remaining oz in Food Inventory.</p>
+            </div>
+
+            <div class="flex gap-2.5">
+                <button type="button" id="inv-milk-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">🍼 Feed &amp; Log</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-md",
+        onMount: (bodyEl) => {
+            const ozInp = bodyEl.querySelector("#inv-milk-use-oz");
+            bodyEl.querySelector("#inv-milk-use-all")?.addEventListener("click", () => {
+                if (ozInp) ozInp.value = String(volOz);
+            });
+            bodyEl.querySelector("#inv-milk-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#inv-feed-milk-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const pid = String(fd.get("profileId") || defaultProfileId);
+                const useOz = Math.round(Math.max(0.5, Math.min(volOz, parseFloat(fd.get("useOz")) || volOz)) * 10) / 10;
+                const remaining = Math.round((volOz - useOz) * 10) / 10;
+
+                if (pid) {
+                    const today = new Date();
+                    const wkId = getWeekId(today);
+                    const dKey = getDayKey(today);
+                    const existing = getProfileHealthDoc(pid, wkId);
+                    const prevFeeds = existing.babyFeeds || {};
+                    const dayFeeds = [...(prevFeeds[dKey] || [])];
+                    dayFeeds.push({
+                        id: `bf_${Date.now()}`,
+                        feedType: "bottle",
+                        milkKind: "Breast Milk (Stash)",
+                        volumeOz: useOz,
+                        volumeMl: ozToMl(useOz),
+                        notes: `Fed from ${item.storage || "Fridge"} Stash`,
+                        timeLabel: today.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+                        loggedAt: today.toISOString()
+                    });
+                    const milkStats = computeBabyFeedsNutrition(dayFeeds);
+                    const weekly = { ...(existing.weeklyLog || {}) };
+                    const curDay = weekly[dKey] || {};
+                    await saveHealthLogForProfile(pid, wkId, {
+                        babyFeeds: { ...prevFeeds, [dKey]: dayFeeds },
+                        weeklyLog: {
+                            ...weekly,
+                            [dKey]: { ...curDay, waterIntake: Math.max(Number(curDay.waterIntake) || 0, milkStats.hydrationEquivalent) }
+                        }
+                    });
+                }
+
+                if (remaining <= 0.1) {
+                    await deleteDoc(householdDocRef(state.householdId, "pantry", item.id));
+                } else {
+                    const pIso = item.pumpedAt || new Date().toISOString();
+                    await updateDoc(householdDocRef(state.householdId, "pantry", item.id), {
+                        volumeOz: remaining,
+                        name: formatBreastMilkTitle({ pumpedAtIso: pIso, volumeOz: remaining, unit: item.volumeUnit || "oz" }),
+                        updatedAt: serverTimestamp()
+                    });
+                }
+
+                closeModal();
+                showToast(
+                    remaining <= 0.1
+                        ? `Fed ${useOz} oz & logged to Baby Care & Nutrition!`
+                        : `Fed ${useOz} oz (${remaining} oz remaining in stash)!`,
+                    "success"
+                );
+            });
+        }
+    });
+}
+
+function renderBreastMilkInventoryCard(item, isFifoFirst = false) {
+    const pIso = item.pumpedAt || (item.boughtDate ? `${item.boughtDate}T12:00:00` : new Date().toISOString());
+    const exp = computeBreastMilkExpiry(pIso, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
+    const volOz = Math.round((Number(item.volumeOz) || Number(item.quantity) || 0) * 10) / 10;
+    const pumpedDisplay = new Date(pIso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    const freshnessCls = exp.isExpired ? "freshness-pill freshness-expired" : exp.isUrgent ? "freshness-pill freshness-soon" : "freshness-pill freshness-fresh";
+    const canFreeze = !exp.isExpired && item.milkState !== "thawed" && item.storage !== "Freezer";
+    const canThaw = !exp.isExpired && item.storage === "Freezer";
+
+    return `
+        <article class="surface-card liquid-gold-card p-4 flex flex-col justify-between gap-3" data-pantry-id="${escapeHtml(item.id)}">
+            <div class="flex items-start gap-3">
+                ${renderProductIcon("baby", { size: "lg" })}
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-start justify-between gap-2">
+                        <h3 class="font-display font-extrabold text-sm leading-tight break-words">${escapeHtml(item.name)}</h3>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(item.storage || "Fridge")}</span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span class="text-xs font-extrabold text-amber-600 dark:text-amber-300">${volOz} oz <span class="text-[10.5px] font-semibold muted-text">(${ozToMl(volOz)} mL)</span></span>
+                        ${isFifoFirst && !exp.isExpired ? `<span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full bg-amber-400/25 text-amber-700 dark:text-amber-200 border border-amber-400/50">⭐ Use First (FIFO)</span>` : ""}
+                        ${item.milkState === "thawed" ? `<span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full bg-rose-500/18 text-rose-600 dark:text-rose-300">🔒 Never Refreeze</span>` : ""}
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5 mt-2">
+                        <span class="bought-pill">🕒 Pumped: ${escapeHtml(pumpedDisplay)}</span>
+                        <span class="${freshnessCls}" title="${escapeHtml(exp.ruleLabel)}">⏳ ${escapeHtml(exp.countdownLabel)}</span>
+                    </div>
+                    ${item.notes ? `<p class="text-[10.5px] muted-text mt-1.5 whitespace-pre-line break-words">${escapeHtml(item.notes)}</p>` : ""}
+                </div>
+            </div>
+
+            <div class="pt-2.5 border-t app-border flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    ${!exp.isExpired ? `<button type="button" class="milk-feed-now-btn btn-primary px-2.5 py-1 rounded-full text-[11px] font-bold">🍼 Feed Now</button>` : ""}
+                    ${canFreeze ? `<button type="button" class="milk-move-freezer-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">🧊 Freeze</button>` : ""}
+                    ${canThaw ? `<button type="button" class="milk-start-thaw-btn btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">💧 Thaw (24h)</button>` : ""}
+                </div>
+
+                <div class="flex items-center gap-1">
+                    <button type="button" class="pantry-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit batch">
+                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                    </button>
+                    <button type="button" class="pantry-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete batch">
+                        ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                    </button>
+                </div>
+            </div>
+        </article>
+    `;
+}
+
 function renderPantryListMarkup() {
     const q = pantrySearch.trim().toLowerCase();
+    const stashOrdered = getBreastMilkStashItems().filter((x) => !x._exp.isExpired);
+    const fifoFirstId = stashOrdered[0]?.id || "";
+
     const filtered = state.pantry
         .filter((item) => {
             if (pantryCategoryFilter !== "all" && (item.category || "Pantry & Dry Goods") !== pantryCategoryFilter) return false;
@@ -1117,10 +1667,18 @@ function renderPantryListMarkup() {
                 if (!hay.includes(q)) return false;
             }
             if (pantryFilter === "soon") {
+                if (item.category === BREAST_MILK_CATEGORY || item.isBreastMilk) {
+                    const exp = computeBreastMilkExpiry(item.pumpedAt || item.boughtDate, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
+                    return !exp.isExpired && exp.isUrgent;
+                }
                 const d = diffDaysFromToday(item.expiryDate);
                 return d !== null && d >= 0 && d <= 5;
             }
             if (pantryFilter === "expired") {
+                if (item.category === BREAST_MILK_CATEGORY || item.isBreastMilk) {
+                    const exp = computeBreastMilkExpiry(item.pumpedAt || item.boughtDate, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
+                    return exp.isExpired;
+                }
                 const d = diffDaysFromToday(item.expiryDate);
                 return d !== null && d < 0;
             }
@@ -1142,7 +1700,7 @@ function renderPantryListMarkup() {
             <div class="surface-card p-10 text-center">
                 <div class="mb-3 flex justify-center">${renderProductIcon("pantry", { size: "lg" })}</div>
                 <p class="font-display font-bold text-base">${q || pantryFilter !== "all" || pantryCategoryFilter !== "all" ? "No matching Food Inventory items" : "No items in Food Inventory yet"}</p>
-                <p class="text-xs muted-text mt-1 mb-4">Add items directly with Bought &amp; Expiry dates, or check off items in Groceries to stock them automatically.</p>
+                <p class="text-xs muted-text mt-1 mb-4">Add items directly with Bought &amp; Expiry dates, check off Groceries, or pump in Baby Care to stock Liquid Gold automatically.</p>
                 <button type="button" id="pantry-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add Food Item</button>
             </div>
         `;
@@ -1151,6 +1709,10 @@ function renderPantryListMarkup() {
     return `
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
             ${filtered.map((item) => {
+                if (item.category === BREAST_MILK_CATEGORY || item.isBreastMilk) {
+                    return renderBreastMilkInventoryCard(item, item.id === fifoFirstId);
+                }
+
                 const iconId = item.productIcon || smartGuessFoodIcon(item.name, item.category);
                 const qty = Math.max(0, Number(item.quantity) || 1);
                 const unitStr = item.unit ? ` ${item.unit}` : "";
@@ -1215,10 +1777,17 @@ function renderPantryListMarkup() {
 
 function renderPantryTab() {
     const expiredCount = state.pantry.filter((i) => {
+        if (i.category === BREAST_MILK_CATEGORY || i.isBreastMilk) {
+            return computeBreastMilkExpiry(i.pumpedAt || i.boughtDate, i.storage || "Fridge", i.milkState || "fresh", i.thawedAt || "").isExpired;
+        }
         const d = diffDaysFromToday(i.expiryDate);
         return d !== null && d < 0;
     }).length;
     const soonCount = state.pantry.filter((i) => {
+        if (i.category === BREAST_MILK_CATEGORY || i.isBreastMilk) {
+            const e = computeBreastMilkExpiry(i.pumpedAt || i.boughtDate, i.storage || "Fridge", i.milkState || "fresh", i.thawedAt || "");
+            return !e.isExpired && e.isUrgent;
+        }
         const d = diffDaysFromToday(i.expiryDate);
         return d !== null && d >= 0 && d <= 5;
     }).length;
@@ -1234,8 +1803,36 @@ function renderPantryTab() {
         pantryFilter = "all";
     }
 
+    const stashItems = getBreastMilkStashItems().filter((x) => !x._exp.isExpired);
+    const fridgeOz = Math.round(stashItems.filter((x) => x.storage !== "Freezer").reduce((s, x) => s + x._volOz, 0) * 10) / 10;
+    const freezerOz = Math.round(stashItems.filter((x) => x.storage === "Freezer").reduce((s, x) => s + x._volOz, 0) * 10) / 10;
+    const combineEligible = stashItems.filter((x) => x.milkState !== "thawed" && x.storage !== "Freezer").length;
+
     return `
         <div class="space-y-4">
+            ${stashItems.length > 0 ? `
+                <section class="surface-card liquid-gold-summary p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        ${renderProductIcon("baby", { size: "md" })}
+                        <div>
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">✨ Liquid Gold Breast Milk Stash (CDC Safe)</p>
+                            <p class="text-xs sm:text-sm font-bold mt-0.5">
+                                Total: <strong>${Math.round((fridgeOz + freezerOz) * 10) / 10} oz</strong>
+                                <span class="muted-text font-semibold">• ❄️ Fridge ${fridgeOz} oz • 🧊 Freezer ${freezerOz} oz (${stashItems.length} batch${stashItems.length === 1 ? "" : "es"})</span>
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="pantry-filter-milk-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">
+                            ${pantryCategoryFilter === BREAST_MILK_CATEGORY ? "Show All Foods" : "Filter Milk Stash"}
+                        </button>
+                        <button type="button" id="pantry-combine-milk-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold">
+                            🧊 Combine / Split Bags (${combineEligible})
+                        </button>
+                    </div>
+                </section>
+            ` : ""}
+
             <div class="surface-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <input type="search" id="pantry-search-input" value="${escapeHtml(pantrySearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-52" placeholder="Search food inventory...">
@@ -1457,7 +2054,7 @@ function openFinishedInventoryChoiceModal(item) {
     });
 }
 
-function openMealSlotEditorModal(slotKey, dayKey) {
+function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
     const weekId = getWeekId(currentWeekDate);
     const currentPlan = state.mealPlans[weekId] || {};
     const customNutrients = currentPlan.customNutrients || {};
@@ -1473,6 +2070,12 @@ function openMealSlotEditorModal(slotKey, dayKey) {
     const familyBreakdown = !focusedProfile
         ? getSlotFamilyBreakdown(currentPlan, slotKey, dayKey, state.profiles || [])
         : null;
+
+    const familyMealsToday = focusedProfile
+        ? MEAL_SLOTS
+            .map((s) => ({ slotLabel: s.label, slotKey: s.key, meal: String(currentPlan[s.key]?.[dayKey] || "").trim() }))
+            .filter((x) => x.meal)
+        : [];
 
     const initialInfo = currentVal
         ? resolveMealNutrition(currentVal, {
@@ -1490,6 +2093,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
     let showAllCategories = false;
     let pickerQuery = "";
     let manualNutrientsTouched = Boolean(currentVal && customNutrients[currentVal]);
+    let pickedSourceTag = resolved.source === "family" ? "family" : "personal";
 
     const buildCandidateCards = () => {
         const q = pickerQuery.trim().toLowerCase();
@@ -1580,40 +2184,47 @@ function openMealSlotEditorModal(slotKey, dayKey) {
         <form id="meal-slot-form" class="space-y-4">
 
             ${focusedProfile ? `
-                <div class="subtle-card p-3 space-y-2">
+                <div class="subtle-card p-3.5 space-y-2.5 border-l-4 border-sky-400">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] font-extrabold flex items-center gap-1.5">
-                            <span>${resolved.source === "personal" ? "✨ Personal Plate Swap" : resolved.source === "family" ? "🏡 From Family Table" : resolved.source === "skipped" ? "🍽️ Marked Eating Out / Skipped" : focusedStage?.isLittle ? "🧸 Little Menu Slot" : "✨ Personal Slot"}</span>
+                        <span class="text-xs font-extrabold flex items-center gap-1.5">
+                            <span>🏡</span>
+                            <span>Option 1: Choose from Family Table (${dayMeta.short})</span>
                         </span>
-                        <div class="flex flex-wrap gap-1.5">
-                            ${(resolved.isOverride && resolved.mode === "family" && resolved.sharedMeal) ? `
-                                <button type="button" id="slot-rejoin-family-btn" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">
-                                    ↩ Rejoin Family ("${escapeHtml(resolved.sharedMeal.slice(0, 18))}${resolved.sharedMeal.length > 18 ? "…" : ""}")
-                                </button>
-                            ` : ""}
-                            ${(resolved.mode === "independent" && resolved.sharedMeal) ? `
-                                <button type="button" id="slot-copy-family-btn" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">
-                                    🏡 Copy Family Meal
-                                </button>
-                            ` : ""}
-                            ${(resolved.mode === "family" && resolved.sharedMeal && !resolved.isSkipped) ? `
-                                <button type="button" id="slot-skip-meal-btn" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">
-                                    🍽️ Eating Out / Skip
-                                </button>
-                            ` : ""}
-                        </div>
                     </div>
-                    ${resolved.sharedMeal && resolved.mode === "family" && !resolved.isOverride ? `
-                        <p class="text-[11px] muted-text">Editing the meal below saves a <strong>Personal Plate</strong> just for ${escapeHtml(focusedProfile.name)} — the Family Table stays unchanged for everyone else!</p>
+
+                    ${resolved.sharedMeal ? `
+                        <button type="button" id="slot-use-family-now-btn" class="w-full text-left px-3.5 py-2.5 rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 flex items-center justify-between gap-2.5 transition-all cursor-pointer">
+                            <span class="flex items-center gap-2 min-w-0">
+                                ${renderProductIcon(resolved.sharedMeal, { size: "sm" })}
+                                <span class="min-w-0">
+                                    <span class="block text-[10px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-300">Family ${escapeHtml(slotMeta.label)}</span>
+                                    <span class="block text-xs sm:text-sm font-extrabold truncate">${escapeHtml(resolved.sharedMeal)}</span>
+                                </span>
+                            </span>
+                            <span class="btn-primary px-3 py-1 rounded-full text-[11px] font-bold flex-shrink-0">Use This ✓</span>
+                        </button>
+                    ` : `
+                        <p class="text-[11px] muted-text">No Family Table ${escapeHtml(slotMeta.label)} planned for ${escapeHtml(dayMeta.full)} yet.</p>
+                    `}
+
+                    ${familyMealsToday.filter((x) => x.slotKey !== slotKey).length > 0 ? `
+                        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                            <span class="text-[10px] font-bold muted-text">Other Family meals today:</span>
+                            ${familyMealsToday.filter((x) => x.slotKey !== slotKey).map((x) => `
+                                <button type="button" data-pick-family-meal="${escapeHtml(x.meal)}" class="duration-chip-btn !text-[10.5px]">
+                                    🏡 ${escapeHtml(x.slotLabel)}: ${escapeHtml(x.meal.slice(0, 22))}${x.meal.length > 22 ? "…" : ""}
+                                </button>
+                            `).join("")}
+                        </div>
                     ` : ""}
                 </div>
             ` : familyBreakdown ? `
                 <div class="subtle-card p-3 space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[11px] font-extrabold">🏡 Shared Family Table (${familyBreakdown.joiningFamily.length} joining)</span>
-                        ${familyBreakdown.sharedMeal && familyBreakdown.joiningFamily.length > 0 ? `
+                        <span class="text-[11px] font-extrabold">🏡 Shared Family Table (${familyBreakdown.joiningFamily.length} picked this)</span>
+                        ${familyBreakdown.sharedMeal ? `
                             <button type="button" id="slot-family-ate-together-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">
-                                🍽️ Mark Family Ate Together
+                                🍽️ Family Ate Together
                             </button>
                         ` : ""}
                     </div>
@@ -1625,13 +2236,13 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                                 </span>
                             `).join("")}
                         </div>
-                    ` : `<p class="text-[11px] muted-text">Everyone in Family Table mode shares this meal unless they swap to their own Personal Plate.</p>`}
+                    ` : `<p class="text-[11px] muted-text">Family members can pick this meal from their own grid or add their own dish.</p>`}
                 </div>
             ` : ""}
 
             <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">
-                    ${focusedProfile ? `Meal for ${escapeHtml(focusedProfile.name)}` : `Family Table ${escapeHtml(slotMeta.label)}`} (Type Anything or Pick Below)
+                <label class="block text-xs font-extrabold mb-1 muted-text">
+                    ${focusedProfile ? `✨ Option 2: Add ${escapeHtml(focusedProfile.name)}'s Own Meal` : `Family Table ${escapeHtml(slotMeta.label)}`} (Type Anything or Pick Below)
                 </label>
                 <input name="mealName" id="slot-meal-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${focusedStage?.isLittle ? "e.g., Mini Banana Pancakes & Mashed Berries" : "e.g., Grilled Salmon, Rice & Spinach"}">
                 <div id="slot-safety-live">${focusedProfile ? renderFoodSafetyBadgesHtml(currentVal, focusedProfile) : ""}</div>
@@ -1684,7 +2295,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                     </button>
                 </div>
                 <input type="search" id="slot-picker-search" class="app-input w-full px-3.5 py-2 rounded-full text-xs" placeholder="Filter ideas (e.g., salmon, egg, yogurt, banana)...">
-                <div id="slot-ideas-list" class="max-h-48 overflow-y-auto custom-scroll space-y-1.5 pr-1">
+                <div id="slot-ideas-list" class="max-h-44 overflow-y-auto custom-scroll space-y-1.5 pr-1">
                     ${buildCandidateCards()}
                 </div>
             </div>
@@ -1692,7 +2303,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
             <div class="flex gap-2 pt-2">
                 ${currentVal ? `<button type="button" id="slot-clear-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Clear</button>` : ""}
                 <button type="button" id="slot-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${focusedProfile ? "Save Personal Plate" : "Save Family Meal"}</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${focusedProfile ? "Save Meal" : "Save Family Meal"}</button>
             </div>
         </form>
     `, {
@@ -1734,6 +2345,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                     btn.addEventListener("click", () => {
                         const chosen = btn.dataset.pickMeal || "";
                         if (inp) inp.value = chosen;
+                        pickedSourceTag = "personal";
                         manualNutrientsTouched = false;
                         const info = resolveMealNutrition(chosen, {
                             customNutrients,
@@ -1750,6 +2362,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
             bindIdeaButtons();
 
             inp?.addEventListener("input", () => {
+                pickedSourceTag = "personal";
                 if (manualNutrientsTouched) {
                     renderPreviewPills();
                     return;
@@ -1796,45 +2409,38 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                 }
             });
 
-            bodyEl.querySelector("#slot-rejoin-family-btn")?.addEventListener("click", async () => {
-                if (!state.householdId || !focusedProfile) return;
-                const patch = buildMemberMealPatch(currentPlan, focusedProfile.id, slotKey, dayKey, "");
+            bodyEl.querySelector("#slot-use-family-now-btn")?.addEventListener("click", async () => {
+                if (!state.householdId || !focusedProfile || !resolved.sharedMeal) return;
+                const patch = buildMemberMealPatch(currentPlan, focusedProfile.id, slotKey, dayKey, resolved.sharedMeal, "family");
                 await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
                     weekId,
                     ...patch,
                     updatedBy: state.userId,
                     updatedAt: serverTimestamp()
                 }, { merge: true });
+                if (eatenCb) {
+                    await toggleMealEatenForProfile(focusedProfile.id, weekId, dayKey, slotKey, Boolean(eatenCb.checked));
+                }
+                selectedNutritionDayKey = dayKey;
                 closeModal();
-                showToast(`${focusedProfile.name} rejoined the Family Table!`, "success");
+                showToast(`Picked "${resolved.sharedMeal}" from Family Table for ${focusedProfile.name}!`, "success");
+                if (typeof onRefresh === "function") onRefresh();
             });
 
-            bodyEl.querySelector("#slot-copy-family-btn")?.addEventListener("click", () => {
-                if (!resolved.sharedMeal || !inp) return;
-                inp.value = resolved.sharedMeal;
-                manualNutrientsTouched = false;
-                const info = resolveMealNutrition(resolved.sharedMeal, {
-                    customNutrients,
-                    recipes: state.recipes,
-                    slot: slotMeta.catalogCat,
-                    extraCatalog: ALL_LITTLE_CATALOG
+            bodyEl.querySelectorAll("[data-pick-family-meal]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const chosen = btn.dataset.pickFamilyMeal || "";
+                    if (inp) inp.value = chosen;
+                    pickedSourceTag = "family";
+                    manualNutrientsTouched = false;
+                    const info = resolveMealNutrition(chosen, {
+                        customNutrients,
+                        recipes: state.recipes,
+                        slot: slotMeta.catalogCat,
+                        extraCatalog: ALL_LITTLE_CATALOG
+                    });
+                    applyNutritionToInputs(info);
                 });
-                applyNutritionToInputs(info);
-                showToast("Copied from Family Table — click Save to confirm!", "info");
-            });
-
-            bodyEl.querySelector("#slot-skip-meal-btn")?.addEventListener("click", async () => {
-                if (!state.householdId || !focusedProfile) return;
-                const patch = buildMemberMealPatch(currentPlan, focusedProfile.id, slotKey, dayKey, "__SKIP__");
-                await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
-                    weekId,
-                    ...patch,
-                    updatedBy: state.userId,
-                    updatedAt: serverTimestamp()
-                }, { merge: true });
-                await toggleMealEatenForProfile(focusedProfile.id, weekId, dayKey, slotKey, false);
-                closeModal();
-                showToast(`Marked ${slotMeta.label} as Eating Out / Skipped for ${focusedProfile.name}.`, "info");
             });
 
             bodyEl.querySelector("#slot-family-ate-together-btn")?.addEventListener("click", async (e) => {
@@ -1843,6 +2449,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                     const rect = e.currentTarget.getBoundingClientRect();
                     createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
                     closeModal();
+                    if (typeof onRefresh === "function") onRefresh();
                 }
             });
 
@@ -1857,8 +2464,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                 if (!ok || !state.householdId) return;
 
                 if (focusedProfile) {
-                    const clearVal = resolved.mode === "family" && resolved.sharedMeal ? "__SKIP__" : "";
-                    const patch = buildMemberMealPatch(currentPlan, focusedProfile.id, slotKey, dayKey, clearVal);
+                    const patch = buildMemberMealPatch(currentPlan, focusedProfile.id, slotKey, dayKey, "", "");
                     await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
                         weekId,
                         ...patch,
@@ -1877,6 +2483,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                 }
                 closeModal();
                 showToast("Meal slot cleared", "info");
+                if (typeof onRefresh === "function") onRefresh();
             });
 
             bodyEl.querySelector("#meal-slot-form")?.addEventListener("submit", async (e) => {
@@ -1890,13 +2497,13 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                 };
 
                 if (focusedProfile) {
-                    const sameAsShared = resolved.mode === "family" && val && val === resolved.sharedMeal;
-                    const storedVal = sameAsShared ? "" : val;
-                    const patch = buildMemberMealPatch(currentPlan, focusedProfile.id, slotKey, dayKey, storedVal);
+                    const src = (val && resolved.sharedMeal && val.toLowerCase() === resolved.sharedMeal.toLowerCase())
+                        ? "family"
+                        : pickedSourceTag;
+                    const patch = buildMemberMealPatch(currentPlan, focusedProfile.id, slotKey, dayKey, val, src);
                     payload = { ...payload, ...patch };
                 } else {
-                    const nextSlotMap = { ...(currentPlan[slotKey] || {}), [dayKey]: val };
-                    payload[slotKey] = nextSlotMap;
+                    payload[slotKey] = { ...(currentPlan[slotKey] || {}), [dayKey]: val };
                 }
 
                 if (val) {
@@ -1925,6 +2532,7 @@ function openMealSlotEditorModal(slotKey, dayKey) {
                         : "Meal slot cleared",
                     "success"
                 );
+                if (typeof onRefresh === "function") onRefresh();
             });
         }
     });
@@ -1973,18 +2581,18 @@ function openFoodInventoryModal(existingItem = null) {
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Quantity</label>
-                    <input type="number" name="quantity" min="1" value="${escapeHtml(String(existingItem?.quantity || 1))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                    <label class="block text-xs font-semibold mb-1 muted-text">${initialCat === BREAST_MILK_CATEGORY ? "Volume (oz)" : "Quantity"}</label>
+                    <input type="number" step="${initialCat === BREAST_MILK_CATEGORY ? "0.5" : "1"}" name="quantity" min="${initialCat === BREAST_MILK_CATEGORY ? "0.5" : "1"}" value="${escapeHtml(String(existingItem?.volumeOz || existingItem?.quantity || 1))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Unit (Optional)</label>
-                    <input name="unit" value="${escapeHtml(existingItem?.unit || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., lbs, pack, carton">
+                    <input name="unit" value="${escapeHtml(existingItem?.unit || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., lbs, pack, carton, oz">
                 </div>
             </div>
 
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">🛍️ Bought Date</label>
+                    <label class="block text-xs font-semibold mb-1 muted-text">🛍️ Bought / Pumped Date</label>
                     <input type="date" name="boughtDate" value="${escapeHtml(initialBought)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                 </div>
                 <div>
@@ -1997,10 +2605,11 @@ function openFoodInventoryModal(existingItem = null) {
                 <span class="text-[10px] font-bold uppercase tracking-wider muted-text mr-1">Quick Expiry:</span>
                 ${[
                     { label: "+3 Days", days: 3 },
+                    { label: "+4 Days", days: 4 },
                     { label: "+7 Days", days: 7 },
                     { label: "+14 Days", days: 14 },
                     { label: "+30 Days", days: 30 },
-                    { label: "+90 Days", days: 90 }
+                    { label: "+180 Days", days: 180 }
                 ].map((p) => `
                     <button type="button" data-quick-exp="${p.days}" class="wrapup-quick-date-btn">${p.label}</button>
                 `).join("")}
@@ -2075,11 +2684,14 @@ function openFoodInventoryModal(existingItem = null) {
                 if (!name) return;
                 const category = resolveCategoryFromForm(fd, "Pantry & Dry Goods");
                 const storage = resolveStorageFromForm(fd, "Pantry");
+                const isMilk = category === BREAST_MILK_CATEGORY || Boolean(existingItem?.isBreastMilk);
+                const rawQty = parseFloat(fd.get("quantity")) || 1;
+
                 const payload = {
                     name,
                     category,
                     storage,
-                    quantity: Math.max(1, Number(fd.get("quantity")) || 1),
+                    quantity: isMilk ? 1 : Math.max(1, Math.round(rawQty)),
                     unit: String(fd.get("unit") || "").trim(),
                     boughtDate: String(fd.get("boughtDate") || today),
                     expiryDate: String(fd.get("expiryDate") || ""),
@@ -2087,6 +2699,13 @@ function openFoodInventoryModal(existingItem = null) {
                     notes: String(fd.get("notes") || "").trim(),
                     updatedAt: serverTimestamp()
                 };
+
+                if (isMilk) {
+                    payload.isBreastMilk = true;
+                    payload.volumeOz = Math.max(0.5, Math.round(rawQty * 10) / 10);
+                    payload.pumpedAt = existingItem?.pumpedAt || `${payload.boughtDate}T12:00:00`;
+                    payload.milkState = existingItem?.milkState || (storage === "Freezer" ? "frozen" : "fresh");
+                }
 
                 if (isEdit) {
                     await updateDoc(householdDocRef(state.householdId, "pantry", existingItem.id), payload);
@@ -2387,19 +3006,24 @@ async function handleAutoFillBalancedWeek() {
 
     if (focusedProfile) {
         const existingMemberPlans = currentPlan.memberPlans || {};
+        const existingMemberSources = currentPlan.memberPlanSources || {};
         const nextMemberPlan = { ...(existingMemberPlans[focusedProfile.id] || {}) };
+        const nextMemberSrc = { ...(existingMemberSources[focusedProfile.id] || {}) };
 
         MEAL_SLOTS.forEach((slot, sIdx) => {
             const pool = pools[slot.catalogCat] || [];
             const nextSlot = { ...(nextMemberPlan[slot.key] || {}) };
+            const nextSlotSrc = { ...(nextMemberSrc[slot.key] || {}) };
             WEEK_DAYS.forEach((day, dIdx) => {
                 const resolved = resolveMealPlanSlot(currentPlan, slot.key, day.key, focusedProfile);
-                if (!resolved.mealName && !resolved.isSkipped && pool.length > 0) {
+                if (!resolved.mealName && pool.length > 0) {
                     nextSlot[day.key] = pool[(dIdx + sIdx * 2) % pool.length];
+                    nextSlotSrc[day.key] = "personal";
                     filledCount += 1;
                 }
             });
             nextMemberPlan[slot.key] = nextSlot;
+            nextMemberSrc[slot.key] = nextSlotSrc;
         });
 
         if (filledCount === 0) {
@@ -2410,6 +3034,7 @@ async function handleAutoFillBalancedWeek() {
         await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
             weekId,
             memberPlans: { ...existingMemberPlans, [focusedProfile.id]: nextMemberPlan },
+            memberPlanSources: { ...existingMemberSources, [focusedProfile.id]: nextMemberSrc },
             updatedBy: state.userId,
             updatedAt: serverTimestamp()
         }, { merge: true });
@@ -2498,6 +3123,41 @@ function bindPantryListEvents(listRoot) {
         const id = card.dataset.pantryId;
         const item = state.pantry.find((p) => p.id === id);
         if (!item) return;
+
+        card.querySelector(".milk-feed-now-btn")?.addEventListener("click", () => {
+            openFeedFromInventoryMilkModal(item);
+        });
+
+        card.querySelector(".milk-move-freezer-btn")?.addEventListener("click", async () => {
+            if (!state.householdId) return;
+            const pIso = item.pumpedAt || (item.boughtDate ? `${item.boughtDate}T12:00:00` : new Date().toISOString());
+            const exp = computeBreastMilkExpiry(pIso, "Freezer", "frozen");
+            await updateDoc(householdDocRef(state.householdId, "pantry", id), {
+                storage: "Freezer",
+                milkState: "frozen",
+                unit: "bag",
+                expiryDate: exp.expiryDate,
+                expiryIso: exp.expiryIso,
+                updatedAt: serverTimestamp()
+            });
+            showToast(`Moved "${item.name}" to Freezer (6-mo CDC Best By ${formatDateShort(exp.expiryDate)})!`, "success");
+        });
+
+        card.querySelector(".milk-start-thaw-btn")?.addEventListener("click", async () => {
+            if (!state.householdId) return;
+            const nowIso = new Date().toISOString();
+            const pIso = item.pumpedAt || nowIso;
+            const exp = computeBreastMilkExpiry(pIso, "Fridge", "thawed", nowIso);
+            await updateDoc(householdDocRef(state.householdId, "pantry", id), {
+                storage: "Fridge",
+                milkState: "thawed",
+                thawedAt: nowIso,
+                expiryDate: exp.expiryDate,
+                expiryIso: exp.expiryIso,
+                updatedAt: serverTimestamp()
+            });
+            showToast(`Started 24-hour thaw timer for "${item.name}" — never refreeze!`, "info");
+        });
 
         card.querySelector(".pantry-qty-minus")?.addEventListener("click", async () => {
             const nextQty = Math.max(0, (Number(item.quantity) || 1) - 1);
@@ -2590,13 +3250,15 @@ function bindRecipesListEvents(listRoot) {
 }
 
 function bindMealsEvents(container, navigate) {
+    const refreshView = () => renderMeals(container, navigate);
+
     container.querySelector("#meals-add-grocery-btn")?.addEventListener("click", () => openGroceryModal(null));
     container.querySelector("#meals-add-pantry-btn")?.addEventListener("click", () => openFoodInventoryModal(null));
 
     container.querySelectorAll("[data-meals-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeSubtab = btn.dataset.mealsTab || "planner";
-            renderMeals(container, navigate);
+            refreshView();
         });
     });
 
@@ -2609,39 +3271,17 @@ function bindMealsEvents(container, navigate) {
         });
     });
 
-    container.querySelectorAll("[data-member-meal-mode]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const focusedProfile = getFocusedMealProfile();
-            if (!focusedProfile || !state.householdId) return;
-            const nextMode = btn.dataset.memberMealMode === "independent" ? "independent" : "family";
-            const weekId = getWeekId(currentWeekDate);
-            const plan = state.mealPlans[weekId] || {};
-            await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
-                weekId,
-                memberModes: { ...(plan.memberModes || {}), [focusedProfile.id]: nextMode },
-                updatedBy: state.userId,
-                updatedAt: serverTimestamp()
-            }, { merge: true });
-            showToast(
-                nextMode === "independent"
-                    ? `${focusedProfile.name} switched to Separate Menu mode!`
-                    : `${focusedProfile.name} joined the shared Family Table!`,
-                "success"
-            );
-        });
-    });
-
     container.querySelectorAll("[data-preview-count-mode]").forEach((btn) => {
         btn.addEventListener("click", () => {
             previewCountMode = btn.dataset.previewCountMode === "eaten" ? "eaten" : "planned";
-            renderMeals(container, navigate);
+            refreshView();
         });
     });
 
     container.querySelectorAll("[data-nutr-day]").forEach((btn) => {
         btn.addEventListener("click", () => {
             selectedNutritionDayKey = btn.dataset.nutrDay || "monday";
-            renderMeals(container, navigate);
+            refreshView();
         });
     });
 
@@ -2651,17 +3291,51 @@ function bindMealsEvents(container, navigate) {
 
     container.querySelector("#mp-prev-week")?.addEventListener("click", () => {
         currentWeekDate = new Date(currentWeekDate.getFullYear(), currentWeekDate.getMonth(), currentWeekDate.getDate() - 7);
-        renderMeals(container, navigate);
+        refreshView();
     });
     container.querySelector("#mp-next-week")?.addEventListener("click", () => {
         currentWeekDate = new Date(currentWeekDate.getFullYear(), currentWeekDate.getMonth(), currentWeekDate.getDate() + 7);
-        renderMeals(container, navigate);
+        refreshView();
     });
     container.querySelector("#mp-today-week")?.addEventListener("click", () => {
         currentWeekDate = new Date();
         selectedNutritionDayKey = getDayKey(new Date());
-        renderMeals(container, navigate);
+        refreshView();
     });
+
+    container.querySelector("#mp-copy-family-day-btn")?.addEventListener("click", async () => {
+        const focusedProfile = getFocusedMealProfile();
+        if (!focusedProfile || !state.householdId) return;
+        const weekId = getWeekId(currentWeekDate);
+        const plan = state.mealPlans[weekId] || {};
+        let workingPlan = { ...plan };
+        let copied = 0;
+
+        MEAL_SLOTS.forEach((slot) => {
+            const shared = String(plan[slot.key]?.[selectedNutritionDayKey] || "").trim();
+            const existing = resolveMealPlanSlot(workingPlan, slot.key, selectedNutritionDayKey, focusedProfile);
+            if (shared && !existing.mealName) {
+                const patch = buildMemberMealPatch(workingPlan, focusedProfile.id, slot.key, selectedNutritionDayKey, shared, "family");
+                workingPlan = { ...workingPlan, ...patch };
+                copied += 1;
+            }
+        });
+
+        if (copied === 0) {
+            showToast(`${focusedProfile.name}'s slots for this day are already filled!`, "info");
+            return;
+        }
+
+        await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
+            weekId,
+            memberPlans: workingPlan.memberPlans || {},
+            memberPlanSources: workingPlan.memberPlanSources || {},
+            updatedBy: state.userId,
+            updatedAt: serverTimestamp()
+        }, { merge: true });
+        showToast(`Copied ${copied} Family Table meal${copied === 1 ? "" : "s"} for ${focusedProfile.name}!`, "success");
+    });
+
     container.querySelector("#mp-autofill-week-btn")?.addEventListener("click", handleAutoFillBalancedWeek);
 
     container.querySelector("#mp-clear-week-btn")?.addEventListener("click", async () => {
@@ -2670,19 +3344,27 @@ function bindMealsEvents(container, navigate) {
         const plan = state.mealPlans[weekId] || {};
 
         const ok = await confirmDeleteModal({
-            title: focusedProfile ? `Reset ${focusedProfile.name}'s swaps?` : "Clear Family Table meals?",
+            title: focusedProfile ? `Clear ${focusedProfile.name}'s week?` : "Clear Family Table meals?",
             itemName: formatWeekRangeLabel(currentWeekDate),
             message: focusedProfile
-                ? `Clears ${focusedProfile.name}'s personal meals for this week (Family Table stays untouched).`
+                ? `Clears ${focusedProfile.name}'s meals for this week (Family Table stays untouched).`
                 : "Clears all shared Family Table meals for this week.",
-            confirmLabel: focusedProfile ? "Yes, Reset" : "Yes, Clear Week"
+            confirmLabel: "Yes, Clear Week"
         });
         if (!ok || !state.householdId) return;
 
         const emptyDays = { monday: "", tuesday: "", wednesday: "", thursday: "", friday: "", saturday: "", sunday: "" };
         if (focusedProfile) {
             const existingMemberPlans = { ...(plan.memberPlans || {}) };
+            const existingMemberSources = { ...(plan.memberPlanSources || {}) };
             existingMemberPlans[focusedProfile.id] = {
+                breakfast: { ...emptyDays },
+                snackAM: { ...emptyDays },
+                lunch: { ...emptyDays },
+                snackPM: { ...emptyDays },
+                dinner: { ...emptyDays }
+            };
+            existingMemberSources[focusedProfile.id] = {
                 breakfast: { ...emptyDays },
                 snackAM: { ...emptyDays },
                 lunch: { ...emptyDays },
@@ -2692,9 +3374,10 @@ function bindMealsEvents(container, navigate) {
             await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
                 weekId,
                 memberPlans: existingMemberPlans,
+                memberPlanSources: existingMemberSources,
                 updatedAt: serverTimestamp()
             }, { merge: true });
-            showToast(`Reset ${focusedProfile.name}'s personal menu for this week.`, "info");
+            showToast(`Cleared ${focusedProfile.name}'s meal plan for this week.`, "info");
         } else {
             await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), {
                 weekId,
@@ -2718,11 +3401,14 @@ function bindMealsEvents(container, navigate) {
             const dayKey = btn.dataset.toggleEatenDay;
             const weekId = getWeekId(currentWeekDate);
             const cur = Boolean(getProfileHealthCheckins(focusedProfile.id, weekId)[dayKey]?.[slotKey]);
+            const rect = btn.getBoundingClientRect();
+
             await toggleMealEatenForProfile(focusedProfile.id, weekId, dayKey, slotKey, !cur);
+            refreshView();
+
             if (!cur) {
-                const rect = btn.getBoundingClientRect();
                 createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-                showToast(`Marked eaten for ${focusedProfile.name}! Synced to Health.`, "success");
+                showToast(`Marked eaten ✓ for ${focusedProfile.name}! Synced to Health.`, "success");
             }
         });
     });
@@ -2732,16 +3418,17 @@ function bindMealsEvents(container, navigate) {
             e.stopPropagation();
             const weekId = getWeekId(currentWeekDate);
             const plan = state.mealPlans[weekId] || {};
+            const rect = btn.getBoundingClientRect();
             const count = await markFamilyAteTogether(plan, weekId, btn.dataset.familyAteSlot, btn.dataset.familyAteDay);
             if (count > 0) {
-                const rect = btn.getBoundingClientRect();
                 createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                refreshView();
             }
         });
     });
 
     container.querySelectorAll("[data-meal-slot]").forEach((card) => {
-        const openEditor = () => openMealSlotEditorModal(card.dataset.mealSlot, card.dataset.mealDay);
+        const openEditor = () => openMealSlotEditorModal(card.dataset.mealSlot, card.dataset.mealDay, refreshView);
         card.addEventListener("click", (e) => {
             if (e.target.closest("[data-toggle-eaten-slot], [data-family-ate-slot]")) return;
             openEditor();
@@ -2752,6 +3439,50 @@ function bindMealsEvents(container, navigate) {
                 e.preventDefault();
                 openEditor();
             }
+        });
+    });
+
+    const diaryTargetProfile = getFocusedMealProfile() || getPrimaryProfile();
+    const weekId = getWeekId(currentWeekDate);
+
+    container.querySelector("#mp-add-extra-diary-btn")?.addEventListener("click", () => {
+        openExtraFoodDiaryModal(diaryTargetProfile, weekId, selectedNutritionDayKey, { onSaved: refreshView });
+    });
+
+    container.querySelectorAll("[data-quick-diary-type]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            openExtraFoodDiaryModal(diaryTargetProfile, weekId, selectedNutritionDayKey, {
+                preselectedType: btn.dataset.quickDiaryType || "Afternoon Snack",
+                onSaved: refreshView
+            });
+        });
+    });
+
+    container.querySelectorAll("[data-mp-edit-diary]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            openExtraFoodDiaryModal(diaryTargetProfile, weekId, selectedNutritionDayKey, {
+                editOrigIdx: Number(btn.dataset.mpEditDiary),
+                onSaved: refreshView
+            });
+        });
+    });
+
+    container.querySelectorAll("[data-mp-del-diary]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            if (!diaryTargetProfile) return;
+            const idx = Number(btn.dataset.mpDelDiary);
+            const healthDoc = getProfileHealthDoc(diaryTargetProfile.id, weekId);
+            const allDiary = [...(healthDoc.foodDiary || [])];
+            const target = allDiary[idx];
+            const ok = await confirmDeleteModal({
+                title: "Delete food entry?",
+                itemName: target?.food || "Food entry"
+            });
+            if (!ok) return;
+            allDiary.splice(idx, 1);
+            await saveHealthLogForProfile(diaryTargetProfile.id, weekId, { foodDiary: allDiary });
+            showToast("Extra food entry removed.", "info");
+            refreshView();
         });
     });
 
@@ -2845,6 +3576,15 @@ function bindMealsEvents(container, navigate) {
         bindPantryListEvents(pantryMount);
     };
     bindPantryListEvents(pantryMount);
+
+    container.querySelector("#pantry-filter-milk-btn")?.addEventListener("click", () => {
+        pantryCategoryFilter = pantryCategoryFilter === BREAST_MILK_CATEGORY ? "all" : BREAST_MILK_CATEGORY;
+        refreshView();
+    });
+
+    container.querySelector("#pantry-combine-milk-btn")?.addEventListener("click", () => {
+        openCombineBreastMilkModal({ preferredUnit: "oz" });
+    });
 
     container.querySelector("#pantry-search-input")?.addEventListener("input", (e) => {
         pantrySearch = e.target.value;

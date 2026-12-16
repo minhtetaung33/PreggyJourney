@@ -1,7 +1,3 @@
-// ============================================================================
-// LumaLife — Application Bootstrap, Router & Staggered Box-by-Box Orchestrator
-// ============================================================================
-
 import { configError } from "./firebase.js";
 import {
     state,
@@ -12,12 +8,13 @@ import {
 import { setupAuthentication } from "./auth.js";
 import { computeAllNotifications } from "./rules-engine.js";
 import { initUICore, showToast } from "./ui-core.js";
+import { shouldShowBabyCareNav } from "./life-stage.js";
 
-// Feature Modules (All 12 Navigation Views)
 import { renderDashboard } from "./modules/dashboard.js";
 import { renderPeople } from "./modules/people.js";
 import { renderMyDay, renderCalendar } from "./modules/planner.js";
 import { renderHealth, cleanupHealthTimers } from "./modules/health.js";
+import { renderBabyCare, cleanupBabyCareTimers } from "./modules/baby-care.js";
 import { renderMeals } from "./modules/meals.js";
 import { renderSchoolWork, cleanupSchoolWorkTimers } from "./modules/school-work.js";
 import { renderMoney, cleanupMoneyCharts } from "./modules/money.js";
@@ -25,15 +22,12 @@ import { renderHomeManager } from "./modules/home-manager.js";
 import { renderNotes, renderGoals } from "./modules/notes-goals.js";
 import { renderMoreModules, cleanupMoreTimers } from "./modules/more-modules.js";
 
-// ============================================================================
-// VIEW REGISTRY & REACTIVE DEPENDENCY MAP
-// ============================================================================
-
 const VIEW_RENDERERS = {
     "home":        renderDashboard,
     "my-day":      renderMyDay,
     "calendar":    renderCalendar,
     "people":      renderPeople,
+    "baby-care":   renderBabyCare,
     "health":      renderHealth,
     "meals":       renderMeals,
     "school-work": renderSchoolWork,
@@ -44,7 +38,6 @@ const VIEW_RENDERERS = {
     "more":        renderMoreModules
 };
 
-// Keys that trigger deterministic Notification Center recomputation
 const ALERT_TRIGGER_KEYS = new Set([
     "tasks",
     "reminders",
@@ -57,14 +50,22 @@ const ALERT_TRIGGER_KEYS = new Set([
     "listenersReady"
 ]);
 
-// Per-view reactive state keys (prevents unnecessary re-renders of unrelated views)
+const NAV_VISIBILITY_TRIGGER_KEYS = new Set([
+    "all",
+    "listenersReady",
+    "profiles",
+    "activeProfileId",
+    "userPrefs"
+]);
+
 const VIEW_DEPENDENCIES = {
-    "home":        new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "schoolWork", "finance", "homeItems", "goals", "habits", "inbox", "notifications"]),
-    "my-day":      new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "mealPlans"]),
+    "home":        new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "schoolWork", "finance", "homeItems", "goals", "habits", "inbox", "notifications"]),
+    "my-day":      new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "mealPlans", "healthLogs"]),
     "calendar":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork"]),
     "people":      new Set(["all", "listenersReady", "household", "activeProfileId", "profiles"]),
+    "baby-care":   new Set(["all", "listenersReady", "activeProfileId", "profiles", "healthLogs", "pantry"]),
     "health":      new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "healthLogs", "mealPlans", "recipes", "tasks"]),
-    "meals":       new Set(["all", "listenersReady", "activeProfileId", "profiles", "mealPlans", "recipes", "pantry", "groceries"]),
+    "meals":       new Set(["all", "listenersReady", "activeProfileId", "profiles", "mealPlans", "healthLogs", "recipes", "pantry", "groceries"]),
     "school-work": new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork"]),
     "money":       new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "finance"]),
     "household":   new Set(["all", "listenersReady", "household", "activeProfileId", "profiles", "homeItems"]),
@@ -84,12 +85,9 @@ let initialRevealRenderTimer = null;
 let viewAnimLockUntil = 0;
 let shellRevealed = false;
 
-// ============================================================================
-// RESOURCE CLEANUP & SMOOTH SHELL REVEAL
-// ============================================================================
-
 function cleanupViewResources(viewId) {
     if (viewId === "health") cleanupHealthTimers();
+    else if (viewId === "baby-care") cleanupBabyCareTimers();
     else if (viewId === "school-work") cleanupSchoolWorkTimers();
     else if (viewId === "money") cleanupMoneyCharts();
     else if (viewId === "more") cleanupMoreTimers();
@@ -97,9 +95,22 @@ function cleanupViewResources(viewId) {
 
 function cleanupAllModuleResources() {
     cleanupHealthTimers();
+    cleanupBabyCareTimers();
     cleanupSchoolWorkTimers();
     cleanupMoneyCharts();
     cleanupMoreTimers();
+}
+
+function syncTrackerNavVisibility() {
+    const showBabyCare = shouldShowBabyCareNav(state.profiles, state.activeProfileId);
+    document.querySelectorAll('[data-view="baby-care"]').forEach((btn) => {
+        btn.classList.toggle("tracker-hidden", !showBabyCare);
+        btn.setAttribute("aria-hidden", showBabyCare ? "false" : "true");
+    });
+
+    if (!showBabyCare && state.activeView === "baby-care" && state.listenersReady) {
+        navigateTo("home");
+    }
 }
 
 function revealAppShell() {
@@ -110,15 +121,9 @@ function revealAppShell() {
     });
 }
 
-// ============================================================================
-// AUTO-STAGGER HELPER (EXTENDS BOX-BY-BOX ARRIVAL TO ALL 12 MODULES)
-// ============================================================================
-
 function applyAutoStaggerToView(mount) {
     if (!mount) return VIEW_ENTER_DURATION_MS;
 
-    // If the module already defined its own staggered boxes (e.g., Home Dashboard),
-    // measure the highest index so the lock covers the entire wave cleanly.
     const existingStaggered = mount.querySelectorAll(".stagger-box");
     let maxIdx = 0;
 
@@ -134,7 +139,6 @@ function applyAutoStaggerToView(mount) {
             }
         });
     } else {
-        // Auto-stagger primary top-level boxes in all other modules without double-animating nested cards
         const candidates = Array.from(
             mount.querySelectorAll(".module-banner, .subtab-bar, .surface-card, .bento-metric-orb, .note-card")
         );
@@ -155,14 +159,9 @@ function applyAutoStaggerToView(mount) {
         });
     }
 
-    // Match CSS timing: 200ms base delay + (maxIdx * 110ms) + 680ms rise + 90ms buffer
     const computedDuration = 200 + maxIdx * 110 + 770;
     return Math.min(2500, Math.max(VIEW_ENTER_DURATION_MS, computedDuration));
 }
-
-// ============================================================================
-// NAVIGATION & GLITCH-FREE RENDERING ENGINE
-// ============================================================================
 
 function renderActiveView({ scrollTop = false, animate = false } = {}) {
     const mount = document.getElementById("main-view-container");
@@ -200,7 +199,7 @@ function renderActiveView({ scrollTop = false, animate = false } = {}) {
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
     } catch (err) {
-        console.error(`LumaLife render error in view "${targetView}":`, err);
+        console.error(`NestKnot render error in view "${targetView}":`, err);
         mount.innerHTML = `
             <div class="surface-card rounded-[28px] p-8 text-center space-y-3">
                 <div class="text-4xl">⚠️</div>
@@ -228,7 +227,6 @@ export function navigateTo(viewId) {
         try {
             history.replaceState(null, "", `#${validView}`);
         } catch (_) {
-            // Ignore restricted history contexts (e.g., file://)
         }
     }
 
@@ -239,12 +237,10 @@ export function navigateTo(viewId) {
 function scheduleViewRender() {
     clearTimeout(renderDebounceTimer);
 
-    // Wait for any active box-by-box entrance wave to finish before silent live-data sync
     const remainingAnimMs = Math.max(0, viewAnimLockUntil - Date.now());
     const delay = Math.max(130, remainingAnimMs + 40);
 
     renderDebounceTimer = setTimeout(() => {
-        // Avoid interrupting an active text input inside main-view-container
         const activeEl = document.activeElement;
         const mount = document.getElementById("main-view-container");
         const isTypingInView = activeEl
@@ -267,15 +263,9 @@ function scheduleNotificationRecompute() {
     }, 140);
 }
 
-// ============================================================================
-// APP BOOTSTRAP
-// ============================================================================
-
 document.addEventListener("DOMContentLoaded", () => {
-    // 1. Restore saved Light/Dark mode, spatial environment & accent before first paint
     hydrateLocalAppearance();
 
-    // 2. Guard against missing Firebase configuration
     if (configError) {
         revealAppShell();
         document.body.innerHTML = `
@@ -290,13 +280,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
-    // 3. Respect initial URL hash if valid (e.g., #people, #money)
     const hashView = window.location.hash.replace("#", "").trim();
     if (hashView && VIEW_RENDERERS[hashView]) {
         setActiveView(hashView);
     }
 
-    // Support browser hash navigation cleanly
     window.addEventListener("hashchange", () => {
         const nextHash = window.location.hash.replace("#", "").trim();
         if (nextHash && VIEW_RENDERERS[nextHash] && nextHash !== state.activeView) {
@@ -304,10 +292,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // 4. Initialize persistent spatial UI shell (Hover Orb Rail, Topbar, Search, Quick Add, Inbox, Drawers)
     initUICore(navigateTo);
+    syncTrackerNavVisibility();
 
-    // 5. Subscribe to global reactive state for alerts and silent live view refreshes
     subscribeState((changedKey) => {
         if (changedKey === "reset") {
             cleanupAllModuleResources();
@@ -316,7 +303,12 @@ document.addEventListener("DOMContentLoaded", () => {
             clearTimeout(initialRevealRenderTimer);
             lastRenderedView = null;
             viewAnimLockUntil = 0;
+            syncTrackerNavVisibility();
             return;
+        }
+
+        if (NAV_VISIBILITY_TRIGGER_KEYS.has(changedKey)) {
+            syncTrackerNavVisibility();
         }
 
         if (ALERT_TRIGGER_KEYS.has(changedKey)) {
@@ -331,11 +323,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // 6. Initialize Firebase Auth & Household Provisioning
     setupAuthentication({
         onAuthenticated: () => {
-            // Clear the load overlay first, then trigger the box-by-box wave so every box is visibly seen arriving
             revealAppShell();
+            syncTrackerNavVisibility();
             scheduleNotificationRecompute();
             clearTimeout(initialRevealRenderTimer);
             viewAnimLockUntil = Date.now() + VIEW_ENTER_DURATION_MS + 200;
@@ -350,6 +341,7 @@ document.addEventListener("DOMContentLoaded", () => {
             clearTimeout(initialRevealRenderTimer);
             lastRenderedView = null;
             viewAnimLockUntil = 0;
+            syncTrackerNavVisibility();
             const mount = document.getElementById("main-view-container");
             if (mount) {
                 mount.classList.remove("no-view-anim");
@@ -360,6 +352,5 @@ document.addEventListener("DOMContentLoaded", () => {
         onNotify: (msg, type) => showToast(msg, type)
     });
 
-    // 7. Safety fallback so load overlay always clears even on slow networks
     setTimeout(revealAppShell, 1400);
 });

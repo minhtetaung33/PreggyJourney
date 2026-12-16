@@ -1,11 +1,3 @@
-// ============================================================================
-// NestKnot — Unified Original Chibi Characters & Kawaii Icon System
-// 1. Original 16 Live-Animated Chibi / Kawaii Family & Pet Characters
-// 2. Site-Wide Kawaii Navigation & UI Icons (Orbs, Topbar, Hero & Actions)
-// 3. Reactive Kawaii Delete Buddy SVG (for Yes/No Delete Confirmation Modal)
-// 4. 30 Kawaii Product Icons + Smart Auto-Matcher & Interactive Icon Picker
-// ============================================================================
-
 let svgUidCounter = 0;
 
 function nextUid(prefix = "nk") {
@@ -21,10 +13,6 @@ function escapeAttr(str) {
         .replace(/>/g, "&gt;")
         .replace(/'/g, "&#39;");
 }
-
-// ============================================================================
-// 1. ORIGINAL 16 LIVE-ANIMATED CHIBI / KAWAII CHARACTER AVATARS (PEOPLE)
-// ============================================================================
 
 export const ANIMATED_AVATARS = [
     { id: "chibi-dad",       name: "Dad (Cozy)",        label: "Dad (Cozy)",        bg: "linear-gradient(135deg, #bae6fd 0%, #818cf8 100%)", ring: "#dbeafe" },
@@ -45,14 +33,11 @@ export const ANIMATED_AVATARS = [
     { id: "chibi-kitty",     name: "Kitty (Mimi)",      label: "Kitty (Mimi)",      bg: "linear-gradient(135deg, #fed7aa 0%, #f472b6 100%)", ring: "#ffedd5" }
 ];
 
-// Compatibility aliases so all modules work seamlessly
 export const CHIBI_AVATARS = ANIMATED_AVATARS;
 export const AVATAR_CATALOG = ANIMATED_AVATARS;
 export const DEFAULT_AVATAR_ID = "chibi-dad";
 
-// Automatic upgrade map for previous animal IDs, temp IDs, and legacy emojis
 const LEGACY_AVATAR_MAP = {
-    // Earlier animal IDs
     "mochi-bear":     "chibi-dad",
     "cloud-bunny":    "chibi-mom",
     "boba-cat":       "chibi-girl",
@@ -69,8 +54,6 @@ const LEGACY_AVATAR_MAP = {
     "coral-octo":     "chibi-artist",
     "honey-bee":      "chibi-kitty",
     "luma-sprite":    "chibi-star",
-
-    // Temporary animal chibi IDs
     "chibi-bunny":    "chibi-mom",
     "chibi-bear":     "chibi-dad",
     "chibi-cat":      "chibi-kitty",
@@ -81,8 +64,6 @@ const LEGACY_AVATAR_MAP = {
     "chibi-owl":      "chibi-grandma",
     "chibi-chick":    "chibi-baby",
     "chibi-cloud":    "chibi-star",
-
-    // Legacy emojis
     "👨": "chibi-dad",
     "🐻": "chibi-dad",
     "🧸": "chibi-dad",
@@ -125,8 +106,6 @@ export function getAvatarMeta(rawAvatar) {
     const id = resolveAvatarId(rawAvatar);
     return AVATAR_BY_ID.get(id) || ANIMATED_AVATARS[0];
 }
-
-// --- Shared Original Chibi Face, Shirt & Sparkle Builders ---
 
 function renderChibiFace({
     skin = "#ffe4d0",
@@ -528,9 +507,6 @@ function buildCharacterSvg(id, uid) {
     }
 }
 
-/**
- * Renders one of the 16 live-animated Chibi / Kawaii Character avatars (or custom photoUrl).
- */
 export function renderAnimatedAvatar(avatarValue, {
     size = "md",
     photoUrl = "",
@@ -589,10 +565,6 @@ export function renderAvatarPicker(selectedAvatar = DEFAULT_AVATAR_ID, { inputNa
         </div>
     `;
 }
-
-// ============================================================================
-// 2. SITE-WIDE KAWAII NAVIGATION & UI SVG ICONS
-// ============================================================================
 
 function kwEyes(x1, x2, y, r = 3.2, cheekOffset = 7) {
     return `
@@ -664,6 +636,24 @@ function buildKawaiiUiSvg(iconId) {
                     <ellipse cx="50" cy="56" rx="31" ry="27" fill="#fbbf24" stroke="#ffffff" stroke-width="3"/>
                     <ellipse cx="50" cy="64" rx="14" ry="10" fill="#fef3c7"/>
                     ${kwEyes(38, 62, 51, 3.5, 6)}
+                </svg>
+            `;
+        case "baby-care":
+            return `
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <defs>
+                        <linearGradient id="${uid}_btl" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#fffbeb"/><stop offset="100%" stop-color="#fde68a"/>
+                        </linearGradient>
+                    </defs>
+                    <ellipse cx="50" cy="17" rx="8.5" ry="10.5" fill="#fde047" stroke="#ffffff" stroke-width="2.5"/>
+                    <rect x="31" y="24" width="38" height="12" rx="6" fill="#f472b6" stroke="#ffffff" stroke-width="2.5"/>
+                    <rect x="25" y="34" width="50" height="54" rx="18" fill="#ffffff" stroke="#fbcfe8" stroke-width="3.5"/>
+                    <path d="M28 54 L72 54 L72 72 C72 80 65 85 57 85 L43 85 C35 85 28 80 28 72 Z" fill="url(#${uid}_btl)"/>
+                    <line x1="62" y1="45" x2="68" y2="45" stroke="#f9a8d4" stroke-width="2.4" stroke-linecap="round"/>
+                    <line x1="62" y1="53" x2="68" y2="53" stroke="#f9a8d4" stroke-width="2.4" stroke-linecap="round"/>
+                    ${kwEyes(40, 60, 61, 3.2, 5)}
+                    <path d="M84 18 L86.5 11 L89 18 L96 20.5 L89 23 L86.5 30 L84 23 L77 20.5 Z" fill="#fef08a"/>
                 </svg>
             `;
         case "health":
@@ -866,10 +856,6 @@ export function hydrateKawaiiIcons(root = document) {
     });
 }
 
-// ============================================================================
-// 3. REACTIVE KAWAII DELETE BUDDY (YES/NO CONFIRMATION MODAL)
-// ============================================================================
-
 export function renderKawaiiDeleteBuddy() {
     const uid = nextUid("kdel");
     return `
@@ -927,12 +913,8 @@ export function renderKawaiiDeleteBuddy() {
     `;
 }
 
-// ============================================================================
-// 4. 30 KAWAII PRODUCT ICONS FOR GROCERIES, FOOD INVENTORY & MEALS
-// ============================================================================
-
 export const KAWAII_PRODUCT_ICONS = [
-    { id: "milk",       label: "Milk",        bg: "#e0f2fe", keywords: ["milk", "oat milk", "soy milk", "almond milk", "cream", "dairy"] },
+    { id: "milk",       label: "Milk",        bg: "#e0f2fe", keywords: ["oat milk", "soy milk", "almond milk", "whole milk", "cream", "dairy", "milk"] },
     { id: "eggs",       label: "Eggs",        bg: "#fef9c3", keywords: ["egg", "eggs", "omelet", "omelette", "frittata"] },
     { id: "cheese",     label: "Cheese",      bg: "#fef3c7", keywords: ["cheese", "cheddar", "mozzarella", "butter", "parmesan", "feta"] },
     { id: "yogurt",     label: "Yogurt",      bg: "#fce7f3", keywords: ["yogurt", "yoghurt", "kefir", "pudding", "parfait"] },
@@ -956,7 +938,7 @@ export const KAWAII_PRODUCT_ICONS = [
     { id: "icecream",   label: "Treats",      bg: "#fce7f3", keywords: ["ice cream", "gelato", "popsicle", "dessert", "sorbet"] },
     { id: "frozen",     label: "Frozen",      bg: "#e0f2fe", keywords: ["frozen", "ice", "dumpling", "pizza"] },
     { id: "sauce",      label: "Sauce/Oil",   bg: "#fee2e2", keywords: ["oil", "olive", "sauce", "ketchup", "soy", "honey", "jam", "salt", "spice", "vinegar", "dressing"] },
-    { id: "baby",       label: "Baby Food",   bg: "#e0f2fe", keywords: ["formula", "baby food", "bottle", "puree", "puffs"] },
+    { id: "baby",       label: "Baby Milk",   bg: "#fef3c7", keywords: ["breast milk", "liquid gold", "pumped", "formula", "baby food", "bottle", "puree", "puffs"] },
     { id: "babycare",   label: "Baby Care",   bg: "#fce7f3", keywords: ["diaper", "wipe", "pacifier", "stroller", "crib", "baby", "nursery"] },
     { id: "cleaning",   label: "Household",   bg: "#cffafe", keywords: ["soap", "detergent", "paper", "towel", "tissue", "sponge", "trash", "clean", "shampoo", "toothpaste", "household"] },
     { id: "pet",        label: "Pet",         bg: "#ffedd5", keywords: ["dog", "cat", "pet", "kibble", "litter", "treat"] },
@@ -965,6 +947,7 @@ export const KAWAII_PRODUCT_ICONS = [
 ];
 
 const CATEGORY_TO_DEFAULT_ICON = {
+    "breast milk stash": "baby",
     "produce": "broccoli",
     "fruit": "strawberry",
     "vege": "broccoli",
@@ -994,6 +977,9 @@ const CATEGORY_TO_DEFAULT_ICON = {
 export function guessProductIcon(name = "", category = "") {
     const text = String(name || "").toLowerCase();
     if (text) {
+        if (text.includes("breast milk") || text.includes("liquid gold") || text.includes("pumped")) {
+            return "baby";
+        }
         for (const item of KAWAII_PRODUCT_ICONS) {
             if (item.keywords.some((kw) => text.includes(kw))) {
                 return item.id;
@@ -1175,9 +1161,10 @@ function buildProductSvg(iconId) {
         case "baby":
             return `
                 <ellipse cx="50" cy="18" rx="7" ry="9" fill="#fde047"/>
-                <rect x="34" y="24" width="32" height="10" rx="5" fill="#38bdf8"/>
-                <rect x="30" y="34" width="40" height="54" rx="14" fill="#ffffff" stroke="#38bdf8" stroke-width="3.5"/>
-                ${kwEyes(41, 59, 58, 3, 5)}
+                <rect x="34" y="24" width="32" height="10" rx="5" fill="#f472b6"/>
+                <rect x="30" y="34" width="40" height="54" rx="14" fill="#ffffff" stroke="#f472b6" stroke-width="3.5"/>
+                <rect x="33" y="54" width="34" height="30" rx="10" fill="#fef3c7"/>
+                ${kwEyes(41, 59, 60, 3, 5)}
             `;
         case "babycare":
             return `

@@ -1,3 +1,7 @@
+.tracker-hidden {
+    display: none !important;
+}
+
 .daily-hero.hero-animate-in {
     animation: heroBoxArrive 0.78s var(--arrive) both;
     will-change: transform, opacity;
@@ -1499,6 +1503,136 @@ html[data-mode="dark"] .allergen-watch-tile.is-watch {
 
 html[data-mode="dark"] .pillbox-slot-card.is-taken {
     color: #a7f3d0;
+}
+
+/* ==========================================================================
+   BABY & LITTLE CARE STUDIO • LIQUID GOLD STASH • EXTRA FOOD DIARY
+   ========================================================================== */
+
+@keyframes nursingLivePulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(244, 114, 182, 0.48), 0 10px 26px rgba(236, 72, 153, 0.22); }
+    50%      { box-shadow: 0 0 0 10px rgba(244, 114, 182, 0), 0 12px 30px rgba(236, 72, 153, 0.30); }
+}
+
+.nursing-orb-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1.05rem 0.75rem;
+    border-radius: 24px;
+    background: var(--glass-subtle-bg);
+    border: 1.5px solid var(--specular-edge);
+    box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular-top);
+    cursor: pointer;
+    transition: transform 0.3s var(--spring), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.nursing-orb-btn:hover {
+    transform: translateY(-3px) scale(1.02);
+    border-color: var(--specular-top);
+    background: var(--glass-card-bg);
+}
+
+.nursing-orb-btn:active {
+    transform: scale(0.95);
+}
+
+.nursing-orb-btn.is-live {
+    background: linear-gradient(145deg, rgba(244, 114, 182, 0.26), rgba(251, 113, 133, 0.18));
+    border-color: rgba(244, 114, 182, 0.78);
+    color: #9d174d;
+    animation: nursingLivePulse 2.1s ease-in-out infinite;
+}
+
+html[data-mode="dark"] .nursing-orb-btn.is-live {
+    color: #fbcfe8;
+}
+
+.diaper-action-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0.72rem 0.4rem;
+    border-radius: 20px;
+    background: var(--glass-subtle-bg);
+    border: 1.5px solid var(--border-color);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    cursor: pointer;
+    transition: transform 0.28s var(--spring), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.diaper-action-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.04);
+    border-color: var(--specular-top);
+    background: var(--glass-card-bg);
+    box-shadow: var(--shadow-sm);
+}
+
+.diaper-action-btn:active:not(:disabled) {
+    transform: scale(0.93);
+}
+
+.diaper-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.liquid-gold-summary {
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(244, 114, 182, 0.11), rgba(254, 243, 199, 0.16));
+    border: 1.5px solid rgba(251, 191, 36, 0.48);
+    box-shadow: 0 10px 28px -12px rgba(245, 158, 11, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.58);
+}
+
+html[data-mode="dark"] .liquid-gold-summary {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.20), rgba(236, 72, 153, 0.12), rgba(251, 191, 36, 0.10));
+    border-color: rgba(251, 191, 36, 0.42);
+}
+
+.liquid-gold-card {
+    background: linear-gradient(155deg, rgba(254, 243, 199, 0.28), var(--glass-card-bg) 62%);
+    border-color: rgba(251, 191, 36, 0.48);
+    box-shadow: 0 10px 26px -14px rgba(245, 158, 11, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.58);
+}
+
+html[data-mode="dark"] .liquid-gold-card {
+    background: linear-gradient(155deg, rgba(245, 158, 11, 0.16), var(--glass-card-bg) 65%);
+    border-color: rgba(251, 191, 36, 0.42);
+}
+
+.diary-choice-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.32rem 0.72rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.26s var(--spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+}
+
+.diary-choice-pill:hover {
+    transform: translateY(-1.5px) scale(1.03);
+    border-color: var(--specular-top);
+    background: var(--glass-card-bg);
+}
+
+.diary-choice-pill:active {
+    transform: scale(0.94);
+}
+
+.diary-choice-pill.active {
+    background: var(--accent-gradient);
+    border-color: rgba(255, 255, 255, 0.72);
+    color: #ffffff;
+    box-shadow: 0 6px 16px var(--accent-ring);
 }
 
 @keyframes medEkgDraw {
