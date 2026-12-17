@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Notes, Journal, Vault, Universal Life Timeline, Habits & Goals
 // Exports: renderNotes(container, navigate), renderGoals(container, navigate)
-// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
+// Tracker-Wired Goals & Habits • Kawaii Icons • Chibi Avatars • Full CRUD
 // ============================================================================
 
 import {
@@ -45,6 +45,8 @@ import {
     renderKawaiiIcon
 } from "../avatars.js";
 
+import { resolveGoalsTrackers } from "../life-stage.js";
+
 // --- Local UI State: Notes & Timeline ---
 let activeNotesTab = "notes"; // 'notes' | 'journal' | 'vault' | 'timeline'
 let noteNotebookFilter = "all";
@@ -59,6 +61,7 @@ let timelineYearFilter = "all";
 let activeGoalsTab = "habits"; // 'habits' | 'goals'
 let goalCategoryFilter = "all";
 let showCompletedGoals = true;
+let showAllGoalsTabs = false;
 
 const NOTE_COLORS = [
     { id: "lavender", label: "Lavender", dot: "#8b5cf6" },
@@ -364,12 +367,11 @@ function renderNotebooksTab(regularNotes) {
     `;
 }
 
-// --- SUBTAB 2: PERSONAL JOURNAL & DAILY GRATITUDE (EDIT + CUTE DELETE) ---
+// --- SUBTAB 2: PERSONAL JOURNAL & DAILY GRATITUDE ---
 
 function renderJournalGratitudeTab(entries) {
     return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Quick Gratitude & Reflection Composer -->
             <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
                 <div class="flex items-center gap-2.5">
                     ${renderKawaiiIcon("health", { size: "sm", animate: false })}
@@ -397,7 +399,6 @@ function renderJournalGratitudeTab(entries) {
                 </form>
             </section>
 
-            <!-- Chronological Journal Feed -->
             <section class="lg:col-span-7 space-y-3">
                 <h3 class="font-display font-bold text-sm uppercase tracking-wider muted-text px-1">Past Reflections (${entries.length})</h3>
                 ${entries.length === 0 ? `
@@ -436,7 +437,7 @@ function renderJournalGratitudeTab(entries) {
     `;
 }
 
-// --- SUBTAB 3: DIGITAL DOCUMENT STORAGE & IMPORTANT INFO VAULT (EDIT + CUTE DELETE) ---
+// --- SUBTAB 3: DIGITAL DOCUMENT STORAGE & IMPORTANT INFO VAULT ---
 
 function renderVaultTab(vaultItems, canUseVault) {
     if (!canUseVault) {
@@ -516,7 +517,7 @@ function renderVaultTab(vaultItems, canUseVault) {
     `;
 }
 
-// --- SUBTAB 4: UNIVERSAL LIFE TIMELINE (EDIT + CUTE DELETE) ---
+// --- SUBTAB 4: UNIVERSAL LIFE TIMELINE ---
 
 function buildCombinedTimelineEvents() {
     const events = [];
@@ -596,7 +597,6 @@ function renderUniversalTimelineTab() {
 
     return `
         <div class="space-y-5">
-            <!-- Filter Bar -->
             <div class="surface-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-2">
                     <select id="tl-person-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
@@ -614,7 +614,6 @@ function renderUniversalTimelineTab() {
                 <button type="button" id="tl-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Life Milestone</button>
             </div>
 
-            <!-- Timeline Rail -->
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
                     <div class="flex justify-center">${renderKawaiiIcon("clock", { size: "xl" })}</div>
@@ -908,7 +907,6 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         });
     });
 
-    // Open note viewer on card click (with Edit button inside)
     container.querySelectorAll("[data-open-note-id]").forEach((card) => {
         card.addEventListener("click", (e) => {
             if (e.target.closest("button")) return;
@@ -954,7 +952,6 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         });
     });
 
-    // Cute Yes/No Delete for Notes, Journal & Vault
     container.querySelectorAll(".note-del-btn").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
@@ -970,7 +967,6 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         });
     });
 
-    // Quick Journal / Gratitude form
     container.querySelector("#quick-journal-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -991,7 +987,6 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         showToast("Reflection saved!", "success");
     });
 
-    // Vault Reveal & Copy
     container.querySelectorAll(".vault-reveal-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const id = btn.dataset.vaultId;
@@ -1014,7 +1009,6 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
         });
     });
 
-    // Timeline Filters, Edit & Cute Delete
     container.querySelector("#tl-person-filter")?.addEventListener("change", (e) => {
         timelinePersonFilter = e.target.value;
         renderNotes(container, navigate);
@@ -1050,11 +1044,20 @@ function bindNotesEvents(container, navigate, allNotes, canUseVault) {
 }
 
 // ============================================================================
-// VIEW 2: GOALS & HABITS TRACKER
+// VIEW 2: GOALS & HABITS TRACKER (TRACKER-WIRED SUBTABS)
 // ============================================================================
 
 export function renderGoals(container, navigate) {
     if (!container) return;
+
+    const rawTrackers = resolveGoalsTrackers(state.profiles, state.activeProfileId);
+    const goalsTrackers = showAllGoalsTabs
+        ? { ...rawTrackers, habits: true, goals: true }
+        : rawTrackers;
+
+    if (!goalsTrackers[activeGoalsTab]) {
+        activeGoalsTab = goalsTrackers.habits ? "habits" : "goals";
+    }
 
     const habits = filterByActiveProfile(state.habits);
     const goals = filterByActiveProfile(state.goals);
@@ -1085,12 +1088,16 @@ export function renderGoals(container, navigate) {
                 </div>
 
                 <div class="flex flex-wrap gap-2 flex-shrink-0">
-                    <button type="button" id="goals-add-habit-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                        + New Habit
-                    </button>
-                    <button type="button" id="goals-add-goal-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
-                        + New Goal
-                    </button>
+                    ${goalsTrackers.habits ? `
+                        <button type="button" id="goals-add-habit-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
+                            + New Habit
+                        </button>
+                    ` : ""}
+                    ${goalsTrackers.goals ? `
+                        <button type="button" id="goals-add-goal-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
+                            + New Goal
+                        </button>
+                    ` : ""}
                 </div>
             </section>
 
@@ -1118,16 +1125,28 @@ export function renderGoals(container, navigate) {
                 </div>
             </section>
 
-            <!-- SUBTABS -->
-            <div class="subtab-bar">
-                <button type="button" data-goals-tab="habits" class="subtab-btn inline-flex items-center gap-1.5 ${activeGoalsTab === "habits" ? "active" : ""}">
-                    ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
-                    <span>Habit Tracker (${habits.length})</span>
-                </button>
-                <button type="button" data-goals-tab="goals" class="subtab-btn inline-flex items-center gap-1.5 ${activeGoalsTab === "goals" ? "active" : ""}">
-                    ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
-                    <span>Goals &amp; Milestones (${goals.length})</span>
-                </button>
+            <!-- TRACKER-WIRED SUBTABS -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="subtab-bar">
+                    ${goalsTrackers.habits ? `
+                        <button type="button" data-goals-tab="habits" class="subtab-btn inline-flex items-center gap-1.5 ${activeGoalsTab === "habits" ? "active" : ""}">
+                            ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
+                            <span>Habit Tracker (${habits.length})</span>
+                        </button>
+                    ` : ""}
+                    ${goalsTrackers.goals ? `
+                        <button type="button" data-goals-tab="goals" class="subtab-btn inline-flex items-center gap-1.5 ${activeGoalsTab === "goals" ? "active" : ""}">
+                            ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
+                            <span>Goals &amp; Milestones (${goals.length})</span>
+                        </button>
+                    ` : ""}
+                </div>
+
+                ${(rawTrackers.hiddenTabCount > 0 || showAllGoalsTabs) ? `
+                    <button type="button" id="goals-toggle-all-tabs-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">
+                        ${showAllGoalsTabs ? "Profile Trackers" : `All Tabs (+${rawTrackers.hiddenTabCount})`}
+                    </button>
+                ` : ""}
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -1481,6 +1500,11 @@ function bindGoalsEvents(container, navigate, habits, goals) {
     container.querySelector("#goals-add-habit-btn")?.addEventListener("click", () => openHabitModal(null));
     container.querySelector("#goals-add-goal-btn")?.addEventListener("click", () => openGoalModal(null));
 
+    container.querySelector("#goals-toggle-all-tabs-btn")?.addEventListener("click", () => {
+        showAllGoalsTabs = !showAllGoalsTabs;
+        renderGoals(container, navigate);
+    });
+
     container.querySelectorAll("[data-goals-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeGoalsTab = btn.dataset.goalsTab;
@@ -1488,7 +1512,6 @@ function bindGoalsEvents(container, navigate, habits, goals) {
         });
     });
 
-    // Habit 7-day cell toggle
     container.querySelectorAll(".habit-cell-btn").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             const habit = habits.find((h) => h.id === btn.dataset.habitId);
@@ -1530,7 +1553,6 @@ function bindGoalsEvents(container, navigate, habits, goals) {
         });
     });
 
-    // Goal filters
     container.querySelectorAll("[data-gcat-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
             goalCategoryFilter = btn.dataset.gcatFilter;

@@ -23,10 +23,13 @@ import {
     createSparkleAnimation
 } from "./ui-core.js";
 
+import { renderAnimatedAvatar } from "./avatars.js";
+
 import {
     MILESTONE_CATALOG,
     calculateAgeMonths,
     getAgeStage,
+    parseWeightToLbs,
     parseVitalsString,
     getPreviousVisitMeasurements,
     renderCompactClinicalGaugesHtml,
@@ -99,10 +102,176 @@ export const APPOINTMENT_TYPE_GROUPS = [
 
 export const ALL_STANDARD_APPOINTMENT_TYPES = APPOINTMENT_TYPE_GROUPS.flatMap((g) => g.types);
 
+const NON_MEDICAL_TYPES = new Set([
+    "Parent-Teacher Conference",
+    "School Counseling / IEP",
+    "Tutoring / Class",
+    "Extracurricular / Recital",
+    "Pet Grooming",
+    "Home Repair / Technician",
+    "Auto Service / Inspection",
+    "Hair / Salon / Personal Care",
+    "Client / Work Meeting",
+    "Tax / Financial Advisor",
+    "Legal / Notary",
+    "Government / DMV / Permit"
+]);
+
+const STAGE_WRAPUP_CONFIG = {
+    infant: {
+        badge: "🍼 Baby & Infant Care",
+        weightLabel: "Weight (lb / oz or kg)",
+        weightPlaceholder: "e.g., 14 lb 6 oz",
+        heightLabel: "Length (in or cm)",
+        heightPlaceholder: "e.g., 24.5 in",
+        headLabel: "Head Circumference",
+        headPlaceholder: "e.g., 16.5 in",
+        vitalsLabel: "Temp / Heart Rate / Notes",
+        vitalsPlaceholder: "e.g., Temp 98.4°F • HR 128 bpm",
+        labLabel: "Vaccine / Screening / Lab",
+        labPlaceholder: "e.g., 4-mo vaccines given • ASQ passed",
+        medPlaceholder: "e.g., Vitamin D3 drops, Simethicone",
+        summaryPlaceholder: "Feeding intake, diaper/sleep notes, pediatric guidance, or next vaccines...",
+        followUpChips: [
+            { label: "+2 Wks", days: 14 },
+            { label: "+1 Mo", months: 1 },
+            { label: "+2 Mos", months: 2 },
+            { label: "+3 Mos", months: 3 },
+            { label: "+6 Mos", months: 6 }
+        ]
+    },
+    toddler: {
+        badge: "🧸 Toddler Wellness",
+        weightLabel: "Weight (lb or kg)",
+        weightPlaceholder: "e.g., 28.5 lbs",
+        heightLabel: "Height (in or cm)",
+        heightPlaceholder: "e.g., 35.0 in",
+        headLabel: "Head / Shoe or Size Note",
+        headPlaceholder: "e.g., 19.2 in or 7C shoe",
+        vitalsLabel: "Temp / Vitals / Notes",
+        vitalsPlaceholder: "e.g., Temp 98.6°F • BP/HR check",
+        labLabel: "Screening / Vaccine / Note",
+        labPlaceholder: "e.g., Fluoride varnish • Vision check",
+        medPlaceholder: "e.g., Kids multivitamin, Allergy drops",
+        summaryPlaceholder: "Nap/potty/meal notes, toddler milestones, provider advice...",
+        followUpChips: [
+            { label: "+1 Mo", months: 1 },
+            { label: "+3 Mos", months: 3 },
+            { label: "+6 Mos", months: 6 },
+            { label: "+1 Yr", months: 12 }
+        ]
+    },
+    child: {
+        badge: "🎒 Kid & Teen Care",
+        weightLabel: "Weight (lb or kg)",
+        weightPlaceholder: "e.g., 78 lbs",
+        heightLabel: "Height (in or ft/in)",
+        heightPlaceholder: "e.g., 4 ft 11 in",
+        headLabel: "Vision / Sports Form Note",
+        headPlaceholder: "e.g., 20/20 • Camp/sports form signed",
+        vitalsLabel: "Blood Pressure / Heart Rate",
+        vitalsPlaceholder: "e.g., BP 108/68 • HR 76 bpm",
+        labLabel: "Screenings / Vaccines / Labs",
+        labPlaceholder: "e.g., Tdap booster • Dental cleaning",
+        medPlaceholder: "e.g., Inhaler, Daily allergy med, Vitamin",
+        summaryPlaceholder: "School/sports clearance, sleep/mood check, doctor instructions...",
+        followUpChips: [
+            { label: "+3 Mos", months: 3 },
+            { label: "+6 Mos", months: 6 },
+            { label: "+1 Yr", months: 12 }
+        ]
+    },
+    prenatal: {
+        badge: "🤰 Prenatal & Maternal Care",
+        weightLabel: "Maternal Weight",
+        weightPlaceholder: "e.g., 148 lbs",
+        heightLabel: "Fundal Height / Measure",
+        heightPlaceholder: "e.g., 24 cm",
+        headLabel: "Gestational Week / Note",
+        headPlaceholder: "e.g., 24w 3d • Ultrasound normal",
+        vitalsLabel: "Blood Pressure & Baby HR (FHR)",
+        vitalsPlaceholder: "e.g., BP 114/72 • FHR 146 bpm",
+        labLabel: "Prenatal Lab / Urine / Scan",
+        labPlaceholder: "e.g., Glucose test normal • Urine clear",
+        medPlaceholder: "e.g., Prenatal DHA, Iron supplement, B6",
+        summaryPlaceholder: "OB/midwife feedback, kick/movement notes, birth prep, lab results...",
+        followUpChips: [
+            { label: "+1 Wk", days: 7 },
+            { label: "+2 Wks", days: 14 },
+            { label: "+1 Mo", months: 1 }
+        ]
+    },
+    adult: {
+        badge: "✨ Adult Health & Wellness",
+        weightLabel: "Weight",
+        weightPlaceholder: "e.g., 152 lbs",
+        heightLabel: "Height (Optional)",
+        heightPlaceholder: "e.g., 5 ft 8 in",
+        headLabel: "Screening / Referral Note",
+        headPlaceholder: "e.g., Routine dental / eye / derm",
+        vitalsLabel: "Blood Pressure & Heart Rate",
+        vitalsPlaceholder: "e.g., BP 118/76 • HR 68 bpm",
+        labLabel: "Lab Result (e.g., A1C 5.3 (4.0-5.6))",
+        labPlaceholder: "e.g., LDL 95 (<100) or Vitamin D 42",
+        medPlaceholder: "e.g., Prescription, Vitamin D, Magnesium",
+        summaryPlaceholder: "Diagnosis, care plan, lifestyle guidance, or test follow-ups...",
+        followUpChips: [
+            { label: "+1 Mo", months: 1 },
+            { label: "+3 Mos", months: 3 },
+            { label: "+6 Mos", months: 6 },
+            { label: "+1 Yr", months: 12 }
+        ]
+    },
+    senior: {
+        badge: "🌿 Senior & Caregiver Check",
+        weightLabel: "Weight",
+        weightPlaceholder: "e.g., 146 lbs",
+        heightLabel: "Height / Mobility Note",
+        heightPlaceholder: "e.g., Steady gait • Cane/walker note",
+        headLabel: "Balance / Vision / Hearing",
+        headPlaceholder: "e.g., Hearing aid checked • Low fall risk",
+        vitalsLabel: "Blood Pressure & Resting HR",
+        vitalsPlaceholder: "e.g., BP 122/74 • HR 66 bpm",
+        labLabel: "Panel / Bone / Vaccine Note",
+        labPlaceholder: "e.g., CMP/A1C reviewed • Shingles shot",
+        medPlaceholder: "e.g., Med changes, 4-time pillbox updates",
+        summaryPlaceholder: "Caregiver handoff notes, medication changes, mobility & comfort updates...",
+        followUpChips: [
+            { label: "+2 Wks", days: 14 },
+            { label: "+1 Mo", months: 1 },
+            { label: "+3 Mos", months: 3 },
+            { label: "+6 Mos", months: 6 }
+        ]
+    },
+    pet: {
+        badge: "🐾 Pet Vet & Care Visit",
+        weightLabel: "Pet Weight",
+        weightPlaceholder: "e.g., 16.4 lbs",
+        heightLabel: "Diet / Portion Note",
+        heightPlaceholder: "e.g., 1.5 cups dry food/day",
+        headLabel: "Vaccines / Preventatives",
+        headPlaceholder: "e.g., Rabies updated • Flea/tick due",
+        vitalsLabel: "Pet Temp / Exam Vitals",
+        vitalsPlaceholder: "e.g., Temp 101.5°F • Teeth & ears clear",
+        labLabel: "Lab / Heartworm / Fecal Note",
+        labPlaceholder: "e.g., Annual heartworm check negative",
+        medPlaceholder: "e.g., Heartworm chew, Ear drops, Joint chews",
+        summaryPlaceholder: "Vet notes, diet or grooming instructions, upcoming booster dates...",
+        followUpChips: [
+            { label: "+1 Mo", months: 1 },
+            { label: "+6 Mos", months: 6 },
+            { label: "+1 Yr", months: 12 }
+        ]
+    }
+};
+
 const ALL_MILESTONE_ITEMS = [
     ...MILESTONE_CATALOG.pediatric,
     ...MILESTONE_CATALOG.child,
-    ...MILESTONE_CATALOG.adult
+    ...MILESTONE_CATALOG.prenatal,
+    ...MILESTONE_CATALOG.adult,
+    ...MILESTONE_CATALOG.senior,
+    ...MILESTONE_CATALOG.pet
 ];
 
 function resolveMilestoneDisplay(entry) {
@@ -450,10 +619,10 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
     const meas = wrapUp?.measurements || {};
     const measurementTiles = [
         meas.weight     ? { icon: "⚖️", label: "Weight",       val: meas.weight } : null,
-        meas.height     ? { icon: "📏", label: "Height",       val: meas.height } : null,
-        meas.headOrSize ? { icon: "👶", label: "Head / Size",  val: meas.headOrSize } : null,
+        meas.height     ? { icon: "📏", label: "Height / Size",val: meas.height } : null,
+        meas.headOrSize ? { icon: "📌", label: "Detail",       val: meas.headOrSize } : null,
         meas.vitals     ? { icon: "❤️", label: "Vitals",       val: meas.vitals } : null,
-        meas.extraLab   ? { icon: "🧪", label: "Lab / Result", val: meas.extraLab } : null
+        meas.extraLab   ? { icon: "🧪", label: "Lab / Check",  val: meas.extraLab } : null
     ].filter(Boolean);
 
     const wrapMeds = Array.isArray(wrapUp?.medications)
@@ -496,7 +665,7 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                         type="button"
                         data-appt-wrapup-id="${escapeHtml(task.id)}"
                         class="${hasWrapUp ? "appt-logged-badge" : "appt-wrapup-btn"}"
-                        title="${hasWrapUp ? "Update visit summary, growth charts, vitals, meds & follow-up" : "Log post-appointment notes, growth charts, meds, measurements & follow-up"}"
+                        title="${hasWrapUp ? "Update visit summary, charts, vitals, meds & follow-up" : "Log post-appointment wrap-up tailored to age & visit type"}"
                     >
                         <span>${hasWrapUp ? "✨ Visit Logged • Edit" : "📋 Wrap-Up"}</span>
                     </button>
@@ -578,7 +747,7 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
 
                     ${wrapMilestones.length > 0 ? `
                         <div class="space-y-1">
-                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🌟 Milestones Achieved (${wrapMilestones.length})</p>
+                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🌟 Milestones &amp; Checks (${wrapMilestones.length})</p>
                             <div class="flex flex-wrap gap-1.5">
                                 ${wrapMilestones.map((ms) => `
                                     <span class="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-700 dark:text-emerald-200">
@@ -621,7 +790,7 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                             ` : ""}
                             ${hasCopay ? `
                                 <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-700 dark:text-amber-300">
-                                    💳 Copay: $${wrapCopayNum.toFixed(2)}
+                                    💳 Copay / Fee: $${wrapCopayNum.toFixed(2)}
                                 </span>
                             ` : ""}
                             ${wrapPortalLink ? `
@@ -653,30 +822,72 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
     const defaultFollowUpTitle = `Follow-Up: ${task.title || task.text || typeLabel}`;
     const canLogMoney = canEditModule("finance");
 
-    const stage = getAgeStage(person, baseDate);
+    const isNonMedical = NON_MEDICAL_TYPES.has(typeLabel);
+    const rawStage = getAgeStage(person, baseDate);
+    const stage = rawStage;
     const ageMonths = calculateAgeMonths(person?.dob, baseDate);
     const isPediatric = stage === "infant" || stage === "toddler" || stage === "child";
     const showHeadMetric = isPediatric && (ageMonths === null || ageMonths <= 36);
+
+    const cfg = isNonMedical
+        ? {
+            badge: "📌 Service & Meeting Wrap-Up",
+            weightLabel: "Cost / Quote / Metric",
+            weightPlaceholder: "e.g., $185 or 12 hrs",
+            heightLabel: "Reference / Mileage / Spec",
+            heightPlaceholder: "e.g., 45,200 mi or Room 12",
+            headLabel: "Status / Tag",
+            headPlaceholder: "e.g., Completed / Approved",
+            vitalsLabel: "Key Outcome / Check",
+            vitalsPlaceholder: "e.g., Parts ordered • No issues",
+            labLabel: "Document / Ref #",
+            labPlaceholder: "e.g., Invoice #1042",
+            medPlaceholder: "e.g., Part, supply, or action item",
+            summaryPlaceholder: "Key takeaways, agreements, action items, or next steps...",
+            followUpChips: [
+                { label: "+1 Wk", days: 7 },
+                { label: "+2 Wks", days: 14 },
+                { label: "+1 Mo", months: 1 },
+                { label: "+3 Mos", months: 3 },
+                { label: "+6 Mos", months: 6 }
+            ]
+        }
+        : (STAGE_WRAPUP_CONFIG[stage] || STAGE_WRAPUP_CONFIG.adult);
+
     const modalChartMetrics = isPediatric
         ? (showHeadMetric ? ["weight", "height", "head", "vitals"] : ["weight", "height", "vitals"])
-        : ["vitals", "weight"];
+        : stage === "pet"
+            ? ["weight"]
+            : ["vitals", "weight"];
 
-    const milestoneCatalog = (stage === "infant" || stage === "toddler")
-        ? MILESTONE_CATALOG.pediatric
-        : stage === "child"
-            ? MILESTONE_CATALOG.child
-            : MILESTONE_CATALOG.adult;
+    const milestoneCatalog = isNonMedical
+        ? [
+            { id: "action_items_clear", label: "Action Items Set",    ageLabel: "Today", icon: "✅" },
+            { id: "docs_collected",     label: "Docs / Receipts Saved", ageLabel: "Today", icon: "📄" },
+            { id: "next_step_booked",   label: "Next Step Scheduled", ageLabel: "Plan",  icon: "📅" }
+        ]
+        : (MILESTONE_CATALOG[stage] || MILESTONE_CATALOG.adult);
 
     const selectedMilestones = new Set(existingMilestones.map((m) => String(m || "").trim()).filter(Boolean));
     const catalogIds = new Set(milestoneCatalog.map((m) => m.id));
     const customMilestones = Array.from(selectedMilestones).filter((m) => !catalogIds.has(m));
     const prevVisit = getPreviousVisitMeasurements(person, state.tasks || [], task.id, baseDate);
 
+    const ageChipText = stage === "prenatal"
+        ? "🤰 Expecting"
+        : stage === "senior"
+            ? "🌿 Senior (65+)"
+            : stage === "pet"
+                ? "🐾 Pet"
+                : ageMonths !== null && isPediatric
+                    ? (ageMonths <= 24 ? `${ageMonths} mos` : `${(ageMonths / 12).toFixed(1)} yrs`)
+                    : "✨ Adult";
+
     const buildMedRowHtml = (med = {}) => `
         <div class="wrap-med-row subtle-card p-2.5 space-y-2">
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input type="text" class="med-name app-input px-3 py-1.5 rounded-xl text-xs" placeholder="Medication / Vitamin name" value="${escapeHtml(med.name || "")}">
-                <input type="text" class="med-dosage app-input px-3 py-1.5 rounded-xl text-xs" placeholder="Dose & schedule (e.g., 5ml 2x/day)" value="${escapeHtml(med.dosage || "")}">
+                <input type="text" class="med-name app-input px-3 py-1.5 rounded-xl text-xs" placeholder="${escapeHtml(cfg.medPlaceholder)}" value="${escapeHtml(med.name || "")}">
+                <input type="text" class="med-dosage app-input px-3 py-1.5 rounded-xl text-xs" placeholder="Dose / detail (e.g., 5ml 2x/day)" value="${escapeHtml(med.dosage || "")}">
                 <div class="flex gap-1.5">
                     <input type="text" class="med-duration app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Duration (e.g., 10 days)" value="${escapeHtml(med.duration || "")}">
                     <button type="button" class="remove-med-row-btn icon-btn w-8 h-8 rounded-full text-rose-500 text-xs flex items-center justify-center flex-shrink-0" title="Remove">✕</button>
@@ -686,93 +897,99 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
     `;
 
     const metricTabLabel = {
-        weight: "⚖️ Weight",
+        weight: stage === "pet" ? "🐾 Weight" : "⚖️ Weight",
         height: isPediatric && (ageMonths === null || ageMonths <= 24) ? "📏 Length" : "📏 Height",
         head:   "👶 Head",
         vitals: "🩺 Vitals"
     };
 
+    const showClinicalChartBlock = !isNonMedical && Boolean(person);
+
     openModal(`📋 Post-Appointment Wrap-Up`, `
         <form id="appt-wrapup-form" class="space-y-4">
 
             <div class="subtle-card p-3.5 flex flex-wrap items-center justify-between gap-2">
-                <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="appt-type-badge">🩺 ${escapeHtml(typeLabel)}</span>
-                        ${person ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full subtle-card">For ${escapeHtml(person.name)}</span>` : ""}
-                        ${ageMonths !== null && isPediatric ? `<span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full app-pill">${ageMonths <= 24 ? `${ageMonths} mos` : `${(ageMonths / 12).toFixed(1)} yrs`}</span>` : ""}
+                <div class="flex items-center gap-3 min-w-0">
+                    ${person ? renderAnimatedAvatar(person.avatar, { size: "md", photoUrl: person.photoUrl || "", name: person.name, interactive: false }) : ""}
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="appt-type-badge">🩺 ${escapeHtml(typeLabel)}</span>
+                            <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(cfg.badge)}</span>
+                            ${person ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(person.name)} • ${escapeHtml(ageChipText)}</span>` : ""}
+                        </div>
+                        <p class="font-display font-extrabold text-sm sm:text-base mt-1 truncate">${escapeHtml(task.title || task.text || "Appointment")}</p>
+                        <p class="text-xs muted-text truncate">
+                            ${provider ? `With ${escapeHtml(provider)}` : ""}
+                            ${appt.clinic ? ` • ${escapeHtml(appt.clinic)}` : ""}
+                            ${task.date ? ` • ${escapeHtml(formatDateShort(task.date))}` : ""}
+                        </p>
                     </div>
-                    <p class="font-display font-extrabold text-sm sm:text-base mt-1 truncate">${escapeHtml(task.title || task.text || "Appointment")}</p>
-                    <p class="text-xs muted-text truncate">
-                        ${provider ? `With ${escapeHtml(provider)}` : ""}
-                        ${appt.clinic ? ` • ${escapeHtml(appt.clinic)}` : ""}
-                        ${task.date ? ` • ${escapeHtml(formatDateShort(task.date))}` : ""}
-                    </p>
                 </div>
-                <p class="text-[11px] muted-text">Fill only what applies — charts update live as you type.</p>
             </div>
 
             <div class="appt-section-card space-y-3">
                 <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
                     <span>📏</span>
-                    <span>Measurements, Growth &amp; Vitals</span>
+                    <span>${isNonMedical ? "Visit Details &amp; Key Figures" : "Measurements, Growth &amp; Vitals"}</span>
                 </span>
 
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Weight</label>
-                        <input type="text" id="wrap-meas-weight" value="${escapeHtml(existingMeas.weight || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 14 lb 6 oz or 145 lb">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">${escapeHtml(cfg.weightLabel)}</label>
+                        <input type="text" id="wrap-meas-weight" value="${escapeHtml(existingMeas.weight || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="${escapeHtml(cfg.weightPlaceholder)}">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Height / Length</label>
-                        <input type="text" id="wrap-meas-height" value="${escapeHtml(existingMeas.height || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 24.5 in or 5 ft 6 in">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">${escapeHtml(cfg.heightLabel)}</label>
+                        <input type="text" id="wrap-meas-height" value="${escapeHtml(existingMeas.height || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="${escapeHtml(cfg.heightPlaceholder)}">
                     </div>
                     <div class="col-span-2 sm:col-span-1">
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Head / Baby Size</label>
-                        <input type="text" id="wrap-meas-head" value="${escapeHtml(existingMeas.headOrSize || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 16.5 in or 42 cm">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">${escapeHtml(cfg.headLabel)}</label>
+                        <input type="text" id="wrap-meas-head" value="${escapeHtml(existingMeas.headOrSize || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="${escapeHtml(cfg.headPlaceholder)}">
                     </div>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Vitals (BP / Heart Rate / Temp)</label>
-                        <input type="text" id="wrap-meas-vitals" value="${escapeHtml(existingMeas.vitals || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., BP 118/76 • HR 72 bpm • 98.6 F">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">${escapeHtml(cfg.vitalsLabel)}</label>
+                        <input type="text" id="wrap-meas-vitals" value="${escapeHtml(existingMeas.vitals || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="${escapeHtml(cfg.vitalsPlaceholder)}">
                     </div>
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Lab Result / Reference Range</label>
-                        <input type="text" id="wrap-meas-lab" value="${escapeHtml(existingMeas.extraLab || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., Iron 48 ng/mL (30-100)">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">${escapeHtml(cfg.labLabel)}</label>
+                        <input type="text" id="wrap-meas-lab" value="${escapeHtml(existingMeas.extraLab || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="${escapeHtml(cfg.labPlaceholder)}">
                     </div>
                 </div>
 
-                <div class="med-live-preview-box space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
-                            <span>🏥</span>
-                            <span>Live Hospital-Style Comparison &amp; Curve</span>
-                        </span>
-                        <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[10px] font-bold">
-                            ${modalChartMetrics.map((mk, idx) => `
-                                <button type="button" data-wrap-chart-metric="${mk}" class="px-2.5 py-0.5 rounded-full ${idx === 0 ? "btn-primary" : ""}">
-                                    ${metricTabLabel[mk]}
-                                </button>
-                            `).join("")}
+                ${showClinicalChartBlock ? `
+                    <div class="med-live-preview-box space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-600 dark:text-emerald-300 flex items-center gap-1.5">
+                                <span>🏥</span>
+                                <span>Live Comparison &amp; Curve</span>
+                            </span>
+                            <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[10px] font-bold">
+                                ${modalChartMetrics.map((mk, idx) => `
+                                    <button type="button" data-wrap-chart-metric="${mk}" class="px-2.5 py-0.5 rounded-full ${idx === 0 ? "btn-primary" : ""}">
+                                        ${metricTabLabel[mk]}
+                                    </button>
+                                `).join("")}
+                            </div>
+                        </div>
+
+                        <div id="wrap-live-gauges"></div>
+                        <div id="wrap-live-bp-matrix"></div>
+
+                        <div class="med-chart-canvas-wrap !h-48">
+                            <canvas id="wrap-live-clinical-chart"></canvas>
                         </div>
                     </div>
-
-                    <div id="wrap-live-gauges"></div>
-                    <div id="wrap-live-bp-matrix"></div>
-
-                    <div class="med-chart-canvas-wrap !h-48">
-                        <canvas id="wrap-live-clinical-chart"></canvas>
-                    </div>
-                </div>
+                ` : ""}
             </div>
 
             <div class="appt-section-card space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
                         <span>🌟</span>
-                        <span>Growth &amp; Care Milestones</span>
+                        <span>${isNonMedical ? "Checkpoints &amp; Outcomes" : `${escapeHtml(cfg.badge)} Milestones &amp; Checks`}</span>
                     </span>
                     <span id="wrap-ms-count" class="text-[10.5px] font-bold px-2 py-0.5 rounded-full app-pill">
                         ${selectedMilestones.size} selected
@@ -796,7 +1013,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 </div>
 
                 <div class="flex gap-2 pt-0.5">
-                    <input type="text" id="wrap-custom-milestone-input" class="app-input flex-1 px-3 py-1.5 rounded-full text-xs" placeholder="Add a custom milestone (e.g., First tooth, Walked across room)...">
+                    <input type="text" id="wrap-custom-milestone-input" class="app-input flex-1 px-3 py-1.5 rounded-full text-xs" placeholder="Add a custom checkpoint or milestone...">
                     <button type="button" id="wrap-add-custom-ms-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add</button>
                 </div>
             </div>
@@ -814,12 +1031,13 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                     <p class="text-[11px] muted-text">Automatically copies ${escapeHtml(provider || appt.clinic || "provider")}, address, phone, email, and appointment type.</p>
 
                     <div class="flex flex-wrap gap-1.5">
-                        <button type="button" class="wrapup-quick-date-btn" data-offset-days="7">+1 Wk</button>
-                        <button type="button" class="wrapup-quick-date-btn" data-offset-days="14">+2 Wks</button>
-                        <button type="button" class="wrapup-quick-date-btn" data-offset-months="1">+1 Mo</button>
-                        <button type="button" class="wrapup-quick-date-btn" data-offset-months="3">+3 Mos</button>
-                        <button type="button" class="wrapup-quick-date-btn" data-offset-months="6">+6 Mos</button>
-                        <button type="button" class="wrapup-quick-date-btn" data-offset-months="12">+1 Yr</button>
+                        ${cfg.followUpChips.map((ch) => `
+                            <button
+                                type="button"
+                                class="wrapup-quick-date-btn"
+                                ${ch.days ? `data-offset-days="${ch.days}"` : `data-offset-months="${ch.months}"`}
+                            >${escapeHtml(ch.label)}</button>
+                        `).join("")}
                     </div>
 
                     <div>
@@ -844,9 +1062,9 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5">
                         <span>💊</span>
-                        <span>Medications &amp; Supplements</span>
+                        <span>${isNonMedical ? "Action Items &amp; Supplies" : "Medications &amp; Supplements"}</span>
                     </span>
-                    <button type="button" id="wrap-add-med-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">+ Add Med</button>
+                    <button type="button" id="wrap-add-med-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">+ Add Row</button>
                 </div>
 
                 <div id="wrap-meds-list" class="space-y-2">
@@ -855,7 +1073,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
 
                 <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer pt-0.5">
                     <input type="checkbox" id="wrap-med-reminder-cb" class="app-checkbox" checked>
-                    <span>🔔 Also add medication reminders to Calendar / Reminders</span>
+                    <span>🔔 Also add reminders to Calendar / Reminders</span>
                 </label>
             </div>
 
@@ -869,13 +1087,13 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                     id="wrap-summary-input"
                     rows="3"
                     class="app-input w-full px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm"
-                    placeholder="Doctor's advice, diagnosis, instructions, test results, or next steps..."
+                    placeholder="${escapeHtml(cfg.summaryPlaceholder)}"
                 >${escapeHtml(existingWrap.summary || "")}</textarea>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Portal / Visit Summary Link (Optional)</label>
-                        <input type="url" id="wrap-portal-link" value="${escapeHtml(existingWrap.portalLink || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="https://mychart...">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Portal / Receipt / Doc Link (Optional)</label>
+                        <input type="url" id="wrap-portal-link" value="${escapeHtml(existingWrap.portalLink || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="https://...">
                     </div>
                     ${canLogMoney ? `
                         <div>
@@ -885,11 +1103,17 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                     ` : ""}
                 </div>
 
-                <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 pt-1">
+                <div class="flex flex-wrap items-center gap-3 pt-1">
                     <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                         <input type="checkbox" id="wrap-save-note-cb" class="app-checkbox" checked>
-                        <span>💌 Save summary card in Notes</span>
+                        <span>💌 Save summary in Notes</span>
                     </label>
+                    ${person && !isNonMedical ? `
+                        <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                            <input type="checkbox" id="wrap-sync-weight-cb" class="app-checkbox" checked>
+                            <span>⚖️ Sync weight to ${escapeHtml(person.name)}'s curve</span>
+                        </label>
+                    ` : ""}
                     ${canLogMoney ? `
                         <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                             <input type="checkbox" id="wrap-log-copay-cb" class="app-checkbox" ${existingWrap.copay ? "" : "checked"}>
@@ -931,6 +1155,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
             });
 
             const refreshLiveClinicalPreview = (immediateChart = false) => {
+                if (!showClinicalChartBlock) return;
                 const liveMeas = readLiveMeasurements();
                 if (liveGaugesEl) {
                     const html = renderCompactClinicalGaugesHtml({
@@ -939,10 +1164,10 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         measurements: liveMeas,
                         previousVisit: prevVisit
                     });
-                    liveGaugesEl.innerHTML = html || `<p class="text-[11px] muted-text">Enter weight, height, head size, BP, HR, or a lab range above to see instant WHO/CDC &amp; clinical reference gauges.</p>`;
+                    liveGaugesEl.innerHTML = html || `<p class="text-[11px] muted-text">Enter measurements or vitals above to see instant reference gauges &amp; comparisons.</p>`;
                 }
 
-                if (liveBpEl) {
+                if (liveBpEl && stage !== "pet") {
                     const curVit = parseVitalsString(liveMeas.vitals);
                     const prevVit = parseVitalsString(prevVisit?.measurements?.vitals || "");
                     if (curVit.sys && curVit.dia) {
@@ -1171,8 +1396,8 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         for (const med of newMeds) {
                             const detail = [med.dosage, med.duration].filter(Boolean).join(" • ");
                             await addDoc(householdCol(state.householdId, "reminders"), {
-                                title: `💊 ${med.name}${detail ? ` (${detail})` : ""}`,
-                                type: "health",
+                                title: `🔔 ${med.name}${detail ? ` (${detail})` : ""}`,
+                                type: isNonMedical ? "family_event" : "health",
                                 date: getTodayISO(),
                                 recurring: "once",
                                 profileId: task.profileId || "all",
@@ -1183,11 +1408,39 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                             });
                         }
                         if (newMeds.length > 0) {
-                            actionsTaken.push(`${newMeds.length} med reminder${newMeds.length > 1 ? "s" : ""}`);
+                            actionsTaken.push(`${newMeds.length} reminder${newMeds.length > 1 ? "s" : ""}`);
                         }
                     } catch (err) {
                         console.error("[Wrap-Up] Failed step: medication reminders (reminders):", err);
-                        skippedSyncs.push("Med Reminders");
+                        skippedSyncs.push("Reminders");
+                    }
+                }
+
+                const syncWeight = Boolean(person && !isNonMedical && bodyEl.querySelector("#wrap-sync-weight-cb")?.checked);
+                const parsedW = syncWeight ? parseWeightToLbs(measurements.weight) : null;
+                if (syncWeight && parsedW && person?.id) {
+                    try {
+                        const wDate = baseDate || getTodayISO();
+                        const existingHist = Array.isArray(person.weightHistory) ? person.weightHistory : [];
+                        const alreadyLogged = existingHist.some((h) => h.date === wDate && String(h.note || "").includes(task.title || ""));
+                        if (!alreadyLogged) {
+                            await updateDoc(householdDocRef(state.householdId, "profiles", person.id), {
+                                weightHistory: [
+                                    ...existingHist,
+                                    {
+                                        value: String(parsedW.lbs),
+                                        unit: "lbs",
+                                        date: wDate,
+                                        note: `Wrap-Up: ${task.title || typeLabel}`
+                                    }
+                                ],
+                                updatedAt: serverTimestamp()
+                            });
+                            actionsTaken.push("Weight synced");
+                        }
+                    } catch (err) {
+                        console.error("[Wrap-Up] Failed step: weight sync:", err);
+                        skippedSyncs.push("Weight Curve");
                     }
                 }
 
@@ -1199,7 +1452,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                             recordType: "expense",
                             title: `Copay — ${task.title || typeLabel}`,
                             amount: copayVal,
-                            category: "Health / Medical",
+                            category: "Healthcare & Meds",
                             date: task.date || getTodayISO(),
                             scope: "household",
                             ownerUid: state.userId,
@@ -1228,7 +1481,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                 if (saveToNotes && hasNoteContent) {
                     try {
                         const lines = [];
-                        lines.push(`Visit Type: ${typeLabel}${person ? ` (For ${person.name})` : ""}`);
+                        lines.push(`Visit Type: ${typeLabel}${person ? ` (For ${person.name} • ${ageChipText})` : ""}`);
                         if (provider || appt.clinic) {
                             lines.push(`Provider: ${[provider, appt.clinic].filter(Boolean).join(" — ")}`);
                         }
@@ -1237,13 +1490,13 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         }
 
                         const measLines = [];
-                        if (measurements.weight) measLines.push(`• Weight: ${measurements.weight}`);
-                        if (measurements.height) measLines.push(`• Height / Length: ${measurements.height}`);
-                        if (measurements.headOrSize) measLines.push(`• Head / Baby Size: ${measurements.headOrSize}`);
-                        if (measurements.vitals) measLines.push(`• Vitals: ${measurements.vitals}`);
-                        if (measurements.extraLab) measLines.push(`• Lab / Milestone: ${measurements.extraLab}`);
+                        if (measurements.weight) measLines.push(`• ${cfg.weightLabel}: ${measurements.weight}`);
+                        if (measurements.height) measLines.push(`• ${cfg.heightLabel}: ${measurements.height}`);
+                        if (measurements.headOrSize) measLines.push(`• ${cfg.headLabel}: ${measurements.headOrSize}`);
+                        if (measurements.vitals) measLines.push(`• ${cfg.vitalsLabel}: ${measurements.vitals}`);
+                        if (measurements.extraLab) measLines.push(`• ${cfg.labLabel}: ${measurements.extraLab}`);
                         if (measLines.length > 0) {
-                            lines.push("", "Measurements & Vitals:", ...measLines);
+                            lines.push("", "Details & Measurements:", ...measLines);
                         }
 
                         if (milestonesList.length > 0) {
@@ -1251,19 +1504,19 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                                 .map(resolveMilestoneDisplay)
                                 .filter(Boolean)
                                 .map((m) => `• ${m.label}`);
-                            lines.push("", "Milestones Achieved:", ...msLabels);
+                            lines.push("", "Milestones & Checks:", ...msLabels);
                         }
 
                         if (medications.length > 0) {
                             lines.push(
                                 "",
-                                "Medications & Supplements:",
+                                "Medications / Action Items:",
                                 ...medications.map((m) => `• ${m.name}${m.dosage ? ` — ${m.dosage}` : ""}${m.duration ? ` (${m.duration})` : ""}`)
                             );
                         }
 
                         if (summary) {
-                            lines.push("", "Visit Notes & Instructions:", summary);
+                            lines.push("", "Visit Summary & Notes:", summary);
                         }
 
                         if (followUpDate) {
@@ -1271,11 +1524,11 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         }
 
                         if (portalLink) {
-                            lines.push("", `Portal / Document Link: ${sanitizeHttpUrl(portalLink)}`);
+                            lines.push("", `Link: ${sanitizeHttpUrl(portalLink)}`);
                         }
 
                         const notePayload = {
-                            title: `🩺 ${task.title || typeLabel} (${formatDateShort(task.date || getTodayISO())})`,
+                            title: `📋 ${task.title || typeLabel} (${formatDateShort(task.date || getTodayISO())})`,
                             content: lines.join("\n"),
                             noteType: "note",
                             color: "sky",
@@ -1325,6 +1578,7 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
                         updatedAt: serverTimestamp(),
                         wrapUp: {
                             savedAt: new Date().toISOString(),
+                            stage,
                             summary,
                             portalLink: portalLink ? sanitizeHttpUrl(portalLink) : "",
                             copay: copayVal || "",

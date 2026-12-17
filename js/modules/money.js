@@ -1,9 +1,3 @@
-// ============================================================================
-// NestKnot — Budget & Financial Management Module
-// Exports: renderMoney(container, navigate), cleanupMoneyCharts()
-// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
-// ============================================================================
-
 import {
     householdCol,
     householdDocRef,
@@ -45,13 +39,25 @@ import {
     renderKawaiiIcon
 } from "../avatars.js";
 
-// --- Local Module UI State ---
-let activeMoneyTab = "overview"; // 'overview' | 'transactions' | 'budgets' | 'bills' | 'savings'
-let periodMode = "monthly"; // 'monthly' | 'yearly'
-let selectedYearMonth = getTodayISO().slice(0, 7); // YYYY-MM
-let scopeFilter = "all"; // 'all' | 'household' | 'personal'
-let txTypeFilter = "all"; // 'all' | 'expense' | 'income'
+import { resolveLifeStage } from "../life-stage.js";
+
+import {
+    render3DSafeSpendVaultSVG,
+    render3DSpendPaceSVG,
+    render3DSavingsRunwaySVG,
+    render3DRecurringRadarSVG,
+    render3DCashflowSkyline
+} from "../visual-charts.js";
+
+let activeMoneyTab = "overview";
+let periodMode = "monthly";
+let selectedYearMonth = getTodayISO().slice(0, 7);
+let scopeFilter = "all";
+let txTypeFilter = "all";
 let txCategoryFilter = "all";
+let txSearchQuery = "";
+let cashflowViewMode = "skyline";
+let debtExtraMonthly = 150;
 
 let categoryChartInstance = null;
 let cashflowChartInstance = null;
@@ -61,9 +67,22 @@ const CHART_PALETTE = [
     "#14b8a6", "#f97316", "#6366f1", "#ef4444", "#84cc16"
 ];
 
-// ============================================================================
-// CLEANUP, STORAGE & PERSON HELPERS
-// ============================================================================
+const NEEDS_CATEGORIES = new Set([
+    "Housing & Rent",
+    "Groceries",
+    "Utilities & Internet",
+    "Transportation & Fuel",
+    "Healthcare & Meds",
+    "Health / Medical",
+    "Childcare & School",
+    "Insurance",
+    "Pet Care"
+]);
+
+const SAVINGS_DEBT_CATEGORIES = new Set([
+    "Savings & Emergency",
+    "Debt Payment"
+]);
 
 export function cleanupMoneyCharts() {
     if (categoryChartInstance) {
@@ -118,6 +137,35 @@ function matchesPeriod(dateStr) {
     return dateStr.startsWith(selectedYearMonth);
 }
 
+function getPeriodElapsedInfo() {
+    const now = new Date();
+    const curYM = getTodayISO(now).slice(0, 7);
+    const [selY, selM] = selectedYearMonth.split("-").map(Number);
+
+    if (periodMode === "yearly") {
+        const curY = now.getFullYear();
+        if (selY < curY) return { elapsedPct: 100, daysLeft: 1, isCurrentPeriod: false };
+        if (selY > curY) return { elapsedPct: 0, daysLeft: 365, isCurrentPeriod: false };
+        const start = new Date(curY, 0, 1);
+        const dayOfYear = Math.floor((now - start) / 86400000) + 1;
+        return {
+            elapsedPct: Math.min(100, Math.max(1, Math.round((dayOfYear / 365) * 100))),
+            daysLeft: Math.max(1, 365 - dayOfYear + 1),
+            isCurrentPeriod: true
+        };
+    }
+
+    const daysInMonth = new Date(selY, selM, 0).getDate();
+    if (selectedYearMonth < curYM) return { elapsedPct: 100, daysLeft: 1, isCurrentPeriod: false };
+    if (selectedYearMonth > curYM) return { elapsedPct: 0, daysLeft: daysInMonth, isCurrentPeriod: false };
+    const dayNum = now.getDate();
+    return {
+        elapsedPct: Math.min(100, Math.max(3, Math.round((dayNum / daysInMonth) * 100))),
+        daysLeft: Math.max(1, daysInMonth - dayNum + 1),
+        isCurrentPeriod: true
+    };
+}
+
 function getFilteredFinanceItems() {
     const canSeeHousehold = canViewModule("finance");
     const effectiveScope = !canSeeHousehold ? "personal" : scopeFilter;
@@ -143,6 +191,142 @@ function advanceDueDate(isoStr, recurring) {
     return getTodayISO(d);
 }
 
+function normalizeToMonthly(amount, recurring = "monthly") {
+    const amt = Number(amount) || 0;
+    if (recurring === "yearly") return amt / 12;
+    if (recurring === "weekly") return amt * 4.333;
+    if (recurring === "once") return 0;
+    return amt;
+}
+
+function compute503020Breakdown(periodExpenses, totalIncome, totalSpent) {
+    let needs = 0;
+    let wants = 0;
+    let savingsDebt = 0;
+
+    periodExpenses.forEach((e) => {
+        const amt = Number(e.amount) || 0;
+        const cat = e.category || "Other";
+        if (SAVINGS_DEBT_CATEGORIES.has(cat)) savingsDebt += amt;
+        else if (NEEDS_CATEGORIES.has(cat)) needs += amt;
+        else wants += amt;
+    });
+
+    const netSurplus = totalIncome > 0 ? Math.max(0, totalIncome - totalSpent) : 0;
+    const totalSavingsPower = savingsDebt + netSurplus;
+    const denom = totalIncome > 0 ? totalIncome : Math.max(1, needs + wants + savingsDebt);
+
+    const needsPct = Math.round((needs / denom) * 100);
+    const wantsPct = Math.round((wants / denom) * 100);
+    const savPct = Math.round((totalSavingsPower / denom) * 100);
+
+    let insight = "Log income and expenses to see your live 50 / 30 / 20 balance.";
+    if (totalSpent > 0 || totalIncome > 0) {
+        if (needsPct <= 55 && wantsPct <= 32 && savPct >= 18) {
+            insight = "Balanced wealth rhythm — Needs, Wants, and Savings are right inside the 50/30/20 sweet spot.";
+        } else if (wantsPct > 35) {
+            insight = `Wants are at ${wantsPct}% (target ≤30%) — trimming dining, shopping, or unused subscriptions unlocks faster savings.`;
+        } else if (needsPct > 60) {
+            insight = `Essentials take ${needsPct}% (target ~50%) — review recurring utilities, insurance, or grocery budgets for breathing room.`;
+        } else if (totalIncome > 0 && savPct < 15) {
+            insight = `Savings & Debt allocation is at ${savPct}% (target ≥20%) — even small automated transfers build strong runway.`;
+        } else {
+            insight = `Tracking ${needsPct}% Needs • ${wantsPct}% Wants • ${savPct}% Savings & Debt for ${formatPeriodLabel()}.`;
+        }
+    }
+
+    return { needs, wants, totalSavingsPower, needsPct, wantsPct, savPct, insight };
+}
+
+function simulateDebtPayoff(debts, extraMonthly = 0, strategy = "avalanche") {
+    const active = (debts || [])
+        .map((d) => ({
+            id: d.id,
+            title: d.title || "Debt",
+            balance: Math.max(0, Number(d.balance) || 0),
+            minPay: Math.max(10, Number(d.amount) || 25),
+            apr: Math.max(0, Number(d.apr) || 0)
+        }))
+        .filter((d) => d.balance > 0);
+
+    if (active.length === 0) {
+        return { months: 0, totalInterest: 0, debtFreeLabel: "Debt Free!", capped: false, firstTarget: "" };
+    }
+
+    const sortFn = (a, b) => {
+        if (strategy === "snowball") return a.balance - b.balance || b.apr - a.apr;
+        return b.apr - a.apr || a.balance - b.balance;
+    };
+
+    const initialOrder = [...active].sort(sortFn);
+    const firstTarget = initialOrder[0]?.title || "";
+    const list = active.map((d) => ({ ...d }));
+
+    let months = 0;
+    let totalInterest = 0;
+    const MAX_MONTHS = 360;
+
+    while (months < MAX_MONTHS && list.some((d) => d.balance > 0.01)) {
+        months += 1;
+        let freedMinPool = Math.max(0, Number(extraMonthly) || 0);
+
+        list.forEach((d) => {
+            if (d.balance <= 0.01) {
+                freedMinPool += d.minPay;
+                return;
+            }
+            const monthlyInt = d.balance * (d.apr / 100 / 12);
+            totalInterest += monthlyInt;
+            d.balance += monthlyInt;
+
+            const pay = Math.min(d.balance, d.minPay);
+            d.balance -= pay;
+            if (pay < d.minPay) {
+                freedMinPool += (d.minPay - pay);
+            }
+        });
+
+        const remaining = list.filter((d) => d.balance > 0.01).sort(sortFn);
+        for (const target of remaining) {
+            if (freedMinPool <= 0.01) break;
+            const extraPay = Math.min(target.balance, freedMinPool);
+            target.balance -= extraPay;
+            freedMinPool -= extraPay;
+        }
+    }
+
+    const freeDate = new Date();
+    freeDate.setMonth(freeDate.getMonth() + months);
+    const debtFreeLabel = months >= MAX_MONTHS
+        ? "30+ yrs (raise payment)"
+        : freeDate.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+
+    return {
+        months,
+        totalInterest: Math.round(totalInterest * 100) / 100,
+        debtFreeLabel,
+        capped: months >= MAX_MONTHS,
+        firstTarget
+    };
+}
+
+function buildSixMonthCashflowSeries(allScopedItems) {
+    const months = [];
+    for (let i = -5; i <= 0; i++) {
+        const ym = shiftYearMonth(selectedYearMonth, i);
+        const [y, m] = ym.split("-").map(Number);
+        const label = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
+        const income = allScopedItems
+            .filter((item) => item.recordType === "income" && (item.date || "").startsWith(ym))
+            .reduce((s, item) => s + (Number(item.amount) || 0), 0);
+        const expense = allScopedItems
+            .filter((item) => item.recordType === "expense" && (item.date || "").startsWith(ym))
+            .reduce((s, item) => s + (Number(item.amount) || 0), 0);
+        months.push({ ym, label, income, expense });
+    }
+    return months;
+}
+
 function renderMiniPerson(person) {
     if (!person) return "";
     return `
@@ -158,10 +342,6 @@ function renderMiniPerson(person) {
     `;
 }
 
-// ============================================================================
-// MAIN RENDER ENTRYPOINT
-// ============================================================================
-
 export function renderMoney(container, navigate) {
     if (!container) return;
     cleanupMoneyCharts();
@@ -172,8 +352,21 @@ export function renderMoney(container, navigate) {
         scopeFilter = "personal";
     }
 
-    const items = getFilteredFinanceItems();
+    const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
+        ? getProfileById(state.activeProfileId)
+        : null;
+    const focusedStage = focusedProfile ? resolveLifeStage(focusedProfile) : null;
+    const isAllowanceMode = Boolean(
+        focusedProfile
+        && (
+            (focusedProfile.enabledModules || []).includes("allowance_budget")
+            || focusedStage?.tier === "kid"
+            || focusedStage?.tier === "teen"
+        )
+        && !(focusedProfile.enabledModules || []).includes("finance_budget")
+    );
 
+    const items = getFilteredFinanceItems();
     const periodExpenses = items.filter((i) => i.recordType === "expense" && matchesPeriod(i.date));
     const periodIncomes = items.filter((i) => i.recordType === "income" && matchesPeriod(i.date));
     const budgets = items.filter((i) => i.recordType === "budget");
@@ -183,6 +376,8 @@ export function renderMoney(container, navigate) {
     const totalIncome = periodIncomes.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
     const totalSpent = periodExpenses.reduce((sum, i) => sum + (Number(i.amount) || 0), 0);
     const totalSaved = savingsGoals.reduce((sum, s) => sum + (Number(s.currentAmount) || 0), 0);
+    const emergencySaved = savingsGoals.filter((s) => s.isEmergency).reduce((sum, s) => sum + (Number(s.currentAmount) || 0), 0);
+
     const totalBudgetCap = budgets.reduce((sum, b) => {
         const amt = Number(b.amount) || 0;
         if (periodMode === "yearly") {
@@ -191,29 +386,72 @@ export function renderMoney(container, navigate) {
         return sum + (b.period === "yearly" ? amt / 12 : amt);
     }, 0);
 
+    const elapsedInfo = getPeriodElapsedInfo();
+    const unpaidPeriodBills = obligations
+        .filter((o) => !o.paidForCurrentCycle && matchesPeriod(o.dueDate))
+        .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+
     const availableBase = totalIncome > 0 ? totalIncome : totalBudgetCap;
-    const remaining = availableBase - totalSpent;
+    const safeToSpend = availableBase - totalSpent - unpaidPeriodBills;
+    const safeToSpendPct = availableBase > 0 ? Math.min(100, Math.max(0, Math.round((safeToSpend / availableBase) * 100))) : 0;
+    const dailySafe = safeToSpend > 0 ? safeToSpend / elapsedInfo.daysLeft : 0;
+
+    const spendPaceDenom = totalBudgetCap > 0 ? totalBudgetCap : totalIncome;
+    const spendPacePct = spendPaceDenom > 0 ? Math.min(140, Math.round((totalSpent / spendPaceDenom) * 100)) : 0;
+    const paceStatus = spendPaceDenom === 0
+        ? { label: "Set Budget", cls: "app-pill" }
+        : spendPacePct <= elapsedInfo.elapsedPct + 5
+            ? { label: "✨ On Pace", cls: "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" }
+            : spendPacePct <= elapsedInfo.elapsedPct + 18
+                ? { label: "⚡ Watch Pace", cls: "bg-amber-500/20 text-amber-700 dark:text-amber-300" }
+                : { label: "🔥 Over Pace", cls: "bg-rose-500/20 text-rose-600 dark:text-rose-300" };
+
+    const sixMonthSeries = buildSixMonthCashflowSeries(items);
+    const activeExpMonths = sixMonthSeries.filter((m) => m.expense > 0);
+    const avgMonthlySpend = activeExpMonths.length > 0
+        ? activeExpMonths.reduce((s, m) => s + m.expense, 0) / activeExpMonths.length
+        : (totalSpent > 0 ? totalSpent : totalBudgetCap);
+
+    const runwayBase = emergencySaved > 0 ? emergencySaved : totalSaved;
+    const runwayMonths = avgMonthlySpend > 0 ? Math.round((runwayBase / avgMonthlySpend) * 10) / 10 : 0;
+    const savingsRatePct = totalIncome > 0 ? Math.round(((totalIncome - totalSpent) / totalIncome) * 100) : 0;
+
+    const monthlyRecurringLoad = obligations.reduce((s, o) => s + normalizeToMonthly(o.amount, o.recurring), 0);
+    const totalDebtBalance = obligations.filter((o) => o.recordType === "debt").reduce((s, d) => s + (Number(d.balance) || 0), 0);
+    const recurringLoadPct = totalIncome > 0
+        ? Math.min(100, Math.round((monthlyRecurringLoad / (periodMode === "yearly" ? totalIncome / 12 : totalIncome)) * 100))
+        : (monthlyRecurringLoad > 0 ? 35 : 0);
 
     const upcomingBillsCount = obligations.filter((o) => !o.paidForCurrentCycle && o.dueDate && (getDaysFromToday(o.dueDate) ?? 99) <= 7).length;
+    const rule503020 = compute503020Breakdown(periodExpenses, totalIncome, totalSpent);
 
     container.innerHTML = `
         <div class="space-y-6 view-enter">
 
-            <!-- HEADER BANNER -->
-            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(20,184,166,0.14), rgba(16,185,129,0.10));">
+            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(20,184,166,0.16), rgba(16,185,129,0.11), rgba(251,191,36,0.08));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
                         ${renderKawaiiIcon("money", { size: "lg" })}
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-teal-600 dark:text-teal-400">
-                            Personal, Member &amp; Household Financial Hub
+                            ${isAllowanceMode ? "🪙 Allowance, Spending &amp; Savings Jars" : "Safe-to-Spend • 50/30/20 Health • Debt Payoff Simulator"}
                         </p>
-                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Money &amp; Budgets</h1>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
+                            <span>${isAllowanceMode ? `${escapeHtml(focusedProfile.name)}'s Allowance &amp; Jars` : "Money &amp; Budgets"}</span>
+                            ${focusedProfile ? `
+                                <span class="text-xs font-bold pl-1 pr-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1.5">
+                                    ${renderAnimatedAvatar(focusedProfile.avatar, { size: "xs", photoUrl: focusedProfile.photoUrl || "", name: focusedProfile.name, interactive: false })}
+                                    <span>${escapeHtml(focusedProfile.name)}</span>
+                                </span>
+                            ` : ""}
+                        </h1>
                         <p class="text-sm muted-text mt-0.5">
-                            ${canSeeHousehold
-                                ? "Track household and private budgets, income, expenses, bills, debts, subscriptions, and emergency savings."
-                                : "Personal & Allowance Space — Your household admin has restricted shared household finances for your role."
+                            ${!canSeeHousehold
+                                ? "Personal & Allowance Space — Shared household finances are restricted for your role."
+                                : isAllowanceMode
+                                    ? "Track allowance earned, fun spending, and savings jars toward big wishes."
+                                    : "Track safe-to-spend balance, live budget pace, 50/30/20 wellness, bills, subscriptions, and Snowball vs. Avalanche debt payoff."
                             }
                         </p>
                     </div>
@@ -221,7 +459,7 @@ export function renderMoney(container, navigate) {
 
                 <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
                     <button type="button" id="money-add-income-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                        + Income
+                        ${isAllowanceMode ? "+ Allowance" : "+ Income"}
                     </button>
                     <button type="button" id="money-add-expense-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + Expense
@@ -229,7 +467,6 @@ export function renderMoney(container, navigate) {
                 </div>
             </section>
 
-            <!-- PERIOD & SCOPE FILTER BAR -->
             <section class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="subtle-card p-1 rounded-full flex items-center gap-1">
@@ -258,82 +495,141 @@ export function renderMoney(container, navigate) {
                 </div>
             </section>
 
-            <!-- 4 FINANCIAL SNAPSHOT KPI CARDS -->
-            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">${totalIncome > 0 ? "Income / Available" : "Planned Budget"}</p>
-                    <p class="font-display text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">${formatCurrency(availableBase)}</p>
-                    <p class="text-[11px] muted-text mt-0.5">${escapeHtml(formatPeriodLabel())}</p>
-                </div>
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Total Spent</p>
-                    <p class="font-display text-xl sm:text-2xl font-extrabold text-rose-500 mt-1">${formatCurrency(totalSpent)}</p>
-                    <p class="text-[11px] muted-text mt-0.5">${periodExpenses.length} expense${periodExpenses.length === 1 ? "" : "s"}</p>
-                </div>
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Total Saved</p>
-                    <p class="font-display text-xl sm:text-2xl font-extrabold text-sky-600 dark:text-sky-400 mt-1">${formatCurrency(totalSaved)}</p>
-                    <p class="text-[11px] muted-text mt-0.5">${savingsGoals.length} active goal${savingsGoals.length === 1 ? "" : "s"}</p>
-                </div>
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Remaining</p>
-                    <p class="font-display text-xl sm:text-2xl font-extrabold ${remaining < 0 ? "text-rose-500" : "text-teal-600 dark:text-teal-400"} mt-1">${formatCurrency(remaining)}</p>
-                    <p class="text-[11px] muted-text mt-0.5">${remaining < 0 ? "Over target" : "Available balance"}</p>
-                </div>
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
+
+                <button
+                    type="button"
+                    data-money-tab="transactions"
+                    class="bc-3d-card bento-metric-orb gaze-target p-4 text-left flex items-center gap-3 w-full h-full"
+                    style="--bc-i: 0; background: linear-gradient(145deg, ${safeToSpend < 0 ? "rgba(244,63,94,0.16)" : "rgba(20,184,166,0.16)"}, transparent 80%);"
+                >
+                    ${render3DSafeSpendVaultSVG(safeToSpendPct, safeToSpend < 0)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">Safe to Spend</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${safeToSpend < 0 ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-teal-500/20 text-teal-700 dark:text-teal-300"}">
+                                ${safeToSpend >= 0 ? `${formatCurrency(dailySafe)}/d` : "Over"}
+                            </span>
+                        </div>
+                        <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate ${safeToSpend < 0 ? "text-rose-500" : "text-teal-600 dark:text-teal-300"}">${formatCurrency(safeToSpend)}</p>
+                        <p class="text-[10.5px] muted-text truncate">
+                            ${unpaidPeriodBills > 0 ? `After ${formatCurrency(unpaidPeriodBills)} bills due` : `${elapsedInfo.daysLeft}d left in period`}
+                        </p>
+                    </div>
+                </button>
+
+                <button
+                    type="button"
+                    data-money-tab="budgets"
+                    class="bc-3d-card bento-metric-orb gaze-target p-4 text-left flex items-center gap-3 w-full h-full"
+                    style="--bc-i: 1; background: linear-gradient(145deg, rgba(245,158,11,0.16), rgba(244,63,94,0.06), transparent 80%);"
+                >
+                    ${render3DSpendPaceSVG(spendPacePct, elapsedInfo.elapsedPct)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">Spend Pace</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${paceStatus.cls}">${paceStatus.label}</span>
+                        </div>
+                        <p class="font-display text-lg sm:text-xl font-extrabold leading-tight text-rose-500 truncate">${formatCurrency(totalSpent)}</p>
+                        <p class="text-[10.5px] muted-text truncate">
+                            ${spendPaceDenom > 0 ? `${spendPacePct}% used • ${elapsedInfo.elapsedPct}% of time` : `${periodExpenses.length} expense${periodExpenses.length === 1 ? "" : "s"}`}
+                        </p>
+                    </div>
+                </button>
+
+                <button
+                    type="button"
+                    data-money-tab="savings"
+                    class="bc-3d-card bento-metric-orb gaze-target p-4 text-left flex items-center gap-3 w-full h-full"
+                    style="--bc-i: 2; background: linear-gradient(145deg, rgba(16,185,129,0.16), rgba(56,189,248,0.08), transparent 80%);"
+                >
+                    ${render3DSavingsRunwaySVG(savingsRatePct, runwayMonths)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">Savings &amp; Runway</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${savingsRatePct >= 20 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/20 text-sky-600 dark:text-sky-300"}">
+                                ${totalIncome > 0 ? `${savingsRatePct}% rate` : `${savingsGoals.length} jar${savingsGoals.length === 1 ? "" : "s"}`}
+                            </span>
+                        </div>
+                        <p class="font-display text-lg sm:text-xl font-extrabold leading-tight text-sky-600 dark:text-sky-400 truncate">${formatCurrency(totalSaved)}</p>
+                        <p class="text-[10.5px] muted-text truncate">
+                            ${runwayMonths > 0 ? `🛡️ ${runwayMonths} mo ${emergencySaved > 0 ? "emergency" : "savings"} runway` : "Add emergency fund goal"}
+                        </p>
+                    </div>
+                </button>
+
+                <button
+                    type="button"
+                    data-money-tab="bills"
+                    class="bc-3d-card bento-metric-orb gaze-target p-4 text-left flex items-center gap-3 w-full h-full"
+                    style="--bc-i: 3; background: linear-gradient(145deg, rgba(139,92,246,0.16), rgba(236,72,153,0.06), transparent 80%);"
+                >
+                    ${render3DRecurringRadarSVG(recurringLoadPct, totalDebtBalance > 0)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">Bills &amp; Debt</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${upcomingBillsCount > 0 ? "bg-rose-500/20 text-rose-500" : "app-pill"}">
+                                ${upcomingBillsCount > 0 ? `${upcomingBillsCount} due soon` : `${obligations.length} tracked`}
+                            </span>
+                        </div>
+                        <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate">${formatCurrency(monthlyRecurringLoad)}<span class="text-[11px] font-semibold muted-text">/mo</span></p>
+                        <p class="text-[10.5px] muted-text truncate">
+                            ${totalDebtBalance > 0 ? `Debt: ${formatCurrency(totalDebtBalance)}` : "Zero tracked debt ✨"}
+                        </p>
+                    </div>
+                </button>
             </section>
 
-            <!-- SUBTABS -->
             <div class="subtab-bar">
                 <button type="button" data-money-tab="overview" class="subtab-btn inline-flex items-center gap-1.5 ${activeMoneyTab === "overview" ? "active" : ""}">
                     ${renderKawaiiIcon("money", { size: "xs", animate: false })}
-                    <span>Reports &amp; Charts</span>
+                    <span>PFM Dashboard &amp; 50/30/20</span>
                 </button>
                 <button type="button" data-money-tab="transactions" class="subtab-btn inline-flex items-center gap-1.5 ${activeMoneyTab === "transactions" ? "active" : ""}">
                     ${renderKawaiiIcon("notes", { size: "xs", animate: false })}
-                    <span>Income &amp; Expenses (${periodExpenses.length + periodIncomes.length})</span>
+                    <span>Ledger (${periodExpenses.length + periodIncomes.length})</span>
                 </button>
                 <button type="button" data-money-tab="budgets" class="subtab-btn inline-flex items-center gap-1.5 ${activeMoneyTab === "budgets" ? "active" : ""}">
                     ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
-                    <span>Budgets (${budgets.length})</span>
+                    <span>Envelopes (${budgets.length})</span>
                 </button>
                 <button type="button" data-money-tab="bills" class="subtab-btn inline-flex items-center gap-1.5 ${activeMoneyTab === "bills" ? "active" : ""}">
                     ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
-                    <span>Bills, Debt &amp; Subs (${obligations.length})${upcomingBillsCount > 0 ? ` • ${upcomingBillsCount}!` : ""}</span>
+                    <span>Bills, Subs &amp; Debt (${obligations.length})${upcomingBillsCount > 0 ? ` • ${upcomingBillsCount}!` : ""}</span>
                 </button>
                 <button type="button" data-money-tab="savings" class="subtab-btn inline-flex items-center gap-1.5 ${activeMoneyTab === "savings" ? "active" : ""}">
                     ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
-                    <span>Savings &amp; Emergency (${savingsGoals.length})</span>
+                    <span>Savings Jars (${savingsGoals.length})</span>
                 </button>
             </div>
 
-            <!-- ACTIVE TAB CONTENT -->
             <div>
                 ${activeMoneyTab === "overview"
-                    ? renderOverviewTab(periodExpenses, periodIncomes, budgets, totalSpent, totalBudgetCap)
+                    ? renderOverviewTab(periodExpenses, budgets, totalSpent, totalBudgetCap, rule503020, sixMonthSeries)
                     : activeMoneyTab === "transactions"
                         ? renderTransactionsTab(periodExpenses, periodIncomes)
                         : activeMoneyTab === "budgets"
-                            ? renderBudgetsTab(budgets, periodExpenses)
+                            ? renderBudgetsTab(budgets, periodExpenses, elapsedInfo)
                             : activeMoneyTab === "bills"
                                 ? renderBillsDebtTab(obligations)
-                                : renderSavingsTab(savingsGoals)
+                                : renderSavingsTab(savingsGoals, avgMonthlySpend)
                 }
             </div>
         </div>
     `;
 
-    bindMoneyEvents(container, navigate, items, canSeeHousehold, canEditHousehold);
+    bindMoneyEvents(container, navigate, items, periodExpenses, periodIncomes, canSeeHousehold, canEditHousehold);
 
     if (activeMoneyTab === "overview") {
-        mountMoneyCharts(container, items, periodExpenses);
+        mountMoneyCharts(container, sixMonthSeries, periodExpenses);
     }
 }
 
 // ============================================================================
-// TAB 1: FINANCIAL REPORTS & CHARTS
+// TAB 1: PFM OVERVIEW • 50/30/20 RULE • 3D CASHFLOW SKYLINE • CATEGORY RING
 // ============================================================================
 
-function renderOverviewTab(periodExpenses, periodIncomes, budgets, totalSpent, totalBudgetCap) {
+function renderOverviewTab(periodExpenses, budgets, totalSpent, totalBudgetCap, rule503020, sixMonthSeries) {
     const byCat = {};
     periodExpenses.forEach((e) => {
         const cat = e.category || "Other";
@@ -341,72 +637,165 @@ function renderOverviewTab(periodExpenses, periodIncomes, budgets, totalSpent, t
     });
     const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
 
+    const curMonthSpend = sixMonthSeries[sixMonthSeries.length - 1]?.expense || 0;
+    const prevMonthSpend = sixMonthSeries[sixMonthSeries.length - 2]?.expense || 0;
+    let momChipHtml = "";
+    if (prevMonthSpend > 0 && curMonthSpend > 0) {
+        const diffPct = Math.round(((curMonthSpend - prevMonthSpend) / prevMonthSpend) * 100);
+        const isLower = diffPct <= 0;
+        momChipHtml = `
+            <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${isLower ? "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300" : "bg-rose-500/18 text-rose-500"}">
+                ${isLower ? "↓" : "↑"} ${Math.abs(diffPct)}% vs last mo
+            </span>
+        `;
+    }
+
+    const totalSplitPct = Math.max(1, rule503020.needsPct + rule503020.wantsPct + rule503020.savPct);
+    const barN = Math.round((rule503020.needsPct / totalSplitPct) * 100);
+    const barW = Math.round((rule503020.wantsPct / totalSplitPct) * 100);
+    const barS = Math.max(0, 100 - barN - barW);
+
     return `
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Spending by Category Doughnut -->
-            <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
-                <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                    ${renderKawaiiIcon("money", { size: "sm", animate: false })}
-                    <span>Spending by Category</span>
-                </h2>
-                ${sortedCats.length === 0 ? `
-                    <div class="subtle-card p-8 text-center text-xs muted-text">Log expenses for ${escapeHtml(formatPeriodLabel())} to see your category breakdown.</div>
-                ` : `
-                    <div class="h-56 relative">
-                        <canvas id="money-category-chart"></canvas>
-                    </div>
-                    <div class="space-y-1.5 pt-2 border-t app-border">
-                        ${sortedCats.slice(0, 6).map(([cat, amt], idx) => {
-                            const pct = totalSpent > 0 ? Math.round((amt / totalSpent) * 100) : 0;
-                            return `
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="flex items-center gap-2 font-semibold truncate">
-                                        <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${CHART_PALETTE[idx % CHART_PALETTE.length]};"></span>
-                                        <span class="truncate">${escapeHtml(cat)}</span>
-                                    </span>
-                                    <span class="font-bold flex-shrink-0">${formatCurrency(amt)} <span class="muted-text font-normal">(${pct}%)</span></span>
-                                </div>
-                            `;
-                        }).join("")}
-                    </div>
-                `}
-            </section>
+        <div class="space-y-5">
 
-            <!-- 6-Month Cashflow Trend + Budget Health -->
-            <section class="lg:col-span-7 space-y-5">
-                <div class="surface-card rounded-3xl p-5 space-y-3">
-                    <h2 class="font-display font-bold text-lg flex items-center gap-2">
-                        ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
-                        <span>6-Month Income vs. Expenses</span>
-                    </h2>
-                    <div class="h-60 relative">
-                        <canvas id="money-cashflow-chart"></canvas>
-                    </div>
-                </div>
-
-                <div class="surface-card rounded-3xl p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-base flex items-center gap-2">
-                            ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
-                            <span>Overall Budget Progress</span>
-                        </h2>
-                        <span class="text-xs font-bold muted-text">${totalBudgetCap > 0 ? `${Math.round((totalSpent / totalBudgetCap) * 100)}% used` : "No budgets set"}</span>
-                    </div>
-                    ${totalBudgetCap > 0 ? `
-                        <div class="w-full h-3 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                            <div class="h-full rounded-full ${totalSpent > totalBudgetCap ? "bg-rose-500" : "bg-teal-500"}" style="width:${Math.min(100, Math.round((totalSpent / totalBudgetCap) * 100))}%"></div>
+            <section class="surface-card rounded-3xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">50 / 30 / 20 Financial Health Meter</h2>
+                            <p class="text-xs muted-text">Benchmarking Needs (50%), Wants (30%), and Savings &amp; Debt (20%) for ${escapeHtml(formatPeriodLabel())}.</p>
                         </div>
-                        <p class="text-xs muted-text">${formatCurrency(totalSpent)} spent of ${formatCurrency(totalBudgetCap)} total budgeted across ${budgets.length} categories.</p>
-                    ` : `
-                        <p class="text-xs muted-text">Create category budgets under the Budgets tab to track spending limits automatically.</p>
-                    `}
+                    </div>
+                    ${momChipHtml}
+                </div>
+
+                <div class="fin-503020-bar w-full h-4 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden flex shadow-inner">
+                    <div class="h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-500" style="width:${barN}%;" title="Needs ${rule503020.needsPct}%"></div>
+                    <div class="h-full bg-gradient-to-r from-amber-400 to-pink-500 transition-all duration-500" style="width:${barW}%;" title="Wants ${rule503020.wantsPct}%"></div>
+                    <div class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 transition-all duration-500" style="width:${barS}%;" title="Savings & Debt ${rule503020.savPct}%"></div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="subtle-card p-3.5 border-l-4 border-sky-400">
+                        <div class="flex items-center justify-between text-xs font-extrabold">
+                            <span>🏡 Needs (Target 50%)</span>
+                            <span class="${rule503020.needsPct > 60 ? "text-rose-500" : "text-sky-500"}">${rule503020.needsPct}%</span>
+                        </div>
+                        <p class="font-display text-lg font-extrabold mt-1">${formatCurrency(rule503020.needs)}</p>
+                        <p class="text-[10.5px] muted-text">Housing, groceries, utilities, health, insurance</p>
+                    </div>
+                    <div class="subtle-card p-3.5 border-l-4 border-amber-400">
+                        <div class="flex items-center justify-between text-xs font-extrabold">
+                            <span>✨ Wants (Target 30%)</span>
+                            <span class="${rule503020.wantsPct > 35 ? "text-rose-500" : "text-amber-500"}">${rule503020.wantsPct}%</span>
+                        </div>
+                        <p class="font-display text-lg font-extrabold mt-1">${formatCurrency(rule503020.wants)}</p>
+                        <p class="text-[10.5px] muted-text">Dining, shopping, travel, subscriptions</p>
+                    </div>
+                    <div class="subtle-card p-3.5 border-l-4 border-emerald-400">
+                        <div class="flex items-center justify-between text-xs font-extrabold">
+                            <span>🏦 Savings &amp; Debt (20%)</span>
+                            <span class="${rule503020.savPct >= 18 ? "text-emerald-500" : "text-amber-500"}">${rule503020.savPct}%</span>
+                        </div>
+                        <p class="font-display text-lg font-extrabold mt-1">${formatCurrency(rule503020.totalSavingsPower)}</p>
+                        <p class="text-[10.5px] muted-text">Emergency fund, debt payoff &amp; surplus</p>
+                    </div>
+                </div>
+
+                <div class="subtle-card p-3 text-xs secondary-text border-l-4 border-teal-500">
+                    💡 ${escapeHtml(rule503020.insight)}
                 </div>
             </section>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 flex flex-col justify-between gap-4 h-full">
+                    <div class="space-y-4">
+                        <h2 class="font-display font-bold text-lg flex items-center gap-2">
+                            ${renderKawaiiIcon("money", { size: "sm", animate: false })}
+                            <span>Spending by Category</span>
+                        </h2>
+                        ${sortedCats.length === 0 ? `
+                            <div class="subtle-card p-8 text-center text-xs muted-text">Log expenses for ${escapeHtml(formatPeriodLabel())} to see your category breakdown.</div>
+                        ` : `
+                            <div class="h-52 relative">
+                                <canvas id="money-category-chart"></canvas>
+                            </div>
+                        `}
+                    </div>
+
+                    ${sortedCats.length > 0 ? `
+                        <div class="space-y-1.5 pt-3 border-t app-border">
+                            ${sortedCats.slice(0, 6).map(([cat, amt], idx) => {
+                                const pct = totalSpent > 0 ? Math.round((amt / totalSpent) * 100) : 0;
+                                return `
+                                    <div class="flex items-center justify-between text-xs">
+                                        <span class="flex items-center gap-2 font-semibold truncate">
+                                            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${CHART_PALETTE[idx % CHART_PALETTE.length]};"></span>
+                                            <span class="truncate">${escapeHtml(cat)}</span>
+                                        </span>
+                                        <span class="font-bold flex-shrink-0">${formatCurrency(amt)} <span class="muted-text font-normal">(${pct}%)</span></span>
+                                    </div>
+                                `;
+                            }).join("")}
+                        </div>
+                    ` : ""}
+                </section>
+
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 flex flex-col justify-between gap-4 h-full">
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
+                                <div>
+                                    <h2 class="font-display font-bold text-lg">6-Month Income vs. Expenses</h2>
+                                    <p class="text-[11px] muted-text">Compare monthly cashflow surplus across the last 6 months.</p>
+                                </div>
+                            </div>
+                            <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[11px] font-extrabold">
+                                <button type="button" data-cf-view="skyline" class="px-2.5 py-1 rounded-full ${cashflowViewMode === "skyline" ? "btn-primary" : ""}">🏙️ 3D Skyline</button>
+                                <button type="button" data-cf-view="chart" class="px-2.5 py-1 rounded-full ${cashflowViewMode === "chart" ? "btn-primary" : ""}">📊 Classic</button>
+                            </div>
+                        </div>
+
+                        ${cashflowViewMode === "skyline"
+                            ? render3DCashflowSkyline({
+                                months: sixMonthSeries,
+                                formatCurrencyFn: formatCurrency
+                            })
+                            : `
+                                <div class="h-60 relative">
+                                    <canvas id="money-cashflow-chart"></canvas>
+                                </div>
+                            `
+                        }
+                    </div>
+
+                    <div class="subtle-card p-3.5 space-y-2">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span>Overall Envelope Budget Usage</span>
+                            <span class="${totalBudgetCap > 0 && totalSpent > totalBudgetCap ? "text-rose-500" : "text-teal-600 dark:text-teal-400"}">
+                                ${totalBudgetCap > 0 ? `${Math.round((totalSpent / totalBudgetCap) * 100)}% of ${formatCurrency(totalBudgetCap)}` : "No envelopes set"}
+                            </span>
+                        </div>
+                        <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                            <div class="h-full rounded-full ${totalBudgetCap > 0 && totalSpent > totalBudgetCap ? "bg-rose-500" : "bg-teal-500"}" style="width:${totalBudgetCap > 0 ? Math.min(100, Math.round((totalSpent / totalBudgetCap) * 100)) : 0}%"></div>
+                        </div>
+                        <p class="text-[11px] muted-text">
+                            ${totalBudgetCap > 0
+                                ? `${formatCurrency(totalSpent)} spent across ${budgets.length} budgeted categor${budgets.length === 1 ? "y" : "ies"}.`
+                                : "Create category envelopes under the Envelopes tab to activate live pace markers."
+                            }
+                        </p>
+                    </div>
+                </section>
+            </div>
         </div>
     `;
 }
 
-function mountMoneyCharts(container, allScopedItems, periodExpenses) {
+function mountMoneyCharts(container, sixMonthSeries, periodExpenses) {
     if (typeof Chart === "undefined") return;
     const isDark = document.documentElement.getAttribute("data-mode") === "dark";
     const tickColor = isDark ? "#94a3b8" : "#64748b";
@@ -441,33 +830,14 @@ function mountMoneyCharts(container, allScopedItems, periodExpenses) {
     }
 
     const cfCanvas = container.querySelector("#money-cashflow-chart");
-    if (cfCanvas) {
-        const months = [];
-        for (let i = -5; i <= 0; i++) {
-            const ym = shiftYearMonth(selectedYearMonth, i);
-            const [y, m] = ym.split("-").map(Number);
-            const lbl = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "short" });
-            months.push({ ym, lbl });
-        }
-
-        const incomeSeries = months.map((mo) =>
-            allScopedItems
-                .filter((i) => i.recordType === "income" && (i.date || "").startsWith(mo.ym))
-                .reduce((s, i) => s + (Number(i.amount) || 0), 0)
-        );
-        const expenseSeries = months.map((mo) =>
-            allScopedItems
-                .filter((i) => i.recordType === "expense" && (i.date || "").startsWith(mo.ym))
-                .reduce((s, i) => s + (Number(i.amount) || 0), 0)
-        );
-
+    if (cfCanvas && cashflowViewMode === "chart") {
         cashflowChartInstance = new Chart(cfCanvas.getContext("2d"), {
             type: "bar",
             data: {
-                labels: months.map((mo) => mo.lbl),
+                labels: sixMonthSeries.map((mo) => mo.label),
                 datasets: [
-                    { label: "Income", data: incomeSeries, backgroundColor: "rgba(16, 185, 129, 0.72)", borderRadius: 6 },
-                    { label: "Expenses", data: expenseSeries, backgroundColor: "rgba(244, 63, 94, 0.72)", borderRadius: 6 }
+                    { label: "Income", data: sixMonthSeries.map((mo) => mo.income), backgroundColor: "rgba(16, 185, 129, 0.72)", borderRadius: 6 },
+                    { label: "Expenses", data: sixMonthSeries.map((mo) => mo.expense), backgroundColor: "rgba(244, 63, 94, 0.72)", borderRadius: 6 }
                 ]
             },
             options: {
@@ -484,23 +854,75 @@ function mountMoneyCharts(container, allScopedItems, periodExpenses) {
 }
 
 // ============================================================================
-// TAB 2: INCOME & EXPENSE TRANSACTIONS LEDGER (EDIT + CUTE DELETE)
+// TAB 2: INCOME & EXPENSE LEDGER (LIVE SEARCH + EDIT + CUTE DELETE)
 // ============================================================================
 
-function renderTransactionsTab(periodExpenses, periodIncomes) {
+function renderTransactionsListMarkup(periodExpenses, periodIncomes) {
+    const q = txSearchQuery.trim().toLowerCase();
     const combined = [...periodIncomes, ...periodExpenses]
         .filter((t) => txTypeFilter === "all" || t.recordType === txTypeFilter)
         .filter((t) => txCategoryFilter === "all" || (t.category || "Other") === txCategoryFilter)
+        .filter((t) => {
+            if (!q) return true;
+            return `${t.title || ""} ${t.category || ""} ${t.date || ""}`.toLowerCase().includes(q);
+        })
         .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAtMs || 0) - (a.createdAtMs || 0));
 
+    if (combined.length === 0) {
+        return `<div class="subtle-card p-8 text-center text-xs muted-text">No transactions recorded for ${escapeHtml(formatPeriodLabel())} with these filters.</div>`;
+    }
+
+    return `
+        <div class="space-y-2">
+            ${combined.map((t) => {
+                const isInc = t.recordType === "income";
+                const isPriv = t._storage === "private" || t.scope === "personal";
+                const person = getProfileById(t.profileId);
+                return `
+                    <div class="subtle-card px-4 py-3 flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="w-9 h-9 rounded-2xl flex items-center justify-center flex-shrink-0 ${isInc ? "bg-emerald-500/15" : "bg-rose-500/15"}">
+                                ${renderKawaiiIcon(isInc ? "sparkles" : "money", { size: "sm", animate: false })}
+                            </span>
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold truncate">${escapeHtml(t.title || t.category)}</p>
+                                <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
+                                    <span>${escapeHtml(formatDateShort(t.date))} • ${escapeHtml(t.category || "Other")}</span>
+                                    <span>• ${isPriv ? "🔒 Private" : "Shared"}</span>
+                                    ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <span class="font-display font-extrabold text-sm pr-1 ${isInc ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">
+                                ${isInc ? "+" : "-"}${formatCurrency(t.amount)}
+                            </span>
+                            ${canModifyItem(t) ? `
+                                <button type="button" class="fin-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-fin-id="${escapeHtml(t.id)}" title="Edit">
+                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                </button>
+                                <button type="button" class="fin-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-fin-id="${escapeHtml(t.id)}" title="Delete">
+                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                </button>
+                            ` : ""}
+                        </div>
+                    </div>
+                `;
+            }).join("")}
+        </div>
+    `;
+}
+
+function renderTransactionsTab(periodExpenses, periodIncomes) {
     return `
         <div class="surface-card rounded-3xl p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap gap-2 flex-1">
+                    <input type="search" id="tx-search-input" value="${escapeHtml(txSearchQuery)}" class="app-input px-3.5 py-1.5 rounded-full text-xs w-full sm:w-48" placeholder="Search merchant or note...">
                     <select id="tx-type-filter" class="app-input px-3.5 py-1.5 rounded-full text-xs font-semibold">
-                        <option value="all" ${txTypeFilter === "all" ? "selected" : ""}>All Transactions</option>
-                        <option value="expense" ${txTypeFilter === "expense" ? "selected" : ""}>Expenses Only</option>
-                        <option value="income" ${txTypeFilter === "income" ? "selected" : ""}>Income Only</option>
+                        <option value="all" ${txTypeFilter === "all" ? "selected" : ""}>All Types</option>
+                        <option value="expense" ${txTypeFilter === "expense" ? "selected" : ""}>Expenses</option>
+                        <option value="income" ${txTypeFilter === "income" ? "selected" : ""}>Income</option>
                     </select>
                     <select id="tx-cat-filter" class="app-input px-3.5 py-1.5 rounded-full text-xs font-semibold">
                         <option value="all" ${txCategoryFilter === "all" ? "selected" : ""}>All Categories</option>
@@ -513,98 +935,83 @@ function renderTransactionsTab(periodExpenses, periodIncomes) {
                 </div>
             </div>
 
-            ${combined.length === 0 ? `
-                <div class="subtle-card p-8 text-center text-xs muted-text">No transactions recorded for ${escapeHtml(formatPeriodLabel())} with these filters.</div>
-            ` : `
-                <div class="space-y-2">
-                    ${combined.map((t) => {
-                        const isInc = t.recordType === "income";
-                        const isPriv = t._storage === "private" || t.scope === "personal";
-                        const person = getProfileById(t.profileId);
-                        return `
-                            <div class="subtle-card px-4 py-3 flex items-center justify-between gap-3">
-                                <div class="flex items-center gap-3 min-w-0">
-                                    <span class="w-9 h-9 rounded-2xl flex items-center justify-center flex-shrink-0 ${isInc ? "bg-emerald-500/15" : "bg-rose-500/15"}">
-                                        ${renderKawaiiIcon(isInc ? "sparkles" : "money", { size: "sm", animate: false })}
-                                    </span>
-                                    <div class="min-w-0">
-                                        <p class="text-sm font-bold truncate">${escapeHtml(t.title || t.category)}</p>
-                                        <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
-                                            <span>${escapeHtml(formatDateShort(t.date))} • ${escapeHtml(t.category || "Other")}</span>
-                                            <span>• ${isPriv ? "🔒 Private" : "Shared"}</span>
-                                            ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-2 flex-shrink-0">
-                                    <span class="font-display font-extrabold text-sm pr-1 ${isInc ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">
-                                        ${isInc ? "+" : "-"}${formatCurrency(t.amount)}
-                                    </span>
-                                    ${canModifyItem(t) ? `
-                                        <button type="button" class="fin-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-fin-id="${escapeHtml(t.id)}" title="Edit">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" class="fin-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-fin-id="${escapeHtml(t.id)}" title="Delete">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    ` : ""}
-                                </div>
-                            </div>
-                        `;
-                    }).join("")}
-                </div>
-            `}
+            <div id="tx-list-mount">
+                ${renderTransactionsListMarkup(periodExpenses, periodIncomes)}
+            </div>
         </div>
     `;
 }
 
 // ============================================================================
-// TAB 3: MONTHLY & YEARLY BUDGETS (EDIT + CUTE DELETE)
+// TAB 3: SMART BUDGET ENVELOPES WITH LIVE "TODAY" PACE MARKER
 // ============================================================================
 
-function renderBudgetsTab(budgets, periodExpenses) {
+function renderBudgetsTab(budgets, periodExpenses, elapsedInfo) {
+    const computed = budgets.map((b) => {
+        const rawLimit = Number(b.amount) || 0;
+        const effectiveLimit = periodMode === "yearly"
+            ? (b.period === "yearly" ? rawLimit : rawLimit * 12)
+            : (b.period === "yearly" ? rawLimit / 12 : rawLimit);
+
+        const spentInCat = periodExpenses
+            .filter((e) => (e.category || "Other") === (b.category || b.title))
+            .filter((e) => !b.profileId || b.profileId === "all" || e.profileId === b.profileId)
+            .reduce((s, e) => s + (Number(e.amount) || 0), 0);
+
+        const pct = effectiveLimit > 0 ? Math.min(100, Math.round((spentInCat / effectiveLimit) * 100)) : 0;
+        const over = spentInCat > effectiveLimit;
+        return { b, effectiveLimit, spentInCat, pct, over };
+    });
+
+    const watchlist = computed.filter((x) => x.pct >= 85 || x.over);
+
     return `
         <div class="space-y-4">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5">
                     ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
                     <div>
-                        <h2 class="font-display font-bold text-lg">Category &amp; Member Budgets</h2>
-                        <p class="text-xs muted-text">Compare actual ${periodMode} spending against your planned limits.</p>
+                        <h2 class="font-display font-bold text-lg">Smart Budget Envelopes</h2>
+                        <p class="text-xs muted-text">The vertical marker shows today's pace (${elapsedInfo.elapsedPct}% of ${periodMode === "yearly" ? "year" : "month"} elapsed).</p>
                     </div>
                 </div>
-                <button type="button" id="money-add-budget-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Set Budget</button>
+                <button type="button" id="money-add-budget-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Set Envelope</button>
             </div>
 
-            ${budgets.length === 0 ? `
+            ${watchlist.length > 0 ? `
+                <div class="surface-card rounded-2xl p-3.5 border-l-4 border-amber-400 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-extrabold">⚡ Category Watchlist (${watchlist.length} near or over limit):</span>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${watchlist.map((w) => `
+                            <span class="px-2.5 py-0.5 rounded-full font-bold ${w.over ? "bg-rose-500/20 text-rose-500" : "bg-amber-500/20 text-amber-700 dark:text-amber-300"}">
+                                ${escapeHtml(w.b.category || w.b.title)} (${w.over ? "Over" : `${w.pct}%`})
+                            </span>
+                        `).join("")}
+                    </div>
+                </div>
+            ` : ""}
+
+            ${computed.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
                     <div class="flex justify-center">${renderKawaiiIcon("goals", { size: "xl" })}</div>
-                    <h3 class="font-display font-bold text-lg">No budgets configured yet</h3>
-                    <p class="text-xs muted-text">Add category budgets like Groceries ($600/mo), Dining ($200/mo), or Teen Allowance ($60/mo).</p>
+                    <h3 class="font-display font-bold text-lg">No budget envelopes configured yet</h3>
+                    <p class="text-xs muted-text">Add category envelopes like Groceries ($600/mo), Dining ($200/mo), or Teen Allowance ($60/mo).</p>
                 </div>
             ` : `
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    ${budgets.map((b) => {
-                        const rawLimit = Number(b.amount) || 0;
-                        const effectiveLimit = periodMode === "yearly"
-                            ? (b.period === "yearly" ? rawLimit : rawLimit * 12)
-                            : (b.period === "yearly" ? rawLimit / 12 : rawLimit);
-
-                        const spentInCat = periodExpenses
-                            .filter((e) => (e.category || "Other") === (b.category || b.title))
-                            .filter((e) => !b.profileId || b.profileId === "all" || e.profileId === b.profileId)
-                            .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-
-                        const pct = effectiveLimit > 0 ? Math.min(100, Math.round((spentInCat / effectiveLimit) * 100)) : 0;
-                        const over = spentInCat > effectiveLimit;
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
+                    ${computed.map(({ b, effectiveLimit, spentInCat, pct, over }) => {
                         const person = getProfileById(b.profileId);
                         const isPriv = b._storage === "private" || b.scope === "personal";
+                        const aheadOfPace = elapsedInfo.isCurrentPeriod && !over && pct > elapsedInfo.elapsedPct + 12;
 
                         return `
-                            <article class="surface-card rounded-2xl p-4 space-y-3">
+                            <article class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 h-full">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
-                                        <p class="font-display font-bold text-base truncate">${escapeHtml(b.category || b.title)}</p>
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <p class="font-display font-bold text-base truncate">${escapeHtml(b.category || b.title)}</p>
+                                            ${aheadOfPace ? `<span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full bg-amber-500/18 text-amber-700 dark:text-amber-300">Fast pace</span>` : ""}
+                                        </div>
                                         <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
                                             <span>${isPriv ? "🔒 Private" : "Shared"} • ${escapeHtml(b.period || "monthly")}</span>
                                             ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
@@ -621,17 +1028,30 @@ function renderBudgetsTab(budgets, periodExpenses) {
                                         </div>
                                     ` : ""}
                                 </div>
-                                <div>
-                                    <div class="flex justify-between text-xs font-bold mb-1">
+
+                                <div class="space-y-1.5">
+                                    <div class="flex justify-between text-xs font-bold">
                                         <span>${formatCurrency(spentInCat)} spent</span>
                                         <span class="${over ? "text-rose-500" : "muted-text"}">of ${formatCurrency(effectiveLimit)}</span>
                                     </div>
-                                    <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                        <div class="h-full rounded-full ${over ? "bg-rose-500" : pct > 80 ? "bg-amber-500" : "bg-teal-500"}" style="width:${pct}%"></div>
+                                    <div class="relative w-full h-3 rounded-full bg-black/10 dark:bg-white/10">
+                                        <div class="h-full rounded-full transition-all duration-500 ${over ? "bg-rose-500" : pct > 80 ? "bg-amber-500" : "bg-teal-500"}" style="width:${pct}%"></div>
+                                        ${elapsedInfo.isCurrentPeriod ? `
+                                            <span
+                                                class="fin-pace-needle"
+                                                style="left:${Math.min(97, Math.max(3, elapsedInfo.elapsedPct))}%;"
+                                                title="Today's Pace (${elapsedInfo.elapsedPct}% of period elapsed)"
+                                            ></span>
+                                        ` : ""}
                                     </div>
-                                    <p class="text-[11px] mt-1 font-semibold ${over ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}">
-                                        ${over ? `${formatCurrency(spentInCat - effectiveLimit)} over budget` : `${formatCurrency(effectiveLimit - spentInCat)} remaining`}
-                                    </p>
+                                    <div class="flex items-center justify-between gap-2 pt-0.5">
+                                        <p class="text-[11px] font-semibold ${over ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}">
+                                            ${over ? `${formatCurrency(spentInCat - effectiveLimit)} over budget` : `${formatCurrency(effectiveLimit - spentInCat)} left`}
+                                        </p>
+                                        <button type="button" data-quick-cat-expense="${escapeHtml(b.category || b.title)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-bold">
+                                            + Expense
+                                        </button>
+                                    </div>
                                 </div>
                             </article>
                         `;
@@ -643,24 +1063,34 @@ function renderBudgetsTab(budgets, periodExpenses) {
 }
 
 // ============================================================================
-// TAB 4: BILLS, RECURRING PAYMENTS, SUBSCRIPTIONS & DEBT (EDIT + CUTE DELETE)
+// TAB 4: BILLS, SUBSCRIPTION AUDIT & SNOWBALL vs. AVALANCHE DEBT SIMULATOR
 // ============================================================================
 
 function renderBillsDebtTab(obligations) {
     const bills = obligations.filter((o) => o.recordType === "bill").sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
-    const subs = obligations.filter((o) => o.recordType === "subscription").sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+    const subs = obligations.filter((o) => o.recordType === "subscription").sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0));
     const debts = obligations.filter((o) => o.recordType === "debt").sort((a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0));
 
-    const monthlySubCost = subs.reduce((sum, s) => {
-        const amt = Number(s.amount) || 0;
-        return sum + (s.recurring === "yearly" ? amt / 12 : amt);
-    }, 0);
+    const monthlySubCost = subs.reduce((sum, s) => sum + normalizeToMonthly(s.amount, s.recurring), 0);
+    const yearlySubCost = monthlySubCost * 12;
     const totalDebtBalance = debts.reduce((sum, d) => sum + (Number(d.balance) || 0), 0);
+
+    const upcoming30 = obligations
+        .filter((o) => !o.paidForCurrentCycle && o.dueDate)
+        .map((o) => ({ ...o, daysLeft: getDaysFromToday(o.dueDate) }))
+        .filter((o) => o.daysLeft !== null && o.daysLeft <= 30)
+        .sort((a, b) => a.daysLeft - b.daysLeft);
+
+    const snowball = simulateDebtPayoff(debts, debtExtraMonthly, "snowball");
+    const avalanche = simulateDebtPayoff(debts, debtExtraMonthly, "avalanche");
+    const interestSaved = Math.max(0, Math.round((snowball.totalInterest - avalanche.totalInterest) * 100) / 100);
 
     const renderRow = (item) => {
         const daysLeft = getDaysFromToday(item.dueDate);
         const urgent = !item.paidForCurrentCycle && daysLeft !== null && daysLeft <= 5;
         const kwIcon = item.recordType === "debt" ? "money" : item.recordType === "subscription" ? "clock" : "calendar";
+        const annualSub = item.recordType === "subscription" ? normalizeToMonthly(item.amount, item.recurring) * 12 : 0;
+
         return `
             <div class="subtle-card p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
@@ -669,7 +1099,9 @@ function renderBillsDebtTab(obligations) {
                         <p class="font-bold text-sm truncate">${escapeHtml(item.title)}</p>
                         <p class="text-xs muted-text mt-0.5">
                             ${formatCurrency(item.amount)}/${escapeHtml(item.recurring || "monthly")}
-                            ${item.balance ? ` • Balance: <strong>${formatCurrency(item.balance)}</strong>` : ""}
+                            ${annualSub > 0 ? ` • <strong class="text-amber-600 dark:text-amber-300">${formatCurrency(annualSub)}/yr</strong>` : ""}
+                            ${item.balance ? ` • Bal: <strong>${formatCurrency(item.balance)}</strong>` : ""}
+                            ${Number(item.apr) > 0 ? ` • <strong>${Number(item.apr)}% APR</strong>` : ""}
                             ${item.dueDate ? ` • Due: <strong class="${urgent ? "text-rose-500" : ""}">${escapeHtml(formatDateShort(item.dueDate))}</strong>` : ""}
                         </p>
                     </div>
@@ -677,7 +1109,7 @@ function renderBillsDebtTab(obligations) {
                 <div class="flex items-center gap-1.5 flex-shrink-0">
                     ${canModifyItem(item) ? `
                         <button type="button" class="fin-pay-bill-btn btn-primary px-3 py-1.5 rounded-full text-xs" data-fin-id="${escapeHtml(item.id)}">
-                            ✓ Record Payment
+                            ✓ Paid
                         </button>
                         <button type="button" class="fin-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-fin-id="${escapeHtml(item.id)}" title="Edit">
                             ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
@@ -692,43 +1124,122 @@ function renderBillsDebtTab(obligations) {
     };
 
     return `
-        <div class="space-y-6">
+        <div class="space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap gap-2.5 text-xs font-bold">
-                    <span class="subtle-card px-3.5 py-1.5 rounded-full">Subscriptions: ${formatCurrency(monthlySubCost)}/mo</span>
-                    <span class="subtle-card px-3.5 py-1.5 rounded-full">Total Debt Balance: ${formatCurrency(totalDebtBalance)}</span>
+                <div class="flex flex-wrap gap-2 text-xs font-bold">
+                    <span class="subtle-card px-3.5 py-1.5 rounded-full">🔁 Subs: ${formatCurrency(monthlySubCost)}/mo (${formatCurrency(yearlySubCost)}/yr)</span>
+                    <span class="subtle-card px-3.5 py-1.5 rounded-full">💳 Debt Balance: ${formatCurrency(totalDebtBalance)}</span>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" data-add-obligation="bill" class="btn-primary px-3.5 py-2 rounded-full text-xs">+ Bill / Credit Card</button>
+                    <button type="button" data-add-obligation="bill" class="btn-primary px-3.5 py-2 rounded-full text-xs">+ Bill / Card</button>
                     <button type="button" data-add-obligation="subscription" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">+ Subscription</button>
                     <button type="button" data-add-obligation="debt" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">+ Debt / Loan</button>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <section class="surface-card rounded-3xl p-5 space-y-3">
+            ${upcoming30.length > 0 ? `
+                <section class="surface-card rounded-3xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="font-display font-bold text-sm flex items-center gap-1.5">
+                            <span>📅</span>
+                            <span>Upcoming 30-Day Bill &amp; Renewal Timeline (${upcoming30.length})</span>
+                        </h3>
+                        <span class="text-xs font-extrabold text-rose-500">
+                            ${formatCurrency(upcoming30.reduce((s, o) => s + (Number(o.amount) || 0), 0))} upcoming
+                        </span>
+                    </div>
+                    <div class="flex gap-2 overflow-x-auto custom-scroll pb-1">
+                        ${upcoming30.map((o) => `
+                            <div class="subtle-card px-3 py-2 flex-shrink-0 min-w-[165px] space-y-0.5 ${o.daysLeft <= 3 ? "border-rose-400/60" : ""}">
+                                <div class="flex items-center justify-between gap-2 text-[10px] font-extrabold">
+                                    <span class="${o.daysLeft <= 3 ? "text-rose-500" : "muted-text"}">
+                                        ${o.daysLeft < 0 ? `${Math.abs(o.daysLeft)}d overdue` : o.daysLeft === 0 ? "Due Today!" : `In ${o.daysLeft}d`}
+                                    </span>
+                                    <span>${escapeHtml(formatDateShort(o.dueDate))}</span>
+                                </div>
+                                <p class="text-xs font-bold truncate">${escapeHtml(o.title)}</p>
+                                <p class="font-display text-sm font-extrabold text-teal-600 dark:text-teal-400">${formatCurrency(o.amount)}</p>
+                            </div>
+                        `).join("")}
+                    </div>
+                </section>
+            ` : ""}
+
+            ${debts.length > 0 ? `
+                <section class="surface-card rounded-3xl p-5 space-y-4" style="background: linear-gradient(145deg, rgba(139,92,246,0.10), rgba(16,185,129,0.08));">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-display font-bold text-lg flex items-center gap-2">
+                                <span>🧮</span>
+                                <span>Debt Snowball vs. Avalanche Simulator</span>
+                            </h3>
+                            <p class="text-xs muted-text">Slide extra monthly payoff money to compare exact Debt-Free Dates &amp; interest saved.</p>
+                        </div>
+                        <span class="text-xs font-extrabold px-3 py-1 rounded-full app-pill">
+                            Extra Payoff: +${formatCurrency(debtExtraMonthly)}/mo
+                        </span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <input type="range" id="debt-extra-slider" min="0" max="1500" step="25" value="${debtExtraMonthly}" class="flex-1 min-w-[180px] accent-violet-500">
+                        <div class="flex flex-wrap gap-1">
+                            ${[0, 100, 250, 500].map((v) => `
+                                <button type="button" data-debt-extra-preset="${v}" class="duration-chip-btn ${debtExtraMonthly === v ? "active" : ""}">+$${v}</button>
+                            `).join("")}
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div class="fin-sim-card subtle-card p-4 space-y-1.5 border-l-4 border-sky-400">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-extrabold">❄️ Snowball (Smallest Balance First)</span>
+                                <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-600 dark:text-sky-300">Quick Wins</span>
+                            </div>
+                            <p class="font-display text-xl font-extrabold">${escapeHtml(snowball.debtFreeLabel)} <span class="text-xs font-semibold muted-text">(${snowball.months} mos)</span></p>
+                            <p class="text-xs muted-text">Est. Interest: <strong>${formatCurrency(snowball.totalInterest)}</strong> • First focus: <strong>${escapeHtml(snowball.firstTarget)}</strong></p>
+                        </div>
+
+                        <div class="fin-sim-card subtle-card p-4 space-y-1.5 border-l-4 border-emerald-400">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-extrabold">🏔️ Avalanche (Highest APR First)</span>
+                                <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">
+                                    ${interestSaved > 1 ? `Saves ${formatCurrency(interestSaved)}` : "Lowest Interest"}
+                                </span>
+                            </div>
+                            <p class="font-display text-xl font-extrabold text-emerald-600 dark:text-emerald-300">${escapeHtml(avalanche.debtFreeLabel)} <span class="text-xs font-semibold muted-text">(${avalanche.months} mos)</span></p>
+                            <p class="text-xs muted-text">Est. Interest: <strong>${formatCurrency(avalanche.totalInterest)}</strong> • First focus: <strong>${escapeHtml(avalanche.firstTarget)}</strong></p>
+                        </div>
+                    </div>
+                </section>
+            ` : ""}
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+                <section class="surface-card rounded-3xl p-5 flex flex-col gap-3 h-full">
                     <h3 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
-                        <span>Bills &amp; Credit Card Payments (${bills.length})</span>
+                        <span>Bills &amp; Credit Cards (${bills.length})</span>
                     </h3>
                     ${bills.length === 0 ? `<p class="text-xs muted-text">No bills or credit cards added yet.</p>` : `<div class="space-y-2.5">${bills.map(renderRow).join("")}</div>`}
                 </section>
 
-                <div class="space-y-5">
-                    <section class="surface-card rounded-3xl p-5 space-y-3">
-                        <h3 class="font-display font-bold text-base flex items-center gap-2">
-                            ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
-                            <span>Subscriptions (${subs.length})</span>
-                        </h3>
-                        ${subs.length === 0 ? `<p class="text-xs muted-text">Track streaming, software, gym, and memberships.</p>` : `<div class="space-y-2.5">${subs.map(renderRow).join("")}</div>`}
+                <div class="flex flex-col gap-5">
+                    <section class="surface-card rounded-3xl p-5 space-y-3 flex-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-display font-bold text-base flex items-center gap-2">
+                                ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                                <span>Subscription Audit (${subs.length})</span>
+                            </h3>
+                            <span class="text-[11px] font-extrabold text-amber-600 dark:text-amber-300">${formatCurrency(yearlySubCost)}/yr</span>
+                        </div>
+                        ${subs.length === 0 ? `<p class="text-xs muted-text">Track streaming, software, gym, and memberships with automatic annual cost totals.</p>` : `<div class="space-y-2.5">${subs.map(renderRow).join("")}</div>`}
                     </section>
 
-                    <section class="surface-card rounded-3xl p-5 space-y-3">
+                    <section class="surface-card rounded-3xl p-5 space-y-3 flex-1">
                         <h3 class="font-display font-bold text-base flex items-center gap-2">
                             ${renderKawaiiIcon("money", { size: "sm", animate: false })}
                             <span>Debt Payoff Tracker (${debts.length})</span>
                         </h3>
-                        ${debts.length === 0 ? `<p class="text-xs muted-text">Track student loans, auto loans, or credit card balances.</p>` : `<div class="space-y-2.5">${debts.map(renderRow).join("")}</div>`}
+                        ${debts.length === 0 ? `<p class="text-xs muted-text">Add student loans, auto loans, or credit card balances (with APR %) to unlock the Payoff Simulator.</p>` : `<div class="space-y-2.5">${debts.map(renderRow).join("")}</div>`}
                     </section>
                 </div>
             </div>
@@ -737,10 +1248,10 @@ function renderBillsDebtTab(obligations) {
 }
 
 // ============================================================================
-// TAB 5: SAVINGS GOALS & EMERGENCY FUND (EDIT + CUTE DELETE)
+// TAB 5: SAVINGS JARS & EMERGENCY RUNWAY
 // ============================================================================
 
-function renderSavingsTab(savingsGoals) {
+function renderSavingsTab(savingsGoals, avgMonthlySpend) {
     const emergencyFunds = savingsGoals.filter((s) => s.isEmergency);
     const otherGoals = savingsGoals.filter((s) => !s.isEmergency);
 
@@ -749,17 +1260,22 @@ function renderSavingsTab(savingsGoals) {
         const target = Math.max(1, Number(g.targetAmount) || 100);
         const pct = Math.min(100, Math.round((cur / target) * 100));
         const isPriv = g._storage === "private" || g.scope === "personal";
+        const monthsCovered = g.isEmergency && avgMonthlySpend > 0 ? Math.round((cur / avgMonthlySpend) * 10) / 10 : null;
 
         return `
-            <article class="surface-card rounded-2xl p-5 space-y-3 ${g.isEmergency ? "border-l-4 border-emerald-500" : ""}">
+            <article class="surface-card rounded-2xl p-5 flex flex-col justify-between gap-3 h-full ${g.isEmergency ? "border-l-4 border-emerald-500" : ""}">
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${g.isEmergency ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
                             ${renderKawaiiIcon(g.isEmergency ? "family" : "sparkles", { size: "xs", animate: false })}
-                            <span>${g.isEmergency ? "Emergency Fund" : "Savings Goal"}</span>
+                            <span>${g.isEmergency ? "Emergency Fund" : "Savings Jar"}</span>
                         </span>
                         <h3 class="font-display font-bold text-lg mt-1.5 break-words">${escapeHtml(g.title)}</h3>
-                        <p class="text-[11px] muted-text">${isPriv ? "🔒 Private" : "Shared"}${g.targetDate ? ` • Target: ${escapeHtml(formatDateShort(g.targetDate))}` : ""}</p>
+                        <p class="text-[11px] muted-text">
+                            ${isPriv ? "🔒 Private" : "Shared"}
+                            ${g.targetDate ? ` • Target: ${escapeHtml(formatDateShort(g.targetDate))}` : ""}
+                            ${monthsCovered !== null ? ` • 🛡️ ${monthsCovered} mos covered` : ""}
+                        </p>
                     </div>
                     ${canModifyItem(g) ? `
                         <div class="flex items-center gap-1 flex-shrink-0">
@@ -779,7 +1295,7 @@ function renderSavingsTab(savingsGoals) {
                         <span>${pct}% of ${formatCurrency(target)}</span>
                     </div>
                     <div class="w-full h-3 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                        <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" style="width:${pct}%"></div>
+                        <div class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-500" style="width:${pct}%"></div>
                     </div>
                 </div>
 
@@ -800,21 +1316,21 @@ function renderSavingsTab(savingsGoals) {
                 <div class="flex items-center gap-2.5">
                     ${renderKawaiiIcon("sparkles", { size: "sm", animate: false })}
                     <div>
-                        <h2 class="font-display font-bold text-lg">Savings &amp; Emergency Fund</h2>
-                        <p class="text-xs muted-text">Build safety nets, vacation funds, college savings, or home down payments.</p>
+                        <h2 class="font-display font-bold text-lg">Savings Jars &amp; Emergency Runway</h2>
+                        <p class="text-xs muted-text">Build 3–6 month safety nets, vacation jars, college funds, or big-purchase milestones.</p>
                     </div>
                 </div>
-                <button type="button" id="money-add-savings-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Savings Goal</button>
+                <button type="button" id="money-add-savings-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Savings Jar</button>
             </div>
 
             ${savingsGoals.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
                     <div class="flex justify-center">${renderKawaiiIcon("money", { size: "xl" })}</div>
-                    <h3 class="font-display font-bold text-lg">No savings goals yet</h3>
+                    <h3 class="font-display font-bold text-lg">No savings jars yet</h3>
                     <p class="text-xs muted-text">Start with a 3–6 month Emergency Fund or a specific family savings milestone.</p>
                 </div>
             ` : `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
                     ${[...emergencyFunds, ...otherGoals].map(renderGoalCard).join("")}
                 </div>
             `}
@@ -823,7 +1339,7 @@ function renderSavingsTab(savingsGoals) {
 }
 
 // ============================================================================
-// ADD & EDIT MODALS (TRANSACTION, BUDGET, BILL/SUB/DEBT, SAVINGS)
+// ADD & EDIT MODALS
 // ============================================================================
 
 function renderScopeField(canEditHousehold, existing = null) {
@@ -845,7 +1361,7 @@ function renderScopeField(canEditHousehold, existing = null) {
     `;
 }
 
-function openTransactionModal(recordType, canEditHousehold, existing = null) {
+function openTransactionModal(recordType, canEditHousehold, existing = null, prefillCategory = null) {
     const isEdit = Boolean(existing);
     const activeType = existing?.recordType || recordType;
     const isInc = activeType === "income";
@@ -853,7 +1369,7 @@ function openTransactionModal(recordType, canEditHousehold, existing = null) {
         title: "",
         amount: "",
         date: getTodayISO(),
-        category: isInc ? "Income / Salary" : FINANCE_CATEGORIES[0],
+        category: prefillCategory || (isInc ? "Income / Salary" : FINANCE_CATEGORIES[0]),
         profileId: state.activeProfileId || "all"
     };
 
@@ -943,7 +1459,7 @@ function openBudgetModal(canEditHousehold, existing = null) {
         profileId: state.activeProfileId || "all"
     };
 
-    openModal(isEdit ? "Edit Budget" : "Create Category / Member Budget", `
+    openModal(isEdit ? "Edit Budget Envelope" : "Create Budget Envelope", `
         <form id="money-budget-form" class="space-y-3.5">
             <select name="category" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold">
                 ${FINANCE_CATEGORIES.filter((c) => c !== "Income / Salary").map((c) => `<option value="${escapeHtml(c)}" ${(b.category || b.title) === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
@@ -961,7 +1477,7 @@ function openBudgetModal(canEditHousehold, existing = null) {
             ${renderScopeField(canEditHousehold, existing)}
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="budget-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Budget"}</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Envelope"}</button>
             </div>
         </form>
     `, {
@@ -992,7 +1508,7 @@ function openBudgetModal(canEditHousehold, existing = null) {
                         createdBy: state.userId,
                         createdAt: serverTimestamp()
                     });
-                    showToast(`Budget set for ${category}!`, "success");
+                    showToast(`Budget envelope set for ${category}!`, "success");
                 }
                 closeModal();
             });
@@ -1012,6 +1528,7 @@ function openObligationModal(recordType, canEditHousehold, existing = null) {
         title: "",
         amount: "",
         balance: "",
+        apr: "",
         dueDate: getTodayISO(),
         recurring: "monthly",
         category: activeType === "subscription" ? "Subscriptions" : activeType === "debt" ? "Debt Payment" : "Utilities & Internet"
@@ -1019,9 +1536,9 @@ function openObligationModal(recordType, canEditHousehold, existing = null) {
 
     openModal(titleMap[activeType] || "Payment", `
         <form id="money-ob-form" class="space-y-3.5">
-            <input name="title" required value="${escapeHtml(o.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${activeType === "subscription" ? "e.g., Spotify Family, Cloud Storage" : activeType === "debt" ? "e.g., Auto Loan, Student Loan" : "e.g., Rent, Electric Bill, Chase Sapphire Card"}">
+            <input name="title" required value="${escapeHtml(o.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${activeType === "subscription" ? "e.g., Spotify Family, Cloud Storage" : activeType === "debt" ? "e.g., Auto Loan, Student Loan, Credit Card" : "e.g., Rent, Electric Bill, Chase Sapphire Card"}">
             <div class="grid grid-cols-2 gap-3">
-                <input type="number" step="0.01" min="0.01" name="amount" required value="${escapeHtml(String(o.amount ?? ""))}" class="app-input px-3 py-2 rounded-2xl text-sm" placeholder="${activeType === "debt" ? "Monthly Payment ($)" : "Amount ($)"}">
+                <input type="number" step="0.01" min="0.01" name="amount" required value="${escapeHtml(String(o.amount ?? ""))}" class="app-input px-3 py-2 rounded-2xl text-sm" placeholder="${activeType === "debt" ? "Min Monthly Pay ($)" : "Amount ($)"}">
                 <input type="date" name="dueDate" value="${escapeHtml(o.dueDate || getTodayISO())}" required class="app-input px-3 py-2 rounded-2xl text-sm">
             </div>
             <div class="grid grid-cols-2 gap-3">
@@ -1036,6 +1553,12 @@ function openObligationModal(recordType, canEditHousehold, existing = null) {
                     : `<select name="category" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${FINANCE_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${o.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}</select>`
                 }
             </div>
+            ${activeType === "debt" ? `
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Interest Rate / APR % (Used in Snowball vs. Avalanche Simulator)</label>
+                    <input type="number" step="0.01" min="0" max="99" name="apr" value="${escapeHtml(String(o.apr ?? ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., 6.5 or 19.99">
+                </div>
+            ` : ""}
             ${renderScopeField(canEditHousehold, existing)}
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="ob-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
@@ -1053,6 +1576,7 @@ function openObligationModal(recordType, canEditHousehold, existing = null) {
                     title: fd.get("title").trim(),
                     amount: parseFloat(fd.get("amount")) || 0,
                     balance: activeType === "debt" ? (parseFloat(fd.get("balance")) || 0) : 0,
+                    apr: activeType === "debt" ? Math.max(0, parseFloat(fd.get("apr")) || 0) : 0,
                     dueDate: fd.get("dueDate"),
                     recurring: fd.get("recurring") || "monthly",
                     category: fd.get("category") || (activeType === "debt" ? "Debt Payment" : activeType === "subscription" ? "Subscriptions" : "Utilities & Internet"),
@@ -1089,7 +1613,7 @@ function openSavingsModal(canEditHousehold, existing = null) {
         isEmergency: false
     };
 
-    openModal(isEdit ? "Edit Savings Goal" : "Create Savings / Emergency Goal", `
+    openModal(isEdit ? "Edit Savings Jar" : "Create Savings / Emergency Jar", `
         <form id="money-sav-form" class="space-y-3.5">
             <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., 6-Month Emergency Fund, Summer Vacation">
             <div class="grid grid-cols-2 gap-3">
@@ -1108,12 +1632,12 @@ function openSavingsModal(canEditHousehold, existing = null) {
             </div>
             <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                 <input type="checkbox" name="isEmergency" class="app-checkbox" ${s.isEmergency ? "checked" : ""}>
-                <span>Mark as Emergency Savings Fund</span>
+                <span>Mark as Emergency Savings Fund (calculates monthly runway)</span>
             </label>
             ${renderScopeField(canEditHousehold, existing)}
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="sav-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Create Goal"}</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Create Jar"}</button>
             </div>
         </form>
     `, {
@@ -1133,7 +1657,7 @@ function openSavingsModal(canEditHousehold, existing = null) {
                 };
                 if (isEdit) {
                     await updateDoc(getFinanceDocRefForItem(existing), payload);
-                    showToast("Savings goal updated!", "success");
+                    showToast("Savings jar updated!", "success");
                 } else {
                     const scope = fd.get("scope") || "personal";
                     await addDoc(getFinanceColRef(scope), {
@@ -1143,7 +1667,7 @@ function openSavingsModal(canEditHousehold, existing = null) {
                         createdBy: state.userId,
                         createdAt: serverTimestamp()
                     });
-                    showToast("Savings goal created!", "success");
+                    showToast("Savings jar created!", "success");
                 }
                 closeModal();
             });
@@ -1155,13 +1679,51 @@ function openSavingsModal(canEditHousehold, existing = null) {
 // EVENT BINDINGS
 // ============================================================================
 
-function bindMoneyEvents(container, navigate, items, canSeeHousehold, canEditHousehold) {
+function bindTransactionRowButtons(rootEl, items, canEditHousehold) {
+    if (!rootEl) return;
+
+    rootEl.querySelectorAll(".fin-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = items.find((i) => i.id === btn.dataset.finId);
+            if (!item || !canModifyItem(item)) return;
+            if (item.recordType === "income" || item.recordType === "expense") {
+                openTransactionModal(item.recordType, canEditHousehold, item);
+            } else if (item.recordType === "budget") {
+                openBudgetModal(canEditHousehold, item);
+            } else if (["bill", "subscription", "debt"].includes(item.recordType)) {
+                openObligationModal(item.recordType, canEditHousehold, item);
+            } else if (item.recordType === "savings") {
+                openSavingsModal(canEditHousehold, item);
+            }
+        });
+    });
+
+    rootEl.querySelectorAll(".fin-del-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const item = items.find((i) => i.id === btn.dataset.finId);
+            if (!item || !canModifyItem(item)) return;
+            const ok = await confirmDeleteModal({
+                title: "Delete financial record?",
+                itemName: item.title || item.category || "Record"
+            });
+            if (!ok) return;
+            await deleteDoc(getFinanceDocRefForItem(item));
+            showToast("Record deleted.", "info");
+        });
+    });
+}
+
+function bindMoneyEvents(container, navigate, items, periodExpenses, periodIncomes, canSeeHousehold, canEditHousehold) {
     container.querySelector("#money-add-income-btn")?.addEventListener("click", () => openTransactionModal("income", canEditHousehold, null));
     container.querySelector("#money-add-expense-btn")?.addEventListener("click", () => openTransactionModal("expense", canEditHousehold, null));
     container.querySelector("#tx-add-inc-btn")?.addEventListener("click", () => openTransactionModal("income", canEditHousehold, null));
     container.querySelector("#tx-add-exp-btn")?.addEventListener("click", () => openTransactionModal("expense", canEditHousehold, null));
     container.querySelector("#money-add-budget-btn")?.addEventListener("click", () => openBudgetModal(canEditHousehold, null));
     container.querySelector("#money-add-savings-btn")?.addEventListener("click", () => openSavingsModal(canEditHousehold, null));
+
+    container.querySelectorAll("[data-quick-cat-expense]").forEach((btn) => {
+        btn.addEventListener("click", () => openTransactionModal("expense", canEditHousehold, null, btn.dataset.quickCatExpense));
+    });
 
     container.querySelectorAll("[data-add-obligation]").forEach((btn) => {
         btn.addEventListener("click", () => openObligationModal(btn.dataset.addObligation, canEditHousehold, null));
@@ -1198,48 +1760,47 @@ function bindMoneyEvents(container, navigate, items, canSeeHousehold, canEditHou
         });
     });
 
+    container.querySelectorAll("[data-cf-view]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            cashflowViewMode = btn.dataset.cfView === "chart" ? "chart" : "skyline";
+            renderMoney(container, navigate);
+        });
+    });
+
+    const txListMount = container.querySelector("#tx-list-mount");
+    const refreshTxList = () => {
+        if (!txListMount) return;
+        txListMount.innerHTML = renderTransactionsListMarkup(periodExpenses, periodIncomes);
+        bindTransactionRowButtons(txListMount, items, canEditHousehold);
+    };
+
+    container.querySelector("#tx-search-input")?.addEventListener("input", (e) => {
+        txSearchQuery = e.target.value;
+        refreshTxList();
+    });
     container.querySelector("#tx-type-filter")?.addEventListener("change", (e) => {
         txTypeFilter = e.target.value;
-        renderMoney(container, navigate);
+        refreshTxList();
     });
     container.querySelector("#tx-cat-filter")?.addEventListener("change", (e) => {
         txCategoryFilter = e.target.value;
+        refreshTxList();
+    });
+
+    bindTransactionRowButtons(container, items, canEditHousehold);
+
+    container.querySelector("#debt-extra-slider")?.addEventListener("change", (e) => {
+        debtExtraMonthly = Math.max(0, Number(e.target.value) || 0);
         renderMoney(container, navigate);
     });
 
-    // Edit any finance record
-    container.querySelectorAll(".fin-edit-btn").forEach((btn) => {
+    container.querySelectorAll("[data-debt-extra-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            const item = items.find((i) => i.id === btn.dataset.finId);
-            if (!item || !canModifyItem(item)) return;
-            if (item.recordType === "income" || item.recordType === "expense") {
-                openTransactionModal(item.recordType, canEditHousehold, item);
-            } else if (item.recordType === "budget") {
-                openBudgetModal(canEditHousehold, item);
-            } else if (["bill", "subscription", "debt"].includes(item.recordType)) {
-                openObligationModal(item.recordType, canEditHousehold, item);
-            } else if (item.recordType === "savings") {
-                openSavingsModal(canEditHousehold, item);
-            }
+            debtExtraMonthly = Math.max(0, Number(btn.dataset.debtExtraPreset) || 0);
+            renderMoney(container, navigate);
         });
     });
 
-    // Cute Yes/No Delete for any finance record
-    container.querySelectorAll(".fin-del-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const item = items.find((i) => i.id === btn.dataset.finId);
-            if (!item || !canModifyItem(item)) return;
-            const ok = await confirmDeleteModal({
-                title: "Delete financial record?",
-                itemName: item.title || item.category || "Record"
-            });
-            if (!ok) return;
-            await deleteDoc(getFinanceDocRefForItem(item));
-            showToast("Record deleted.", "info");
-        });
-    });
-
-    // Record Bill / Debt / Subscription Payment
     container.querySelectorAll(".fin-pay-bill-btn").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             const item = items.find((i) => i.id === btn.dataset.finId);
@@ -1279,7 +1840,6 @@ function bindMoneyEvents(container, navigate, items, canSeeHousehold, canEditHou
         });
     });
 
-    // Quick Savings Deposit (+50 / +100)
     container.querySelectorAll(".fin-deposit-btn").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             const item = items.find((i) => i.id === btn.dataset.finId);
@@ -1295,7 +1855,6 @@ function bindMoneyEvents(container, navigate, items, canSeeHousehold, canEditHou
         });
     });
 
-    // Custom Savings Deposit Modal
     container.querySelectorAll(".fin-deposit-custom-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const item = items.find((i) => i.id === btn.dataset.finId);

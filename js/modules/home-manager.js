@@ -1,8 +1,7 @@
 // ============================================================================
 // NestKnot — Household & Home Management Module
 // Chores, Cleaning Schedules, Maintenance, Appliances, Inventory & Home Docs
-// Exports: renderHomeManager(container, navigate)
-// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
+// Tracker-Wired Subtabs • Chores-Only Mode • Kawaii Icons • Full CRUD
 // ============================================================================
 
 import {
@@ -46,11 +45,14 @@ import {
     guessProductIcon
 } from "../avatars.js";
 
+import { resolveHomeManagerTrackers } from "../life-stage.js";
+
 // --- Local Module UI State ---
 let activeHomeTab = "chores"; // 'chores' | 'maintenance' | 'appliances' | 'docs'
 let choreAssigneeFilter = "all";
 let choreRoomFilter = "all";
 let inventoryRoomFilter = "all";
+let showAllHomeTabs = false;
 
 const HOME_ROOMS = [
     "Kitchen", "Living Room", "Master Bedroom", "Kids Room", "Bathroom",
@@ -108,6 +110,17 @@ function renderMiniPerson(person) {
 export function renderHomeManager(container, navigate) {
     if (!container) return;
 
+    const rawTrackers = resolveHomeManagerTrackers(state.profiles, state.activeProfileId);
+    const homeTrackers = showAllHomeTabs
+        ? { ...rawTrackers, chores: true, maintenance: true, appliances: true, docs: true }
+        : rawTrackers;
+
+    const tabOrder = ["chores", "maintenance", "appliances", "docs"];
+    if (!homeTrackers[activeHomeTab]) {
+        activeHomeTab = tabOrder.find((t) => homeTrackers[t]) || "chores";
+    }
+    const isChoresOnly = Boolean(rawTrackers.isChoresOnly && !showAllHomeTabs);
+
     const allHome = state.homeItems || [];
     const chores = allHome.filter((i) => i.recordType === "chore");
     const maintenance = allHome.filter((i) => i.recordType === "maintenance");
@@ -135,18 +148,27 @@ export function renderHomeManager(container, navigate) {
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-                            Chores, Cleaning, Maintenance, Appliances &amp; Home Records
+                            ${isChoresOnly ? "Family Chores, Cleaning &amp; Helper Streaks" : "Chores, Cleaning, Maintenance, Appliances &amp; Home Records"}
                         </p>
-                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Home &amp; Household</h1>
-                        <p class="text-sm muted-text mt-0.5">Assign family chores, track cleaning schedules, repairs, warranties, home inventory, utilities, and projects.</p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">
+                            ${isChoresOnly ? "Chores &amp; Helpers" : "Home &amp; Household"}
+                        </h1>
+                        <p class="text-sm muted-text mt-0.5">
+                            ${isChoresOnly
+                                ? "Check off daily and weekly chores to build your household helper streak."
+                                : "Assign family chores, track cleaning schedules, repairs, warranties, home inventory, utilities, and projects."
+                            }
+                        </p>
                     </div>
                 </div>
 
                 <div class="flex flex-wrap gap-2 flex-shrink-0">
-                    <button type="button" id="home-add-maint-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
-                        ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
-                        <span>+ Maintenance / Repair</span>
-                    </button>
+                    ${!isChoresOnly ? `
+                        <button type="button" id="home-add-maint-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                            ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
+                            <span>+ Maintenance / Repair</span>
+                        </button>
+                    ` : ""}
                     <button type="button" id="home-add-chore-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + Chore / Cleaning
                     </button>
@@ -154,47 +176,65 @@ export function renderHomeManager(container, navigate) {
             </section>
 
             <!-- 4 KPI SNAPSHOT CARDS -->
-            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Pending Chores</p>
-                    <p class="font-display text-2xl font-extrabold mt-1">${openChoresCount}</p>
-                    <p class="text-[11px] muted-text mt-0.5">${chores.length} total scheduled</p>
-                </div>
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Upcoming Maintenance</p>
-                    <p class="font-display text-2xl font-extrabold ${dueMaintCount > 0 ? "text-amber-600 dark:text-amber-400" : ""} mt-1">${dueMaintCount}</p>
-                    <p class="text-[11px] muted-text mt-0.5">${projects.filter((p) => !p.completed).length} active project(s)</p>
-                </div>
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Appliances &amp; Warranties</p>
-                    <p class="font-display text-2xl font-extrabold mt-1">${appliances.length}</p>
-                    <p class="text-[11px] ${expiringWarranties > 0 ? "text-rose-500 font-bold" : "muted-text"} mt-0.5">${expiringWarranties > 0 ? `${expiringWarranties} expiring soon` : "All warranties current"}</p>
-                </div>
-                <div class="surface-card rounded-2xl p-4">
-                    <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Home Inventory Value</p>
-                    <p class="font-display text-2xl font-extrabold text-teal-600 dark:text-teal-400 mt-1">${formatCurrency(totalInventoryVal)}</p>
-                    <p class="text-[11px] muted-text mt-0.5">${inventory.length} cataloged item(s)</p>
-                </div>
-            </section>
+            ${!isChoresOnly ? `
+                <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <div class="surface-card rounded-2xl p-4">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Pending Chores</p>
+                        <p class="font-display text-2xl font-extrabold mt-1">${openChoresCount}</p>
+                        <p class="text-[11px] muted-text mt-0.5">${chores.length} total scheduled</p>
+                    </div>
+                    <div class="surface-card rounded-2xl p-4">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Upcoming Maintenance</p>
+                        <p class="font-display text-2xl font-extrabold ${dueMaintCount > 0 ? "text-amber-600 dark:text-amber-400" : ""} mt-1">${dueMaintCount}</p>
+                        <p class="text-[11px] muted-text mt-0.5">${projects.filter((p) => !p.completed).length} active project(s)</p>
+                    </div>
+                    <div class="surface-card rounded-2xl p-4">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Appliances &amp; Warranties</p>
+                        <p class="font-display text-2xl font-extrabold mt-1">${appliances.length}</p>
+                        <p class="text-[11px] ${expiringWarranties > 0 ? "text-rose-500 font-bold" : "muted-text"} mt-0.5">${expiringWarranties > 0 ? `${expiringWarranties} expiring soon` : "All warranties current"}</p>
+                    </div>
+                    <div class="surface-card rounded-2xl p-4">
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Home Inventory Value</p>
+                        <p class="font-display text-2xl font-extrabold text-teal-600 dark:text-teal-400 mt-1">${formatCurrency(totalInventoryVal)}</p>
+                        <p class="text-[11px] muted-text mt-0.5">${inventory.length} cataloged item(s)</p>
+                    </div>
+                </section>
+            ` : ""}
 
-            <!-- SUBTABS -->
-            <div class="subtab-bar">
-                <button type="button" data-home-tab="chores" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "chores" ? "active" : ""}">
-                    ${renderKawaiiIcon("household", { size: "xs", animate: false })}
-                    <span>Chores &amp; Cleaning (${openChoresCount})</span>
-                </button>
-                <button type="button" data-home-tab="maintenance" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "maintenance" ? "active" : ""}">
-                    ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
-                    <span>Maintenance &amp; Projects (${maintenance.length + projects.length})</span>
-                </button>
-                <button type="button" data-home-tab="appliances" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "appliances" ? "active" : ""}">
-                    ${renderKawaiiIcon("home", { size: "xs", animate: false })}
-                    <span>Appliances &amp; Inventory (${appliances.length + inventory.length})</span>
-                </button>
-                <button type="button" data-home-tab="docs" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "docs" ? "active" : ""}">
-                    ${renderKawaiiIcon("notes", { size: "xs", animate: false })}
-                    <span>Utilities, Supplies &amp; Docs</span>
-                </button>
+            <!-- TRACKER-WIRED SUBTABS -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="subtab-bar">
+                    ${homeTrackers.chores ? `
+                        <button type="button" data-home-tab="chores" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "chores" ? "active" : ""}">
+                            ${renderKawaiiIcon("household", { size: "xs", animate: false })}
+                            <span>Chores &amp; Cleaning (${openChoresCount})</span>
+                        </button>
+                    ` : ""}
+                    ${homeTrackers.maintenance ? `
+                        <button type="button" data-home-tab="maintenance" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "maintenance" ? "active" : ""}">
+                            ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
+                            <span>Maintenance &amp; Projects (${maintenance.length + projects.length})</span>
+                        </button>
+                    ` : ""}
+                    ${homeTrackers.appliances ? `
+                        <button type="button" data-home-tab="appliances" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "appliances" ? "active" : ""}">
+                            ${renderKawaiiIcon("home", { size: "xs", animate: false })}
+                            <span>Appliances &amp; Inventory (${appliances.length + inventory.length})</span>
+                        </button>
+                    ` : ""}
+                    ${homeTrackers.docs ? `
+                        <button type="button" data-home-tab="docs" class="subtab-btn inline-flex items-center gap-1.5 ${activeHomeTab === "docs" ? "active" : ""}">
+                            ${renderKawaiiIcon("notes", { size: "xs", animate: false })}
+                            <span>Utilities, Supplies &amp; Docs</span>
+                        </button>
+                    ` : ""}
+                </div>
+
+                ${(rawTrackers.hiddenTabCount > 0 || showAllHomeTabs) ? `
+                    <button type="button" id="home-toggle-all-tabs-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">
+                        ${showAllHomeTabs ? "Profile Trackers" : `All Tabs (+${rawTrackers.hiddenTabCount})`}
+                    </button>
+                ` : ""}
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -1110,6 +1150,11 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
     container.querySelector("#tab-add-utility-btn")?.addEventListener("click", () => openUtilityModal(null));
     container.querySelector("#tab-add-doc-btn")?.addEventListener("click", () => openHomeDocModal(null));
 
+    container.querySelector("#home-toggle-all-tabs-btn")?.addEventListener("click", () => {
+        showAllHomeTabs = !showAllHomeTabs;
+        renderHomeManager(container, navigate);
+    });
+
     container.querySelectorAll("[data-home-tab]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeHomeTab = btn.dataset.homeTab;
@@ -1130,7 +1175,6 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         renderHomeManager(container, navigate);
     });
 
-    // Complete Chore (advances recurring chores + increments family completion count + runs rules)
     container.querySelectorAll(".home-chore-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const item = allHome.find((h) => h.id === cb.dataset.homeId);
@@ -1168,7 +1212,6 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         });
     });
 
-    // Complete Maintenance (auto-advances recurring maintenance)
     container.querySelectorAll(".home-maint-cb").forEach((cb) => {
         cb.addEventListener("change", async () => {
             const item = allHome.find((h) => h.id === cb.dataset.homeId);
@@ -1189,7 +1232,6 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         });
     });
 
-    // Project progress slider
     container.querySelectorAll(".home-proj-slider").forEach((sl) => {
         sl.addEventListener("change", async () => {
             const val = Number(sl.value) || 0;
@@ -1201,7 +1243,6 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         });
     });
 
-    // Quick household supply -> shared shopping list (with Kawaii product icon)
     container.querySelector("#home-quick-supply-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const name = new FormData(e.target).get("supplyName").trim();
@@ -1215,7 +1256,6 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         showToast(added ? `Added "${name}" to Shared Shopping List!` : `"${name}" is already on your shopping list.`, "success");
     });
 
-    // Edit any home item
     container.querySelectorAll(".home-edit-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const item = allHome.find((h) => h.id === btn.dataset.homeId);
@@ -1230,7 +1270,6 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         });
     });
 
-    // Cute Yes/No Delete for any home item
     if (canDelete) {
         container.querySelectorAll(".home-del-btn").forEach((btn) => {
             btn.addEventListener("click", async () => {

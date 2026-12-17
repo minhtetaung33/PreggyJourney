@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Homework, School, Learning & Work Management Module
 // Exports: renderSchoolWork(container, navigate), cleanupSchoolWorkTimers()
-// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
+// Tracker-Wired Subtabs • Work-Only Adaptation • Kawaii Icons • Full CRUD
 // ============================================================================
 
 import {
@@ -41,10 +41,16 @@ import {
     renderKawaiiIcon
 } from "../avatars.js";
 
+import {
+    SCHOOL_WORK_TRACKER_IDS,
+    resolveSchoolWorkTrackers
+} from "../life-stage.js";
+
 // --- Local Module UI State ---
 let activeSWTab = "assignments"; // 'assignments' | 'schedule' | 'grades' | 'study'
 let assignmentKindFilter = "all"; // 'all' | 'homework' | 'exam' | 'project' | 'work_deadline'
 let showCompletedSW = true;
+let showAllSWTabs = false;
 
 // --- Study Focus Timer State (Pomodoro) ---
 let studyTimerInterval = null;
@@ -146,6 +152,18 @@ export function cleanupSchoolWorkTimers() {
 export function renderSchoolWork(container, navigate) {
     if (!container) return;
 
+    const rawTrackers = resolveSchoolWorkTrackers(state.profiles, state.activeProfileId);
+    const swTrackers = showAllSWTabs
+        ? { ...rawTrackers, assignments: true, schedule: true, grades: true, study: true }
+        : rawTrackers;
+
+    const tabOrder = ["assignments", "schedule", "grades", "study"];
+    if (!swTrackers[activeSWTab]) {
+        activeSWTab = tabOrder.find((t) => swTrackers[t]) || "assignments";
+    }
+
+    const isWorkOnly = Boolean(rawTrackers.isWorkOnly && !showAllSWTabs);
+
     const allItems = filterByActiveProfile(state.schoolWork);
     const assignmentItems = allItems.filter((i) => ["homework", "exam", "project", "work_deadline"].includes(i.kind));
     const scheduleItems = allItems.filter((i) => i.kind === "schedule");
@@ -156,9 +174,9 @@ export function renderSchoolWork(container, navigate) {
 
     const openAssignments = assignmentItems.filter((a) => !a.completed).length;
 
-    const studentProfiles = state.profiles.filter((p) =>
-        (p.lifeStages || []).some((s) => ["preschool", "school_age", "teenager", "young_adult"].includes(s))
-        || (p.enabledModules || []).some((m) => ["school_homework", "school_grades", "school_exams"].includes(m))
+    const trackedProfiles = (state.profiles || []).filter((p) =>
+        (p.lifeStages || []).some((s) => ["preschool", "school_age", "teenager", "young_adult", "adult"].includes(s))
+        || (p.enabledModules || []).some((m) => SCHOOL_WORK_TRACKER_IDS.includes(m))
     );
 
     container.innerHTML = `
@@ -171,25 +189,34 @@ export function renderSchoolWork(container, navigate) {
                         ${renderKawaiiIcon("school-work", { size: "lg" })}
                     </div>
                     <div class="min-w-0">
-                        <p class="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">Homework, Learning, Grades &amp; Work Schedules</p>
-                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">School &amp; Work</h1>
-                        <p class="text-sm muted-text mt-0.5">Track assignments, exams, projects, class &amp; work schedules, GPA, reading progress, study sessions, and supplies.</p>
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                            ${isWorkOnly ? "Work Deadlines, Shifts, Deep Focus &amp; Career Goals" : "Homework, Learning, Grades &amp; Work Schedules"}
+                        </p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">
+                            ${isWorkOnly ? "Work &amp; Focus" : "School &amp; Work"}
+                        </h1>
+                        <p class="text-sm muted-text mt-0.5">
+                            ${isWorkOnly
+                                ? "Track work deadlines, weekly shifts, focus sessions, and desk gear—tailored to your enabled trackers."
+                                : "Track assignments, exams, projects, class &amp; work schedules, GPA, reading progress, study sessions, and supplies."
+                            }
+                        </p>
                     </div>
                 </div>
 
                 <div class="flex flex-wrap gap-2 flex-shrink-0">
                     <button type="button" id="sw-add-schedule-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
                         ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
-                        <span>+ Class / Work Shift</span>
+                        <span>${isWorkOnly ? "+ Work Shift / Meeting" : "+ Class / Work Shift"}</span>
                     </button>
                     <button type="button" id="sw-add-assignment-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
-                        + Homework / Exam / Deadline
+                        ${isWorkOnly ? "+ Work Deadline / Project" : "+ Homework / Exam / Deadline"}
                     </button>
                 </div>
             </section>
 
-            <!-- PARENT & STUDENT QUICK-SWITCH MONITOR BAR -->
-            ${studentProfiles.length > 0 ? `
+            <!-- PARENT, STUDENT & WORK QUICK-SWITCH MONITOR BAR -->
+            ${trackedProfiles.length > 0 ? `
                 <section class="surface-card rounded-2xl p-3.5 flex flex-wrap items-center gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1 inline-flex items-center gap-1">
                         ${renderKawaiiIcon("people", { size: "xs", animate: false })}
@@ -199,8 +226,8 @@ export function renderSchoolWork(container, navigate) {
                         ${renderKawaiiIcon("home", { size: "xs", animate: false })}
                         <span>Everyone</span>
                     </button>
-                    ${studentProfiles.map((p) => {
-                        const pPending = state.schoolWork.filter((i) => i.profileId === p.id && !i.completed && ["homework", "exam", "project"].includes(i.kind)).length;
+                    ${trackedProfiles.map((p) => {
+                        const pPending = state.schoolWork.filter((i) => i.profileId === p.id && !i.completed && ["homework", "exam", "project", "work_deadline"].includes(i.kind)).length;
                         return `
                             <button type="button" data-sw-profile="${escapeHtml(p.id)}" class="pl-1.5 pr-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 ${state.activeProfileId === p.id ? "app-pill" : "btn-secondary"}">
                                 ${renderAnimatedAvatar(p.avatar, { size: "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
@@ -212,24 +239,40 @@ export function renderSchoolWork(container, navigate) {
                 </section>
             ` : ""}
 
-            <!-- SUBTAB BAR -->
-            <div class="subtab-bar">
-                <button type="button" data-sw-tab="assignments" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "assignments" ? "active" : ""}">
-                    ${renderKawaiiIcon("school-work", { size: "xs", animate: false })}
-                    <span>Assignments &amp; Deadlines (${openAssignments})</span>
-                </button>
-                <button type="button" data-sw-tab="schedule" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "schedule" ? "active" : ""}">
-                    ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
-                    <span>Class, Work &amp; Activities (${scheduleItems.length})</span>
-                </button>
-                <button type="button" data-sw-tab="grades" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "grades" ? "active" : ""}">
-                    ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
-                    <span>Grades, GPA &amp; Reading</span>
-                </button>
-                <button type="button" data-sw-tab="study" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "study" ? "active" : ""}">
-                    ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
-                    <span>Study Timer, Goals &amp; Supplies</span>
-                </button>
+            <!-- TRACKER-WIRED SUBTAB BAR -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="subtab-bar">
+                    ${swTrackers.assignments ? `
+                        <button type="button" data-sw-tab="assignments" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "assignments" ? "active" : ""}">
+                            ${renderKawaiiIcon("school-work", { size: "xs", animate: false })}
+                            <span>${isWorkOnly ? "Deadlines &amp; Projects" : "Assignments &amp; Deadlines"} (${openAssignments})</span>
+                        </button>
+                    ` : ""}
+                    ${swTrackers.schedule ? `
+                        <button type="button" data-sw-tab="schedule" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "schedule" ? "active" : ""}">
+                            ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
+                            <span>${isWorkOnly ? "Shifts &amp; Meetings" : "Class, Work &amp; Activities"} (${scheduleItems.length})</span>
+                        </button>
+                    ` : ""}
+                    ${swTrackers.grades ? `
+                        <button type="button" data-sw-tab="grades" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "grades" ? "active" : ""}">
+                            ${renderKawaiiIcon("goals", { size: "xs", animate: false })}
+                            <span>Grades, GPA &amp; Reading</span>
+                        </button>
+                    ` : ""}
+                    ${swTrackers.study ? `
+                        <button type="button" data-sw-tab="study" class="subtab-btn inline-flex items-center gap-1.5 ${activeSWTab === "study" ? "active" : ""}">
+                            ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
+                            <span>${isWorkOnly ? "Focus Timer &amp; Gear" : "Study Timer, Goals &amp; Supplies"}</span>
+                        </button>
+                    ` : ""}
+                </div>
+
+                ${(rawTrackers.hiddenTabCount > 0 || showAllSWTabs) ? `
+                    <button type="button" id="sw-toggle-all-tabs-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">
+                        ${showAllSWTabs ? "Profile Trackers" : `All Tabs (+${rawTrackers.hiddenTabCount})`}
+                    </button>
+                ` : ""}
             </div>
 
             <!-- ACTIVE TAB CONTENT -->
@@ -237,7 +280,7 @@ export function renderSchoolWork(container, navigate) {
                 ${activeSWTab === "assignments"
                     ? renderAssignmentsTab(assignmentItems)
                     : activeSWTab === "schedule"
-                        ? renderScheduleTab(scheduleItems)
+                        ? renderScheduleTab(scheduleItems, isWorkOnly)
                         : activeSWTab === "grades"
                             ? renderGradesAndReadingTab(gradeItems, readingItems)
                             : renderStudyAndSuppliesTab(learningGoals, supplyItems)
@@ -246,7 +289,7 @@ export function renderSchoolWork(container, navigate) {
         </div>
     `;
 
-    bindSchoolWorkEvents(container, navigate);
+    bindSchoolWorkEvents(container, navigate, isWorkOnly);
 }
 
 // ============================================================================
@@ -285,7 +328,7 @@ function renderAssignmentsTab(items) {
                     <p class="text-xs muted-text">Add homework, tests, group projects, presentations, or work milestones.</p>
                 </div>
             ` : `
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
                     ${filtered.map((item) => {
                         const meta = KIND_META[item.kind] || KIND_META.homework;
                         const person = getProfileById(item.profileId);
@@ -294,7 +337,7 @@ function renderAssignmentsTab(items) {
                         const isSoon = !item.completed && daysLeft !== null && daysLeft >= 0 && daysLeft <= 2;
 
                         return `
-                            <article class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-55" : ""} ${isOverdue ? "border-rose-500" : ""}">
+                            <article class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 h-full ${item.completed ? "opacity-55" : ""} ${isOverdue ? "border-rose-500" : ""}">
                                 <div>
                                     <div class="flex items-start justify-between gap-2">
                                         <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${meta.badge}">
@@ -339,35 +382,34 @@ function renderAssignmentsTab(items) {
 }
 
 // ============================================================================
-// TAB 2: CLASS, WORK & EXTRACURRICULAR WEEKLY SCHEDULE + MEETINGS (EDIT + DELETE)
+// TAB 2: CLASS, WORK & EXTRACURRICULAR WEEKLY SCHEDULE + MEETINGS
 // ============================================================================
 
-function renderScheduleTab(scheduleItems) {
+function renderScheduleTab(scheduleItems, isWorkOnly = false) {
     const meetings = scheduleItems.filter((s) => s.scheduleType === "meeting");
     const weeklyBlocks = scheduleItems.filter((s) => s.scheduleType !== "meeting");
 
     return `
         <div class="space-y-6">
-            <!-- Weekly Timetable Grid -->
             <div class="surface-card rounded-3xl p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
                         ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
                         <div>
-                            <h2 class="font-display font-bold text-lg">Weekly Class, Work &amp; Extracurricular Timetable</h2>
-                            <p class="text-xs muted-text">Organize school periods, work shifts, sports practices, music lessons, and clubs.</p>
+                            <h2 class="font-display font-bold text-lg">${isWorkOnly ? "Weekly Work &amp; Shift Timetable" : "Weekly Class, Work &amp; Extracurricular Timetable"}</h2>
+                            <p class="text-xs muted-text">${isWorkOnly ? "Organize work shifts, focus blocks, and recurring office hours." : "Organize school periods, work shifts, sports practices, music lessons, and clubs."}</p>
                         </div>
                     </div>
                     <button type="button" id="sw-sched-tab-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Block</button>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-2.5">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-2.5 items-stretch">
                     ${WEEKDAYS.map((day) => {
                         const blocks = weeklyBlocks
                             .filter((b) => b.dayOfWeek === day)
                             .sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
                         return `
-                            <div class="subtle-card p-3 space-y-2 min-h-[150px]">
+                            <div class="subtle-card p-3 space-y-2 min-h-[150px] h-full">
                                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text pb-1.5 border-b app-border">${day.slice(0, 3)}</p>
                                 ${blocks.length === 0 ? `<p class="text-[11px] muted-text italic">Free</p>` : blocks.map((b) => {
                                     const meta = SCHEDULE_TYPE_META[b.scheduleType] || SCHEDULE_TYPE_META.class;
@@ -400,17 +442,16 @@ function renderScheduleTab(scheduleItems) {
                 </div>
             </div>
 
-            <!-- Parent-Teacher & Work Meetings -->
             <div class="surface-card rounded-3xl p-5 space-y-3">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("family", { size: "sm", animate: false })}
-                        <span>Parent-Teacher Conferences &amp; School/Work Meetings</span>
+                        <span>${isWorkOnly ? "Work &amp; Client Meetings" : "Parent-Teacher Conferences &amp; School/Work Meetings"}</span>
                     </h2>
                     <button type="button" id="sw-add-meeting-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add Meeting</button>
                 </div>
                 ${meetings.length === 0 ? `
-                    <p class="text-xs muted-text">No parent-teacher conferences or advisor meetings recorded yet.</p>
+                    <p class="text-xs muted-text">No conferences or meetings recorded yet.</p>
                 ` : `
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         ${meetings.map((m) => {
@@ -448,17 +489,16 @@ function renderScheduleTab(scheduleItems) {
 }
 
 // ============================================================================
-// TAB 3: GRADES, GPA CALCULATOR & READING TRACKER (EDIT + CUTE DELETE)
+// TAB 3: GRADES, GPA CALCULATOR & READING TRACKER
 // ============================================================================
 
 function renderGradesAndReadingTab(gradeItems, readingItems) {
     const { gpa, avgPct } = calculateGPA(gradeItems);
 
     return `
-        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
 
-            <!-- LEFT: GRADES & GPA TRACKER -->
-            <section class="surface-card rounded-3xl p-5 xl:col-span-7 space-y-4">
+            <section class="surface-card rounded-3xl p-5 xl:col-span-7 space-y-4 h-full">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
                         ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
@@ -470,7 +510,6 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
                     <button type="button" id="sw-add-grade-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Grade</button>
                 </div>
 
-                <!-- GPA Summary KPIs -->
                 <div class="grid grid-cols-3 gap-3">
                     <div class="subtle-card p-3.5 text-center">
                         <p class="text-[11px] font-bold uppercase muted-text">Calculated GPA</p>
@@ -521,8 +560,7 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
                 `}
             </section>
 
-            <!-- RIGHT: READING TRACKER -->
-            <aside class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4">
+            <aside class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4 h-full">
                 <div class="flex items-center justify-between gap-2">
                     <h2 class="font-display font-bold text-lg flex items-center gap-2">
                         ${renderKawaiiIcon("notes", { size: "sm", animate: false })}
@@ -590,54 +628,55 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
 
 function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
     return `
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
 
-            <!-- 1. POMODORO STUDY PLANNER TIMER -->
-            <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4 text-center">
-                <div class="flex items-center justify-between text-left">
-                    <div class="flex items-center gap-2.5">
-                        ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
-                        <div>
-                            <h2 class="font-display font-bold text-lg">Focus &amp; Study Timer</h2>
-                            <p class="text-xs muted-text">Built-in Pomodoro sessions for deep work or homework.</p>
+            <section class="surface-card rounded-3xl p-5 lg:col-span-5 flex flex-col justify-between gap-4 text-center h-full">
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between text-left">
+                        <div class="flex items-center gap-2.5">
+                            ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
+                            <div>
+                                <h2 class="font-display font-bold text-lg">Focus &amp; Study Timer</h2>
+                                <p class="text-xs muted-text">Built-in Pomodoro sessions for deep work or homework.</p>
+                            </div>
                         </div>
+                        <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${completedFocusSessions} done</span>
                     </div>
-                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${completedFocusSessions} done</span>
+
+                    <div class="subtle-card p-6 space-y-2">
+                        <span id="study-mode-pill" class="text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${studyMode === "focus" ? "bg-blue-500/15 text-blue-600 dark:text-blue-300" : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"}">
+                            ${studyMode === "focus" ? "Deep Focus" : "Short Break"}
+                        </span>
+                        <p id="study-timer-clock" class="font-mono text-5xl font-extrabold tracking-tight py-2">${fmtMMSS(studySecondsLeft)}</p>
+                    </div>
                 </div>
 
-                <div class="subtle-card p-6 space-y-2">
-                    <span id="study-mode-pill" class="text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${studyMode === "focus" ? "bg-blue-500/15 text-blue-600 dark:text-blue-300" : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"}">
-                        ${studyMode === "focus" ? "Deep Focus" : "Short Break"}
-                    </span>
-                    <p id="study-timer-clock" class="font-mono text-5xl font-extrabold tracking-tight py-2">${fmtMMSS(studySecondsLeft)}</p>
-                </div>
+                <div class="space-y-3">
+                    <div class="flex justify-center gap-2">
+                        <button type="button" data-pomo-preset="25-5" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">25 / 5</button>
+                        <button type="button" data-pomo-preset="50-10" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">50 / 10</button>
+                        <button type="button" data-pomo-preset="15-3" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">15 / 3 (Kids)</button>
+                    </div>
 
-                <div class="flex justify-center gap-2">
-                    <button type="button" data-pomo-preset="25-5" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">25 / 5</button>
-                    <button type="button" data-pomo-preset="50-10" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">50 / 10</button>
-                    <button type="button" data-pomo-preset="15-3" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">15 / 3 (Kids)</button>
-                </div>
-
-                <div class="flex gap-2">
-                    <button type="button" id="study-start-pause-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${studyRunning ? "⏸ Pause" : "▶ Start Session"}</button>
-                    <button type="button" id="study-reset-btn" class="btn-secondary px-4 py-2.5 rounded-full text-sm font-bold">↺ Reset</button>
+                    <div class="flex gap-2">
+                        <button type="button" id="study-start-pause-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${studyRunning ? "⏸ Pause" : "▶ Start Session"}</button>
+                        <button type="button" id="study-reset-btn" class="btn-secondary px-4 py-2.5 rounded-full text-sm font-bold">↺ Reset</button>
+                    </div>
                 </div>
             </section>
 
-            <!-- 2. LEARNING GOALS & SCHOOL SUPPLIES (EDIT + CUTE DELETE) -->
-            <div class="lg:col-span-7 space-y-5">
+            <div class="lg:col-span-7 flex flex-col gap-5 h-full">
 
-                <!-- Learning Goals -->
-                <section class="surface-card rounded-3xl p-5 space-y-3">
+                <section class="surface-card rounded-3xl p-5 space-y-3 flex-1">
                     <div class="flex items-center justify-between gap-2">
                         <h2 class="font-display font-bold text-base flex items-center gap-2">
                             ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
-                            <span>Learning Goals</span>
+                            <span>Learning &amp; Career Goals</span>
                         </h2>
                         <button type="button" id="sw-add-lgoal-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add Goal</button>
                     </div>
                     ${learningGoals.length === 0 ? `
-                        <p class="text-xs muted-text">Set study milestones like "Master multiplication tables", "Learn Spanish B1", or "Finish certification".</p>
+                        <p class="text-xs muted-text">Set study or skill milestones like "Master multiplication tables", "Learn Spanish B1", or "Finish certification".</p>
                     ` : `
                         <div class="space-y-2.5">
                             ${learningGoals.map((lg) => {
@@ -667,8 +706,7 @@ function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
                     `}
                 </section>
 
-                <!-- School Supplies & Gear Checklist -->
-                <section class="surface-card rounded-3xl p-5 space-y-3">
+                <section class="surface-card rounded-3xl p-5 space-y-3 flex-1">
                     <h2 class="font-display font-bold text-base flex items-center gap-2">
                         ${renderKawaiiIcon("school-work", { size: "sm", animate: false })}
                         <span>School Supplies &amp; Work Gear Checklist</span>
@@ -706,13 +744,13 @@ function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
 }
 
 // ============================================================================
-// ADD & EDIT MODALS (ALL 6 RECORD TYPES SUPPORT FULL EDITING)
+// ADD & EDIT MODALS
 // ============================================================================
 
-function openAssignmentModal(existing = null) {
+function openAssignmentModal(existing = null, defaultKind = "homework") {
     const isEdit = Boolean(existing);
     const a = existing || {
-        kind: "homework",
+        kind: defaultKind,
         title: "",
         subject: "",
         dueDate: getTodayISO(),
@@ -1086,14 +1124,22 @@ function openSupplyModal(existing) {
 // EVENT BINDINGS
 // ============================================================================
 
-function bindSchoolWorkEvents(container, navigate) {
-    container.querySelector("#sw-add-assignment-btn")?.addEventListener("click", () => openAssignmentModal(null));
-    container.querySelector("#sw-add-schedule-btn")?.addEventListener("click", () => openScheduleBlockModal("class", null));
-    container.querySelector("#sw-sched-tab-add-btn")?.addEventListener("click", () => openScheduleBlockModal("class", null));
+function bindSchoolWorkEvents(container, navigate, isWorkOnly = false) {
+    const defAssignKind = isWorkOnly ? "work_deadline" : "homework";
+    const defSchedType = isWorkOnly ? "work" : "class";
+
+    container.querySelector("#sw-add-assignment-btn")?.addEventListener("click", () => openAssignmentModal(null, defAssignKind));
+    container.querySelector("#sw-add-schedule-btn")?.addEventListener("click", () => openScheduleBlockModal(defSchedType, null));
+    container.querySelector("#sw-sched-tab-add-btn")?.addEventListener("click", () => openScheduleBlockModal(defSchedType, null));
     container.querySelector("#sw-add-meeting-btn")?.addEventListener("click", () => openScheduleBlockModal("meeting", null));
     container.querySelector("#sw-add-grade-btn")?.addEventListener("click", () => openGradeModal(null));
     container.querySelector("#sw-add-book-btn")?.addEventListener("click", () => openBookModal(null));
     container.querySelector("#sw-add-lgoal-btn")?.addEventListener("click", () => openLearningGoalModal(null));
+
+    container.querySelector("#sw-toggle-all-tabs-btn")?.addEventListener("click", () => {
+        showAllSWTabs = !showAllSWTabs;
+        renderSchoolWork(container, navigate);
+    });
 
     container.querySelectorAll("[data-sw-profile]").forEach((btn) => {
         btn.addEventListener("click", () => setActiveProfile(btn.dataset.swProfile));
@@ -1117,7 +1163,6 @@ function bindSchoolWorkEvents(container, navigate) {
         renderSchoolWork(container, navigate);
     });
 
-    // Toggle complete (assignments & supplies)
     container.querySelectorAll(".sw-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const id = cb.dataset.swId;
@@ -1129,7 +1174,6 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Edit triggers for all 6 types
     container.querySelectorAll(".sw-edit-assign-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
@@ -1172,7 +1216,6 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Cute Yes/No Delete for any schoolWork item
     container.querySelectorAll(".sw-del-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
             const item = state.schoolWork.find((x) => x.id === btn.dataset.swId);
@@ -1186,7 +1229,6 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Reading page updates
     container.querySelectorAll(".sw-book-prog-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
             const book = state.schoolWork.find((x) => x.id === btn.dataset.swId);
@@ -1203,7 +1245,6 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Learning Goal Slider
     container.querySelectorAll(".sw-lgoal-slider").forEach((sl) => {
         sl.addEventListener("change", async () => {
             const val = Number(sl.value) || 0;
@@ -1214,7 +1255,6 @@ function bindSchoolWorkEvents(container, navigate) {
         });
     });
 
-    // Supplies inline add
     container.querySelector("#sw-supply-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const title = new FormData(e.target).get("title").trim();
@@ -1230,7 +1270,6 @@ function bindSchoolWorkEvents(container, navigate) {
         e.target.reset();
     });
 
-    // Pomodoro Timer Controls
     const syncTimerDOM = () => {
         const clk = container.querySelector("#study-timer-clock");
         const pill = container.querySelector("#study-mode-pill");

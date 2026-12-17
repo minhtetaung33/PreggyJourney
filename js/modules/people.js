@@ -1,6 +1,6 @@
 // ============================================================================
-// NestKnot — People & Household Profiles Module (Original 16 Chibi Characters)
-// Restored 16 Chibi/Kawaii Cast • Kawaii UI Icons • Cute Yes/No Delete • Meds
+// NestKnot — People & Household Profiles Module
+// 16 Chibi Characters • Destination-Mapped Enabled Trackers • Smart Quick-Jumps
 // ============================================================================
 
 import {
@@ -49,6 +49,12 @@ import {
     renderKawaiiIcon
 } from "../avatars.js";
 
+import {
+    resolveLifeStage,
+    getTrackerDestination,
+    getProfileQuickJumps
+} from "../life-stage.js";
+
 let activeRelationFilter = "all"; // 'all' | 'adults' | 'kids' | 'pets'
 
 // ============================================================================
@@ -91,7 +97,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                                     ${renderKawaiiIcon("people", { size: "md" })}
                                     <span>People &amp; Profiles</span>
                                 </h1>
-                                <p class="text-xs sm:text-sm muted-text">Manage animated Chibi family avatars, life stages, allergies, medications, and active trackers.</p>
+                                <p class="text-xs sm:text-sm muted-text">Manage animated Chibi family avatars, life stages, allergies, medications, and active workspace trackers.</p>
                             </div>
                         </div>
                     </div>
@@ -110,8 +116,8 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
             </section>
 
             <!-- 2. QUICK HOUSEHOLD SNAPSHOT ORBS -->
-            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 1;">
+            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3 h-full" style="--stagger-i: 1;">
                     ${renderAnimatedAvatar(profiles[0]?.avatar || "chibi-dad", { size: "md", photoUrl: profiles[0]?.photoUrl || "", name: "Household" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Profiles</p>
@@ -120,7 +126,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                     </div>
                 </div>
 
-                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 2;">
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3 h-full" style="--stagger-i: 2;">
                     ${renderAnimatedAvatar("chibi-star", { size: "md", name: "Active Focus" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Active View</p>
@@ -129,7 +135,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                     </div>
                 </div>
 
-                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 3;">
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3 h-full" style="--stagger-i: 3;">
                     ${renderAnimatedAvatar("chibi-chef", { size: "md", name: "Allergy Guards" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Allergy Guards</p>
@@ -138,12 +144,12 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                     </div>
                 </div>
 
-                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3" style="--stagger-i: 4;">
+                <div class="bento-metric-orb gaze-target ${boxAnimClass} p-4 flex items-center gap-3 h-full" style="--stagger-i: 4;">
                     ${renderAnimatedAvatar("chibi-blossom", { size: "md", name: "Active Trackers" })}
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Life Trackers</p>
                         <p class="font-display text-xl font-extrabold">${totalTrackers}</p>
-                        <p class="text-[11px] muted-text truncate">Customizes Health &amp; School</p>
+                        <p class="text-[11px] muted-text truncate">Wires sidebar orbs &amp; tabs</p>
                     </div>
                 </div>
             </section>
@@ -181,7 +187,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                     <button type="button" id="people-empty-add-btn" class="btn-primary px-6 py-2.5 rounded-full text-sm">+ Add Profile</button>
                 </section>
             ` : `
-                <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
                     ${filtered.map((profile, idx) => renderProfileCard(profile, 6 + idx, boxAnimClass)).join("")}
                 </section>
             `}
@@ -198,6 +204,8 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
 function renderProfileCard(profile, staggerIdx, animClass) {
     const relMeta = RELATIONSHIPS.find((r) => r.id === profile.relationship) || { label: "Member" };
     const ageInfo = calculateAgeInfo(profile.dob);
+    const stageMeta = resolveLifeStage(profile);
+    const quickJumps = getProfileQuickJumps(profile);
     const stages = Array.isArray(profile.lifeStages) ? profile.lifeStages : [];
     const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
     const diets = Array.isArray(profile.dietaryRestrictions) ? profile.dietaryRestrictions : [];
@@ -215,7 +223,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
 
     return `
         <article
-            class="surface-card interactive-card gaze-target ${animClass} rounded-[28px] p-5 flex flex-col justify-between gap-4 ${isFocused ? "ring-2 ring-white/80" : ""}"
+            class="surface-card interactive-card gaze-target ${animClass} rounded-[28px] p-5 flex flex-col justify-between gap-4 h-full ${isFocused ? "ring-2 ring-white/80" : ""}"
             style="--stagger-i: ${staggerIdx}; border-top: 3px solid ${escapeHtml(accentColor)};"
             data-profile-card-id="${escapeHtml(profile.id)}"
         >
@@ -237,7 +245,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                         </div>
 
                         <div class="min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
+                            <div class="flex items-center gap-1.5 flex-wrap">
                                 <h2 class="font-display text-lg font-extrabold truncate">${escapeHtml(profile.name)}</h2>
                                 ${isFocused ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">Active</span>` : ""}
                             </div>
@@ -245,8 +253,9 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                                 ${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.name)}
                             </p>
                             <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
-                                ${ageInfo.label ? `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full subtle-card">${escapeHtml(ageInfo.label)}</span>` : ""}
-                                ${profile.dob ? `<span class="text-[11px] muted-text">DOB ${escapeHtml(formatDateShort(profile.dob))}</span>` : ""}
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${stageMeta.pillClass}">${escapeHtml(stageMeta.badge)}</span>
+                                ${ageInfo.label ? `<span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(ageInfo.label)}</span>` : ""}
+                                ${profile.dob ? `<span class="text-[10.5px] muted-text">DOB ${escapeHtml(formatDateShort(profile.dob))}</span>` : ""}
                             </div>
                         </div>
                     </div>
@@ -308,7 +317,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                     </div>
                 ` : ""}
 
-                <!-- Enabled Trackers Preview -->
+                <!-- Enabled Trackers Preview (Clickable to Jump Straight to Destination) -->
                 ${modules.length > 0 ? `
                     <div class="subtle-card p-3 space-y-1.5">
                         <div class="flex items-center justify-between text-[11px]">
@@ -318,7 +327,19 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                         <div class="flex flex-wrap gap-1">
                             ${modules.slice(0, 4).map((mid) => {
                                 const m = TRACKABLE_MODULES.find((tm) => tm.id === mid);
-                                return m ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-white/30 dark:bg-white/10">${escapeHtml(m.label)}</span>` : "";
+                                if (!m) return "";
+                                const dest = getTrackerDestination(mid);
+                                return `
+                                    <button
+                                        type="button"
+                                        data-prof-jump-view="${escapeHtml(dest.view)}"
+                                        class="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-white/35 dark:bg-white/10 hover:bg-white/55 dark:hover:bg-white/20 transition-all cursor-pointer inline-flex items-center gap-1"
+                                        title="Open ${escapeHtml(dest.label)} for ${escapeHtml(profile.name)}"
+                                    >
+                                        <span>${escapeHtml(m.label)}</span>
+                                        <span class="opacity-70 text-[9.5px]">→ ${escapeHtml(dest.label)}</span>
+                                    </button>
+                                `;
                             }).join("")}
                             ${modules.length > 4 ? `<span class="text-[11px] muted-text px-1.5 py-0.5">+${modules.length - 4} more</span>` : ""}
                         </div>
@@ -331,14 +352,25 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                 ` : ""}
             </div>
 
-            <!-- Card Footer Actions -->
-            <div class="flex items-center gap-2 pt-2 border-t app-border">
-                <button type="button" class="prof-focus-btn flex-1 py-2 rounded-full text-xs font-bold ${isFocused ? "btn-primary" : "btn-secondary"}">
-                    ${isFocused ? "✓ Focused Workspace" : "Focus Workspace"}
-                </button>
-                <button type="button" class="prof-health-btn btn-secondary px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1" title="Open Health for this person">
-                    ${renderKawaiiIcon("health", { size: "xs", animate: false })}
-                    <span>Health →</span>
+            <!-- Card Footer Actions: Workspace Focus + Tailored Tracker Quick-Jumps -->
+            <div class="space-y-2 pt-2.5 border-t app-border">
+                ${quickJumps.length > 0 ? `
+                    <div class="flex flex-wrap gap-1.5">
+                        ${quickJumps.map((j) => `
+                            <button
+                                type="button"
+                                data-prof-jump-view="${escapeHtml(j.view)}"
+                                class="btn-secondary flex-1 min-w-[92px] px-2.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                                title="Focus ${escapeHtml(profile.name)} and open ${escapeHtml(j.label)}"
+                            >
+                                <span>${j.icon}</span>
+                                <span>${escapeHtml(j.label)} →</span>
+                            </button>
+                        `).join("")}
+                    </div>
+                ` : ""}
+                <button type="button" class="prof-focus-btn w-full py-2 rounded-full text-xs font-bold ${isFocused ? "btn-primary" : "btn-secondary"}">
+                    ${isFocused ? "✓ Focused Workspace (Tap to Show All)" : `Focus ${escapeHtml(profile.name)}'s Workspace`}
                 </button>
             </div>
         </article>
@@ -346,7 +378,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
 }
 
 // ============================================================================
-// ADD / EDIT PROFILE MODAL WITH ORIGINAL 16 CHIBI GALLERY & MEDICATIONS EDITOR
+// ADD / EDIT PROFILE MODAL WITH 16 CHIBI GALLERY & DESTINATION-MAPPED TRACKERS
 // ============================================================================
 
 export function openProfileModal(existingProfile = null) {
@@ -401,7 +433,6 @@ export function openProfileModal(existingProfile = null) {
                     </div>
                 </div>
 
-                <!-- Original 16 Live Animated Chibi / Kawaii Characters -->
                 <div id="prof-avatar-gallery" class="grid grid-cols-4 sm:grid-cols-8 gap-2 max-h-56 overflow-y-auto custom-scroll p-1">
                     ${ANIMATED_AVATARS.map((av) => `
                         <button
@@ -476,7 +507,6 @@ export function openProfileModal(existingProfile = null) {
                     `).join("")}
                 </div>
 
-                <!-- Optional Pregnancy Date Field -->
                 <div id="prof-pregnancy-wrap" class="${selectedStages.has("pregnant") ? "" : "hidden"} subtle-card p-3 mt-2">
                     <label class="block text-xs font-semibold mb-1 muted-text">Pregnancy Start Date / Last Period (Optional)</label>
                     <input type="date" name="pregnancyStartDate" value="${escapeHtml(existingProfile?.pregnancyStartDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
@@ -523,7 +553,7 @@ export function openProfileModal(existingProfile = null) {
                 </div>
             </div>
 
-            <!-- 5. SCHEDULED MEDICATIONS & SUPPLEMENTS (SYNCED WITH HEALTH TAB) -->
+            <!-- 5. SCHEDULED MEDICATIONS & SUPPLEMENTS -->
             <div class="subtle-card p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-extrabold uppercase tracking-wider muted-text">Scheduled Medications &amp; Vitamins</span>
@@ -532,24 +562,40 @@ export function openProfileModal(existingProfile = null) {
                 <div id="prof-meds-list" class="space-y-2"></div>
             </div>
 
-            <!-- 6. CUSTOM TRACKABLE MODULES (ACTIVELY CUSTOMIZES HEALTH HUB & SCHOOL MONITOR) -->
-            <details class="subtle-card p-3.5">
-                <summary class="text-xs font-extrabold uppercase tracking-wider cursor-pointer select-none flex items-center justify-between">
+            <!-- 6. ENABLED TRACKERS (DYNAMICALLY SHOWS / HIDES SIDEBAR ORBS & SUBTABS) -->
+            <details class="subtle-card p-3.5" open>
+                <summary class="text-xs font-extrabold uppercase tracking-wider cursor-pointer select-none flex items-center justify-between gap-2">
                     <span>Enabled Trackers (<span id="prof-mod-count">${selectedModules.size}</span> selected)</span>
-                    <span class="muted-text text-[11px] font-semibold">Expand ▾</span>
+                    <span class="muted-text text-[11px] font-semibold">Toggle ▾</span>
                 </summary>
-                <p class="text-[11px] muted-text mt-2">Toggle which Health Hub tabs/cards (Daily Wellness, Nutrition &amp; Meds, Calm Space, Pregnancy, Weight &amp; Records) and School Monitor views appear for this person.</p>
-                <div id="prof-modules-groups" class="mt-3 space-y-3 max-h-56 overflow-y-auto custom-scroll pr-1">
+                <div class="flex flex-wrap items-center justify-between gap-2 mt-2 pb-2 border-b app-border">
+                    <p class="text-[11px] muted-text flex-1 min-w-[200px]">
+                        Every checked tracker dynamically shows its sidebar orb &amp; tabs when viewing this person. Each badge shows where it appears:
+                    </p>
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <button type="button" id="prof-mods-match-btn" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">✨ Auto-Match</button>
+                        <button type="button" id="prof-mods-clear-btn" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">Clear</button>
+                    </div>
+                </div>
+                <div id="prof-modules-groups" class="mt-3 space-y-3 max-h-64 overflow-y-auto custom-scroll pr-1">
                     ${Object.entries(modulesByGroup).map(([groupName, mods]) => `
                         <div>
-                            <p class="text-[11px] font-bold muted-text mb-1.5">${escapeHtml(groupName)}</p>
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text mb-1.5">${escapeHtml(groupName)}</p>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                ${mods.map((m) => `
-                                    <label class="flex items-center gap-2 text-xs font-medium px-2.5 py-1.5 rounded-xl bg-white/25 dark:bg-white/5 cursor-pointer">
-                                        <input type="checkbox" class="app-checkbox prof-mod-cb" value="${escapeHtml(m.id)}" ${selectedModules.has(m.id) ? "checked" : ""}>
-                                        <span class="truncate">${escapeHtml(m.label)}</span>
-                                    </label>
-                                `).join("")}
+                                ${mods.map((m) => {
+                                    const dest = getTrackerDestination(m.id);
+                                    return `
+                                        <label class="tracker-dest-row flex items-center justify-between gap-2 text-xs font-medium px-2.5 py-1.5 rounded-xl bg-white/25 dark:bg-white/5 cursor-pointer hover:bg-white/40 dark:hover:bg-white/10 transition-colors">
+                                            <span class="flex items-center gap-2 min-w-0">
+                                                <input type="checkbox" class="app-checkbox prof-mod-cb flex-shrink-0" value="${escapeHtml(m.id)}" ${selectedModules.has(m.id) ? "checked" : ""}>
+                                                <span class="truncate">${escapeHtml(m.label)}</span>
+                                            </span>
+                                            <span class="tracker-dest-pill flex-shrink-0" title="Appears in ${escapeHtml(dest.label)}">
+                                                → ${escapeHtml(dest.label)}
+                                            </span>
+                                        </label>
+                                    `;
+                                }).join("")}
                             </div>
                         </div>
                     `).join("")}
@@ -647,7 +693,6 @@ export function openProfileModal(existingProfile = null) {
                 renderMedsRows();
             });
 
-            // Animated Chibi Avatar Gallery Click
             bodyEl.querySelectorAll("[data-avatar-id]").forEach((btn) => {
                 btn.addEventListener("click", () => {
                     userPickedAvatar = true;
@@ -657,7 +702,6 @@ export function openProfileModal(existingProfile = null) {
 
             bodyEl.querySelector("#prof-photo-url-input")?.addEventListener("input", refreshPreview);
 
-            // Accent Color Swatches
             bodyEl.querySelectorAll("[data-color-pick]").forEach((btn) => {
                 btn.addEventListener("click", () => {
                     selectedColor = btn.dataset.colorPick;
@@ -672,7 +716,6 @@ export function openProfileModal(existingProfile = null) {
                 });
             });
 
-            // Relationship gently suggests a matching Chibi character (for new profiles) & pet stage
             const relAvatarHints = {
                 me: "chibi-dad",
                 spouse: "chibi-mom",
@@ -697,7 +740,6 @@ export function openProfileModal(existingProfile = null) {
                 }
             });
 
-            // Multi-Role Life Stages Toggle
             bodyEl.querySelectorAll("[data-stage-id]").forEach((btn) => {
                 btn.addEventListener("click", () => {
                     const sid = btn.dataset.stageId;
@@ -708,15 +750,20 @@ export function openProfileModal(existingProfile = null) {
                 });
             });
 
-            // Auto-Match Trackable Modules from Selected Stages
-            bodyEl.querySelector("#prof-auto-modules-btn")?.addEventListener("click", () => {
+            const autoMatchTrackers = () => {
                 const rec = getRecommendedModulesForStages(Array.from(selectedStages));
                 selectedModules = new Set(rec);
                 syncModuleCheckboxes();
                 showToast(`Matched ${rec.length} recommended trackers!`, "info");
+            };
+
+            bodyEl.querySelector("#prof-auto-modules-btn")?.addEventListener("click", autoMatchTrackers);
+            bodyEl.querySelector("#prof-mods-match-btn")?.addEventListener("click", autoMatchTrackers);
+            bodyEl.querySelector("#prof-mods-clear-btn")?.addEventListener("click", () => {
+                selectedModules = new Set();
+                syncModuleCheckboxes();
             });
 
-            // Allergies Toggle
             bodyEl.querySelectorAll("[data-allergy]").forEach((btn) => {
                 btn.addEventListener("click", () => {
                     const al = btn.dataset.allergy;
@@ -726,7 +773,6 @@ export function openProfileModal(existingProfile = null) {
                 });
             });
 
-            // Dietary Preferences Toggle
             bodyEl.querySelectorAll("[data-diet]").forEach((btn) => {
                 btn.addEventListener("click", () => {
                     const d = btn.dataset.diet;
@@ -736,7 +782,6 @@ export function openProfileModal(existingProfile = null) {
                 });
             });
 
-            // Individual Module Checkboxes
             bodyEl.querySelectorAll(".prof-mod-cb").forEach((cb) => {
                 cb.addEventListener("change", () => {
                     if (cb.checked) selectedModules.add(cb.value);
@@ -748,7 +793,6 @@ export function openProfileModal(existingProfile = null) {
 
             bodyEl.querySelector("#prof-cancel-btn")?.addEventListener("click", closeModal);
 
-            // Save Profile to Firestore
             bodyEl.querySelector("#profile-editor-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 if (!state.householdId) return;
@@ -791,7 +835,7 @@ export function openProfileModal(existingProfile = null) {
                 try {
                     if (isEdit && existingProfile?.id) {
                         await updateDoc(householdDocRef(state.householdId, "profiles", existingProfile.id), payload);
-                        showToast(`Updated ${name}'s profile!`, "success");
+                        showToast(`Updated ${name}'s profile & active trackers!`, "success");
                     } else {
                         await addDoc(householdCol(state.householdId, "profiles"), {
                             ...payload,
@@ -871,9 +915,12 @@ function bindPeopleEvents(container, navigate) {
             }
         });
 
-        card.querySelector(".prof-health-btn")?.addEventListener("click", () => {
-            setActiveProfile(profId);
-            navigate("health");
+        card.querySelectorAll("[data-prof-jump-view]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const targetView = btn.dataset.profJumpView || "health";
+                setActiveProfile(profId);
+                navigate(targetView);
+            });
         });
 
         card.querySelector(".prof-del-btn")?.addEventListener("click", async () => {

@@ -73,32 +73,60 @@ const WHO_HEAD_IN = [
 
 export const MILESTONE_CATALOG = {
     pediatric: [
-        { id: "social_smile",  label: "First Social Smile",    ageLabel: "2m",    targetMonth: 2,  icon: "😊", keywords: ["smile", "smiling", "coo"] },
-        { id: "head_steady",   label: "Holds Head Steady",     ageLabel: "4m",    targetMonth: 4,  icon: "🧸", keywords: ["head steady", "tummy time", "head control"] },
-        { id: "rolling_over",  label: "Rolling Over",          ageLabel: "4–6m",  targetMonth: 5,  icon: "🌀", keywords: ["roll", "rolling"] },
-        { id: "sitting_up",    label: "Sits Without Support",  ageLabel: "6–7m",  targetMonth: 7,  icon: "🎀", keywords: ["sit", "sitting"] },
-        { id: "solids_start",  label: "Started Solid Foods",   ageLabel: "6m",    targetMonth: 6,  icon: "🥑", keywords: ["solid", "puree", "finger food"] },
-        { id: "crawling",      label: "Crawling / Scooting",   ageLabel: "8–10m", targetMonth: 9,  icon: "🐛", keywords: ["crawl", "scoot", "pull to stand"] },
-        { id: "first_words",   label: "First Words",           ageLabel: "12m",   targetMonth: 12, icon: "💬", keywords: ["first word", "mama", "dada", "talking", "babbl"] },
+        { id: "social_smile",  label: "First Social Smile",    ageLabel: "2m",     targetMonth: 2,  icon: "😊", keywords: ["smile", "smiling", "coo"] },
+        { id: "head_steady",   label: "Holds Head Steady",     ageLabel: "4m",     targetMonth: 4,  icon: "🧸", keywords: ["head steady", "tummy time", "head control"] },
+        { id: "rolling_over",  label: "Rolling Over",          ageLabel: "4–6m",   targetMonth: 5,  icon: "🌀", keywords: ["roll", "rolling"] },
+        { id: "sitting_up",    label: "Sits Without Support",  ageLabel: "6–7m",   targetMonth: 7,  icon: "🎀", keywords: ["sit", "sitting"] },
+        { id: "solids_start",  label: "Started Solid Foods",   ageLabel: "6m",     targetMonth: 6,  icon: "🥑", keywords: ["solid", "puree", "finger food"] },
+        { id: "crawling",      label: "Crawling / Scooting",   ageLabel: "8–10m",  targetMonth: 9,  icon: "🐛", keywords: ["crawl", "scoot", "pull to stand"] },
+        { id: "first_words",   label: "First Words",           ageLabel: "12m",    targetMonth: 12, icon: "💬", keywords: ["first word", "mama", "dada", "talking", "babbl"] },
         { id: "first_steps",   label: "First Independent Steps", ageLabel: "12–15m", targetMonth: 13, icon: "👣", keywords: ["walk", "first step", "standing"] },
         { id: "two_word",      label: "2-Word Phrases",        ageLabel: "18–24m", targetMonth: 20, icon: "✨", keywords: ["phrase", "two word", "2-word", "sentence"] },
         { id: "jumping_run",   label: "Running & Jumping",     ageLabel: "24–30m", targetMonth: 26, icon: "🌟", keywords: ["run", "jump", "kick", "climb"] },
         { id: "potty_ready",   label: "Potty Training Step",   ageLabel: "24–36m", targetMonth: 30, icon: "🏆", keywords: ["potty", "toilet"] }
     ],
     child: [
-        { id: "vision_screen",  label: "Vision Screening",     ageLabel: "Annual", targetMonth: 48,  icon: "👀", keywords: ["vision", "eye", "20/20"] },
-        { id: "dental_visit",   label: "Dental Checkup",       ageLabel: "6 mos",  targetMonth: 48,  icon: "🦷", keywords: ["dental", "dentist", "teeth", "cavity"] },
-        { id: "school_vaccines",label: "School Vaccines",      ageLabel: "4–6y",   targetMonth: 60,  icon: "🛡️", keywords: ["vaccine", "shot", "immuniz", "booster"] },
-        { id: "growth_spurt",   label: "Healthy Growth Spurt", ageLabel: "Yearly", targetMonth: 84,  icon: "📏", keywords: ["growth spurt", "growing well", "percentile"] },
-        { id: "sports_physical",label: "Sports / School Physical", ageLabel: "Yearly", targetMonth: 108, icon: "🏅", keywords: ["physical", "sports", "clearance"] }
+        { id: "vision_screen",   label: "Vision Screening",       ageLabel: "Annual", targetMonth: 48,  icon: "👀", keywords: ["vision", "eye", "20/20"] },
+        { id: "hearing_screen",  label: "Hearing Screening",      ageLabel: "Annual", targetMonth: 48,  icon: "👂", keywords: ["hearing", "ear"] },
+        { id: "dental_visit",    label: "Dental Checkup",         ageLabel: "6 mos",  targetMonth: 48,  icon: "🦷", keywords: ["dental", "dentist", "teeth", "cavity"] },
+        { id: "school_vaccines", label: "School / Booster Shots", ageLabel: "4–12y",  targetMonth: 60,  icon: "🛡️", keywords: ["vaccine", "shot", "immuniz", "booster", "tdap", "hpv"] },
+        { id: "scoliosis_check", label: "Posture / Scoliosis",    ageLabel: "Preteen",targetMonth: 120, icon: "🧍", keywords: ["scoliosis", "spine", "posture"] },
+        { id: "growth_spurt",    label: "Healthy Growth Spurt",   ageLabel: "Yearly", targetMonth: 84,  icon: "📏", keywords: ["growth spurt", "growing well", "percentile"] },
+        { id: "sports_physical", label: "Sports / School Form",   ageLabel: "Yearly", targetMonth: 108, icon: "🏅", keywords: ["physical", "sports", "clearance"] }
+    ],
+    prenatal: [
+        { id: "dating_scan",     label: "First / Dating Scan",    ageLabel: "8–12w",  targetMonth: 0, icon: "🤰", keywords: ["dating", "first ultrasound", "viability"] },
+        { id: "heartbeat_ok",    label: "Baby Heartbeat Checked", ageLabel: "Visit",  targetMonth: 0, icon: "💗", keywords: ["fhr", "heartbeat", "doppler"] },
+        { id: "anatomy_scan",    label: "Anatomy Scan",           ageLabel: "20w",    targetMonth: 0, icon: "🖼️", keywords: ["anatomy", "20 week"] },
+        { id: "glucose_screen",  label: "Glucose Screening",      ageLabel: "24–28w", targetMonth: 0, icon: "🧪", keywords: ["glucose", "gdm", "sugar test"] },
+        { id: "tdap_prenatal",   label: "Prenatal Vaccines",      ageLabel: "27–36w", targetMonth: 0, icon: "🛡️", keywords: ["tdap", "rsv", "flu", "vaccine"] },
+        { id: "gbs_screen",      label: "Group B Strep Check",    ageLabel: "35–37w", targetMonth: 0, icon: "✅", keywords: ["gbs", "group b", "strep"] },
+        { id: "birth_plan",      label: "Birth Plan Reviewed",    ageLabel: "3rd Tri",targetMonth: 0, icon: "📝", keywords: ["birth plan", "hospital bag", "delivery"] }
     ],
     adult: [
-        { id: "annual_physical",label: "Annual Wellness Exam", ageLabel: "Yearly", targetMonth: 0, icon: "🩺", keywords: ["annual", "physical", "checkup", "wellness"] },
-        { id: "blood_panel",    label: "Routine Blood Panel",  ageLabel: "Yearly", targetMonth: 0, icon: "🧪", keywords: ["lab", "blood", "iron", "cholesterol", "a1c", "vitamin d", "cbc"] },
-        { id: "dental_clean",   label: "Dental Cleaning",      ageLabel: "6 mos",  targetMonth: 0, icon: "🦷", keywords: ["dental", "dentist", "cleaning"] },
-        { id: "vision_exam",    label: "Vision / Eye Exam",    ageLabel: "1–2y",   targetMonth: 0, icon: "👓", keywords: ["vision", "eye", "optometrist"] },
-        { id: "bp_healthy",     label: "Healthy BP Logged",    ageLabel: "Visit",  targetMonth: 0, icon: "❤️", keywords: ["bp", "blood pressure", "normal bp"] },
-        { id: "vaccine_up",     label: "Seasonal Vaccine",     ageLabel: "Yearly", targetMonth: 0, icon: "🛡️", keywords: ["flu", "vaccine", "booster", "shot"] }
+        { id: "annual_physical", label: "Annual Wellness Exam",   ageLabel: "Yearly", targetMonth: 0, icon: "🩺", keywords: ["annual", "physical", "checkup", "wellness"] },
+        { id: "blood_panel",     label: "Routine Blood Panel",    ageLabel: "Yearly", targetMonth: 0, icon: "🧪", keywords: ["lab", "blood", "iron", "cholesterol", "a1c", "vitamin d", "cbc"] },
+        { id: "dental_clean",    label: "Dental Cleaning",        ageLabel: "6 mos",  targetMonth: 0, icon: "🦷", keywords: ["dental", "dentist", "cleaning"] },
+        { id: "vision_exam",     label: "Vision / Eye Exam",      ageLabel: "1–2y",   targetMonth: 0, icon: "👓", keywords: ["vision", "eye", "optometrist"] },
+        { id: "bp_healthy",      label: "Healthy BP Logged",      ageLabel: "Visit",  targetMonth: 0, icon: "❤️", keywords: ["bp", "blood pressure", "normal bp"] },
+        { id: "skin_check",      label: "Skin / Mole Check",      ageLabel: "Yearly", targetMonth: 0, icon: "☀️", keywords: ["skin", "derm", "mole"] },
+        { id: "vaccine_up",      label: "Seasonal Vaccine",       ageLabel: "Yearly", targetMonth: 0, icon: "🛡️", keywords: ["flu", "vaccine", "booster", "shot"] }
+    ],
+    senior: [
+        { id: "med_review",      label: "Med & Pillbox Review",   ageLabel: "Visit",  targetMonth: 0, icon: "💊", keywords: ["med review", "medication", "pillbox", "reconcil"] },
+        { id: "balance_check",   label: "Balance / Fall Check",   ageLabel: "Yearly", targetMonth: 0, icon: "🚶", keywords: ["balance", "fall", "mobility", "gait"] },
+        { id: "bone_dexa",       label: "Bone Density (DEXA)",    ageLabel: "Screen", targetMonth: 0, icon: "🦴", keywords: ["dexa", "bone", "osteoporosis"] },
+        { id: "vision_hear_sr",  label: "Vision & Hearing",       ageLabel: "Yearly", targetMonth: 0, icon: "👓", keywords: ["vision", "hearing", "cataract", "audiology"] },
+        { id: "senior_labs",     label: "Annual Blood Panel",     ageLabel: "Yearly", targetMonth: 0, icon: "🧪", keywords: ["lab", "a1c", "cholesterol", "kidney", "cbc"] },
+        { id: "senior_vaccines", label: "Flu / RSV / Shingles",   ageLabel: "Yearly", targetMonth: 0, icon: "🛡️", keywords: ["shingles", "pneumonia", "rsv", "flu", "vaccine"] },
+        { id: "memory_check",    label: "Memory & Cognitive",     ageLabel: "Yearly", targetMonth: 0, icon: "🧠", keywords: ["memory", "cognitive", "wellness"] }
+    ],
+    pet: [
+        { id: "pet_exam",        label: "Annual Wellness Exam",   ageLabel: "Yearly", targetMonth: 0, icon: "🐾", keywords: ["exam", "checkup", "vet"] },
+        { id: "pet_rabies",      label: "Rabies / Core Vaccine",  ageLabel: "1–3y",   targetMonth: 0, icon: "🛡️", keywords: ["rabies", "dhpp", "fvrcp", "vaccine", "bordetella"] },
+        { id: "pet_flea",        label: "Flea, Tick & Heartworm", ageLabel: "Monthly",targetMonth: 0, icon: "🦟", keywords: ["flea", "tick", "heartworm", "prevent"] },
+        { id: "pet_dental",      label: "Dental & Gum Check",     ageLabel: "Yearly", targetMonth: 0, icon: "🦷", keywords: ["dental", "teeth", "cleaning"] },
+        { id: "pet_weight_ok",   label: "Healthy Weight Check",   ageLabel: "Visit",  targetMonth: 0, icon: "⚖️", keywords: ["weight", "diet", "healthy"] }
     ]
 };
 
@@ -114,18 +142,30 @@ export function calculateAgeMonths(dobIso, refDateIso = "") {
 }
 
 export function getAgeStage(profile, refDateIso = "") {
+    const stages = Array.isArray(profile?.lifeStages) ? profile.lifeStages : [];
+    const mods = Array.isArray(profile?.enabledModules) ? profile.enabledModules : [];
+    const role = String(profile?.role || profile?.relationship || "").toLowerCase();
+
+    if (role === "pet" || stages.includes("pet") || mods.includes("pet_vet") || mods.includes("pet_feeding")) {
+        return "pet";
+    }
+    if (stages.includes("pregnant") || mods.includes("pregnancy_tracker")) {
+        return "prenatal";
+    }
+
     const months = calculateAgeMonths(profile?.dob, refDateIso);
     if (months !== null) {
         if (months <= 24) return "infant";
         if (months <= 60) return "toddler";
         if (months <= 216) return "child";
+        if (months >= 780) return "senior";
         return "adult";
     }
-    const stages = Array.isArray(profile?.lifeStages) ? profile.lifeStages : [];
-    const role = String(profile?.role || "").toLowerCase();
-    if (stages.includes("baby") || stages.includes("infant")) return "infant";
+
+    if (stages.includes("newborn_baby") || stages.includes("baby") || stages.includes("infant")) return "infant";
     if (stages.includes("toddler")) return "toddler";
-    if (stages.includes("child") || stages.includes("teen") || role === "child") return "child";
+    if (stages.includes("preschool") || stages.includes("school_age") || stages.includes("child") || stages.includes("teenager") || stages.includes("teen") || role === "child") return "child";
+    if (stages.includes("older_adult") || stages.includes("senior") || stages.includes("retired") || mods.includes("elder_mobility")) return "senior";
     return "adult";
 }
 
@@ -233,7 +273,7 @@ export function parseVitalsString(raw) {
         }
     }
 
-    const hrMatch = str.match(/(?:hr|heart\s*rate|pulse)[:\s]*(\d{2,3})|(\d{2,3})\s*bpm/i);
+    const hrMatch = str.match(/(?:hr|fhr|heart\s*rate|pulse)[:\s]*(\d{2,3})|(\d{2,3})\s*bpm/i);
     if (hrMatch) {
         const hr = parseInt(hrMatch[1] || hrMatch[2], 10);
         if (hr >= 35 && hr <= 220) out.hr = hr;
@@ -728,7 +768,7 @@ export function renderCompactClinicalGaugesHtml({
         }
     }
 
-    if (w && h && !isPediatric) {
+    if (w && h && !isPediatric && stage !== "prenatal" && stage !== "pet") {
         const bmiEval = evaluateBmi(w.lbs, h.inches);
         if (bmiEval) {
             const delta = prevW ? formatDeltaChip(w.lbs - prevW.lbs, "lb") : "";
@@ -747,7 +787,7 @@ export function renderCompactClinicalGaugesHtml({
         }
     }
 
-    if (vit.sys && vit.dia) {
+    if (vit.sys && vit.dia && stage !== "pet") {
         const bp = evaluateBloodPressure(vit.sys, vit.dia);
         const delta = prevVit.sys ? formatDeltaChip(vit.sys - prevVit.sys, "sys", true) : "";
         gauges.push(renderReferenceBulletGauge({
@@ -759,16 +799,16 @@ export function renderCompactClinicalGaugesHtml({
             pctPos: bp.pctPos,
             healthyStart: 12,
             healthyWidth: 40,
-            rangeCaption: "AHA Normal: <120/80",
+            rangeCaption: stage === "prenatal" ? "AHA Normal: <120/80 (Check OB target)" : "AHA Normal: <120/80",
             deltaHtml: delta
         }));
     }
 
-    if (vit.hr) {
+    if (vit.hr && stage !== "pet") {
         const hrEval = evaluateHeartRate(vit.hr, ageMonths);
         gauges.push(renderReferenceBulletGauge({
             icon: "❤️",
-            label: "Heart Rate",
+            label: stage === "prenatal" ? "Heart Rate / FHR" : "Heart Rate",
             valueText: `${vit.hr} bpm`,
             badgeText: hrEval.label,
             badgeCls: hrEval.badgeCls,
@@ -780,7 +820,7 @@ export function renderCompactClinicalGaugesHtml({
         }));
     }
 
-    if (vit.tempF) {
+    if (vit.tempF && stage !== "pet") {
         const tempEval = evaluateTemperature(vit.tempF);
         gauges.push(renderReferenceBulletGauge({
             icon: "🌡️",
@@ -884,11 +924,28 @@ export function renderMilestoneConstellationHtml({ profile = null, visits = [], 
     const stage = getAgeStage(profile);
     const currentAgeMonths = calculateAgeMonths(profile?.dob);
     const isBabyToddler = stage === "infant" || stage === "toddler";
+
     const catalog = isBabyToddler
         ? MILESTONE_CATALOG.pediatric
         : stage === "child"
             ? MILESTONE_CATALOG.child
-            : MILESTONE_CATALOG.adult;
+            : stage === "prenatal"
+                ? MILESTONE_CATALOG.prenatal
+                : stage === "senior"
+                    ? MILESTONE_CATALOG.senior
+                    : stage === "pet"
+                        ? MILESTONE_CATALOG.pet
+                        : MILESTONE_CATALOG.adult;
+
+    const headingMap = {
+        infant:   "Growth &amp; Developmental Milestones",
+        toddler:  "Growth &amp; Developmental Milestones",
+        child:    "Childhood Care &amp; Growth Track",
+        prenatal: "Prenatal &amp; Maternal Care Track",
+        senior:   "Senior Preventive &amp; Care Track",
+        pet:      "Vet, Vaccine &amp; Wellness Track",
+        adult:    "Preventive Care Milestones"
+    };
 
     const achievedSet = new Set();
     const extraCustomSet = new Set();
@@ -933,14 +990,12 @@ export function renderMilestoneConstellationHtml({ profile = null, visits = [], 
                 <div class="flex items-center gap-2">
                     <span class="text-base">🌟</span>
                     <div>
-                        <h3 class="font-display font-bold text-sm">
-                            ${isBabyToddler ? "Growth &amp; Developmental Milestones" : stage === "child" ? "Childhood Care &amp; Growth Track" : "Preventive Care Milestones"}
-                        </h3>
+                        <h3 class="font-display font-bold text-sm">${headingMap[stage] || "Preventive Care Milestones"}</h3>
                         <p class="text-[11px] muted-text">Auto-lights up from your Post-Appointment Wrap-Ups &amp; visit notes.</p>
                     </div>
                 </div>
                 <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
-                    ★ ${doneCount} Achieved${isBabyToddler ? ` • ${pct}%` : ""}
+                    ★ ${doneCount} Achieved • ${pct}%
                 </span>
             </div>
 
@@ -984,7 +1039,9 @@ export function renderClinicalDashboardSectionHtml({
 
     const allowedMetrics = isPediatric
         ? (showHeadTab ? ["weight", "height", "head", "vitals"] : ["weight", "height", "vitals"])
-        : ["vitals", "weight"];
+        : stage === "pet"
+            ? ["weight"]
+            : ["vitals", "weight"];
 
     const chosenMetric = allowedMetrics.includes(activeMetric) ? activeMetric : allowedMetrics[0];
 
@@ -1016,7 +1073,13 @@ export function renderClinicalDashboardSectionHtml({
 
     let headlineBadge = isPediatric
         ? (ageMonths !== null && ageMonths <= 24 ? "WHO 0–24m Reference Curves" : "CDC 2–18y Reference Curves")
-        : "AHA & Clinical Reference Ranges";
+        : stage === "prenatal"
+            ? "Prenatal Care & Maternal Vitals"
+            : stage === "senior"
+                ? "Senior Preventive & BP Ranges"
+                : stage === "pet"
+                    ? "Vet Weight & Wellness History"
+                    : "AHA & Clinical Reference Ranges";
 
     if (isPediatric && chosenMetric !== "vitals" && ageMonths !== null) {
         const latestVal = chosenMetric === "weight"
@@ -1049,7 +1112,7 @@ export function renderClinicalDashboardSectionHtml({
         previousVisit: prevMeasObj
     });
 
-    const showBpMatrix = !isPediatric || Boolean(latestBpVisit);
+    const showBpMatrix = stage !== "pet" && (!isPediatric || Boolean(latestBpVisit));
 
     return `
         <section class="surface-card rounded-3xl p-5 space-y-5 med-clinical-panel">
@@ -1059,7 +1122,7 @@ export function renderClinicalDashboardSectionHtml({
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-center gap-2">
                             <h2 class="font-display font-extrabold text-lg">
-                                ${isPediatric ? "Growth Percentile &amp; Milestones Chart" : "Clinical Vitals &amp; Average Comparison"}
+                                ${isPediatric ? "Growth Percentile &amp; Milestones Chart" : stage === "pet" ? "Pet Weight &amp; Vet Milestones" : "Clinical Vitals &amp; Average Comparison"}
                             </h2>
                             <span class="med-status-badge med-badge-healthy">${escapeHtml(headlineBadge)}</span>
                         </div>
@@ -1072,13 +1135,15 @@ export function renderClinicalDashboardSectionHtml({
                     </div>
                 </div>
 
-                <div class="subtle-card p-1 rounded-full inline-flex flex-wrap items-center gap-1 text-[11px] font-bold">
-                    ${allowedMetrics.map((mk) => `
-                        <button type="button" data-clinical-metric="${mk}" class="px-3 py-1 rounded-full transition-all ${chosenMetric === mk ? "btn-primary" : ""}">
-                            ${tabLabels[mk]}
-                        </button>
-                    `).join("")}
-                </div>
+                ${allowedMetrics.length > 1 ? `
+                    <div class="subtle-card p-1 rounded-full inline-flex flex-wrap items-center gap-1 text-[11px] font-bold">
+                        ${allowedMetrics.map((mk) => `
+                            <button type="button" data-clinical-metric="${mk}" class="px-3 py-1 rounded-full transition-all ${chosenMetric === mk ? "btn-primary" : ""}">
+                                ${tabLabels[mk]}
+                            </button>
+                        `).join("")}
+                    </div>
+                ` : ""}
             </div>
 
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -1139,7 +1204,7 @@ export function mountClinicalChart(canvasEl, { profile = null, tasks = [], healt
     const tickColor = isDark ? "#cbd5e1" : "#475569";
     const gridColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.07)";
 
-    const chosenMetric = metric === "auto" ? (isPediatric ? "weight" : "vitals") : metric;
+    const chosenMetric = metric === "auto" ? (isPediatric ? "weight" : stage === "pet" ? "weight" : "vitals") : metric;
     const ctx = canvasEl.getContext("2d");
 
     if (isPediatric && chosenMetric !== "vitals") {
@@ -1173,58 +1238,11 @@ export function mountClinicalChart(canvasEl, { profile = null, tasks = [], healt
             type: "line",
             data: {
                 datasets: [
-                    {
-                        label: "3rd %",
-                        data: toPts(1),
-                        borderColor: "rgba(148, 163, 184, 0.45)",
-                        borderWidth: 1,
-                        borderDash: [4, 4],
-                        pointRadius: 0,
-                        tension: 0.38,
-                        fill: false
-                    },
-                    {
-                        label: "15th %",
-                        data: toPts(2),
-                        borderColor: "rgba(56, 189, 248, 0.42)",
-                        borderWidth: 1.2,
-                        pointRadius: 0,
-                        tension: 0.38,
-                        backgroundColor: "rgba(56, 189, 248, 0.10)",
-                        fill: "-1"
-                    },
-                    {
-                        label: "50th % (Avg)",
-                        data: toPts(3),
-                        borderColor: "#38bdf8",
-                        borderWidth: 2,
-                        borderDash: [6, 4],
-                        pointRadius: 0,
-                        tension: 0.38,
-                        backgroundColor: "rgba(16, 185, 129, 0.16)",
-                        fill: "-1"
-                    },
-                    {
-                        label: "85th %",
-                        data: toPts(4),
-                        borderColor: "rgba(56, 189, 248, 0.42)",
-                        borderWidth: 1.2,
-                        pointRadius: 0,
-                        tension: 0.38,
-                        backgroundColor: "rgba(16, 185, 129, 0.16)",
-                        fill: "-1"
-                    },
-                    {
-                        label: "97th %",
-                        data: toPts(5),
-                        borderColor: "rgba(148, 163, 184, 0.45)",
-                        borderWidth: 1,
-                        borderDash: [4, 4],
-                        pointRadius: 0,
-                        tension: 0.38,
-                        backgroundColor: "rgba(56, 189, 248, 0.10)",
-                        fill: "-1"
-                    },
+                    { label: "3rd %", data: toPts(1), borderColor: "rgba(148, 163, 184, 0.45)", borderWidth: 1, borderDash: [4, 4], pointRadius: 0, tension: 0.38, fill: false },
+                    { label: "15th %", data: toPts(2), borderColor: "rgba(56, 189, 248, 0.42)", borderWidth: 1.2, pointRadius: 0, tension: 0.38, backgroundColor: "rgba(56, 189, 248, 0.10)", fill: "-1" },
+                    { label: "50th % (Avg)", data: toPts(3), borderColor: "#38bdf8", borderWidth: 2, borderDash: [6, 4], pointRadius: 0, tension: 0.38, backgroundColor: "rgba(16, 185, 129, 0.16)", fill: "-1" },
+                    { label: "85th %", data: toPts(4), borderColor: "rgba(56, 189, 248, 0.42)", borderWidth: 1.2, pointRadius: 0, tension: 0.38, backgroundColor: "rgba(16, 185, 129, 0.16)", fill: "-1" },
+                    { label: "97th %", data: toPts(5), borderColor: "rgba(148, 163, 184, 0.45)", borderWidth: 1, borderDash: [4, 4], pointRadius: 0, tension: 0.38, backgroundColor: "rgba(56, 189, 248, 0.10)", fill: "-1" },
                     {
                         label: `${profile?.name || "Your"} Growth`,
                         data: userPoints,
@@ -1250,25 +1268,12 @@ export function mountClinicalChart(canvasEl, { profile = null, tasks = [], healt
                         type: "linear",
                         min: minMonth,
                         max: maxMonth,
-                        title: {
-                            display: true,
-                            text: useWhoWindow ? "Age (Months)" : "Age (Years)",
-                            color: tickColor,
-                            font: { size: 11, weight: "bold" }
-                        },
-                        ticks: {
-                            color: tickColor,
-                            callback: (val) => (useWhoWindow ? `${val}m` : `${Math.round(val / 12)}y`)
-                        },
+                        title: { display: true, text: useWhoWindow ? "Age (Months)" : "Age (Years)", color: tickColor, font: { size: 11, weight: "bold" } },
+                        ticks: { color: tickColor, callback: (val) => (useWhoWindow ? `${val}m` : `${Math.round(val / 12)}y`) },
                         grid: { color: gridColor }
                     },
                     y: {
-                        title: {
-                            display: true,
-                            text: `${chosenMetric.charAt(0).toUpperCase() + chosenMetric.slice(1)} (${unitLabel})`,
-                            color: tickColor,
-                            font: { size: 11, weight: "bold" }
-                        },
+                        title: { display: true, text: `${chosenMetric.charAt(0).toUpperCase() + chosenMetric.slice(1)} (${unitLabel})`, color: tickColor, font: { size: 11, weight: "bold" } },
                         ticks: { color: tickColor },
                         grid: { color: gridColor }
                     }
@@ -1285,9 +1290,7 @@ export function mountClinicalChart(canvasEl, { profile = null, tasks = [], healt
                             },
                             label: (item) => {
                                 const raw = item.raw;
-                                if (raw?.pct) {
-                                    return `${item.dataset.label}: ${raw.y} ${unitLabel} (${raw.pct} percentile)`;
-                                }
+                                if (raw?.pct) return `${item.dataset.label}: ${raw.y} ${unitLabel} (${raw.pct} percentile)`;
                                 return `${item.dataset.label}: ${item.parsed.y} ${unitLabel}`;
                             }
                         }
@@ -1302,60 +1305,17 @@ export function mountClinicalChart(canvasEl, { profile = null, tasks = [], healt
 
     if (chosenMetric === "vitals") {
         const vitPoints = series.filter((v) => v.vitals?.sys || v.vitals?.hr);
-        const labels = vitPoints.length > 0
-            ? vitPoints.map((v) => formatDateShort(v.date))
-            : ["Visit 1", "Visit 2", "Visit 3"];
+        const labels = vitPoints.length > 0 ? vitPoints.map((v) => formatDateShort(v.date)) : ["Visit 1", "Visit 2", "Visit 3"];
 
         const chart = new Chart(ctx, {
             type: "line",
             data: {
                 labels,
                 datasets: [
-                    {
-                        label: "Normal BP Ceiling (120)",
-                        data: labels.map(() => 120),
-                        borderColor: "rgba(16, 185, 129, 0.55)",
-                        borderDash: [5, 5],
-                        borderWidth: 1.5,
-                        pointRadius: 0,
-                        fill: false
-                    },
-                    {
-                        label: "Systolic BP (mmHg)",
-                        data: vitPoints.map((v) => v.vitals.sys || null),
-                        borderColor: "#ec4899",
-                        backgroundColor: "rgba(236, 72, 153, 0.16)",
-                        borderWidth: 2.8,
-                        pointRadius: 5,
-                        pointBorderColor: "#ffffff",
-                        pointBorderWidth: 2,
-                        tension: 0.32,
-                        spanGaps: true
-                    },
-                    {
-                        label: "Diastolic BP (mmHg)",
-                        data: vitPoints.map((v) => v.vitals.dia || null),
-                        borderColor: "#8b5cf6",
-                        backgroundColor: "rgba(139, 92, 246, 0.16)",
-                        borderWidth: 2.5,
-                        pointRadius: 5,
-                        pointBorderColor: "#ffffff",
-                        pointBorderWidth: 2,
-                        tension: 0.32,
-                        spanGaps: true
-                    },
-                    {
-                        label: "Heart Rate (bpm)",
-                        data: vitPoints.map((v) => v.vitals.hr || null),
-                        borderColor: "#38bdf8",
-                        backgroundColor: "rgba(56, 189, 248, 0.16)",
-                        borderWidth: 2.5,
-                        pointRadius: 5,
-                        pointBorderColor: "#ffffff",
-                        pointBorderWidth: 2,
-                        tension: 0.32,
-                        spanGaps: true
-                    }
+                    { label: "Normal BP Ceiling (120)", data: labels.map(() => 120), borderColor: "rgba(16, 185, 129, 0.55)", borderDash: [5, 5], borderWidth: 1.5, pointRadius: 0, fill: false },
+                    { label: "Systolic BP (mmHg)", data: vitPoints.map((v) => v.vitals.sys || null), borderColor: "#ec4899", backgroundColor: "rgba(236, 72, 153, 0.16)", borderWidth: 2.8, pointRadius: 5, pointBorderColor: "#ffffff", pointBorderWidth: 2, tension: 0.32, spanGaps: true },
+                    { label: "Diastolic BP (mmHg)", data: vitPoints.map((v) => v.vitals.dia || null), borderColor: "#8b5cf6", backgroundColor: "rgba(139, 92, 246, 0.16)", borderWidth: 2.5, pointRadius: 5, pointBorderColor: "#ffffff", pointBorderWidth: 2, tension: 0.32, spanGaps: true },
+                    { label: "Heart Rate (bpm)", data: vitPoints.map((v) => v.vitals.hr || null), borderColor: "#38bdf8", backgroundColor: "rgba(56, 189, 248, 0.16)", borderWidth: 2.5, pointRadius: 5, pointBorderColor: "#ffffff", pointBorderWidth: 2, tension: 0.32, spanGaps: true }
                 ]
             },
             options: {
@@ -1379,31 +1339,14 @@ export function mountClinicalChart(canvasEl, { profile = null, tasks = [], healt
     const wPoints = series.filter((v) => v.weightLbs);
     const labels = wPoints.length > 0 ? wPoints.map((v) => formatDateShort(v.date)) : ["Log 1", "Log 2"];
     const latestH = series.slice().reverse().find((v) => v.heightIn)?.heightIn || null;
-    const healthyLow = latestH ? Math.round((18.5 * latestH * latestH) / 703) : null;
-    const healthyHigh = latestH ? Math.round((24.9 * latestH * latestH) / 703) : null;
+    const healthyLow = latestH && stage !== "prenatal" && stage !== "pet" ? Math.round((18.5 * latestH * latestH) / 703) : null;
+    const healthyHigh = latestH && stage !== "prenatal" && stage !== "pet" ? Math.round((24.9 * latestH * latestH) / 703) : null;
 
     const datasets = [];
     if (healthyLow && healthyHigh) {
         datasets.push(
-            {
-                label: "Healthy BMI Low",
-                data: labels.map(() => healthyLow),
-                borderColor: "rgba(16, 185, 129, 0.4)",
-                borderDash: [4, 4],
-                borderWidth: 1.2,
-                pointRadius: 0,
-                fill: false
-            },
-            {
-                label: "Healthy BMI Band",
-                data: labels.map(() => healthyHigh),
-                borderColor: "rgba(16, 185, 129, 0.4)",
-                borderDash: [4, 4],
-                borderWidth: 1.2,
-                backgroundColor: "rgba(16, 185, 129, 0.14)",
-                pointRadius: 0,
-                fill: "-1"
-            }
+            { label: "Healthy BMI Low", data: labels.map(() => healthyLow), borderColor: "rgba(16, 185, 129, 0.4)", borderDash: [4, 4], borderWidth: 1.2, pointRadius: 0, fill: false },
+            { label: "Healthy BMI Band", data: labels.map(() => healthyHigh), borderColor: "rgba(16, 185, 129, 0.4)", borderDash: [4, 4], borderWidth: 1.2, backgroundColor: "rgba(16, 185, 129, 0.14)", pointRadius: 0, fill: "-1" }
         );
     }
 

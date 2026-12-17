@@ -1,8 +1,6 @@
 // ============================================================================
-// NestKnot — More Life Modules & Rule-Based Automations Builder
-// Travel, Events, Gifts, Pets, Vehicles, Contacts, Wishlist, Bucket List,
-// Personal Projects, Time Tracker, Volunteering & Custom IF->THEN Rules
-// Exports: renderMoreModules(container, navigate), cleanupMoreTimers()
+// NestKnot — More Life Modules, Pet Care Studio & Rule-Based Automations
+// Exports: renderMoreModules, renderPetCare, cleanupMoreTimers
 // Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
 // ============================================================================
 
@@ -19,6 +17,7 @@ import {
     state,
     saveUserPrefs,
     filterByActiveProfile,
+    setActiveProfile,
     getProfileById,
     getTodayISO,
     formatDateShort,
@@ -53,6 +52,11 @@ import {
     guessProductIcon
 } from "../avatars.js";
 
+import {
+    hasPetCareEnabled,
+    resolvePetCareTrackers
+} from "../life-stage.js";
+
 // --- Catalog of Optional "More" Modules ---
 const EXTRA_MODULES = [
     { id: "wishlist",     label: "Shopping Wishlist",     kwIcon: "more",      desc: "Track desired items, prices, store links & purchase progress." },
@@ -74,6 +78,7 @@ const TIME_CATEGORIES = ["Work", "Study", "Personal Project", "Household", "Care
 // --- Local Module UI State ---
 let activeExtraId = "wishlist";
 let moduleSearchTerm = "";
+let petCareCatFilter = "all";
 
 // --- Live Time Tracker Stopwatch State ---
 let ttInterval = null;
@@ -152,7 +157,232 @@ function getItemsForModule(moduleId) {
 }
 
 // ============================================================================
-// MAIN RENDER ENTRYPOINT
+// DEDICATED PET CARE STUDIO (WIRED TO 🐾 PET CARE SIDEBAR ORB)
+// ============================================================================
+
+export function renderPetCare(container, navigate) {
+    if (!container) return;
+
+    const petMod = EXTRA_MODULES.find((m) => m.id === "pet_care");
+    const petProfiles = (state.profiles || []).filter((p) => hasPetCareEnabled(p));
+    const focusedPet = state.activeProfileId && state.activeProfileId !== "all"
+        ? getProfileById(state.activeProfileId)
+        : (petProfiles[0] || null);
+    const petFlags = resolvePetCareTrackers(focusedPet);
+
+    const allPetItems = filterByActiveProfile(state.extras)
+        .filter((e) => e.moduleType === "pet_care")
+        .sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+
+    const visibleItems = petCareCatFilter === "all"
+        ? allPetItems
+        : allPetItems.filter((i) => (i.category || "Vet & Vaccine") === petCareCatFilter);
+
+    const openVetCount = allPetItems.filter((i) => !i.completed && i.category === "Vet & Vaccine").length;
+    const openMedCount = allPetItems.filter((i) => !i.completed && i.category === "Medication").length;
+    const openFeedCount = allPetItems.filter((i) => !i.completed && i.category === "Feeding & Supplies").length;
+    const openGroomCount = allPetItems.filter((i) => !i.completed && i.category === "Grooming").length;
+
+    container.innerHTML = `
+        <div class="space-y-6 view-enter">
+
+            <!-- PET CARE HEADER BANNER -->
+            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(251,146,60,0.18), rgba(244,114,182,0.12), rgba(253,224,71,0.10));">
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-14 h-14 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
+                        ${focusedPet
+                            ? renderAnimatedAvatar(focusedPet.avatar, { size: "lg", photoUrl: focusedPet.photoUrl || "", name: focusedPet.name, interactive: false })
+                            : renderProductIcon("pet", { size: "lg" })
+                        }
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-300">
+                            Feeding • Vet &amp; Vaccines • Medications • Grooming &amp; Walks
+                        </p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
+                            <span>🐾 Pet Care Studio</span>
+                            ${focusedPet ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full app-pill">${escapeHtml(focusedPet.name)}</span>` : ""}
+                        </h1>
+                        <p class="text-sm muted-text mt-0.5">Keep every furry friend healthy, fed, vaccinated, and happy in one cozy space.</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2 flex-shrink-0">
+                    <button type="button" id="pet-open-cal-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
+                        📅 Vet Calendar →
+                    </button>
+                    <button type="button" id="pet-add-entry-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
+                        + Add Pet Care Task
+                    </button>
+                </div>
+            </section>
+
+            <!-- PET PROFILE SWITCHER -->
+            ${petProfiles.length > 0 ? `
+                <section class="surface-card rounded-2xl p-3.5 flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1">🐾 Pets:</span>
+                    <button type="button" data-pet-scope="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">All Pets</button>
+                    ${petProfiles.map((p) => `
+                        <button type="button" data-pet-scope="${escapeHtml(p.id)}" class="pl-1.5 pr-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 ${state.activeProfileId === p.id ? "app-pill" : "btn-secondary"}">
+                            ${renderAnimatedAvatar(p.avatar, { size: "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
+                            <span>${escapeHtml(p.name)}</span>
+                        </button>
+                    `).join("")}
+                </section>
+            ` : ""}
+
+            <!-- 4 PET CARE KPI STUDIO CARDS -->
+            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+                ${petFlags.feeding ? `
+                    <button type="button" data-pet-quick-cat="Feeding & Supplies" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(251,146,60,0.16), transparent 80%);">
+                        <span class="text-2xl">🥣</span>
+                        <div>
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Feeding &amp; Supplies</p>
+                            <p class="font-display text-xl font-extrabold mt-0.5">${openFeedCount} <span class="text-xs font-semibold muted-text">open</span></p>
+                        </div>
+                    </button>
+                ` : ""}
+                ${petFlags.vet ? `
+                    <button type="button" data-pet-quick-cat="Vet & Vaccine" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(16,185,129,0.16), transparent 80%);">
+                        <span class="text-2xl">🩺</span>
+                        <div>
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Vet &amp; Vaccines</p>
+                            <p class="font-display text-xl font-extrabold mt-0.5">${openVetCount} <span class="text-xs font-semibold muted-text">upcoming</span></p>
+                        </div>
+                    </button>
+                ` : ""}
+                ${petFlags.meds ? `
+                    <button type="button" data-pet-quick-cat="Medication" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(56,189,248,0.16), transparent 80%);">
+                        <span class="text-2xl">💊</span>
+                        <div>
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Pet Medications</p>
+                            <p class="font-display text-xl font-extrabold mt-0.5">${openMedCount} <span class="text-xs font-semibold muted-text">due</span></p>
+                        </div>
+                    </button>
+                ` : ""}
+                ${petFlags.grooming ? `
+                    <button type="button" data-pet-quick-cat="Grooming" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(244,114,182,0.16), transparent 80%);">
+                        <span class="text-2xl">🐾</span>
+                        <div>
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Grooming &amp; Walks</p>
+                            <p class="font-display text-xl font-extrabold mt-0.5">${openGroomCount} <span class="text-xs font-semibold muted-text">scheduled</span></p>
+                        </div>
+                    </button>
+                ` : ""}
+            </section>
+
+            <!-- 1-TAP QUICK LOG BAR -->
+            <section class="surface-card rounded-2xl p-4 flex flex-wrap items-center gap-2">
+                <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1">⚡ Quick Log:</span>
+                <button type="button" data-pet-instant="Feeding & Supplies|Fed Breakfast / Dinner" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">🥣 Fed Meal</button>
+                <button type="button" data-pet-instant="Grooming|Walk & Playtime" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">🐕 Walk &amp; Play</button>
+                <button type="button" data-pet-instant="Medication|Flea / Heartworm Dose" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">💊 Monthly Dose</button>
+                <button type="button" data-pet-instant="Grooming|Bath & Brush" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">🛁 Bath &amp; Brush</button>
+            </section>
+
+            <!-- FILTERED CARE LOGS -->
+            <section class="surface-card rounded-3xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap gap-1.5">
+                        ${["all", "Feeding & Supplies", "Vet & Vaccine", "Medication", "Grooming"].map((cat) => `
+                            <button type="button" data-pet-cat="${escapeHtml(cat)}" class="px-3 py-1.5 rounded-full text-xs font-bold ${petCareCatFilter === cat ? "app-pill" : "btn-secondary"}">
+                                ${cat === "all" ? `All (${allPetItems.length})` : escapeHtml(cat)}
+                            </button>
+                        `).join("")}
+                    </div>
+                </div>
+
+                ${visibleItems.length === 0 ? `
+                    <div class="subtle-card p-10 text-center space-y-2">
+                        <div class="flex justify-center">${renderProductIcon("pet", { size: "lg" })}</div>
+                        <p class="font-bold text-sm">No pet care entries here yet</p>
+                        <p class="text-xs muted-text">Use a Quick Log button above or add a vet appointment, vaccine, medication, or grooming note.</p>
+                    </div>
+                ` : `
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                        ${visibleItems.map((item) => renderExtraCard("pet_care", item)).join("")}
+                    </div>
+                `}
+            </section>
+        </div>
+    `;
+
+    // Bind Pet Care Events
+    container.querySelector("#pet-open-cal-btn")?.addEventListener("click", () => navigate("calendar"));
+    container.querySelector("#pet-add-entry-btn")?.addEventListener("click", () => openExtraEntryModal(petMod, null));
+
+    container.querySelectorAll("[data-pet-scope]").forEach((btn) => {
+        btn.addEventListener("click", () => setActiveProfile(btn.dataset.petScope));
+    });
+
+    container.querySelectorAll("[data-pet-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            petCareCatFilter = btn.dataset.petCat || "all";
+            renderPetCare(container, navigate);
+        });
+    });
+
+    container.querySelectorAll("[data-pet-quick-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            petCareCatFilter = btn.dataset.petQuickCat || "all";
+            renderPetCare(container, navigate);
+        });
+    });
+
+    container.querySelectorAll("[data-pet-instant]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            if (!state.householdId) return;
+            const [category, title] = (btn.dataset.petInstant || "").split("|");
+            const rect = e.currentTarget.getBoundingClientRect();
+            await addDoc(householdCol(state.householdId, "extras"), {
+                moduleType: "pet_care",
+                title: title || "Pet Care",
+                category: category || "Feeding & Supplies",
+                dueDate: getTodayISO(),
+                profileId: focusedPet?.id || state.activeProfileId || "all",
+                completed: true,
+                isPrivate: false,
+                createdBy: state.userId,
+                createdAt: serverTimestamp()
+            });
+            createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            showToast(`Logged "${title}" for ${focusedPet?.name || "your pet"}! 🐾`, "success");
+        });
+    });
+
+    container.querySelectorAll(".extra-toggle-cb").forEach((cb) => {
+        cb.addEventListener("change", async (e) => {
+            await updateDoc(householdDocRef(state.householdId, "extras", cb.dataset.exId), { completed: cb.checked });
+            if (cb.checked) {
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 8, rect.top + 8);
+            }
+        });
+    });
+
+    container.querySelectorAll(".extra-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const item = state.extras.find((x) => x.id === btn.dataset.exId);
+            if (item) openExtraEntryModal(petMod, item);
+        });
+    });
+
+    container.querySelectorAll(".extra-del-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const item = state.extras.find((x) => x.id === btn.dataset.exId);
+            const ok = await confirmDeleteModal({
+                title: "Delete pet care entry?",
+                itemName: item?.title || "Entry"
+            });
+            if (!ok || !state.householdId) return;
+            await deleteDoc(householdDocRef(state.householdId, "extras", btn.dataset.exId));
+            showToast("Removed entry.", "info");
+        });
+    });
+}
+
+// ============================================================================
+// MAIN RENDER ENTRYPOINT (MORE LIFE MODULES)
 // ============================================================================
 
 export function renderMoreModules(container, navigate) {
@@ -248,8 +478,6 @@ function renderActiveExtraWorkspace(mod) {
     return renderStructuredCardsModule(mod);
 }
 
-// --- A. SHOPPING WISHLIST (KAWAII PRODUCT ICONS + EDIT + CUTE DELETE) ---
-
 function renderWishlistModule(mod) {
     const allWishes = getItemsForModule("wishlist").sort((a, b) => {
         const aDone = (a.purchasedCount || 0) >= (a.quantity || 1);
@@ -278,7 +506,6 @@ function renderWishlistModule(mod) {
                 </div>
             </div>
 
-            <!-- Purchase Progress Bar -->
             <div class="subtle-card p-3.5 space-y-1.5">
                 <div class="flex flex-wrap justify-between text-xs font-bold gap-2">
                     <span>Purchased Progress: ${boughtQty} / ${totalQty} items (${pct}%)</span>
@@ -347,8 +574,6 @@ function renderWishlistModule(mod) {
     `;
 }
 
-// --- B. LIVE TIME TRACKER (EDIT + CUTE DELETE FOR LOGGED SESSIONS) ---
-
 function renderTimeTrackerModule(mod) {
     const logs = getItemsForModule("time_tracker").sort((a, b) => (b.dueDate || "").localeCompare(a.dueDate || "") || (b.createdAtMs || 0) - (a.createdAtMs || 0));
     const todayISO = getTodayISO();
@@ -357,7 +582,6 @@ function renderTimeTrackerModule(mod) {
 
     return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Live Stopwatch -->
             <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
                 <div class="flex items-center gap-2.5">
                     ${renderModuleIcon(mod, "sm")}
@@ -392,7 +616,6 @@ function renderTimeTrackerModule(mod) {
                 </form>
             </section>
 
-            <!-- Logged Time Entries -->
             <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-4">
                 <h3 class="font-display font-bold text-base flex items-center gap-2">
                     ${renderKawaiiIcon("notes", { size: "sm", animate: false })}
@@ -434,14 +657,11 @@ function renderTimeTrackerModule(mod) {
     `;
 }
 
-// --- C. RULE-BASED AUTOMATIONS BUILDER (EDIT + CUTE DELETE) ---
-
 function renderAutomationsModule(mod) {
     const canManage = canEditModule("rules");
 
     return `
         <div class="space-y-6">
-            <!-- Custom User Rules -->
             <section class="surface-card rounded-3xl p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5">
@@ -495,7 +715,6 @@ function renderAutomationsModule(mod) {
                 `}
             </section>
 
-            <!-- Built-In Deterministic System Rules -->
             <section class="surface-card rounded-3xl p-5 space-y-4">
                 <div class="flex items-center gap-2.5">
                     ${renderKawaiiIcon("family", { size: "sm", animate: false })}
@@ -520,8 +739,6 @@ function renderAutomationsModule(mod) {
         </div>
     `;
 }
-
-// --- D. STRUCTURED CARDS VIEW (Travel, Events, Gifts, Pets, Vehicles, Contacts, Bucket List, Projects, Volunteer) ---
 
 function renderStructuredCardsModule(mod) {
     const items = getItemsForModule(mod.id).sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
@@ -603,7 +820,6 @@ function renderExtraCard(modId, item) {
                     </div>
                 </div>
 
-                <!-- Module-specific metadata lines -->
                 <div class="text-xs muted-text space-y-1 pt-1">
                     ${item.location ? `<p>Location: <span class="secondary-text font-medium">${escapeHtml(item.location)}</span></p>` : ""}
                     ${item.recipient ? `<p>For: <strong class="secondary-text">${escapeHtml(item.recipient)}</strong></p>` : ""}
@@ -1037,7 +1253,6 @@ function bindMoreEvents(container, navigate, activeMod) {
     container.querySelector("#more-primary-add-btn")?.addEventListener("click", openPrimaryAction);
     container.querySelector("#more-inner-add-btn")?.addEventListener("click", openPrimaryAction);
 
-    // Module Switcher Pills
     container.querySelectorAll("[data-extra-mod]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeExtraId = btn.dataset.extraMod;
@@ -1046,13 +1261,11 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Search input
     container.querySelector("#more-search-input")?.addEventListener("input", (e) => {
         moduleSearchTerm = e.target.value;
         renderMoreModules(container, navigate);
     });
 
-    // Wishlist quantity +/-
     container.querySelectorAll(".wish-qty-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
             const item = state.extras.find((x) => x.id === btn.dataset.exId);
@@ -1067,7 +1280,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Toggle completed checkbox
     container.querySelectorAll(".extra-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             await updateDoc(householdDocRef(state.householdId, "extras", cb.dataset.exId), { completed: cb.checked });
@@ -1078,7 +1290,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Personal project progress slider
     container.querySelectorAll(".extra-proj-slider").forEach((sl) => {
         sl.addEventListener("change", async () => {
             const val = Number(sl.value) || 0;
@@ -1089,7 +1300,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Edit any extra entry
     container.querySelectorAll(".extra-edit-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const item = state.extras.find((x) => x.id === btn.dataset.exId);
@@ -1099,7 +1309,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Cute Yes/No Delete for any extra entry
     container.querySelectorAll(".extra-del-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
             const item = state.extras.find((x) => x.id === btn.dataset.exId);
@@ -1113,7 +1322,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Automations toggle, edit & cute delete
     container.querySelectorAll(".rule-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async () => {
             await updateDoc(householdDocRef(state.householdId, "rules", cb.dataset.ruleId), { enabled: cb.checked });
@@ -1139,7 +1347,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Time Tracker Stopwatch Controls
     const labelInp = container.querySelector("#tt-label-input");
     const catSel = container.querySelector("#tt-cat-select");
     labelInp?.addEventListener("input", (e) => { ttLabelInput = e.target.value; });

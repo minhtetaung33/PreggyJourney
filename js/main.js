@@ -8,7 +8,7 @@ import {
 import { setupAuthentication } from "./auth.js";
 import { computeAllNotifications } from "./rules-engine.js";
 import { initUICore, showToast } from "./ui-core.js";
-import { shouldShowBabyCareNav } from "./life-stage.js";
+import { shouldShowNavView } from "./life-stage.js";
 
 import { renderDashboard } from "./modules/dashboard.js";
 import { renderPeople } from "./modules/people.js";
@@ -20,7 +20,7 @@ import { renderSchoolWork, cleanupSchoolWorkTimers } from "./modules/school-work
 import { renderMoney, cleanupMoneyCharts } from "./modules/money.js";
 import { renderHomeManager } from "./modules/home-manager.js";
 import { renderNotes, renderGoals } from "./modules/notes-goals.js";
-import { renderMoreModules, cleanupMoreTimers } from "./modules/more-modules.js";
+import { renderMoreModules, renderPetCare, cleanupMoreTimers } from "./modules/more-modules.js";
 
 const VIEW_RENDERERS = {
     "home":        renderDashboard,
@@ -28,6 +28,7 @@ const VIEW_RENDERERS = {
     "calendar":    renderCalendar,
     "people":      renderPeople,
     "baby-care":   renderBabyCare,
+    "pet-care":    renderPetCare,
     "health":      renderHealth,
     "meals":       renderMeals,
     "school-work": renderSchoolWork,
@@ -37,6 +38,17 @@ const VIEW_RENDERERS = {
     "goals":       renderGoals,
     "more":        renderMoreModules
 };
+
+const TRACKER_CONTROLLED_VIEWS = [
+    "baby-care",
+    "pet-care",
+    "health",
+    "meals",
+    "school-work",
+    "money",
+    "household",
+    "goals"
+];
 
 const ALERT_TRIGGER_KEYS = new Set([
     "tasks",
@@ -64,6 +76,7 @@ const VIEW_DEPENDENCIES = {
     "calendar":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork"]),
     "people":      new Set(["all", "listenersReady", "household", "activeProfileId", "profiles"]),
     "baby-care":   new Set(["all", "listenersReady", "activeProfileId", "profiles", "healthLogs", "pantry", "mealPlans", "recipes"]),
+    "pet-care":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "extras", "tasks", "reminders", "healthLogs"]),
     "health":      new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "healthLogs", "mealPlans", "recipes", "tasks"]),
     "meals":       new Set(["all", "listenersReady", "activeProfileId", "profiles", "mealPlans", "healthLogs", "recipes", "pantry", "groceries"]),
     "school-work": new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork"]),
@@ -102,13 +115,20 @@ function cleanupAllModuleResources() {
 }
 
 function syncTrackerNavVisibility() {
-    const showBabyCare = shouldShowBabyCareNav(state.profiles, state.activeProfileId);
-    document.querySelectorAll('[data-view="baby-care"]').forEach((btn) => {
-        btn.classList.toggle("tracker-hidden", !showBabyCare);
-        btn.setAttribute("aria-hidden", showBabyCare ? "false" : "true");
+    TRACKER_CONTROLLED_VIEWS.forEach((viewId) => {
+        const isVisible = shouldShowNavView(viewId, state.profiles, state.activeProfileId);
+        document.querySelectorAll(`[data-view="${viewId}"]`).forEach((btn) => {
+            if (btn.closest("#modal-overlay") || btn.closest("#drawer-overlay")) return;
+            btn.classList.toggle("tracker-hidden", !isVisible);
+            btn.setAttribute("aria-hidden", isVisible ? "false" : "true");
+        });
     });
 
-    if (!showBabyCare && state.activeView === "baby-care" && state.listenersReady) {
+    if (
+        state.listenersReady
+        && TRACKER_CONTROLLED_VIEWS.includes(state.activeView)
+        && !shouldShowNavView(state.activeView, state.profiles, state.activeProfileId)
+    ) {
         navigateTo("home");
     }
 }

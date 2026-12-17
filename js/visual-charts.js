@@ -673,3 +673,173 @@ export function render3DWeeklySkyline({
         </div>
     `;
 }
+
+// ============================================================================
+// 6. MONEY & BUDGETS 3D / ISOMETRIC PFM VISUALS + 6-MONTH CASHFLOW SKYLINE
+// ============================================================================
+
+export function render3DSafeSpendVaultSVG(pct = 60, isNegative = false) {
+    const id = nextVcId("finVlt");
+    const clamped = Math.min(100, Math.max(8, Number(pct) || 0));
+    const fillH = Math.round((clamped / 100) * 44);
+    const fillY = 66 - fillH;
+
+    return `
+        <div class="w-16 h-16 flex-shrink-0 relative flex items-center justify-center">
+            <svg viewBox="0 0 76 76" class="w-full h-full overflow-visible vc-float-soft">
+                <defs>
+                    <clipPath id="${id}_clip">
+                        <rect x="16" y="18" width="44" height="48" rx="14"/>
+                    </clipPath>
+                    <linearGradient id="${id}_liq" x1="0%" y1="0%" x2="0%" y2="100%">
+                        ${isNegative
+                            ? `<stop offset="0%" stop-color="#fda4af"/><stop offset="100%" stop-color="#e11d48"/>`
+                            : `<stop offset="0%" stop-color="#99f6e4"/><stop offset="55%" stop-color="#14b8a6"/><stop offset="100%" stop-color="#059669"/>`
+                        }
+                    </linearGradient>
+                </defs>
+                <ellipse cx="38" cy="70" rx="22" ry="4.5" fill="rgba(15,23,42,0.16)"/>
+                <rect x="15" y="17" width="46" height="50" rx="15" fill="rgba(255,255,255,0.45)" stroke="#ffffff" stroke-width="2.4"/>
+                <g clip-path="url(#${id}_clip)">
+                    <g class="bc-milk-wave-group">
+                        <path d="M-16 ${fillY} Q0 ${fillY - 4} 16 ${fillY} T48 ${fillY} T80 ${fillY} T112 ${fillY} L112 72 L-16 72 Z" fill="url(#${id}_liq)"/>
+                    </g>
+                    <circle class="bc-milk-bubble" cx="28" cy="58" r="2.2" fill="#fef08a" opacity="0.88"/>
+                    <circle class="bc-milk-bubble" style="animation-delay:-1s;" cx="46" cy="60" r="1.8" fill="#ffffff" opacity="0.85"/>
+                </g>
+                <circle cx="38" cy="40" r="10" fill="rgba(254,240,138,0.92)" stroke="#ffffff" stroke-width="1.8"/>
+                <text x="38" y="44" text-anchor="middle" font-size="11" font-weight="900" fill="#78350f" font-family="Plus Jakarta Sans, sans-serif">$</text>
+                <path class="kw-star" d="M63 14 L64.5 9 L66 14 L71 15.5 L66 17 L64.5 22 L63 17 L58 15.5 Z" fill="#fef08a"/>
+            </svg>
+        </div>
+    `;
+}
+
+export function render3DSpendPaceSVG(spentPct = 0, monthPct = 50) {
+    const id = nextVcId("finPace");
+    const isOver = spentPct > monthPct + 10;
+    const hSpent = Math.max(8, Math.round((Math.min(100, Math.max(0, spentPct)) / 100) * 38));
+    const hMonth = Math.max(8, Math.round((Math.min(100, Math.max(0, monthPct)) / 100) * 38));
+
+    return `
+        <div class="w-16 h-16 flex-shrink-0 relative flex items-center justify-center">
+            <svg viewBox="0 0 80 78" class="w-full h-full overflow-visible">
+                <defs>
+                    <linearGradient id="${id}_base" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="rgba(255,255,255,0.65)"/>
+                        <stop offset="100%" stop-color="rgba(245,158,11,0.28)"/>
+                    </linearGradient>
+                </defs>
+                <polygon points="40,52 74,65 40,76 6,65" fill="url(#${id}_base)" stroke="rgba(255,255,255,0.75)" stroke-width="1.2"/>
+                ${makeIsoPillar(27, 64, hMonth, 10, 5.2, "#bae6fd", "#38bdf8", "#0284c7", 0)}
+                ${makeIsoPillar(53, 64, hSpent, 10, 5.2, isOver ? "#fecdd3" : "#fde68a", isOver ? "#fb7185" : "#fbbf24", isOver ? "#e11d48" : "#d97706", 110)}
+                <path class="kw-star" d="M53 12 L54.8 7 L56.6 12 L61.5 13.8 L56.6 15.6 L54.8 20.5 L53 15.6 L48 13.8 Z" fill="#fef08a"/>
+            </svg>
+        </div>
+    `;
+}
+
+export function render3DSavingsRunwaySVG(savingsRatePct = 0, runwayMonths = 0) {
+    const id = nextVcId("finSav");
+    const h1 = Math.max(10, Math.min(26, Math.round(10 + Math.max(0, runwayMonths) * 2.5)));
+    const h2 = Math.max(14, Math.min(34, Math.round(12 + Math.max(0, savingsRatePct) * 0.45)));
+    const h3 = Math.max(18, Math.min(42, Math.round(16 + Math.max(0, savingsRatePct) * 0.52)));
+
+    return `
+        <div class="w-16 h-16 flex-shrink-0 relative flex items-center justify-center">
+            <svg viewBox="0 0 80 78" class="w-full h-full overflow-visible">
+                <defs>
+                    <linearGradient id="${id}_base" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="rgba(255,255,255,0.65)"/>
+                        <stop offset="100%" stop-color="rgba(16,185,129,0.28)"/>
+                    </linearGradient>
+                </defs>
+                <polygon points="40,52 74,65 40,76 6,65" fill="url(#${id}_base)" stroke="rgba(255,255,255,0.75)" stroke-width="1.2"/>
+                ${makeIsoPillar(22, 62, h1, 8.5, 4.5, "#bae6fd", "#38bdf8", "#0284c7", 0)}
+                ${makeIsoPillar(40, 66, h2, 8.5, 4.5, "#bbf7d0", "#34d399", "#059669", 80)}
+                ${makeIsoPillar(58, 62, h3, 8.5, 4.5, "#fef08a", "#fbbf24", "#d97706", 160)}
+                <path class="kw-star" d="M58 10 L60 4 L62 10 L68 12 L62 14 L60 20 L58 14 L52 12 Z" fill="#fef08a"/>
+            </svg>
+        </div>
+    `;
+}
+
+export function render3DRecurringRadarSVG(loadPct = 0, hasDebt = false) {
+    const id = nextVcId("finRad");
+    const r = 28;
+    const circ = 2 * Math.PI * r;
+    const clamped = Math.min(100, Math.max(0, Number(loadPct) || 0));
+    const offset = circ - (clamped / 100) * circ;
+    const col = hasDebt && clamped > 45 ? "#f43f5e" : "#8b5cf6";
+
+    return `
+        <div class="w-16 h-16 flex-shrink-0 relative flex items-center justify-center">
+            <svg viewBox="0 0 76 76" class="w-full h-full overflow-visible">
+                <defs>
+                    <linearGradient id="${id}_sh" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#c4b5fd"/>
+                        <stop offset="100%" stop-color="${col}"/>
+                    </linearGradient>
+                </defs>
+                <circle cx="38" cy="38" r="${r}" fill="none" stroke="var(--border-color)" stroke-width="5"/>
+                <circle cx="38" cy="38" r="${r}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" class="progress-ring-circle health-ring-glow" style="color:${col};" stroke-dasharray="${circ}" stroke-dashoffset="${offset}"/>
+                <g class="vc-crystal-float">
+                    <path d="M38 17 L54 24 V38 C54 48 46 55 38 59 C30 55 22 48 22 38 V24 Z" fill="url(#${id}_sh)" stroke="#ffffff" stroke-width="2"/>
+                    <path d="M32 38 L36.5 42.5 L45 33" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+            </svg>
+        </div>
+    `;
+}
+
+export function render3DCashflowSkyline({
+    months = [],
+    formatCurrencyFn = (v) => `$${Math.round(v)}`
+} = {}) {
+    const maxVal = Math.max(
+        500,
+        ...months.flatMap((m) => [Number(m.income) || 0, Number(m.expense) || 0])
+    );
+
+    return `
+        <div class="vc-skyline-stage">
+            <div class="grid grid-cols-6 gap-1.5 sm:gap-2.5 items-end pt-2">
+                ${months.map((m, idx) => {
+                    const inc = Number(m.income) || 0;
+                    const exp = Number(m.expense) || 0;
+                    const net = inc - exp;
+                    const incH = inc > 0 ? Math.max(10, Math.round((inc / maxVal) * 62)) : 5;
+                    const expH = exp > 0 ? Math.max(10, Math.round((exp / maxVal) * 62)) : 5;
+
+                    return `
+                        <div class="vc-skyline-day-col ${idx === months.length - 1 ? "is-selected" : ""}" title="${escapeHtml(m.label)}: Income ${escapeHtml(formatCurrencyFn(inc))} • Expenses ${escapeHtml(formatCurrencyFn(exp))}">
+                            <span class="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-full ${net >= 0 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-rose-500/20 text-rose-500"}">
+                                ${net >= 0 ? "+" : ""}${escapeHtml(formatCurrencyFn(net))}
+                            </span>
+
+                            <svg viewBox="0 0 76 94" class="w-full max-w-[82px] h-28 sm:h-32 overflow-visible mx-auto">
+                                <polygon points="38,68 72,81 38,93 4,81" fill="${idx === months.length - 1 ? "rgba(20,184,166,0.28)" : "rgba(255,255,255,0.24)"}" stroke="${idx === months.length - 1 ? "rgba(45,212,191,0.9)" : "rgba(255,255,255,0.55)"}" stroke-width="1.3"/>
+                                ${makeIsoPillar(26, 78, incH, 10.5, 5.5, "#bbf7d0", "#34d399", "#059669", idx * 55)}
+                                ${makeIsoPillar(50, 78, expH, 10.5, 5.5, "#fecdd3", "#fb7185", "#e11d48", idx * 55 + 65)}
+                            </svg>
+
+                            <div class="space-y-0.5 text-center leading-tight">
+                                <p class="text-[11px] font-extrabold">${escapeHtml(m.label)}</p>
+                                <p class="text-[9px] font-bold text-emerald-500">+${escapeHtml(formatCurrencyFn(inc))}</p>
+                                <p class="text-[9px] font-bold text-rose-500">-${escapeHtml(formatCurrencyFn(exp))}</p>
+                            </div>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 mt-2 border-t app-border text-[10.5px] font-bold muted-text">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span> Income Crystal</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-rose-400"></span> Expense Pillar</span>
+                </div>
+                <span>Net cashflow shown above each month ✨</span>
+            </div>
+        </div>
+    `;
+}

@@ -1506,7 +1506,7 @@ html[data-mode="dark"] .pillbox-slot-card.is-taken {
 }
 
 /* ==========================================================================
-   SHARED 3D / ISOMETRIC CHARTS • HYDRATION PRO • 3D WELLNESS SKYLINE
+   SHARED 3D / ISOMETRIC CHARTS • HYDRATION PRO • 3D WELLNESS & CASHFLOW SKYLINE
    ========================================================================== */
 
 @keyframes vcFloatSoft {
@@ -2660,6 +2660,166 @@ html[data-mode="dark"] .allergy-banner {
     background: var(--accent-gradient);
     border: 2px solid #ffffff;
     box-shadow: 0 0 12px var(--accent-ring);
+}
+
+/* ==========================================================================
+   PHASES 1–3: WRAP-UP CHIPS • 3D PFM MONEY • TRACKER BADGES • PET CARE STUDIO
+   ========================================================================== */
+
+.med-milestone-chip,
+.wrapup-quick-date-btn,
+.duration-chip-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.28rem 0.68rem;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.26s var(--spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+}
+
+.med-milestone-chip:hover,
+.wrapup-quick-date-btn:hover,
+.duration-chip-btn:hover {
+    transform: translateY(-1.5px) scale(1.03);
+    border-color: var(--specular-top);
+    background: var(--glass-card-bg);
+}
+
+.med-milestone-chip:active,
+.wrapup-quick-date-btn:active,
+.duration-chip-btn:active {
+    transform: scale(0.94);
+}
+
+.med-milestone-chip.active {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(56, 189, 248, 0.20));
+    border-color: rgba(16, 185, 129, 0.68);
+    color: #065f46;
+    box-shadow: 0 6px 14px rgba(16, 185, 129, 0.22);
+}
+
+html[data-mode="dark"] .med-milestone-chip.active {
+    color: #a7f3d0;
+}
+
+.duration-chip-btn.active {
+    background: var(--accent-gradient);
+    border-color: rgba(255, 255, 255, 0.72);
+    color: #ffffff;
+    box-shadow: 0 6px 14px var(--accent-ring);
+}
+
+.fin-503020-bar {
+    position: relative;
+    border: 1px solid var(--specular-edge);
+}
+
+.fin-503020-bar::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, transparent 60%);
+    pointer-events: none;
+}
+
+.fin-pace-needle {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 3px;
+    border-radius: 9999px;
+    background: #1e1b4b;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 0 8px rgba(99, 102, 241, 0.65);
+    transform: translateX(-50%);
+    pointer-events: auto;
+    z-index: 4;
+}
+
+html[data-mode="dark"] .fin-pace-needle {
+    background: #ffffff;
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+}
+
+.fin-pace-needle::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #8b5cf6;
+    border: 1.5px solid #ffffff;
+}
+
+.fin-sim-card {
+    transition: transform 0.28s var(--spring), box-shadow 0.22s ease, border-color 0.2s ease;
+}
+
+.fin-sim-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.tracker-dest-row {
+    border: 1px solid transparent;
+}
+
+.tracker-dest-row:has(input:checked) {
+    border-color: var(--specular-edge);
+    background: var(--accent-soft);
+}
+
+.tracker-dest-pill {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 0.12rem 0.45rem;
+    border-radius: 9999px;
+    background: rgba(139, 92, 246, 0.14);
+    border: 1px solid rgba(139, 92, 246, 0.28);
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+html[data-mode="dark"] .tracker-dest-pill {
+    background: rgba(139, 92, 246, 0.22);
+    color: #ddd6fe;
+}
+
+.pet-studio-card {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.3s var(--spring), box-shadow 0.25s ease, border-color 0.22s ease;
+}
+
+.pet-studio-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 44%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+    transform: translateX(-140%) skewX(-18deg);
+    pointer-events: none;
+}
+
+.pet-studio-card:hover {
+    transform: translateY(-3px) scale(1.018);
+    border-color: var(--specular-top);
+    box-shadow: var(--shadow-md);
+}
+
+.pet-studio-card:hover::after {
+    animation: healthSheen 0.88s var(--smooth);
 }
 
 @media (max-width: 640px) {
