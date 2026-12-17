@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v4";
+const CACHE_NAME = "nestknot-shell-v5";
 
 const CORE_ASSETS = [
     "./",
