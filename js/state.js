@@ -1,5 +1,5 @@
 // ============================================================================
-// LumaLife — Reactive Global State Store, Live Sync, Spatial Prefs & Permissions
+// NestKnot — Reactive Global State Store, Live Sync, Spatial Prefs & Permissions
 // ============================================================================
 
 import {
@@ -84,6 +84,7 @@ const buckets = {
 // Event Bus Listeners
 const stateListeners = new Set();
 let activeUnsubscribers = [];
+let autoSelectedProfileId = null;
 
 // ============================================================================
 // EVENT BUS
@@ -114,9 +115,58 @@ export function setActiveView(viewId) {
     emitStateChange("activeView");
 }
 
+export function getLinkedProfileForUser(uid = state.userId) {
+    if (!uid) return null;
+    return state.profiles.find((p) => p.linkedUid === uid) || null;
+}
+
+export function canSwitchWorkspace() {
+    if (isChildRole() && getLinkedProfileForUser()) {
+        return false;
+    }
+    return true;
+}
+
 export function setActiveProfile(profileId) {
+    const linked = getLinkedProfileForUser();
+    if (isChildRole() && linked) {
+        if (state.activeProfileId !== linked.id) {
+            state.activeProfileId = linked.id;
+            emitStateChange("activeProfileId");
+        }
+        return;
+    }
     state.activeProfileId = profileId || "all";
     emitStateChange("activeProfileId");
+}
+
+function syncAutoProfileFocus() {
+    if (!state.userId || !state.household || state.profiles.length === 0) return;
+
+    const linked = getLinkedProfileForUser(state.userId);
+    if (!linked) return;
+
+    // Child / Teen accounts with an assigned profile stay locked on their own workspace
+    if (isChildRole()) {
+        autoSelectedProfileId = linked.id;
+        if (state.activeProfileId !== linked.id) {
+            state.activeProfileId = linked.id;
+            emitStateChange("activeProfileId");
+        }
+        return;
+    }
+
+    // Non-owner invited members auto-open their assigned Family Member profile once
+    // (they can still switch to All Household afterward without being forced back)
+    if (
+        state.currentRole !== "owner"
+        && autoSelectedProfileId !== linked.id
+        && state.activeProfileId === "all"
+    ) {
+        autoSelectedProfileId = linked.id;
+        state.activeProfileId = linked.id;
+        emitStateChange("activeProfileId");
+    }
 }
 
 /**
@@ -336,9 +386,9 @@ function safeListen(ref, onData, label) {
         (snapshot) => onData(snapshot),
         (err) => {
             if (err.code === "permission-denied") {
-                console.info(`LumaLife: Restricted access for "${label}" under role "${state.currentRole}".`);
+                console.info(`NestKnot: Restricted access for "${label}" under role "${state.currentRole}".`);
             } else {
-                console.error(`LumaLife listener error (${label}):`, err);
+                console.error(`NestKnot listener error (${label}):`, err);
             }
         }
     );
@@ -350,6 +400,8 @@ export function startHouseholdListeners(uid, householdId) {
 
     state.userId = uid;
     state.householdId = householdId;
+    state.activeProfileId = "all";
+    autoSelectedProfileId = null;
 
     // 1. User root document (preferences & active household)
     safeListen(userDocRef(uid), (docSnap) => {
@@ -372,6 +424,7 @@ export function startHouseholdListeners(uid, householdId) {
         if (docSnap.exists()) {
             state.household = { id: docSnap.id, ...docSnap.data() };
             state.currentRole = state.household.memberRoles?.[uid] || "member";
+            syncAutoProfileFocus();
             emitStateChange("household");
         }
     }, "householdRoot");
@@ -388,6 +441,7 @@ export function startHouseholdListeners(uid, householdId) {
         if (state.activeProfileId !== "all" && !list.some((p) => p.id === state.activeProfileId)) {
             state.activeProfileId = "all";
         }
+        syncAutoProfileFocus();
         emitStateChange("profiles");
     }, "profiles");
 
@@ -533,6 +587,7 @@ export function stopAllListeners() {
         }
     });
     activeUnsubscribers = [];
+    autoSelectedProfileId = null;
 
     buckets.householdNotes = [];
     buckets.privateNotes = [];
@@ -543,6 +598,7 @@ export function stopAllListeners() {
 
     state.householdId = null;
     state.household = null;
+    state.activeProfileId = "all";
     state.profiles = [];
     state.tasks = [];
     state.reminders = [];

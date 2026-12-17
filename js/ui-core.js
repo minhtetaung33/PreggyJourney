@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Site-Wide Kawaii Icons • Wide/Compact Bar
-// Pinned Pure-Orb Rail • Chibi SVG Avatars • Click-Safe 3D Tilt • Appointments
+// Pinned Pure-Orb Rail • Chibi SVG Avatars • Profile-Linked Family & Roles
 // ============================================================================
 
 import {
@@ -33,6 +33,8 @@ import {
     setActiveProfile,
     saveUserPrefs,
     isAdmin,
+    canSwitchWorkspace,
+    getLinkedProfileForUser,
     getTodayISO,
     escapeHtml,
     getProfileById
@@ -40,6 +42,7 @@ import {
 
 import {
     joinHouseholdByCode,
+    assignProfileToMember,
     updateHouseholdName,
     regenerateHouseholdInviteCode,
     updateMemberRoleAndPermissions,
@@ -66,10 +69,6 @@ import {
     bindAppointmentFormFields,
     extractAppointmentFormData
 } from "./appointments.js";
-
-import {
-    runLegacyDataImport
-} from "./legacy-importer.js";
 
 let navigateHandler = null;
 let clockInterval = null;
@@ -109,7 +108,7 @@ export function initUICore(onNavigate) {
 
     // Keep shell badges, combined workspace switcher, Chibi avatar & window controls live-synced
     subscribeState((changedKey) => {
-        if (["profiles", "activeProfileId", "reset"].includes(changedKey)) {
+        if (["profiles", "activeProfileId", "household", "reset"].includes(changedKey)) {
             syncProfileDropdown();
             syncUserAvatarBadge();
         }
@@ -495,48 +494,68 @@ function syncUserAvatarBadge() {
 export function syncProfileDropdown() {
     const listEl = document.getElementById("profile-workspace-list");
     const activeId = state.activeProfileId || "all";
+    const canSwitch = canSwitchWorkspace();
+    const linked = getLinkedProfileForUser();
 
     if (listEl) {
-        const isAll = activeId === "all";
-        const rows = [`
-            <button type="button" data-workspace-pick="all" class="workspace-switch-item ${isAll ? "active" : ""}">
-                <span class="flex items-center gap-2.5 min-w-0">
-                    <span class="workspace-all-orb">${renderKawaiiIcon("home", { size: "xs", animate: false })}</span>
-                    <span class="truncate">All Household</span>
-                </span>
-                ${isAll ? `<span class="text-xs font-extrabold">✓</span>` : ""}
-            </button>
-        `];
-
-        state.profiles.forEach((p) => {
-            const selected = activeId === p.id;
-            rows.push(`
-                <button type="button" data-workspace-pick="${escapeHtml(p.id)}" class="workspace-switch-item ${selected ? "active" : ""}">
+        if (!canSwitch && linked) {
+            listEl.innerHTML = `
+                <div class="workspace-switch-item active cursor-default">
                     <span class="flex items-center gap-2.5 min-w-0">
-                        ${renderAnimatedAvatar(p.avatar, {
+                        ${renderAnimatedAvatar(linked.avatar, {
                             size: "sm",
-                            photoUrl: p.photoUrl || "",
-                            name: p.name,
+                            photoUrl: linked.photoUrl || "",
+                            name: linked.name,
                             interactive: false
                         })}
-                        <span class="truncate">${escapeHtml(p.name)}</span>
+                        <span class="truncate">${escapeHtml(linked.name)}</span>
                     </span>
-                    ${selected ? `<span class="text-xs font-extrabold">✓</span>` : ""}
+                    <span class="text-[10px] font-extrabold opacity-80">🔒 Assigned</span>
+                </div>
+            `;
+        } else {
+            const isAll = activeId === "all";
+            const rows = [`
+                <button type="button" data-workspace-pick="all" class="workspace-switch-item ${isAll ? "active" : ""}">
+                    <span class="flex items-center gap-2.5 min-w-0">
+                        <span class="workspace-all-orb">${renderKawaiiIcon("home", { size: "xs", animate: false })}</span>
+                        <span class="truncate">All Household</span>
+                    </span>
+                    ${isAll ? `<span class="text-xs font-extrabold">✓</span>` : ""}
                 </button>
-            `);
-        });
+            `];
 
-        listEl.innerHTML = rows.join("");
-
-        listEl.querySelectorAll("[data-workspace-pick]").forEach((btn) => {
-            btn.addEventListener("click", () => {
-                const pickedId = btn.dataset.workspacePick || "all";
-                setActiveProfile(pickedId);
-                document.getElementById("user-menu-dropdown")?.classList.add("hidden");
-                const prof = pickedId === "all" ? null : getProfileById(pickedId);
-                showToast(prof ? `Viewing workspace for ${prof.name}` : "Viewing full household", "info");
+            state.profiles.forEach((p) => {
+                const selected = activeId === p.id;
+                const isMine = Boolean(state.userId && p.linkedUid === state.userId);
+                rows.push(`
+                    <button type="button" data-workspace-pick="${escapeHtml(p.id)}" class="workspace-switch-item ${selected ? "active" : ""}">
+                        <span class="flex items-center gap-2.5 min-w-0">
+                            ${renderAnimatedAvatar(p.avatar, {
+                                size: "sm",
+                                photoUrl: p.photoUrl || "",
+                                name: p.name,
+                                interactive: false
+                            })}
+                            <span class="truncate">${escapeHtml(p.name)}${isMine ? " (You)" : ""}</span>
+                        </span>
+                        ${selected ? `<span class="text-xs font-extrabold">✓</span>` : ""}
+                    </button>
+                `);
             });
-        });
+
+            listEl.innerHTML = rows.join("");
+
+            listEl.querySelectorAll("[data-workspace-pick]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const pickedId = btn.dataset.workspacePick || "all";
+                    setActiveProfile(pickedId);
+                    document.getElementById("user-menu-dropdown")?.classList.add("hidden");
+                    const prof = pickedId === "all" ? null : getProfileById(pickedId);
+                    showToast(prof ? `Viewing workspace for ${prof.name}` : "Viewing full household", "info");
+                });
+            });
+        }
     }
 
     const legacySelect = document.getElementById("global-profile-select");
@@ -547,6 +566,7 @@ export function syncProfileDropdown() {
         });
         legacySelect.innerHTML = options.join("");
         legacySelect.value = activeId;
+        legacySelect.disabled = !canSwitch;
     }
 
     syncUserAvatarBadge();
@@ -1888,8 +1908,22 @@ export function openCustomizeNavModal() {
 }
 
 // ============================================================================
-// 14. HOUSEHOLD SHARING, LEGACY IMPORTER & CUTE DELETE FOR MEMBERS
+// 14. HOUSEHOLD SHARING, PROFILE ASSIGNMENT & PERMISSIONS
 // ============================================================================
+
+function buildProfileAssignmentOptions(targetUid, linkedProfileId = "") {
+    const opts = [`<option value="">— Not linked yet (Choose profile) —</option>`];
+    (state.profiles || []).forEach((p) => {
+        const isTakenByOther = Boolean(p.linkedUid && p.linkedUid !== targetUid);
+        const label = `${p.name}${p.relationship ? ` (${p.relationship})` : ""}${isTakenByOther ? " • Linked to another account" : ""}`;
+        opts.push(`
+            <option value="${escapeHtml(p.id)}" ${linkedProfileId === p.id ? "selected" : ""}>
+                ${escapeHtml(label)}
+            </option>
+        `);
+    });
+    return opts.join("");
+}
 
 export function openHouseholdSettingsModal() {
     const hh = state.household;
@@ -1897,7 +1931,6 @@ export function openHouseholdSettingsModal() {
     const memberRoles = hh?.memberRoles || {};
     const memberNames = hh?.memberNames || {};
     const memberPerms = hh?.memberPermissions || {};
-    const isGoogleAccount = Boolean(state.user && !state.user.isAnonymous);
 
     openModal("Household Sharing & Permissions", `
         <div class="space-y-5">
@@ -1922,39 +1955,26 @@ export function openHouseholdSettingsModal() {
                 </div>
             </div>
 
-            <!-- One-Click Legacy Data Recovery -->
-            <div class="subtle-card p-4 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <p class="text-xs font-bold uppercase tracking-wider muted-text">Import Previous Saved Data</p>
-                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">Safe Copy</span>
-                </div>
-                <p class="text-xs muted-text">
-                    ${isGoogleAccount
-                        ? "Recover tasks, appointments, recipes, wishes, meal plans, reflections, and health logs from your previous account without deleting original records."
-                        : "Sign in with your Google account first to import data saved under your previous account ID."}
-                </p>
-                <button
-                    type="button"
-                    id="hh-import-legacy-btn"
-                    class="btn-secondary w-full py-2 rounded-full text-xs font-bold"
-                    ${isGoogleAccount ? "" : "disabled"}
-                >
-                    Import Old Data into This Household
-                </button>
-                <p id="hh-import-status" class="text-xs muted-text hidden"></p>
-            </div>
-
             <div class="subtle-card p-4 space-y-2.5">
                 <p class="text-xs font-bold uppercase tracking-wider muted-text">Join a Family Household</p>
                 <p class="text-xs muted-text">Have an invite code from your partner, parent, or roommate? Enter it below.</p>
-                <form id="hh-join-form" class="flex gap-2">
-                    <input id="hh-join-code-input" required class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-mono uppercase" placeholder="Enter 8-char code">
-                    <button type="submit" class="btn-primary px-4 rounded-full text-xs">Join</button>
+                <form id="hh-join-form" class="space-y-2.5">
+                    <div class="flex gap-2">
+                        <input id="hh-join-code-input" required class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-mono uppercase" placeholder="Enter 8-char code">
+                        <button type="submit" class="btn-primary px-4 rounded-full text-xs">Join</button>
+                    </div>
+                    <label class="flex items-center gap-2 text-[11px] muted-text cursor-pointer select-none">
+                        <input type="checkbox" id="hh-join-create-profile-cb" class="app-checkbox">
+                        <span>Also create a new profile for me (leave unchecked if the owner already created your profile)</span>
+                    </label>
                 </form>
             </div>
 
             <div class="space-y-2.5">
-                <p class="text-xs font-bold uppercase tracking-wider muted-text">Members &amp; Backend Permissions (${Object.keys(memberRoles).length})</p>
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider muted-text">Members, Assigned Profiles &amp; Permissions (${Object.keys(memberRoles).length})</p>
+                    <p class="text-[11px] muted-text mt-0.5">Link each signed-in account to the Family Member profile you created in People so their workspace &amp; trackers load automatically.</p>
+                </div>
                 ${Object.entries(memberRoles).map(([uid, role]) => {
                     const isSelfRow = uid === state.userId;
                     const isOwnerRow = uid === hh?.ownerId;
@@ -1973,41 +1993,65 @@ export function openHouseholdSettingsModal() {
                                     })}
                                     <div class="min-w-0">
                                         <p class="text-sm font-bold truncate">${escapeHtml(display)} ${isSelfRow ? '<span class="text-xs muted-text">(You)</span>' : ""}</p>
-                                        <p class="text-[11px] muted-text">${isOwnerRow ? "Household Owner" : `Role: ${role}`}</p>
+                                        <p class="text-[11px] muted-text">
+                                            ${isOwnerRow ? "Household Owner" : `Role: ${role}`}
+                                            ${linkedProfile ? ` • Linked to ${escapeHtml(linkedProfile.name)}` : " • Not linked to a profile"}
+                                        </p>
                                     </div>
                                 </div>
                                 ${canAdmin && !isOwnerRow ? `
                                     <button type="button" class="hh-remove-member-btn btn-danger px-3 py-1 rounded-full text-xs font-semibold">Remove</button>
                                 ` : ""}
                             </div>
-                            ${canAdmin && !isOwnerRow ? `
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t app-border">
-                                    <div>
-                                        <label class="block text-[10px] font-bold muted-text mb-1">Role</label>
-                                        <select class="hh-role-select app-input w-full px-2 py-1.5 rounded-xl text-xs">
-                                            ${HOUSEHOLD_ROLES.filter((r) => r.id !== "owner").map((r) => `<option value="${r.id}" ${role === r.id ? "selected" : ""}>${r.label}</option>`).join("")}
+
+                            ${canAdmin && isOwnerRow ? `
+                                <div class="pt-2 border-t app-border flex items-end gap-2">
+                                    <div class="flex-1 min-w-0">
+                                        <label class="block text-[10px] font-bold muted-text mb-1">Assigned Family Profile</label>
+                                        <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
+                                            ${buildProfileAssignmentOptions(uid, linkedProfile?.id || "")}
                                         </select>
                                     </div>
-                                    <div>
-                                        <label class="block text-[10px] font-bold muted-text mb-1">Health Access</label>
-                                        <select class="hh-health-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
-                                            <option value="default" ${(perms.health || "default") === "default" ? "selected" : ""}>Role Default</option>
-                                            <option value="view" ${perms.health === "view" ? "selected" : ""}>View Shared</option>
-                                            <option value="edit" ${perms.health === "edit" ? "selected" : ""}>View &amp; Edit</option>
-                                            <option value="none" ${perms.health === "none" ? "selected" : ""}>Restricted</option>
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-[10px] font-bold muted-text mb-1">Finance Access</label>
-                                        <select class="hh-finance-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
-                                            <option value="default" ${(perms.finance || "default") === "default" ? "selected" : ""}>Role Default</option>
-                                            <option value="view" ${perms.finance === "view" ? "selected" : ""}>View Shared</option>
-                                            <option value="edit" ${perms.finance === "edit" ? "selected" : ""}>View &amp; Edit</option>
-                                            <option value="none" ${perms.finance === "none" ? "selected" : ""}>Restricted</option>
-                                        </select>
-                                    </div>
+                                    <button type="button" class="hh-save-owner-profile-btn btn-secondary px-3.5 py-1.5 rounded-full text-xs font-semibold flex-shrink-0">Link Profile</button>
                                 </div>
-                                <button type="button" class="hh-save-member-btn btn-secondary w-full py-1.5 rounded-full text-xs font-semibold">Save Member Permissions</button>
+                            ` : ""}
+
+                            ${canAdmin && !isOwnerRow ? `
+                                <div class="pt-2 border-t app-border space-y-2">
+                                    <div>
+                                        <label class="block text-[10px] font-bold muted-text mb-1">Assigned Family Profile (Auto-opens on sign-in)</label>
+                                        <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
+                                            ${buildProfileAssignmentOptions(uid, linkedProfile?.id || "")}
+                                        </select>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <div>
+                                            <label class="block text-[10px] font-bold muted-text mb-1">Role</label>
+                                            <select class="hh-role-select app-input w-full px-2 py-1.5 rounded-xl text-xs">
+                                                ${HOUSEHOLD_ROLES.filter((r) => r.id !== "owner").map((r) => `<option value="${r.id}" ${role === r.id ? "selected" : ""}>${r.label}</option>`).join("")}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-bold muted-text mb-1">Health Access</label>
+                                            <select class="hh-health-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
+                                                <option value="default" ${(perms.health || "default") === "default" ? "selected" : ""}>Role Default</option>
+                                                <option value="view" ${perms.health === "view" ? "selected" : ""}>View Shared</option>
+                                                <option value="edit" ${perms.health === "edit" ? "selected" : ""}>View &amp; Edit</option>
+                                                <option value="none" ${perms.health === "none" ? "selected" : ""}>Restricted</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-bold muted-text mb-1">Finance Access</label>
+                                            <select class="hh-finance-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
+                                                <option value="default" ${(perms.finance || "default") === "default" ? "selected" : ""}>Role Default</option>
+                                                <option value="view" ${perms.finance === "view" ? "selected" : ""}>View Shared</option>
+                                                <option value="edit" ${perms.finance === "edit" ? "selected" : ""}>View &amp; Edit</option>
+                                                <option value="none" ${perms.finance === "none" ? "selected" : ""}>Restricted</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="hh-save-member-btn btn-secondary w-full py-1.5 rounded-full text-xs font-semibold">Save Profile &amp; Permissions</button>
+                                </div>
                             ` : ""}
                         </div>
                     `;
@@ -2039,59 +2083,30 @@ export function openHouseholdSettingsModal() {
                 if (el && nextCode) el.textContent = nextCode;
             });
 
-            bodyEl.querySelector("#hh-import-legacy-btn")?.addEventListener("click", async (e) => {
-                const btn = e.currentTarget;
-                const statusEl = bodyEl.querySelector("#hh-import-status");
-                btn.disabled = true;
-                const prevText = btn.textContent;
-                btn.textContent = "Importing...";
-                if (statusEl) {
-                    statusEl.classList.remove("hidden");
-                    statusEl.textContent = "Reading old collections...";
-                }
-
-                try {
-                    const counts = await runLegacyDataImport({
-                        onProgress: (msg) => {
-                            if (statusEl) statusEl.textContent = msg;
-                        }
-                    });
-                    const summaryParts = [
-                        counts.appointments ? `${counts.appointments} appointments` : "",
-                        counts.tasks ? `${counts.tasks} tasks` : "",
-                        counts.recipes ? `${counts.recipes} recipes` : "",
-                        counts.wishes ? `${counts.wishes} wishes/pantry` : "",
-                        counts.notes ? `${counts.notes} notes` : "",
-                        counts.mealPlans ? `${counts.mealPlans} meal weeks` : "",
-                        counts.healthLogs ? `${counts.healthLogs} health logs` : "",
-                        counts.favoriteNames ? `${counts.favoriteNames} names` : ""
-                    ].filter(Boolean);
-
-                    const resultText = summaryParts.length > 0
-                        ? `Imported: ${summaryParts.join(", ")}${counts.skippedDuplicates ? ` (${counts.skippedDuplicates} duplicates skipped)` : ""}.`
-                        : "No new legacy records found to import.";
-
-                    if (statusEl) statusEl.textContent = resultText;
-                    showToast(resultText, "success");
-                } catch (err) {
-                    const errText = err?.message || "Import failed.";
-                    if (statusEl) statusEl.textContent = errText;
-                    showToast(errText, "error");
-                } finally {
-                    btn.disabled = false;
-                    btn.textContent = prevText;
-                }
-            });
-
             bodyEl.querySelector("#hh-join-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const code = bodyEl.querySelector("#hh-join-code-input")?.value;
+                const createProfile = Boolean(bodyEl.querySelector("#hh-join-create-profile-cb")?.checked);
                 try {
-                    await joinHouseholdByCode(code);
+                    await joinHouseholdByCode(code, { createProfile });
                     closeModal();
                 } catch (err) {
                     showToast(err.message || "Could not join household.", "error");
                 }
+            });
+
+            bodyEl.querySelectorAll(".hh-save-owner-profile-btn").forEach((btn) => {
+                btn.addEventListener("click", async () => {
+                    const card = btn.closest("[data-member-uid]");
+                    const targetUid = card?.dataset.memberUid;
+                    const assignedProfileId = card?.querySelector(".hh-profile-select")?.value || "";
+                    try {
+                        await assignProfileToMember(targetUid, assignedProfileId);
+                        openHouseholdSettingsModal();
+                    } catch (err) {
+                        showToast(err.message || "Could not link profile.", "error");
+                    }
+                });
             });
 
             bodyEl.querySelectorAll(".hh-save-member-btn").forEach((btn) => {
@@ -2101,10 +2116,31 @@ export function openHouseholdSettingsModal() {
                     const newRole = card.querySelector(".hh-role-select").value;
                     const healthPerm = card.querySelector(".hh-health-perm").value;
                     const financePerm = card.querySelector(".hh-finance-perm").value;
-                    await updateMemberRoleAndPermissions(targetUid, newRole, {
-                        health: healthPerm,
-                        finance: financePerm
-                    });
+                    const assignedProfileId = card.querySelector(".hh-profile-select")?.value || "";
+
+                    btn.disabled = true;
+                    const prevText = btn.textContent;
+                    btn.textContent = "Saving...";
+                    try {
+                        await updateMemberRoleAndPermissions(targetUid, newRole, {
+                            health: healthPerm,
+                            finance: financePerm
+                        }, { silent: true });
+                        await assignProfileToMember(targetUid, assignedProfileId, { silent: true });
+                        const chosen = getProfileById(assignedProfileId);
+                        showToast(
+                            chosen
+                                ? `Saved permissions & assigned ${chosen.name}'s profile!`
+                                : "Saved member permissions!",
+                            "success"
+                        );
+                        openHouseholdSettingsModal();
+                    } catch (err) {
+                        console.error("Save member error:", err);
+                        showToast(err.message || "Could not save member settings.", "error");
+                        btn.disabled = false;
+                        btn.textContent = prevText;
+                    }
                 });
             });
 
@@ -2116,7 +2152,7 @@ export function openHouseholdSettingsModal() {
                     const ok = await confirmDeleteModal({
                         title: "Remove member?",
                         itemName: memberName,
-                        message: "They will lose access to this shared household.",
+                        message: "They will lose access to this shared household (their profile stays safe in People).",
                         confirmLabel: "Yes, Remove"
                     });
                     if (!ok) return;

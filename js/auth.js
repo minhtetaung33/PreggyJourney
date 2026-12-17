@@ -1,5 +1,5 @@
 // ============================================================================
-// LumaLife — Authentication, Household Provisioning & Role Management
+// NestKnot — Authentication, Household Provisioning & Profile-Linked Roles
 // ============================================================================
 
 import {
@@ -16,6 +16,7 @@ import {
     userDocRef,
     householdRootRef,
     householdCol,
+    householdDocRef,
     inviteDocRef,
     generateInviteCode,
     getDoc,
@@ -84,8 +85,6 @@ function showMainWorkspace() {
 }
 
 function updateTopbarUserBadge(user) {
-    const nameEl = document.getElementById("user-name");
-    const avatarEl = document.getElementById("user-avatar-badge");
     const fullNameEl = document.getElementById("user-menu-fullname");
     const roleEl = document.getElementById("user-menu-role");
     const upgradeBtn = document.getElementById("menu-upgrade-account-btn");
@@ -93,13 +92,8 @@ function updateTopbarUserBadge(user) {
     const displayName = user.isAnonymous
         ? "Guest"
         : (user.displayName || user.email?.split("@")[0] || "Member");
-    const firstName = displayName.split(" ")[0];
 
-    if (nameEl) nameEl.textContent = firstName;
     if (fullNameEl) fullNameEl.textContent = displayName;
-    if (avatarEl) {
-        avatarEl.textContent = user.isAnonymous ? "✨" : firstName.charAt(0).toUpperCase();
-    }
     if (roleEl) {
         const roleLabel = (state.currentRole || "owner").replace(/^\w/, (c) => c.toUpperCase());
         roleEl.textContent = user.isAnonymous ? `${roleLabel} • Guest Session` : `${roleLabel} • Synced`;
@@ -177,7 +171,7 @@ async function ensureUserAndHousehold(user) {
         await addDoc(householdCol(householdId, "profiles"), {
             name: user.isAnonymous ? "Me" : displayName,
             relationship: "me",
-            avatar: "😊",
+            avatar: "chibi-dad",
             color: "#7c3aed",
             dob: "",
             gender: "",
@@ -200,7 +194,7 @@ async function ensureUserAndHousehold(user) {
 
         // 5. Add a first milestone to the Universal Life Timeline
         await addDoc(householdCol(householdId, "timeline"), {
-            title: "Started Organizing Life with LumaLife",
+            title: "Started Organizing Life with NestKnot",
             category: "memory",
             date: getTodayISO(),
             profileId: "all",
@@ -342,14 +336,16 @@ export function getCurrentUserId() {
 }
 
 // ============================================================================
-// HOUSEHOLD SHARING, INVITE CODES & ROLE MANAGEMENT
+// HOUSEHOLD SHARING, INVITE CODES, PROFILE ASSIGNMENT & ROLE MANAGEMENT
 // ============================================================================
 
 /**
  * Joins an existing household using an 8-character invite code.
  * Strictly follows `isJoiningWithValidInvite()` in firestore.rules.
+ * By default (`createProfile = false`), skips creating a duplicate profile so the
+ * household owner can assign the member to a Family Member profile they already created.
  */
-export async function joinHouseholdByCode(rawCode) {
+export async function joinHouseholdByCode(rawCode, { createProfile = false } = {}) {
     const uid = state.userId;
     if (!uid) throw new Error("You must be signed in to join a household.");
 
@@ -385,27 +381,90 @@ export async function joinHouseholdByCode(rawCode) {
         updatedAt: serverTimestamp()
     }, { merge: true });
 
-    // Create a linked profile in the new household for the joining user
-    const displayName = state.user?.displayName || state.user?.email?.split("@")[0] || "Family Member";
-    await addDoc(householdCol(targetHouseholdId, "profiles"), {
-        name: displayName,
-        relationship: "spouse",
-        avatar: "🧑",
-        color: "#0ea5e9",
-        lifeStages: ["adult"],
-        enabledModules: getRecommendedModulesForStages(["adult"]),
-        allergies: [],
-        dietaryRestrictions: [],
-        linkedUid: uid,
-        visibility: "household",
-        createdBy: uid,
-        createdAt: serverTimestamp()
-    });
+    // Optional: only create a new profile if the joining user explicitly requested one
+    if (createProfile) {
+        const displayName = state.user?.displayName || state.user?.email?.split("@")[0] || "Family Member";
+        await addDoc(householdCol(targetHouseholdId, "profiles"), {
+            name: displayName,
+            relationship: "spouse",
+            avatar: "chibi-mom",
+            color: "#0ea5e9",
+            lifeStages: ["adult"],
+            enabledModules: getRecommendedModulesForStages(["adult"]),
+            allergies: [],
+            dietaryRestrictions: [],
+            linkedUid: uid,
+            visibility: "household",
+            createdBy: uid,
+            createdAt: serverTimestamp()
+        });
+    }
 
     // Switch live listeners to the joined household
     startHouseholdListeners(uid, targetHouseholdId);
-    notify("Joined household successfully!", "success");
+    notify(
+        createProfile
+            ? "Joined household and created your profile!"
+            : "Joined household! Ask the owner to link your profile in Family & Roles (or pick it in Switch Workspace).",
+        "success"
+    );
     return targetHouseholdId;
+}
+
+/**
+ * Links an existing Family Member profile in `profiles` to a signed-in household member (`targetUid`).
+ * Pass `profileId = ""` to unlink the member from any profile.
+ */
+export async function assignProfileToMember(targetUid, profileId, { silent = false } = {}) {
+    if (!state.householdId || !targetUid) return;
+
+    const cleanProfileId = String(profileId || "").trim();
+    const ops = [];
+
+    // 1. Unlink any other profile currently pointing to this user
+    state.profiles.forEach((p) => {
+        if (p.linkedUid === targetUid && p.id !== cleanProfileId) {
+            ops.push(
+                updateDoc(householdDocRef(state.householdId, "profiles", p.id), {
+                    linkedUid: "",
+                    updatedAt: serverTimestamp()
+                })
+            );
+        }
+    });
+
+    // 2. Link the chosen profile and update the friendly name on the household doc
+    let chosenProfile = null;
+    if (cleanProfileId) {
+        chosenProfile = state.profiles.find((p) => p.id === cleanProfileId) || null;
+        if (chosenProfile) {
+            ops.push(
+                updateDoc(householdDocRef(state.householdId, "profiles", cleanProfileId), {
+                    linkedUid: targetUid,
+                    updatedAt: serverTimestamp()
+                })
+            );
+            ops.push(
+                updateDoc(householdRootRef(state.householdId), {
+                    [`memberNames.${targetUid}`]: chosenProfile.name,
+                    updatedAt: serverTimestamp()
+                })
+            );
+        }
+    }
+
+    if (ops.length > 0) {
+        await Promise.all(ops);
+    }
+
+    if (!silent) {
+        notify(
+            chosenProfile
+                ? `Linked ${chosenProfile.name}'s profile to this account!`
+                : "Unlinked profile from this account.",
+            "success"
+        );
+    }
 }
 
 /**
@@ -455,7 +514,7 @@ export async function regenerateHouseholdInviteCode() {
 /**
  * Updates a household member's role and per-module sharing permissions (owner/parent only).
  */
-export async function updateMemberRoleAndPermissions(targetUid, newRole, modulePermissions = {}) {
+export async function updateMemberRoleAndPermissions(targetUid, newRole, modulePermissions = {}, { silent = false } = {}) {
     if (!state.householdId || !targetUid) return;
     const updates = {
         [`memberRoles.${targetUid}`]: newRole,
@@ -463,17 +522,34 @@ export async function updateMemberRoleAndPermissions(targetUid, newRole, moduleP
         updatedAt: serverTimestamp()
     };
     await updateDoc(householdRootRef(state.householdId), updates);
-    notify("Member permissions saved.", "success");
+    if (!silent) {
+        notify("Member permissions saved.", "success");
+    }
 }
 
 /**
- * Removes a non-owner member from the household (owner/parent only).
+ * Removes a non-owner member from the household (owner/parent only)
+ * and unlinks any Family Member profile they were assigned to without deleting that profile.
  */
 export async function removeMemberFromHousehold(targetUid) {
     if (!state.householdId || !targetUid) return;
     if (targetUid === state.household?.ownerId) {
         throw new Error("The household owner cannot be removed.");
     }
+
+    const unlinkOps = state.profiles
+        .filter((p) => p.linkedUid === targetUid)
+        .map((p) =>
+            updateDoc(householdDocRef(state.householdId, "profiles", p.id), {
+                linkedUid: "",
+                updatedAt: serverTimestamp()
+            })
+        );
+
+    if (unlinkOps.length > 0) {
+        await Promise.all(unlinkOps);
+    }
+
     await updateDoc(householdRootRef(state.householdId), {
         [`memberRoles.${targetUid}`]: deleteField(),
         [`memberPermissions.${targetUid}`]: deleteField(),
