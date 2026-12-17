@@ -1,10 +1,11 @@
-const CACHE_NAME = "nestknot-shell-v1";
+const CACHE_NAME = "nestknot-shell-v2";
 
 const CORE_ASSETS = [
     "./",
     "./index.html",
     "./manifest.json",
-    "./assets/logo.png",
+    "./assets/logo-192.png",
+    "./assets/logo-512.png",
     "./css/style.css",
     "./css/style-detail.css",
     "./css/style-creator.css",
