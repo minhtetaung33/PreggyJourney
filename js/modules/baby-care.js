@@ -106,6 +106,7 @@ let diaperTextureDraft = "";
 let diaperColorDraft = "";
 let diaperCreamDraft = false;
 let timelineFilter = "all";
+let timelineSortOrder = "desc"; // "desc" (Latest first) | "asc" (Morning -> Night)
 let chartUidSeq = 0;
 
 let nursingInterval = null;
@@ -130,6 +131,88 @@ function fmtMMSS(sec) {
     const r = s % 60;
     if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
     return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
+function getNowHHMM() {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+function getSelectedDateISO(dateObj = babyWeekDate, dayKey = getSelectedDayKey()) {
+    const mondayIso = getWeekId(dateObj);
+    const [y, m, d] = mondayIso.split("-").map(Number);
+    const offset = Math.max(0, DAYS_ORDER.indexOf(dayKey));
+    return getTodayISO(new Date(y, (m || 1) - 1, (d || 1) + offset));
+}
+
+function parseLocalDateISO(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}/.test(isoDate)) return new Date();
+    const [y, m, d] = String(isoDate).slice(0, 10).split("-").map(Number);
+    return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0);
+}
+
+function resolveManualTimestamp(dateISO, hhmm) {
+    const fallbackDate = getSelectedDateISO();
+    const cleanDate = dateISO && /^\d{4}-\d{2}-\d{2}$/.test(dateISO) ? dateISO : fallbackDate;
+    const cleanTime = hhmm && /^\d{2}:\d{2}/.test(hhmm) ? hhmm.slice(0, 5) : getNowHHMM();
+    const [y, m, d] = cleanDate.split("-").map(Number);
+    const [h, min] = cleanTime.split(":").map(Number);
+    const dt = new Date(y, (m || 1) - 1, d || 1, h || 0, min || 0, 0, 0);
+    return {
+        dt,
+        iso: dt.toISOString(),
+        dateISO: cleanDate,
+        hhmm: cleanTime,
+        timeLabel: formatTime12h(cleanTime),
+        weekId: getWeekId(dt),
+        dayKey: getDayKey(dt)
+    };
+}
+
+function shiftHHMM(hhmm, deltaMins) {
+    const mins = hhmmToMinutes(hhmm);
+    if (mins === null) return "";
+    const wrapped = ((mins + deltaMins) % 1440 + 1440) % 1440;
+    const h = Math.floor(wrapped / 60);
+    const m = wrapped % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function focusViewOnTimestamp(ts) {
+    if (!ts) return;
+    const currentWeekId = getWeekId(babyWeekDate);
+    const currentDayKey = getSelectedDayKey();
+    if (ts.weekId !== currentWeekId || ts.dayKey !== currentDayKey) {
+        babyWeekDate = new Date(ts.dt.getFullYear(), ts.dt.getMonth(), ts.dt.getDate(), 12, 0, 0);
+        selectedDayOverride = ts.dayKey;
+    }
+}
+
+function renderDateTimePickerRow({
+    dateId,
+    timeId,
+    dateVal,
+    timeVal,
+    dateName = "date",
+    timeName = "time",
+    dateLabel = "Date",
+    timeLabel = "Time"
+}) {
+    return `
+        <div class="grid grid-cols-12 gap-2 items-end">
+            <div class="col-span-6 sm:col-span-5">
+                <label class="block text-[10px] font-bold uppercase tracking-wider muted-text mb-0.5 pl-1">📅 ${escapeHtml(dateLabel)}</label>
+                <input type="date" id="${escapeHtml(dateId)}" name="${escapeHtml(dateName)}" value="${escapeHtml(dateVal)}" class="bc-dt-input app-input w-full px-2.5 py-1.5 rounded-full text-xs font-bold">
+            </div>
+            <div class="col-span-4 sm:col-span-5">
+                <label class="block text-[10px] font-bold uppercase tracking-wider muted-text mb-0.5 pl-1">⏰ ${escapeHtml(timeLabel)}</label>
+                <input type="time" id="${escapeHtml(timeId)}" name="${escapeHtml(timeName)}" value="${escapeHtml(timeVal)}" class="bc-dt-input app-input w-full px-2.5 py-1.5 rounded-full text-xs font-bold">
+            </div>
+            <div class="col-span-2">
+                <button type="button" data-bc-reset-now="${escapeHtml(dateId)}|${escapeHtml(timeId)}" class="btn-secondary w-full py-1.5 rounded-full text-[10.5px] font-extrabold" title="Reset to right now">Now</button>
+            </div>
+        </div>
+    `;
 }
 
 function calcSleepHours(sleepStr, wakeStr) {
@@ -158,11 +241,32 @@ function isoToHHMM(isoStr) {
     return `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
 }
 
+function isoToDateISO(isoStr) {
+    if (!isoStr) return "";
+    const dt = new Date(isoStr);
+    if (Number.isNaN(dt.getTime())) return "";
+    return getTodayISO(dt);
+}
+
 function hhmmToMinutes(hhmm) {
     if (!hhmm || !String(hhmm).includes(":")) return null;
     const [h, m] = String(hhmm).split(":").map(Number);
     if (Number.isNaN(h) || Number.isNaN(m)) return null;
     return h * 60 + m;
+}
+
+function getLatestWakeHHMM(napsList = [], existingWake = "") {
+    let best = existingWake || "";
+    let bestMins = hhmmToMinutes(best);
+    (napsList || []).forEach((n) => {
+        const end = n?.endTime || "";
+        const m = hhmmToMinutes(end);
+        if (m !== null && (bestMins === null || m >= bestMins)) {
+            best = end;
+            bestMins = m;
+        }
+    });
+    return best;
 }
 
 function formatAgoLabel(isoStr) {
@@ -176,17 +280,6 @@ function formatAgoLabel(isoStr) {
     const rem = mins % 60;
     if (hrs < 24) return rem > 0 ? `${hrs}h ${rem}m ago` : `${hrs}h ago`;
     return `${Math.floor(hrs / 24)}d ago`;
-}
-
-function applyHHMMToIso(baseIso, hhmm) {
-    const dt = baseIso && !Number.isNaN(Date.parse(baseIso)) ? new Date(baseIso) : new Date();
-    if (hhmm && hhmm.includes(":")) {
-        const [h, m] = hhmm.split(":").map(Number);
-        if (!Number.isNaN(h) && !Number.isNaN(m)) {
-            dt.setHours(h, m, 0, 0);
-        }
-    }
-    return dt.toISOString();
 }
 
 export function cleanupBabyCareTimers() {
@@ -428,7 +521,7 @@ function renderMilkBottle3DCard({ milkStats, dailyMilkGoalOz, milkPct, lastFeed,
                     <span class="text-[11px] font-semibold muted-text">/ ${escapeHtml(formatMilkVolume(dailyMilkGoalOz, volumeUnit))}</span>
                 </p>
                 <p class="text-[10.5px] muted-text truncate">
-                    ${lastFeed ? `Last: ${escapeHtml(formatAgoLabel(lastFeed.loggedAt))} • ${milkStats.feedCount} feed${milkStats.feedCount === 1 ? "" : "s"}` : "Ready for first feed"}
+                    ${lastFeed ? `Last: ${escapeHtml(lastFeed.timeLabel || formatAgoLabel(lastFeed.loggedAt))} • ${milkStats.feedCount} feed${milkStats.feedCount === 1 ? "" : "s"}` : "Ready for first feed"}
                 </p>
             </div>
         </article>
@@ -543,7 +636,7 @@ function renderDiaper3DCard({ wetCount, dirtyCount, dryCount, lastDiaper, dayKey
                     <div class="h-full bg-sky-400 transition-all duration-500" style="width:${wBar}%;"></div>
                     <div class="h-full bg-amber-400 transition-all duration-500" style="width:${dBar}%;"></div>
                 </div>
-                <p class="text-[10px] muted-text truncate">${lastDiaper ? `Last: ${escapeHtml(formatAgoLabel(lastDiaper.loggedAt))}` : "Tap below to log"}</p>
+                <p class="text-[10px] muted-text truncate">${lastDiaper ? `Last: ${escapeHtml(lastDiaper.timeLabel || formatAgoLabel(lastDiaper.loggedAt))}` : "Tap below to log"}</p>
             </div>
         </article>
     `;
@@ -851,7 +944,7 @@ export function openCombineBreastMilkModal({ preferredUnit = "oz" } = {}) {
     });
 }
 
-function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
+function openUseFromStashModal(profile, onRefresh = null) {
     const stash = getBreastMilkStashItems().filter((it) => !it._exp.isExpired);
     if (stash.length === 0) {
         showToast("No fresh or frozen breast milk batches in Food Inventory yet.", "info");
@@ -860,6 +953,8 @@ function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
 
     let pickedId = stash[0].id;
     let useOz = Math.min(stash[0]._volOz, 4);
+    let draftDate = getSelectedDateISO();
+    let draftTime = getNowHHMM();
 
     const renderBody = (bodyEl) => {
         const picked = stash.find((x) => x.id === pickedId) || stash[0];
@@ -881,7 +976,7 @@ function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
                     `).join("")}
                 </div>
 
-                <div class="subtle-card p-3.5 space-y-2">
+                <div class="subtle-card p-3.5 space-y-3">
                     <div class="flex items-center justify-between text-xs font-bold">
                         <span>Amount to Feed ${escapeHtml(profile.name)} (oz)</span>
                         <span class="text-pink-500">Available: ${picked._volOz} oz</span>
@@ -890,6 +985,12 @@ function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
                         <input type="number" step="0.25" min="0.25" max="${picked._volOz}" inputmode="decimal" id="stash-use-oz-inp" value="${useOz}" class="app-input flex-1 px-3 py-2 rounded-2xl text-sm font-bold">
                         <button type="button" id="stash-use-all-btn" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">Use All (${picked._volOz} oz)</button>
                     </div>
+                    ${renderDateTimePickerRow({
+                        dateId: "stash-feed-date",
+                        timeId: "stash-feed-time",
+                        dateVal: draftDate,
+                        timeVal: draftTime
+                    })}
                 </div>
 
                 <div class="flex gap-2.5">
@@ -913,6 +1014,17 @@ function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
             useOz = Math.max(0.25, Math.min(picked._volOz, parseFloat(ozInp.value) || 0.25));
         });
 
+        bodyEl.querySelector("#stash-feed-date")?.addEventListener("change", (e) => { draftDate = e.target.value || draftDate; });
+        bodyEl.querySelector("#stash-feed-time")?.addEventListener("change", (e) => { draftTime = e.target.value || draftTime; });
+        bodyEl.querySelector("[data-bc-reset-now]")?.addEventListener("click", () => {
+            draftDate = getTodayISO();
+            draftTime = getNowHHMM();
+            const dEl = bodyEl.querySelector("#stash-feed-date");
+            const tEl = bodyEl.querySelector("#stash-feed-time");
+            if (dEl) dEl.value = draftDate;
+            if (tEl) tEl.value = draftTime;
+        });
+
         bodyEl.querySelector("#stash-use-all-btn")?.addEventListener("click", () => {
             useOz = picked._volOz;
             if (ozInp) ozInp.value = String(picked._volOz);
@@ -923,14 +1035,18 @@ function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
         bodyEl.querySelector("#stash-feed-confirm-btn")?.addEventListener("click", async (e) => {
             const finalOz = Math.round(Math.max(0.25, Math.min(picked._volOz, parseFloat(ozInp?.value) || useOz)) * 100) / 100;
             const remaining = Math.round((picked._volOz - finalOz) * 10) / 10;
+            const ts = resolveManualTimestamp(
+                bodyEl.querySelector("#stash-feed-date")?.value || draftDate,
+                bodyEl.querySelector("#stash-feed-time")?.value || draftTime
+            );
 
-            await logBabyFeedEntry(profile, dayKey, logData, {
+            await logBabyFeedEntry(profile, {
                 feedType: "bottle",
                 milkKind: "Breast Milk (Stash)",
                 volumeOz: finalOz,
                 volumeMl: ozToMl(finalOz),
                 notes: `From Liquid Gold Stash (${picked.storage || "Fridge"})`
-            });
+            }, ts);
 
             if (remaining <= 0.1) {
                 await deleteDoc(householdDocRef(state.householdId, "pantry", picked.id));
@@ -942,13 +1058,14 @@ function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
                 });
             }
 
+            focusViewOnTimestamp(ts);
             const rect = e.currentTarget.getBoundingClientRect();
             createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
             closeModal();
             showToast(
                 remaining <= 0.1
-                    ? `Fed ${finalOz} oz & cleared empty batch from Food Inventory!`
-                    : `Fed ${finalOz} oz — ${remaining} oz left in Food Inventory!`,
+                    ? `Fed ${finalOz} oz at ${ts.timeLabel} & cleared empty batch!`
+                    : `Fed ${finalOz} oz at ${ts.timeLabel} — ${remaining} oz left in stash!`,
                 "success"
             );
             if (typeof onRefresh === "function") onRefresh();
@@ -962,26 +1079,37 @@ function openUseFromStashModal(profile, dayKey, logData, onRefresh = null) {
 }
 
 // ============================================================================
-// UNIFIED NIGHT SLEEP MODAL + FULL CARE ENTRY EDIT MODAL
+// UNIFIED NIGHT SLEEP MODAL + FULL CROSS-DATE CARE ENTRY EDIT MODAL
 // ============================================================================
 
 function openNightSleepEditModal(profile, dayKey, logData, onRefresh = null) {
-    const idx = DAYS_ORDER.indexOf(dayKey);
-    const prevKey = DAYS_ORDER[idx === 0 ? 6 : idx - 1];
-    const sleepMap = logData.sleep || {};
-    const cur = sleepMap[prevKey] || { sleep: "", wake: "" };
+    const initWakeDate = getSelectedDateISO(babyWeekDate, dayKey);
+    const getNightPairForWakeDate = (wakeDateISO) => {
+        const dt = parseLocalDateISO(wakeDateISO);
+        const wDayKey = getDayKey(dt);
+        const wIdx = DAYS_ORDER.indexOf(wDayKey);
+        const pKey = DAYS_ORDER[wIdx === 0 ? 6 : wIdx - 1];
+        const { data: docData } = getHealthDocMeta(profile, dt);
+        return { dt, wDayKey, pKey, docData, pair: (docData.sleep || {})[pKey] || { sleep: "", wake: "" } };
+    };
 
-    openModal(`🌙 Night Sleep (${DAY_LABELS[prevKey]} → ${DAY_LABELS[dayKey]})`, `
+    const initMeta = getNightPairForWakeDate(initWakeDate);
+
+    openModal(`🌙 Night Sleep Log`, `
         <form id="bc-night-sleep-form" class="space-y-4">
             <p class="text-xs muted-text">Synced 1:1 with Health Hub's Sleep Monitor &amp; automatically feeds morning wake time into SweetSpot!</p>
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">📅 Morning Wake Date</label>
+                <input type="date" name="wakeDate" id="bc-ns-date" value="${escapeHtml(initWakeDate)}" required class="app-input w-full px-3 py-2 rounded-2xl text-sm font-bold">
+            </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Bedtime (${DAY_LABELS[prevKey]})</label>
-                    <input type="time" name="sleep" value="${escapeHtml(cur.sleep || "")}" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm font-bold">
+                    <label class="block text-xs font-semibold muted-text mb-1">🌙 Bedtime (Night Before)</label>
+                    <input type="time" name="sleep" id="bc-ns-sleep" value="${escapeHtml(initMeta.pair.sleep || "")}" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm font-bold">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Morning Wake (${DAY_LABELS[dayKey]})</label>
-                    <input type="time" name="wake" value="${escapeHtml(cur.wake || "")}" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm font-bold">
+                    <label class="block text-xs font-semibold muted-text mb-1">🌅 Morning Wake</label>
+                    <input type="time" name="wake" id="bc-ns-wake" value="${escapeHtml(initMeta.pair.wake || "")}" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm font-bold">
                 </div>
             </div>
             <div class="flex gap-2.5">
@@ -992,33 +1120,96 @@ function openNightSleepEditModal(profile, dayKey, logData, onRefresh = null) {
     `, {
         maxWidth: "max-w-sm",
         onMount: (bodyEl) => {
+            const dateInp = bodyEl.querySelector("#bc-ns-date");
+            const sleepInp = bodyEl.querySelector("#bc-ns-sleep");
+            const wakeInp = bodyEl.querySelector("#bc-ns-wake");
+
+            dateInp?.addEventListener("change", () => {
+                const next = getNightPairForWakeDate(dateInp.value || initWakeDate);
+                if (sleepInp) sleepInp.value = next.pair.sleep || "";
+                if (wakeInp) wakeInp.value = next.pair.wake || "";
+            });
+
             bodyEl.querySelector("#bc-ns-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#bc-night-sleep-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
+                const wakeDateISO = String(fd.get("wakeDate") || initWakeDate);
                 const sleepVal = String(fd.get("sleep") || "");
                 const wakeVal = String(fd.get("wake") || "");
+                const target = getNightPairForWakeDate(wakeDateISO);
+                const sleepMap = target.docData.sleep || {};
                 const patch = {
-                    sleep: { ...sleepMap, [prevKey]: { sleep: sleepVal, wake: wakeVal } }
+                    sleep: { ...sleepMap, [target.pKey]: { sleep: sleepVal, wake: wakeVal } }
                 };
-                if (wakeVal && !((logData.lastWakeTime || {})[dayKey])) {
-                    patch.lastWakeTime = { ...(logData.lastWakeTime || {}), [dayKey]: wakeVal };
+                if (wakeVal && !((target.docData.lastWakeTime || {})[target.wDayKey])) {
+                    patch.lastWakeTime = { ...(target.docData.lastWakeTime || {}), [target.wDayKey]: wakeVal };
                 }
-                await saveBabyHealthPatch(profile, patch);
+                await saveBabyHealthPatch(profile, patch, target.dt);
+                focusViewOnTimestamp({ dt: target.dt, weekId: getWeekId(target.dt), dayKey: target.wDayKey });
                 closeModal();
-                showToast("Night sleep saved & synced to Health Hub & SweetSpot!", "success");
+                showToast(`Night sleep saved for ${formatDateShort(wakeDateISO)} & synced!`, "success");
                 if (typeof onRefresh === "function") onRefresh();
             });
         }
     });
 }
 
+async function moveOrUpdateDayArrayEntry({ profile, field, oldDateObj, oldDayKey, oldIdx, targetTs, updatedItem, extraSync }) {
+    const { weekId: oldWeekId, data: oldDoc } = getHealthDocMeta(profile, oldDateObj);
+    const sameBucket = oldWeekId === targetTs.weekId && oldDayKey === targetTs.dayKey;
+
+    if (sameBucket) {
+        const list = [...((oldDoc[field] || {})[oldDayKey] || [])];
+        list[oldIdx] = updatedItem;
+        const patch = { [field]: { ...(oldDoc[field] || {}), [oldDayKey]: list } };
+        if (typeof extraSync === "function") Object.assign(patch, extraSync(oldDoc, oldDayKey, list));
+        await saveBabyHealthPatch(profile, patch, oldDateObj);
+        return;
+    }
+
+    const oldList = [...((oldDoc[field] || {})[oldDayKey] || [])];
+    oldList.splice(oldIdx, 1);
+    const oldPatch = { [field]: { ...(oldDoc[field] || {}), [oldDayKey]: oldList } };
+    if (typeof extraSync === "function") Object.assign(oldPatch, extraSync(oldDoc, oldDayKey, oldList));
+    await saveBabyHealthPatch(profile, oldPatch, oldDateObj);
+
+    const { data: targetDoc } = getHealthDocMeta(profile, targetTs.dt);
+    const targetList = [...((targetDoc[field] || {})[targetTs.dayKey] || [])];
+    targetList.push(updatedItem);
+    const targetPatch = { [field]: { ...(targetDoc[field] || {}), [targetTs.dayKey]: targetList } };
+    if (typeof extraSync === "function") Object.assign(targetPatch, extraSync(targetDoc, targetTs.dayKey, targetList));
+    await saveBabyHealthPatch(profile, targetPatch, targetTs.dt);
+
+    focusViewOnTimestamp(targetTs);
+}
+
 function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefresh = null) {
+    const selectedDateISO = getSelectedDateISO(babyWeekDate, dayKey);
+
+    if (kind === "nightsleep") {
+        openNightSleepEditModal(profile, dayKey, logData, onRefresh);
+        return;
+    }
+
+    const feedHydrationSync = (docData, dk, feedList) => {
+        const stats = computeBabyFeedsNutrition(feedList);
+        const weekly = { ...(docData.weeklyLog || {}) };
+        const curDay = weekly[dk] || {};
+        return {
+            weeklyLog: {
+                ...weekly,
+                [dk]: { ...curDay, waterIntake: Math.max(Number(curDay.waterIntake) || 0, stats.hydrationEquivalent) }
+            }
+        };
+    };
+
     if (kind === "feed" || kind === "pump") {
         const list = [...((logData.babyFeeds || {})[dayKey] || [])];
         const cur = list[entryIdx];
         if (!cur) return;
-        const curHHMM = isoToHHMM(cur.loggedAt) || "";
+        const curDate = cur.dateISO || isoToDateISO(cur.loggedAt) || selectedDateISO;
+        const curHHMM = cur.timeHHMM || isoToHHMM(cur.loggedAt) || getNowHHMM();
 
         if (cur.feedType === "nursing") {
             openModal("✏️ Edit Nursing Session", `
@@ -1035,10 +1226,12 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
                             <input type="number" name="durationMins" min="1" max="180" required value="${Number(cur.durationMins) || 10}" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-bold">
                         </div>
                     </div>
-                    <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Time</label>
-                        <input type="time" name="time" value="${escapeHtml(curHHMM)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                    </div>
+                    ${renderDateTimePickerRow({
+                        dateId: "bc-ed-date",
+                        timeId: "bc-ed-time",
+                        dateVal: curDate,
+                        timeVal: curHHMM
+                    })}
                     <div>
                         <label class="block text-xs font-semibold muted-text mb-1">Notes</label>
                         <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Optional notes...">
@@ -1051,21 +1244,35 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
             `, {
                 maxWidth: "max-w-sm",
                 onMount: (bodyEl) => {
+                    bodyEl.querySelector("[data-bc-reset-now]")?.addEventListener("click", () => {
+                        bodyEl.querySelector("#bc-ed-date").value = getTodayISO();
+                        bodyEl.querySelector("#bc-ed-time").value = getNowHHMM();
+                    });
                     bodyEl.querySelector("#bc-ed-cancel")?.addEventListener("click", closeModal);
                     bodyEl.querySelector("#bc-edit-entry-form")?.addEventListener("submit", async (e) => {
                         e.preventDefault();
                         const fd = new FormData(e.target);
-                        const timeVal = String(fd.get("time") || "");
-                        const nextIso = timeVal ? applyHHMMToIso(cur.loggedAt, timeVal) : (cur.loggedAt || new Date().toISOString());
-                        list[entryIdx] = {
+                        const ts = resolveManualTimestamp(String(fd.get("date") || curDate), String(fd.get("time") || curHHMM));
+                        const updated = {
                             ...cur,
                             side: String(fd.get("side") || "Both"),
                             durationMins: Math.max(1, Number(fd.get("durationMins")) || 10),
                             notes: String(fd.get("notes") || "").trim(),
-                            loggedAt: nextIso,
-                            timeLabel: timeVal ? formatTime12h(timeVal) : cur.timeLabel
+                            dateISO: ts.dateISO,
+                            timeHHMM: ts.hhmm,
+                            loggedAt: ts.iso,
+                            timeLabel: ts.timeLabel
                         };
-                        await saveBabyHealthPatch(profile, { babyFeeds: { ...(logData.babyFeeds || {}), [dayKey]: list } });
+                        await moveOrUpdateDayArrayEntry({
+                            profile,
+                            field: "babyFeeds",
+                            oldDateObj: babyWeekDate,
+                            oldDayKey: dayKey,
+                            oldIdx: entryIdx,
+                            targetTs: ts,
+                            updatedItem: updated,
+                            extraSync: feedHydrationSync
+                        });
                         closeModal();
                         showToast("Nursing session updated!", "success");
                         if (typeof onRefresh === "function") onRefresh();
@@ -1098,26 +1305,24 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
                         <input type="number" step="${volumeUnit === "mL" ? "5" : "0.25"}" min="0.25" inputmode="decimal" name="vol" required value="${initDisplayVol}" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-bold">
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
+                ${renderDateTimePickerRow({
+                    dateId: "bc-ed-date",
+                    timeId: "bc-ed-time",
+                    dateVal: curDate,
+                    timeVal: curHHMM
+                })}
+                ${isPump ? `
                     <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Time</label>
-                        <input type="time" name="time" value="${escapeHtml(curHHMM)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                        <label class="block text-xs font-semibold muted-text mb-1">Storage</label>
+                        <select name="storage" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
+                            ${["Counter", "Fridge", "Freezer"].map((st) => `<option value="${st}" ${(cur.storage || "Fridge") === st ? "selected" : ""}>${st}</option>`).join("")}
+                        </select>
                     </div>
-                    ${isPump ? `
-                        <div>
-                            <label class="block text-xs font-semibold muted-text mb-1">Storage</label>
-                            <select name="storage" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
-                                ${["Counter", "Fridge", "Freezer"].map((st) => `<option value="${st}" ${(cur.storage || "Fridge") === st ? "selected" : ""}>${st}</option>`).join("")}
-                            </select>
-                        </div>
-                    ` : `
-                        <div>
-                            <label class="block text-xs font-semibold muted-text mb-1">Notes</label>
-                            <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Notes">
-                        </div>
-                    `}
+                ` : ""}
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Notes</label>
+                    <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Optional notes">
                 </div>
-                ${isPump ? `<input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Notes">` : ""}
                 <div class="flex gap-2.5 pt-1">
                     <button type="button" id="bc-ed-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                     <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Changes</button>
@@ -1126,31 +1331,63 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         `, {
             maxWidth: "max-w-sm",
             onMount: (bodyEl) => {
+                bodyEl.querySelector("[data-bc-reset-now]")?.addEventListener("click", () => {
+                    bodyEl.querySelector("#bc-ed-date").value = getTodayISO();
+                    bodyEl.querySelector("#bc-ed-time").value = getNowHHMM();
+                });
                 bodyEl.querySelector("#bc-ed-cancel")?.addEventListener("click", closeModal);
                 bodyEl.querySelector("#bc-edit-entry-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const fd = new FormData(e.target);
                     const rawVol = parseFloat(fd.get("vol")) || 0;
                     const volOz = Math.round((volumeUnit === "mL" ? mlToOz(rawVol) : rawVol) * 100) / 100;
-                    const timeVal = String(fd.get("time") || "");
-                    const nextIso = timeVal ? applyHHMMToIso(cur.loggedAt, timeVal) : (cur.loggedAt || new Date().toISOString());
+                    const ts = resolveManualTimestamp(String(fd.get("date") || curDate), String(fd.get("time") || curHHMM));
+                    const nextStorage = isPump ? String(fd.get("storage") || "Fridge") : "";
 
-                    list[entryIdx] = {
+                    const updated = {
                         ...cur,
                         volumeOz: volOz,
                         volumeMl: ozToMl(volOz),
                         ...(isPump
-                            ? { side: String(fd.get("side") || "Double"), storage: String(fd.get("storage") || "Fridge") }
+                            ? { side: String(fd.get("side") || "Double"), storage: nextStorage }
                             : { milkKind: String(fd.get("milkKind") || "Breast Milk") }
                         ),
                         notes: String(fd.get("notes") || "").trim(),
-                        loggedAt: nextIso,
-                        timeLabel: timeVal ? formatTime12h(timeVal) : cur.timeLabel
+                        dateISO: ts.dateISO,
+                        timeHHMM: ts.hhmm,
+                        loggedAt: ts.iso,
+                        timeLabel: ts.timeLabel
                     };
 
-                    await saveBabyHealthPatch(profile, { babyFeeds: { ...(logData.babyFeeds || {}), [dayKey]: list } });
+                    await moveOrUpdateDayArrayEntry({
+                        profile,
+                        field: "babyFeeds",
+                        oldDateObj: babyWeekDate,
+                        oldDayKey: dayKey,
+                        oldIdx: entryIdx,
+                        targetTs: ts,
+                        updatedItem: updated,
+                        extraSync: isPump ? null : feedHydrationSync
+                    });
+
+                    if (isPump && cur.pantryItemId && state.householdId && (state.pantry || []).some((p) => p.id === cur.pantryItemId)) {
+                        const milkState = nextStorage === "Freezer" ? "frozen" : "fresh";
+                        const exp = computeBreastMilkExpiry(ts.iso, nextStorage, milkState);
+                        await updateDoc(householdDocRef(state.householdId, "pantry", cur.pantryItemId), {
+                            name: formatBreastMilkTitle({ pumpedAtIso: ts.iso, volumeOz: volOz, unit: volumeUnit }),
+                            storage: nextStorage,
+                            milkState,
+                            volumeOz: volOz,
+                            pumpedAt: ts.iso,
+                            boughtDate: ts.dateISO,
+                            expiryDate: exp.expiryDate,
+                            expiryIso: exp.expiryIso,
+                            updatedAt: serverTimestamp()
+                        });
+                    }
+
                     closeModal();
-                    showToast(isPump ? "Pumping session updated!" : "Bottle feed updated!", "success");
+                    showToast(isPump ? "Pumping session & stash updated!" : "Bottle feed updated!", "success");
                     if (typeof onRefresh === "function") onRefresh();
                 });
             }
@@ -1162,22 +1399,23 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         const list = [...((logData.diaperLogs || {})[dayKey] || [])];
         const cur = list[entryIdx];
         if (!cur) return;
-        const curHHMM = isoToHHMM(cur.loggedAt) || "";
+        const curDate = cur.dateISO || isoToDateISO(cur.loggedAt) || selectedDateISO;
+        const curHHMM = cur.timeHHMM || isoToHHMM(cur.loggedAt) || getNowHHMM();
 
         openModal("✏️ Edit Diaper Entry", `
             <form id="bc-edit-entry-form" class="space-y-3.5">
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Type</label>
-                        <select name="type" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
-                            ${DIAPER_TYPES.map((d) => `<option value="${d.id}" ${cur.type === d.id ? "selected" : ""}>${d.icon} ${d.label}</option>`).join("")}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Time</label>
-                        <input type="time" name="time" value="${escapeHtml(curHHMM)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                    </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Type</label>
+                    <select name="type" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
+                        ${DIAPER_TYPES.map((d) => `<option value="${d.id}" ${cur.type === d.id ? "selected" : ""}>${d.icon} ${d.label}</option>`).join("")}
+                    </select>
                 </div>
+                ${renderDateTimePickerRow({
+                    dateId: "bc-ed-date",
+                    timeId: "bc-ed-time",
+                    dateVal: curDate,
+                    timeVal: curHHMM
+                })}
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold muted-text mb-1">Texture</label>
@@ -1207,23 +1445,36 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         `, {
             maxWidth: "max-w-sm",
             onMount: (bodyEl) => {
+                bodyEl.querySelector("[data-bc-reset-now]")?.addEventListener("click", () => {
+                    bodyEl.querySelector("#bc-ed-date").value = getTodayISO();
+                    bodyEl.querySelector("#bc-ed-time").value = getNowHHMM();
+                });
                 bodyEl.querySelector("#bc-ed-cancel")?.addEventListener("click", closeModal);
                 bodyEl.querySelector("#bc-edit-entry-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const fd = new FormData(e.target);
-                    const timeVal = String(fd.get("time") || "");
-                    const nextIso = timeVal ? applyHHMMToIso(cur.loggedAt, timeVal) : (cur.loggedAt || new Date().toISOString());
-                    list[entryIdx] = {
+                    const ts = resolveManualTimestamp(String(fd.get("date") || curDate), String(fd.get("time") || curHHMM));
+                    const updated = {
                         ...cur,
                         type: String(fd.get("type") || "wet"),
                         texture: String(fd.get("texture") || ""),
                         color: String(fd.get("color") || ""),
                         creamApplied: Boolean(fd.get("creamApplied")),
                         notes: String(fd.get("notes") || "").trim(),
-                        loggedAt: nextIso,
-                        timeLabel: timeVal ? formatTime12h(timeVal) : cur.timeLabel
+                        dateISO: ts.dateISO,
+                        timeHHMM: ts.hhmm,
+                        loggedAt: ts.iso,
+                        timeLabel: ts.timeLabel
                     };
-                    await saveBabyHealthPatch(profile, { diaperLogs: { ...(logData.diaperLogs || {}), [dayKey]: list } });
+                    await moveOrUpdateDayArrayEntry({
+                        profile,
+                        field: "diaperLogs",
+                        oldDateObj: babyWeekDate,
+                        oldDayKey: dayKey,
+                        oldIdx: entryIdx,
+                        targetTs: ts,
+                        updatedItem: updated
+                    });
                     closeModal();
                     showToast("Diaper log updated!", "success");
                     if (typeof onRefresh === "function") onRefresh();
@@ -1237,26 +1488,33 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         const list = [...((logData.naps || {})[dayKey] || [])];
         const cur = list[entryIdx];
         if (!cur) return;
+        const curDate = cur.dateISO || isoToDateISO(cur.loggedAt) || selectedDateISO;
 
         openModal("✏️ Edit Nap Entry", `
             <form id="bc-edit-entry-form" class="space-y-3.5">
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Nap Label</label>
-                    <input name="label" value="${escapeHtml(cur.label || `Nap ${entryIdx + 1}`)}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm font-bold">
-                </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Start Time</label>
-                        <input type="time" name="startTime" id="bc-ed-nap-start" value="${escapeHtml(cur.startTime || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                        <label class="block text-xs font-semibold muted-text mb-1">📅 Date</label>
+                        <input type="date" name="date" id="bc-ed-nap-date" value="${escapeHtml(curDate)}" required class="app-input w-full px-3 py-2 rounded-2xl text-xs font-bold">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">End Time</label>
-                        <input type="time" name="endTime" id="bc-ed-nap-end" value="${escapeHtml(cur.endTime || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                        <label class="block text-xs font-semibold muted-text mb-1">Nap Label</label>
+                        <input name="label" value="${escapeHtml(cur.label || `Nap ${entryIdx + 1}`)}" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-bold">
                     </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Duration (Minutes)</label>
-                    <input type="number" name="mins" id="bc-ed-nap-mins" min="1" max="480" required value="${Number(cur.mins) || 45}" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-bold">
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold muted-text mb-1">Start</label>
+                        <input type="time" name="startTime" id="bc-ed-nap-start" value="${escapeHtml(cur.startTime || "")}" class="app-input w-full px-2 py-2 rounded-2xl text-xs font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold muted-text mb-1">End</label>
+                        <input type="time" name="endTime" id="bc-ed-nap-end" value="${escapeHtml(cur.endTime || "")}" class="app-input w-full px-2 py-2 rounded-2xl text-xs font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold muted-text mb-1">Mins</label>
+                        <input type="number" name="mins" id="bc-ed-nap-mins" min="1" max="480" required value="${Number(cur.mins) || 45}" class="app-input w-full px-2 py-2 rounded-2xl text-xs font-bold text-center">
+                    </div>
                 </div>
                 <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Optional note (e.g., crib nap, contact nap)">
                 <div class="flex gap-2.5 pt-1">
@@ -1280,27 +1538,43 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
                 bodyEl.querySelector("#bc-edit-entry-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const fd = new FormData(e.target);
-                    const startTime = String(fd.get("startTime") || "");
-                    const endTime = String(fd.get("endTime") || "");
-                    const mins = Math.max(1, Number(fd.get("mins")) || 30);
-                    const nextIso = endTime ? applyHHMMToIso(cur.loggedAt, endTime) : (cur.loggedAt || new Date().toISOString());
+                    const dateVal = String(fd.get("date") || curDate);
+                    let startTime = String(fd.get("startTime") || "");
+                    let endTime = String(fd.get("endTime") || "");
+                    const mins = Math.max(1, Number(fd.get("mins")) || calcDurationMinsBetween(startTime, endTime) || 30);
 
-                    list[entryIdx] = {
+                    if (startTime && !endTime) endTime = shiftHHMM(startTime, mins);
+                    else if (!startTime && endTime) startTime = shiftHHMM(endTime, -mins);
+
+                    const anchorTime = endTime || startTime || getNowHHMM();
+                    const ts = resolveManualTimestamp(dateVal, anchorTime);
+
+                    const updated = {
                         ...cur,
                         label: String(fd.get("label") || `Nap ${entryIdx + 1}`).trim(),
                         startTime,
-                        endTime,
+                        endTime: endTime || ts.hhmm,
                         mins,
                         notes: String(fd.get("notes") || "").trim(),
-                        timeLabel: endTime ? formatTime12h(endTime) : cur.timeLabel,
-                        loggedAt: nextIso
+                        dateISO: ts.dateISO,
+                        timeHHMM: startTime || ts.hhmm,
+                        timeLabel: formatTime12h(endTime || ts.hhmm),
+                        loggedAt: ts.iso
                     };
 
-                    const patch = { naps: { ...(logData.naps || {}), [dayKey]: list } };
-                    if (endTime) {
-                        patch.lastWakeTime = { ...(logData.lastWakeTime || {}), [dayKey]: endTime };
-                    }
-                    await saveBabyHealthPatch(profile, patch);
+                    await moveOrUpdateDayArrayEntry({
+                        profile,
+                        field: "naps",
+                        oldDateObj: babyWeekDate,
+                        oldDayKey: dayKey,
+                        oldIdx: entryIdx,
+                        targetTs: ts,
+                        updatedItem: updated,
+                        extraSync: (docData, dk, napList) => {
+                            const latestWake = getLatestWakeHHMM(napList, (docData.lastWakeTime || {})[dk]);
+                            return latestWake ? { lastWakeTime: { ...(docData.lastWakeTime || {}), [dk]: latestWake } } : {};
+                        }
+                    });
                     closeModal();
                     showToast("Nap updated & synced with Health Hub!", "success");
                     if (typeof onRefresh === "function") onRefresh();
@@ -1314,22 +1588,23 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         const list = [...((logData.pottyLogs || {})[dayKey] || [])];
         const cur = list[entryIdx];
         if (!cur) return;
-        const curHHMM = isoToHHMM(cur.loggedAt) || "";
+        const curDate = cur.dateISO || isoToDateISO(cur.loggedAt) || selectedDateISO;
+        const curHHMM = cur.timeHHMM || isoToHHMM(cur.loggedAt) || getNowHHMM();
 
         openModal("✏️ Edit Potty Entry", `
             <form id="bc-edit-entry-form" class="space-y-3.5">
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Outcome</label>
-                        <select name="outcome" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
-                            ${POTTY_OUTCOMES.map((po) => `<option value="${po.id}" ${cur.outcome === po.id ? "selected" : ""}>${po.icon} ${escapeHtml(po.label)}</option>`).join("")}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Time</label>
-                        <input type="time" name="time" value="${escapeHtml(curHHMM)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                    </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Outcome</label>
+                    <select name="outcome" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
+                        ${POTTY_OUTCOMES.map((po) => `<option value="${po.id}" ${cur.outcome === po.id ? "selected" : ""}>${po.icon} ${escapeHtml(po.label)}</option>`).join("")}
+                    </select>
                 </div>
+                ${renderDateTimePickerRow({
+                    dateId: "bc-ed-date",
+                    timeId: "bc-ed-time",
+                    dateVal: curDate,
+                    timeVal: curHHMM
+                })}
                 <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Optional note...">
                 <div class="flex gap-2.5 pt-1">
                     <button type="button" id="bc-ed-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
@@ -1339,20 +1614,33 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         `, {
             maxWidth: "max-w-sm",
             onMount: (bodyEl) => {
+                bodyEl.querySelector("[data-bc-reset-now]")?.addEventListener("click", () => {
+                    bodyEl.querySelector("#bc-ed-date").value = getTodayISO();
+                    bodyEl.querySelector("#bc-ed-time").value = getNowHHMM();
+                });
                 bodyEl.querySelector("#bc-ed-cancel")?.addEventListener("click", closeModal);
                 bodyEl.querySelector("#bc-edit-entry-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const fd = new FormData(e.target);
-                    const timeVal = String(fd.get("time") || "");
-                    const nextIso = timeVal ? applyHHMMToIso(cur.loggedAt, timeVal) : (cur.loggedAt || new Date().toISOString());
-                    list[entryIdx] = {
+                    const ts = resolveManualTimestamp(String(fd.get("date") || curDate), String(fd.get("time") || curHHMM));
+                    const updated = {
                         ...cur,
                         outcome: String(fd.get("outcome") || "pee"),
                         notes: String(fd.get("notes") || "").trim(),
-                        loggedAt: nextIso,
-                        timeLabel: timeVal ? formatTime12h(timeVal) : cur.timeLabel
+                        dateISO: ts.dateISO,
+                        timeHHMM: ts.hhmm,
+                        loggedAt: ts.iso,
+                        timeLabel: ts.timeLabel
                     };
-                    await saveBabyHealthPatch(profile, { pottyLogs: { ...(logData.pottyLogs || {}), [dayKey]: list } });
+                    await moveOrUpdateDayArrayEntry({
+                        profile,
+                        field: "pottyLogs",
+                        oldDateObj: babyWeekDate,
+                        oldDayKey: dayKey,
+                        oldIdx: entryIdx,
+                        targetTs: ts,
+                        updatedItem: updated
+                    });
                     closeModal();
                     showToast("Potty entry updated!", "success");
                     if (typeof onRefresh === "function") onRefresh();
@@ -1366,7 +1654,8 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         const list = [...(logData.foodDiary || [])];
         const cur = list[entryIdx];
         if (!cur) return;
-        const curHHMM = isoToHHMM(cur.loggedAt) || "";
+        const curDate = cur.dateISO || isoToDateISO(cur.loggedAt) || selectedDateISO;
+        const curHHMM = cur.timeHHMM || isoToHHMM(cur.loggedAt) || getNowHHMM();
 
         openModal("✏️ Edit Solid / Bite Entry", `
             <form id="bc-edit-entry-form" class="space-y-3.5">
@@ -1374,18 +1663,18 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
                     <label class="block text-xs font-semibold muted-text mb-1">Food / Puree Name</label>
                     <input name="food" required value="${escapeHtml(cur.food || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm font-bold">
                 </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Type</label>
-                        <select name="mealType" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                            ${EXTRA_FOOD_DIARY_TYPES.map((t) => `<option value="${escapeHtml(t.id)}" ${cur.mealType === t.id ? "selected" : ""}>${t.icon} ${escapeHtml(t.label)}</option>`).join("")}
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold muted-text mb-1">Time</label>
-                        <input type="time" name="time" value="${escapeHtml(curHHMM)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                    </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Type</label>
+                    <select name="mealType" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        ${EXTRA_FOOD_DIARY_TYPES.map((t) => `<option value="${escapeHtml(t.id)}" ${cur.mealType === t.id ? "selected" : ""}>${t.icon} ${escapeHtml(t.label)}</option>`).join("")}
+                    </select>
                 </div>
+                ${renderDateTimePickerRow({
+                    dateId: "bc-ed-date",
+                    timeId: "bc-ed-time",
+                    dateVal: curDate,
+                    timeVal: curHHMM
+                })}
                 <input name="notes" value="${escapeHtml(cur.notes || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Reaction or amount...">
                 <div class="flex gap-2.5 pt-1">
                     <button type="button" id="bc-ed-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
@@ -1395,6 +1684,10 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
         `, {
             maxWidth: "max-w-sm",
             onMount: (bodyEl) => {
+                bodyEl.querySelector("[data-bc-reset-now]")?.addEventListener("click", () => {
+                    bodyEl.querySelector("#bc-ed-date").value = getTodayISO();
+                    bodyEl.querySelector("#bc-ed-time").value = getNowHHMM();
+                });
                 bodyEl.querySelector("#bc-ed-cancel")?.addEventListener("click", closeModal);
                 bodyEl.querySelector("#bc-edit-entry-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
@@ -1403,19 +1696,35 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
                     if (!food) return;
                     const mealType = String(fd.get("mealType") || "Milk / Bottle / Puree");
                     const est = estimateMealNutrition(food, "snack");
-                    const timeVal = String(fd.get("time") || "");
-                    const nextIso = timeVal ? applyHHMMToIso(cur.loggedAt, timeVal) : (cur.loggedAt || new Date().toISOString());
+                    const ts = resolveManualTimestamp(String(fd.get("date") || curDate), String(fd.get("time") || curHHMM));
 
-                    list[entryIdx] = {
+                    const updated = {
                         ...cur,
+                        dayKey: ts.dayKey,
                         food,
                         mealType,
                         calories: est.calories,
                         nutrients: est.nutrients,
                         notes: String(fd.get("notes") || "").trim(),
-                        loggedAt: nextIso
+                        dateISO: ts.dateISO,
+                        timeHHMM: ts.hhmm,
+                        timeLabel: ts.timeLabel,
+                        loggedAt: ts.iso
                     };
-                    await saveBabyHealthPatch(profile, { foodDiary: list });
+
+                    const oldWeekId = getWeekId(babyWeekDate);
+                    if (ts.weekId === oldWeekId) {
+                        list[entryIdx] = updated;
+                        await saveBabyHealthPatch(profile, { foodDiary: list }, babyWeekDate);
+                    } else {
+                        list.splice(entryIdx, 1);
+                        await saveBabyHealthPatch(profile, { foodDiary: list }, babyWeekDate);
+                        const { data: targetDoc } = getHealthDocMeta(profile, ts.dt);
+                        const targetDiary = [...(targetDoc.foodDiary || []), updated];
+                        await saveBabyHealthPatch(profile, { foodDiary: targetDiary }, ts.dt);
+                    }
+
+                    focusViewOnTimestamp(ts);
                     closeModal();
                     showToast("Food entry updated & nutrition synced!", "success");
                     if (typeof onRefresh === "function") onRefresh();
@@ -1425,40 +1734,42 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
     }
 }
 
-async function logBabyFeedEntry(profile, dayKey, logData, entry) {
-    const prevFeeds = logData.babyFeeds || {};
-    const dayFeeds = [...(prevFeeds[dayKey] || [])];
-    const nowIso = new Date().toISOString();
-    const timeLabel = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+async function logBabyFeedEntry(profile, entry, customTs = null) {
+    const ts = customTs || resolveManualTimestamp(getSelectedDateISO(), getNowHHMM());
+    const { data: targetLog } = getHealthDocMeta(profile, ts.dt);
+    const prevFeeds = targetLog.babyFeeds || {};
+    const dayFeeds = [...(prevFeeds[ts.dayKey] || [])];
 
     const newItem = {
         id: `bf_${Date.now()}`,
-        timeLabel,
-        loggedAt: nowIso,
+        dateISO: ts.dateISO,
+        timeHHMM: ts.hhmm,
+        timeLabel: ts.timeLabel,
+        loggedAt: ts.iso,
         ...entry
     };
     dayFeeds.push(newItem);
 
     const milkStats = computeBabyFeedsNutrition(dayFeeds);
-    const weekly = { ...(logData.weeklyLog || {}) };
-    const existingDay = weekly[dayKey] || {};
+    const weekly = { ...(targetLog.weeklyLog || {}) };
+    const existingDay = weekly[ts.dayKey] || {};
 
     const patch = {
-        babyFeeds: { ...prevFeeds, [dayKey]: dayFeeds }
+        babyFeeds: { ...prevFeeds, [ts.dayKey]: dayFeeds }
     };
 
     if (entry.feedType !== "pumping") {
         patch.weeklyLog = {
             ...weekly,
-            [dayKey]: {
+            [ts.dayKey]: {
                 ...existingDay,
                 waterIntake: Math.max(Number(existingDay.waterIntake) || 0, milkStats.hydrationEquivalent)
             }
         };
     }
 
-    await saveBabyHealthPatch(profile, patch);
-    return newItem;
+    await saveBabyHealthPatch(profile, patch, ts.dt);
+    return { item: newItem, ts };
 }
 
 // ============================================================================
@@ -1474,28 +1785,43 @@ function getTimelineBucket(hhmm) {
     return "evening";
 }
 
-function renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit) {
+function renderExpertCareTimeline(unifiedTimeline, dayKey, selectedDateISO, canEdit, dayNaps = []) {
     const counts = {
         all: unifiedTimeline.length,
         feed: unifiedTimeline.filter((e) => e.kind === "feed").length,
         pump: unifiedTimeline.filter((e) => e.kind === "pump").length,
         diaper: unifiedTimeline.filter((e) => e.kind === "diaper").length,
-        nap: unifiedTimeline.filter((e) => e.kind === "nap").length,
+        nap: unifiedTimeline.filter((e) => e.kind === "nap" || e.kind === "nightsleep").length,
         solid: unifiedTimeline.filter((e) => e.kind === "solid").length,
         potty: unifiedTimeline.filter((e) => e.kind === "potty").length
     };
 
     const visible = timelineFilter === "all"
         ? unifiedTimeline
-        : unifiedTimeline.filter((e) => e.kind === timelineFilter);
+        : timelineFilter === "nap"
+            ? unifiedTimeline.filter((e) => e.kind === "nap" || e.kind === "nightsleep")
+            : unifiedTimeline.filter((e) => e.kind === timelineFilter);
 
-    const chapters = [
+    const sortedVisible = [...visible].sort((a, b) => {
+        const am = hhmmToMinutes(a.hhmm);
+        const bm = hhmmToMinutes(b.hhmm);
+        if (am !== null && bm !== null && am !== bm) {
+            return timelineSortOrder === "asc" ? am - bm : bm - am;
+        }
+        return timelineSortOrder === "asc"
+            ? (a.loggedAt || "").localeCompare(b.loggedAt || "")
+            : (b.loggedAt || "").localeCompare(a.loggedAt || "");
+    });
+
+    const chaptersDesc = [
         { id: "evening",   label: "🌇 Evening",       range: "5 PM – 12 AM" },
         { id: "afternoon", label: "☀️ Afternoon",     range: "12 PM – 5 PM" },
         { id: "morning",   label: "🌅 Morning",       range: "6 AM – 12 PM" },
         { id: "night",     label: "🌙 Early / Night", range: "12 AM – 6 AM" }
     ];
+    const chapters = timelineSortOrder === "asc" ? [...chaptersDesc].reverse() : chaptersDesc;
 
+    const isViewingToday = selectedDateISO === getTodayISO();
     const now = new Date();
     const nowPct = Math.min(99, Math.max(1, ((now.getHours() * 60 + now.getMinutes()) / 1440) * 100));
 
@@ -1507,18 +1833,25 @@ function renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit) {
                         ${renderKawaiiIcon("notes", { size: "md", animate: false })}
                     </div>
                     <div>
-                        <h2 class="font-display font-extrabold text-lg">Today's Care Story Timeline • ${DAY_LABELS[dayKey]}</h2>
-                        <p class="text-[11px] muted-text">Organized 24-hour rhythm across feeds, pumping, diapers, naps, solids &amp; potty — tap ✏️ on any card to edit.</p>
+                        <h2 class="font-display font-extrabold text-lg">
+                            Care Story Timeline • ${DAY_LABELS[dayKey]}, ${escapeHtml(formatDateShort(selectedDateISO))}
+                        </h2>
+                        <p class="text-[11px] muted-text">Organized chronologically by actual Date &amp; Time — tap ✏️ on any card to adjust Date, Time, or details.</p>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap gap-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[10.5px] font-extrabold mr-1">
+                        <button type="button" data-bc-tl-sort="desc" class="px-2.5 py-0.5 rounded-full ${timelineSortOrder === "desc" ? "btn-primary" : ""}">⬇️ Latest</button>
+                        <button type="button" data-bc-tl-sort="asc" class="px-2.5 py-0.5 rounded-full ${timelineSortOrder === "asc" ? "btn-primary" : ""}">⬆️ AM → PM</button>
+                    </div>
+
                     ${[
                         { id: "all",    label: `All (${counts.all})` },
                         { id: "feed",   label: `🍼 Feeds (${counts.feed})` },
                         { id: "pump",   label: `✨ Pump (${counts.pump})` },
                         { id: "diaper", label: `🧷 Diapers (${counts.diaper})` },
-                        { id: "nap",    label: `🌙 Naps (${counts.nap})` },
+                        { id: "nap",    label: `🌙 Sleep (${counts.nap})` },
                         { id: "solid",  label: `🥣 Solids (${counts.solid})` },
                         ...(counts.potty > 0 ? [{ id: "potty", label: `⭐ Potty (${counts.potty})` }] : [])
                     ].map((f) => `
@@ -1532,10 +1865,18 @@ function renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit) {
             <div class="bc-rhythm-stage space-y-1.5">
                 <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text">
                     <span>✨ 24-Hour Care Rhythm Flow</span>
-                    <span>${visible.length} event${visible.length === 1 ? "" : "s"} shown</span>
+                    <span>${sortedVisible.length} event${sortedVisible.length === 1 ? "" : "s"} shown</span>
                 </div>
                 <div class="bc-rhythm-bar">
-                    ${visible.map((ev, i) => {
+                    ${(timelineFilter === "all" || timelineFilter === "nap") ? dayNaps.map((n) => {
+                        const sM = hhmmToMinutes(n.startTime);
+                        const eM = hhmmToMinutes(n.endTime);
+                        if (sM === null || eM === null || eM <= sM) return "";
+                        const leftPct = Math.max(1, (sM / 1440) * 100);
+                        const widthPct = Math.max(1.5, ((eM - sM) / 1440) * 100);
+                        return `<span style="position:absolute;top:2px;bottom:2px;left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;border-radius:9999px;background:rgba(139,92,246,0.48);border:1px solid rgba(255,255,255,0.65);z-index:2;" title="${escapeHtml(`${n.label || "Nap"}: ${formatTime12h(n.startTime)}–${formatTime12h(n.endTime)} (${n.mins}m)`)}"></span>`;
+                    }).join("") : ""}
+                    ${sortedVisible.map((ev, i) => {
                         const mins = hhmmToMinutes(ev.hhmm);
                         if (mins === null) return "";
                         const leftPct = Math.min(97, Math.max(2, (mins / 1440) * 100));
@@ -1547,7 +1888,7 @@ function renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit) {
                             ></span>
                         `;
                     }).join("")}
-                    <span class="bc-rhythm-now" style="left:${nowPct.toFixed(1)}%;" title="Current time"></span>
+                    ${isViewingToday ? `<span class="bc-rhythm-now" style="left:${nowPct.toFixed(1)}%;" title="Current time"></span>` : ""}
                 </div>
                 <div class="flex justify-between text-[9.5px] font-bold muted-text px-0.5">
                     <span>🌙 12 AM</span>
@@ -1558,16 +1899,16 @@ function renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit) {
                 </div>
             </div>
 
-            ${visible.length === 0 ? `
+            ${sortedVisible.length === 0 ? `
                 <div class="subtle-card p-7 text-center space-y-1.5">
                     <div class="flex justify-center">${renderKawaiiIcon("baby-care", { size: "lg" })}</div>
-                    <p class="text-sm font-bold">${timelineFilter === "all" ? `No care moments logged for ${DAY_LABELS[dayKey]} yet` : "No events in this filter"}</p>
-                    <p class="text-xs muted-text">Log a bottle, nursing session, pumping batch, diaper, nap, or solid bite above to build today's visual story.</p>
+                    <p class="text-sm font-bold">${timelineFilter === "all" ? `No care moments logged for ${DAY_LABELS[dayKey]}, ${escapeHtml(formatDateShort(selectedDateISO))} yet` : "No events in this filter"}</p>
+                    <p class="text-xs muted-text">Log a bottle, nursing session, pumping batch, diaper, nap, or solid bite above with any Date &amp; Time to build your visual story.</p>
                 </div>
             ` : `
                 <div class="space-y-5">
                     ${chapters.map((chap) => {
-                        const items = visible.filter((e) => e.bucket === chap.id);
+                        const items = sortedVisible.filter((e) => e.bucket === chap.id);
                         if (items.length === 0) return "";
                         return `
                             <div class="space-y-2.5">
@@ -1594,7 +1935,7 @@ function renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit) {
                                             </div>
                                             ${canEdit ? `
                                                 <div class="flex items-center gap-1 flex-shrink-0">
-                                                    <button type="button" data-bc-edit-kind="${ev.kind}" data-bc-edit-idx="${ev.idx}" class="icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit entry">
+                                                    <button type="button" data-bc-edit-kind="${ev.kind}" data-bc-edit-idx="${ev.idx}" class="icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit date, time or details">
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                                     </button>
                                                     <button type="button" data-bc-del-kind="${ev.kind}" data-bc-del-idx="${ev.idx}" class="icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete entry">
@@ -1647,6 +1988,8 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
     const stage = trackerFlags.stage;
     const { weekId, data: logData } = getHealthDocMeta(profile, babyWeekDate);
     const dayKey = getSelectedDayKey();
+    const selectedDateISO = getSelectedDateISO(babyWeekDate, dayKey);
+    const nowHHMM = getNowHHMM();
     const activeDayMeta = WEEK_DAYS.find((d) => d.key === dayKey) || WEEK_DAYS[0];
 
     const dayFeeds = (logData.babyFeeds || {})[dayKey] || [];
@@ -1661,8 +2004,8 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
     const napTotalMins = dayNaps.reduce((s, n) => s + (Number(n.mins) || 0), 0);
     const totalSleepHrs = Math.round((nightSleepHrs + napTotalMins / 60) * 10) / 10;
 
-    const lastNapEnd = dayNaps.slice().reverse().find((n) => n.endTime)?.endTime || "";
-    const effectiveLastWake = (logData.lastWakeTime || {})[dayKey] || lastNapEnd || sleepPair.wake || "";
+    const latestNapEnd = getLatestWakeHHMM(dayNaps, "");
+    const effectiveLastWake = (logData.lastWakeTime || {})[dayKey] || latestNapEnd || sleepPair.wake || "";
     const napEstimate = computeNextNapEstimate(effectiveLastWake, profile);
 
     const nutritionStats = computeBabyNutritionSummary(profile, weekId, dayKey, logData);
@@ -1674,7 +2017,9 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
     const pumpedToday = dayFeeds.filter((f) => f.feedType === "pumping");
     const pumpedTodayOz = Math.round(pumpedToday.reduce((s, f) => s + (Number(f.volumeOz) || 0), 0) * 10) / 10;
 
-    const nonPumpFeeds = dayFeeds.filter((f) => f.feedType !== "pumping");
+    const nonPumpFeeds = dayFeeds
+        .filter((f) => f.feedType !== "pumping")
+        .sort((a, b) => (hhmmToMinutes(a.timeHHMM || isoToHHMM(a.loggedAt)) ?? 0) - (hhmmToMinutes(b.timeHHMM || isoToHHMM(b.loggedAt)) ?? 0));
     const lastFeed = nonPumpFeeds.length > 0 ? nonPumpFeeds[nonPumpFeeds.length - 1] : null;
     const lastNursing = nonPumpFeeds.slice().reverse().find((f) => f.feedType === "nursing");
     const lastDiaper = dayDiapers.length > 0 ? dayDiapers[dayDiapers.length - 1] : null;
@@ -1692,10 +2037,24 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
     const pottyWins = dayPotty.filter((p) => ["pee", "poop", "both"].includes(p.outcome)).length;
 
     const unifiedTimeline = [
+        ...(nightSleepHrs > 0 ? [{
+            kind: "nightsleep",
+            idx: 0,
+            icon: "🌌",
+            accent: "#6366f1",
+            badgeLabel: "Night Sleep",
+            badgeCls: "bg-indigo-500/18 text-indigo-600 dark:text-indigo-300",
+            title: `Night Sleep • ${nightSleepHrs} hrs`,
+            sub: `${formatTime12h(sleepPair.sleep)} (${DAY_LABELS[prevKey]}) → ${formatTime12h(sleepPair.wake)} (${DAY_LABELS[dayKey]})`,
+            hhmm: sleepPair.wake,
+            bucket: getTimelineBucket(sleepPair.wake),
+            timeLabel: formatTime12h(sleepPair.wake),
+            loggedAt: resolveManualTimestamp(selectedDateISO, sleepPair.wake).iso
+        }] : []),
         ...dayFeeds.map((f, idx) => {
             const isPump = f.feedType === "pumping";
             const isNurse = f.feedType === "nursing";
-            const hhmm = isoToHHMM(f.loggedAt);
+            const hhmm = f.timeHHMM || isoToHHMM(f.loggedAt);
             return {
                 kind: isPump ? "pump" : "feed",
                 idx,
@@ -1711,14 +2070,14 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                 sub: f.notes || "",
                 hhmm,
                 bucket: getTimelineBucket(hhmm),
-                timeLabel: f.timeLabel || (hhmm ? formatTime12h(hhmm) : ""),
+                timeLabel: hhmm ? formatTime12h(hhmm) : (f.timeLabel || ""),
                 loggedAt: f.loggedAt || ""
             };
         }),
         ...dayDiapers.map((d, idx) => {
             const meta = DIAPER_TYPES.find((x) => x.id === d.type) || DIAPER_TYPES[0];
             const extras = [d.texture, d.color, d.creamApplied ? "🩹 Cream" : "", d.notes].filter(Boolean).join(" • ");
-            const hhmm = isoToHHMM(d.loggedAt);
+            const hhmm = d.timeHHMM || isoToHHMM(d.loggedAt);
             return {
                 kind: "diaper",
                 idx,
@@ -1730,12 +2089,12 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                 sub: extras,
                 hhmm,
                 bucket: getTimelineBucket(hhmm),
-                timeLabel: d.timeLabel || (hhmm ? formatTime12h(hhmm) : ""),
+                timeLabel: hhmm ? formatTime12h(hhmm) : (d.timeLabel || ""),
                 loggedAt: d.loggedAt || ""
             };
         }),
         ...dayNaps.map((n, idx) => {
-            const hhmm = n.endTime || n.startTime || isoToHHMM(n.loggedAt);
+            const hhmm = n.startTime || n.endTime || n.timeHHMM || isoToHHMM(n.loggedAt);
             const rangeText = n.startTime && n.endTime ? `${formatTime12h(n.startTime)} → ${formatTime12h(n.endTime)}` : "";
             return {
                 kind: "nap",
@@ -1748,12 +2107,12 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                 sub: [rangeText, n.notes].filter(Boolean).join(" • "),
                 hhmm,
                 bucket: getTimelineBucket(hhmm),
-                timeLabel: n.endTime ? formatTime12h(n.endTime) : (n.timeLabel || (hhmm ? formatTime12h(hhmm) : "")),
+                timeLabel: rangeText || (hhmm ? formatTime12h(hhmm) : (n.timeLabel || "")),
                 loggedAt: n.loggedAt || ""
             };
         }),
         ...diaryEntries.map((entry) => {
-            const hhmm = isoToHHMM(entry.loggedAt);
+            const hhmm = entry.timeHHMM || isoToHHMM(entry.loggedAt);
             return {
                 kind: "solid",
                 idx: entry._origIdx,
@@ -1765,13 +2124,13 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                 sub: entry.notes || "",
                 hhmm,
                 bucket: getTimelineBucket(hhmm),
-                timeLabel: hhmm ? formatTime12h(hhmm) : "",
+                timeLabel: hhmm ? formatTime12h(hhmm) : (entry.timeLabel || ""),
                 loggedAt: entry.loggedAt || ""
             };
         }),
         ...dayPotty.map((p, idx) => {
             const meta = POTTY_OUTCOMES.find((x) => x.id === p.outcome) || POTTY_OUTCOMES[0];
-            const hhmm = isoToHHMM(p.loggedAt);
+            const hhmm = p.timeHHMM || isoToHHMM(p.loggedAt);
             return {
                 kind: "potty",
                 idx,
@@ -1783,11 +2142,11 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                 sub: p.notes || "",
                 hhmm,
                 bucket: getTimelineBucket(hhmm),
-                timeLabel: p.timeLabel || (hhmm ? formatTime12h(hhmm) : ""),
+                timeLabel: hhmm ? formatTime12h(hhmm) : (p.timeLabel || ""),
                 loggedAt: p.loggedAt || ""
             };
         })
-    ].sort((a, b) => (b.loggedAt || "").localeCompare(a.loggedAt || ""));
+    ];
 
     const quickVols = volumeUnit === "mL" ? [60, 90, 120, 150, 180, 240] : [2, 3, 4, 5, 6, 8];
     const bottleAltText = volumeUnit === "mL" ? `${bottleOzDraft} oz` : `${ozToMl(bottleOzDraft)} mL`;
@@ -1802,7 +2161,6 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
         ${supps.length > 0 ? `<span class="text-[9.5px] font-bold px-2 py-0.2 rounded-full subtle-card">💊 ${supps.length}</span>` : ""}
     `;
 
-    // Balanced equal-height row flags
     const hasRow1Left = trackerFlags.babyFeeding;
     const hasRow1Right = trackerFlags.babyDiapers || trackerFlags.toddlerPotty;
     const hasRow2Left = trackerFlags.babySleep;
@@ -1901,7 +2259,7 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                         ${renderProductIcon("baby", { size: "md" })}
                                         <div>
                                             <h2 class="font-display font-bold text-lg">Smart Feeding &amp; Pumping Studio</h2>
-                                            <p class="text-[11px] muted-text">Tap quick chips or type any exact manual volume — syncs to Nutrition &amp; Food Inventory</p>
+                                            <p class="text-[11px] muted-text">Live logging or manual Date &amp; Time — organizes cleanly into your Timeline &amp; Food Inventory</p>
                                         </div>
                                     </div>
                                     <div class="w-full sm:w-44 space-y-1">
@@ -1960,6 +2318,12 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                                 </div>
                                                 <input type="text" id="bc-bottle-notes-inp" class="app-input sm:col-span-6 px-3.5 py-2 rounded-full text-xs" placeholder="Optional note (e.g., warmed, finished happy)">
                                             </div>
+                                            ${renderDateTimePickerRow({
+                                                dateId: "bc-bottle-date-inp",
+                                                timeId: "bc-bottle-time-inp",
+                                                dateVal: selectedDateISO,
+                                                timeVal: nowHHMM
+                                            })}
                                             ${canEdit ? `<button type="button" id="bc-log-bottle-btn" class="btn-primary w-full py-2.5 rounded-full text-sm font-bold">🍼 Log Bottle Feed</button>` : ""}
                                         </div>
                                     </div>
@@ -1967,7 +2331,7 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                     <div class="space-y-3.5">
                                         ${lastNursing ? `
                                             <div class="subtle-card px-3.5 py-2 text-xs font-bold flex items-center justify-between">
-                                                <span>🤱 Last side: <strong>${escapeHtml(lastNursing.side || "Left")}</strong> (${lastNursing.durationMins}m • ${escapeHtml(formatAgoLabel(lastNursing.loggedAt))})</span>
+                                                <span>🤱 Last side: <strong>${escapeHtml(lastNursing.side || "Left")}</strong> (${lastNursing.durationMins}m • ${escapeHtml(lastNursing.timeLabel || formatAgoLabel(lastNursing.loggedAt))})</span>
                                                 <span class="text-pink-500">Try ${lastNursing.side === "Left" ? "Right" : "Left"} next ✨</span>
                                             </div>
                                         ` : ""}
@@ -1985,24 +2349,36 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                             </button>
                                         </div>
 
-                                        <div class="flex flex-wrap gap-2">
-                                            <button type="button" id="bc-nurse-save-btn" class="btn-primary flex-1 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 && canEdit ? "" : "disabled"}>
-                                                ✓ Save Nursing (${fmtMMSS(nursingLeftSec + nursingRightSec)})
-                                            </button>
-                                            <button type="button" id="bc-nurse-reset-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 ? "" : "disabled"}>Reset</button>
-                                        </div>
+                                        <div class="subtle-card p-3.5 space-y-2.5">
+                                            ${renderDateTimePickerRow({
+                                                dateId: "bc-nurse-date-inp",
+                                                timeId: "bc-nurse-time-inp",
+                                                dateVal: selectedDateISO,
+                                                timeVal: nowHHMM
+                                            })}
 
-                                        ${canEdit ? `
-                                            <form id="bc-nurse-manual-form" class="grid grid-cols-12 gap-2 pt-2 border-t app-border">
-                                                <select name="side" class="app-input col-span-4 px-2.5 py-2 rounded-full text-xs font-bold">
-                                                    <option value="Left">Left</option>
-                                                    <option value="Right">Right</option>
-                                                    <option value="Both">Both</option>
-                                                </select>
-                                                <input type="number" name="mins" min="1" max="120" required class="app-input col-span-5 px-3 py-2 rounded-full text-xs font-bold" placeholder="Manual mins (e.g. 15)">
-                                                <button type="submit" class="btn-secondary col-span-3 rounded-full text-xs font-bold">Log</button>
-                                            </form>
-                                        ` : ""}
+                                            <div class="flex flex-wrap gap-2">
+                                                <button type="button" id="bc-nurse-save-btn" class="btn-primary flex-1 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 && canEdit ? "" : "disabled"}>
+                                                    ✓ Save Live Nursing (${fmtMMSS(nursingLeftSec + nursingRightSec)})
+                                                </button>
+                                                <button type="button" id="bc-nurse-reset-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold" ${(nursingLeftSec + nursingRightSec) > 0 ? "" : "disabled"}>Reset</button>
+                                            </div>
+
+                                            ${canEdit ? `
+                                                <form id="bc-nurse-manual-form" class="space-y-2 pt-2 border-t app-border">
+                                                    <div class="grid grid-cols-12 gap-2">
+                                                        <select name="side" class="app-input col-span-4 px-2.5 py-2 rounded-full text-xs font-bold">
+                                                            <option value="Left">Left</option>
+                                                            <option value="Right">Right</option>
+                                                            <option value="Both">Both</option>
+                                                        </select>
+                                                        <input type="number" name="mins" min="1" max="120" required class="app-input col-span-5 px-3 py-2 rounded-full text-xs font-bold" placeholder="Manual mins (e.g. 15)">
+                                                        <button type="submit" class="btn-secondary col-span-3 rounded-full text-xs font-bold">+ Log</button>
+                                                    </div>
+                                                    <input type="text" name="notes" class="app-input w-full px-3.5 py-1.5 rounded-full text-xs" placeholder="Optional note (e.g., sleepy feed, burped well)">
+                                                </form>
+                                            ` : ""}
+                                        </div>
                                     </div>
                                 ` : activeFeedTab === "pumping" ? `
                                     <div class="space-y-3.5">
@@ -2010,7 +2386,7 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                             <div class="flex flex-wrap items-center justify-between gap-2">
                                                 <div>
                                                     <p class="text-[11px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">✨ Pumping Timer &amp; Liquid Gold Logger</p>
-                                                    <p class="text-xs muted-text">Pumped today: <strong>${escapeHtml(formatMilkVolume(pumpedTodayOz, volumeUnit))}</strong> (${pumpedToday.length} session${pumpedToday.length === 1 ? "" : "s"})</p>
+                                                    <p class="text-xs muted-text">Pumped (${DAY_LABELS[dayKey]}): <strong>${escapeHtml(formatMilkVolume(pumpedTodayOz, volumeUnit))}</strong> (${pumpedToday.length} session${pumpedToday.length === 1 ? "" : "s"})</p>
                                                 </div>
                                                 <div class="flex items-center gap-1.5">
                                                     <span id="bc-pump-timer-disp" class="font-mono text-xl font-extrabold px-3 py-1 rounded-full subtle-card">${fmtMMSS(pumpElapsedSec)}</span>
@@ -2046,8 +2422,17 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                                 </div>
                                             </div>
 
+                                            ${renderDateTimePickerRow({
+                                                dateId: "bc-pump-date-inp",
+                                                timeId: "bc-pump-time-inp",
+                                                dateVal: selectedDateISO,
+                                                timeVal: nowHHMM,
+                                                dateLabel: "Pump Date",
+                                                timeLabel: "Pump Time"
+                                            })}
+
                                             <div class="space-y-1.5">
-                                                <p class="text-[11px] font-bold muted-text">Storage Location (Auto-Sets CDC Safety Expiry)</p>
+                                                <p class="text-[11px] font-bold muted-text">Storage Location (Auto-Sets CDC Safety Expiry from Pump Time)</p>
                                                 <div class="grid grid-cols-3 gap-2">
                                                     ${BREAST_MILK_STORAGE_OPTIONS.map((opt) => `
                                                         <button type="button" data-pump-storage="${opt.id}" class="subtle-card p-2 text-center ${pumpStorageDest === opt.id ? "ring-2 ring-amber-400 bg-amber-500/15" : ""}">
@@ -2077,6 +2462,12 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                     <form id="bc-solids-form" class="subtle-card p-4 space-y-3">
                                         <p class="text-xs font-bold">Log a puree, finger food, or solid bite — syncs to <strong>Nutrition Preview</strong>, <strong>Meal Planner Diary</strong> &amp; <strong>Health Hub</strong>.</p>
                                         <input name="food" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Mashed avocado &amp; soft egg, Sweet potato puree">
+                                        ${renderDateTimePickerRow({
+                                            dateId: "bc-solids-date-inp",
+                                            timeId: "bc-solids-time-inp",
+                                            dateVal: selectedDateISO,
+                                            timeVal: nowHHMM
+                                        })}
                                         <input name="notes" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Reaction or favorite note (e.g., loved it!, 3 tbsp)">
                                         <div class="flex gap-2">
                                             <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">🥣 Log Solid Meal</button>
@@ -2115,8 +2506,14 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                     </div>
 
                                     <details class="subtle-card px-3.5 py-2.5">
-                                        <summary class="text-[11px] font-bold muted-text cursor-pointer select-none">Optional Details (Texture, Color &amp; Rash Cream) ▾</summary>
+                                        <summary class="text-[11px] font-bold muted-text cursor-pointer select-none">Optional Details (Date/Time, Texture, Color &amp; Cream) ▾</summary>
                                         <div class="space-y-2.5 pt-2.5">
+                                            ${renderDateTimePickerRow({
+                                                dateId: "bc-dp-date-inp",
+                                                timeId: "bc-dp-time-inp",
+                                                dateVal: selectedDateISO,
+                                                timeVal: nowHHMM
+                                            })}
                                             <div class="flex flex-wrap gap-1">
                                                 ${DIAPER_TEXTURES.map((tx) => `
                                                     <button type="button" data-dp-texture="${tx}" class="duration-chip-btn !text-[10px] ${diaperTextureDraft === tx ? "active" : ""}">${tx}</button>
@@ -2198,7 +2595,10 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                     </div>
 
                                     <div class="sm:col-span-7 subtle-card p-3.5 space-y-2.5">
-                                        <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Manual Nap Entry or Quick Add</p>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Manual Nap (Date &amp; Time) or Quick Add</p>
+                                            <button type="button" id="bc-mnap-now-btn" class="text-[10px] font-extrabold text-violet-500 hover:underline">Now</button>
+                                        </div>
                                         ${canEdit ? `
                                             <div class="flex flex-wrap gap-1.5">
                                                 ${[30, 45, 60, 90, 120].map((m) => `
@@ -2206,10 +2606,23 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                                                 `).join("")}
                                             </div>
                                             <form id="bc-nap-manual-form" class="space-y-2 pt-1.5 border-t app-border">
-                                                <div class="grid grid-cols-3 gap-1.5">
-                                                    <input type="time" name="startTime" id="bc-mnap-start" class="app-input px-2 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap Start Time">
-                                                    <input type="time" name="endTime" id="bc-mnap-end" class="app-input px-2 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap End Time">
-                                                    <input type="number" name="mins" id="bc-mnap-mins" min="1" max="480" required class="app-input px-2.5 py-1.5 rounded-xl text-xs font-bold text-center" placeholder="Mins">
+                                                <div class="grid grid-cols-12 gap-1.5 items-end">
+                                                    <div class="col-span-12 sm:col-span-5">
+                                                        <label class="block text-[9.5px] font-bold uppercase muted-text mb-0.5 pl-1">📅 Date</label>
+                                                        <input type="date" name="date" id="bc-mnap-date" value="${escapeHtml(selectedDateISO)}" class="app-input w-full px-2 py-1.5 rounded-xl text-[11px] font-bold">
+                                                    </div>
+                                                    <div class="col-span-4 sm:col-span-3">
+                                                        <label class="block text-[9.5px] font-bold uppercase muted-text mb-0.5 pl-1">Start</label>
+                                                        <input type="time" name="startTime" id="bc-mnap-start" class="app-input w-full px-1.5 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap Start Time">
+                                                    </div>
+                                                    <div class="col-span-4 sm:col-span-2">
+                                                        <label class="block text-[9.5px] font-bold uppercase muted-text mb-0.5 pl-1">End</label>
+                                                        <input type="time" name="endTime" id="bc-mnap-end" value="${escapeHtml(nowHHMM)}" class="app-input w-full px-1.5 py-1.5 rounded-xl text-[11px] font-semibold" title="Nap End Time">
+                                                    </div>
+                                                    <div class="col-span-4 sm:col-span-2">
+                                                        <label class="block text-[9.5px] font-bold uppercase muted-text mb-0.5 pl-1">Mins</label>
+                                                        <input type="number" name="mins" id="bc-mnap-mins" min="1" max="480" required class="app-input w-full px-1.5 py-1.5 rounded-xl text-xs font-bold text-center" placeholder="45">
+                                                    </div>
                                                 </div>
                                                 <div class="flex gap-1.5">
                                                     <input name="label" class="app-input flex-1 px-3 py-1.5 rounded-full text-xs" placeholder="Label (e.g., Morning Nap, Crib Nap)">
@@ -2265,19 +2678,42 @@ export function renderBabyCare(container, navigate, { animate = true } = {}) {
                 </div>
             ` : ""}
 
-            ${renderExpertCareTimeline(unifiedTimeline, dayKey, canEdit)}
+            ${renderExpertCareTimeline(unifiedTimeline, dayKey, selectedDateISO, canEdit, dayNaps)}
         </div>
     `;
 
-    bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logData, canEdit);
+    bindBabyCareEvents(container, navigate, profile, weekId, dayKey, selectedDateISO, logData, canEdit);
 }
 
 // ============================================================================
 // EVENT BINDINGS
 // ============================================================================
 
-function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logData, canEdit) {
+function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, selectedDateISO, logData, canEdit) {
     const refresh = () => renderBabyCare(container, navigate, { animate: false });
+
+    // Track manual edits on Date & Time pickers + wire universal "Now" reset buttons
+    container.querySelectorAll(".bc-dt-input").forEach((inp) => {
+        inp.addEventListener("change", () => {
+            inp.dataset.userEdited = "1";
+        });
+    });
+
+    container.querySelectorAll("[data-bc-reset-now]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const [dId, tId] = String(btn.dataset.bcResetNow || "").split("|");
+            const dEl = dId ? container.querySelector(`#${dId}`) : null;
+            const tEl = tId ? container.querySelector(`#${tId}`) : null;
+            if (dEl) {
+                dEl.value = getTodayISO();
+                delete dEl.dataset.userEdited;
+            }
+            if (tEl) {
+                tEl.value = getNowHHMM();
+                delete tEl.dataset.userEdited;
+            }
+        });
+    });
 
     container.querySelector("#bc-prev-week")?.addEventListener("click", () => {
         babyWeekDate = new Date(babyWeekDate.getTime() - 7 * 86400000);
@@ -2365,7 +2801,7 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
     });
 
     container.querySelector("#bc-use-stash-btn")?.addEventListener("click", () => {
-        openUseFromStashModal(profile, dayKey, logData, refresh);
+        openUseFromStashModal(profile, refresh);
     });
 
     container.querySelector("#bc-log-bottle-btn")?.addEventListener("click", async (e) => {
@@ -2376,16 +2812,21 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
             return;
         }
         const notes = String(container.querySelector("#bc-bottle-notes-inp")?.value || "").trim();
+        const ts = resolveManualTimestamp(
+            container.querySelector("#bc-bottle-date-inp")?.value || selectedDateISO,
+            container.querySelector("#bc-bottle-time-inp")?.value || getNowHHMM()
+        );
         const rect = e.currentTarget.getBoundingClientRect();
-        await logBabyFeedEntry(profile, dayKey, logData, {
+        await logBabyFeedEntry(profile, {
             feedType: "bottle",
             milkKind: bottleMilkKind,
             volumeOz: oz,
             volumeMl: ozToMl(oz),
             notes
-        });
+        }, ts);
+        focusViewOnTimestamp(ts);
         createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        showToast(`Logged ${formatMilkVolume(oz, volumeUnit)} ${bottleMilkKind} — synced to Nutrition!`, "success");
+        showToast(`Logged ${formatMilkVolume(oz, volumeUnit)} ${bottleMilkKind} (${formatDateShort(ts.dateISO)}, ${ts.timeLabel})!`, "success");
         refresh();
     });
 
@@ -2396,7 +2837,7 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         if (lEl) lEl.textContent = fmtMMSS(nursingLeftSec);
         if (rEl) rEl.textContent = fmtMMSS(nursingRightSec);
         if (saveBtn) {
-            saveBtn.textContent = `✓ Save Nursing (${fmtMMSS(nursingLeftSec + nursingRightSec)})`;
+            saveBtn.textContent = `✓ Save Live Nursing (${fmtMMSS(nursingLeftSec + nursingRightSec)})`;
             saveBtn.disabled = !canEdit || (nursingLeftSec + nursingRightSec) === 0;
         }
     };
@@ -2449,18 +2890,26 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         const side = nursingLeftSec > 0 && nursingRightSec > 0 ? "Both" : (nursingLeftSec > 0 ? "Left" : "Right");
         nursingLeftSec = 0;
         nursingRightSec = 0;
+
+        const dEl = container.querySelector("#bc-nurse-date-inp");
+        const tEl = container.querySelector("#bc-nurse-time-inp");
+        const ts = resolveManualTimestamp(
+            dEl?.value || selectedDateISO,
+            tEl?.dataset.userEdited ? tEl.value : getNowHHMM()
+        );
         const rect = e.currentTarget.getBoundingClientRect();
 
-        await logBabyFeedEntry(profile, dayKey, logData, {
+        await logBabyFeedEntry(profile, {
             feedType: "nursing",
             side,
             leftMins,
             rightMins,
             durationMins: totalMins,
             notes: side === "Both" ? `L ${leftMins}m • R ${rightMins}m` : ""
-        });
+        }, ts);
+        focusViewOnTimestamp(ts);
         createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        showToast(`Logged ${totalMins}m nursing (${side})!`, "success");
+        showToast(`Logged ${totalMins}m nursing (${side}) at ${ts.timeLabel}!`, "success");
         refresh();
     });
 
@@ -2469,13 +2918,20 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         const fd = new FormData(e.target);
         const mins = Math.max(1, parseInt(fd.get("mins"), 10) || 10);
         const side = String(fd.get("side") || "Both");
-        await logBabyFeedEntry(profile, dayKey, logData, {
+        const notes = String(fd.get("notes") || "").trim();
+        const ts = resolveManualTimestamp(
+            container.querySelector("#bc-nurse-date-inp")?.value || selectedDateISO,
+            container.querySelector("#bc-nurse-time-inp")?.value || getNowHHMM()
+        );
+        await logBabyFeedEntry(profile, {
             feedType: "nursing",
             side,
-            durationMins: mins
-        });
+            durationMins: mins,
+            notes
+        }, ts);
+        focusViewOnTimestamp(ts);
         e.target.reset();
-        showToast(`Logged ${mins}m nursing (${side})!`, "success");
+        showToast(`Logged ${mins}m nursing (${side}) on ${formatDateShort(ts.dateISO)} at ${ts.timeLabel}!`, "success");
         refresh();
     });
 
@@ -2573,7 +3029,14 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
 
         const durMins = pumpElapsedSec > 0 ? Math.max(1, Math.round(pumpElapsedSec / 60)) : 0;
         pumpElapsedSec = 0;
-        const pumpedAtIso = new Date().toISOString();
+
+        const dEl = container.querySelector("#bc-pump-date-inp");
+        const tEl = container.querySelector("#bc-pump-time-inp");
+        const ts = resolveManualTimestamp(
+            dEl?.value || selectedDateISO,
+            tEl?.value || getNowHHMM()
+        );
+        const pumpedAtIso = ts.iso;
         const rect = e.currentTarget.getBoundingClientRect();
         let pantryItemId = "";
 
@@ -2592,7 +3055,7 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
                 volumeOz: oz,
                 volumeUnit,
                 pumpedAt: pumpedAtIso,
-                boughtDate: getTodayISO(),
+                boughtDate: ts.dateISO,
                 expiryDate: exp.expiryDate,
                 expiryIso: exp.expiryIso,
                 profileId: profile.id,
@@ -2604,7 +3067,7 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
             pantryItemId = ref.id;
         }
 
-        await logBabyFeedEntry(profile, dayKey, logData, {
+        await logBabyFeedEntry(profile, {
             feedType: "pumping",
             side: pumpSideMode,
             volumeOz: oz,
@@ -2613,13 +3076,14 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
             storage: pumpStorageDest,
             pantryItemId,
             notes: pumpAutoInventory ? `Added to Food Inventory (${pumpStorageDest})` : ""
-        });
+        }, ts);
 
+        focusViewOnTimestamp(ts);
         createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
         showToast(
             pumpAutoInventory
-                ? `Logged ${formatMilkVolume(oz, volumeUnit)} pumped & stocked in Food Inventory (${pumpStorageDest})!`
-                : `Logged ${formatMilkVolume(oz, volumeUnit)} pumping session!`,
+                ? `Logged ${formatMilkVolume(oz, volumeUnit)} pumped (${formatDateShort(ts.dateISO)}, ${ts.timeLabel}) & stocked in ${pumpStorageDest}!`
+                : `Logged ${formatMilkVolume(oz, volumeUnit)} pumping session (${ts.timeLabel})!`,
             "success"
         );
         refresh();
@@ -2635,21 +3099,30 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         const food = String(fd.get("food") || "").trim();
         if (!food) return;
         const notes = String(fd.get("notes") || "").trim();
+        const ts = resolveManualTimestamp(
+            String(fd.get("date") || selectedDateISO),
+            String(fd.get("time") || getNowHHMM())
+        );
         const est = estimateMealNutrition(food, "snack");
-        const allDiary = [...(logData.foodDiary || [])];
+        const { data: targetDoc } = getHealthDocMeta(profile, ts.dt);
+        const allDiary = [...(targetDoc.foodDiary || [])];
         allDiary.push({
             id: `fd_${Date.now()}`,
-            dayKey,
+            dayKey: ts.dayKey,
             mealType: "Milk / Bottle / Puree",
             food,
             calories: est.calories,
             nutrients: est.nutrients,
             notes,
-            loggedAt: new Date().toISOString()
+            dateISO: ts.dateISO,
+            timeHHMM: ts.hhmm,
+            timeLabel: ts.timeLabel,
+            loggedAt: ts.iso
         });
-        await saveBabyHealthPatch(profile, { foodDiary: allDiary });
+        await saveBabyHealthPatch(profile, { foodDiary: allDiary }, ts.dt);
+        focusViewOnTimestamp(ts);
         e.target.reset();
-        showToast(`Logged "${food}" — synced to Nutrition Preview & Meal Planner!`, "success");
+        showToast(`Logged "${food}" (${formatDateShort(ts.dateISO)}, ${ts.timeLabel}) — synced!`, "success");
         refresh();
     });
 
@@ -2694,28 +3167,45 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         refresh();
     });
 
-    const saveNapEntry = async ({ mins, label = "", startTime = "", endTime = "" }) => {
-        const existingNaps = [...((logData.naps || {})[dayKey] || [])];
+    const saveNapEntry = async ({ mins, label = "", dateISO = selectedDateISO, startTime = "", endTime = "" }) => {
+        const finalMins = Math.max(1, Number(mins) || 30);
+        let finalStart = startTime;
+        let finalEnd = endTime;
+
+        if (!finalStart && !finalEnd) {
+            finalEnd = getNowHHMM();
+            finalStart = shiftHHMM(finalEnd, -finalMins);
+        } else if (finalStart && !finalEnd) {
+            finalEnd = shiftHHMM(finalStart, finalMins);
+        } else if (!finalStart && finalEnd) {
+            finalStart = shiftHHMM(finalEnd, -finalMins);
+        }
+
+        const ts = resolveManualTimestamp(dateISO, finalEnd);
+        const { data: targetDoc } = getHealthDocMeta(profile, ts.dt);
+        const existingNaps = [...((targetDoc.naps || {})[ts.dayKey] || [])];
         const finalLabel = label || (existingNaps.length === 0 ? "Morning Nap" : existingNaps.length === 1 ? "Afternoon Nap" : `Nap ${existingNaps.length + 1}`);
-        const now = new Date();
-        const fallbackEnd = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-        const finalEnd = endTime || fallbackEnd;
-        const loggedIso = endTime ? applyHHMMToIso(now.toISOString(), endTime) : now.toISOString();
 
         existingNaps.push({
             id: `nap_${Date.now()}`,
             label: finalLabel,
-            mins: Math.max(1, Number(mins) || 30),
-            startTime,
+            mins: finalMins,
+            startTime: finalStart,
             endTime: finalEnd,
+            dateISO: ts.dateISO,
+            timeHHMM: finalStart || ts.hhmm,
             timeLabel: formatTime12h(finalEnd),
-            loggedAt: loggedIso
+            loggedAt: ts.iso
         });
+
+        const latestWake = getLatestWakeHHMM(existingNaps, (targetDoc.lastWakeTime || {})[ts.dayKey]);
         await saveBabyHealthPatch(profile, {
-            naps: { ...(logData.naps || {}), [dayKey]: existingNaps },
-            lastWakeTime: { ...(logData.lastWakeTime || {}), [dayKey]: finalEnd }
-        });
-        showToast(`Logged ${finalLabel} (${mins}m) — synced to SweetSpot & Health Hub!`, "success");
+            naps: { ...(targetDoc.naps || {}), [ts.dayKey]: existingNaps },
+            lastWakeTime: { ...(targetDoc.lastWakeTime || {}), [ts.dayKey]: latestWake || finalEnd }
+        }, ts.dt);
+
+        focusViewOnTimestamp(ts);
+        showToast(`Logged ${finalLabel} (${finalMins}m • ${formatTime12h(finalStart)}–${formatTime12h(finalEnd)})!`, "success");
         refresh();
     };
 
@@ -2725,33 +3215,56 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         napRunning = false;
         const mins = Math.max(1, Math.round(napElapsedSec / 60));
         const startHHMM = isoToHHMM(napStartedAtIso);
+        const endHHMM = getNowHHMM();
         napElapsedSec = 0;
         napStartedAtIso = "";
-        await saveNapEntry({ mins, startTime: startHHMM });
+        await saveNapEntry({ mins, dateISO: getTodayISO(), startTime: startHHMM, endTime: endHHMM });
     });
 
     container.querySelectorAll("[data-bc-quick-nap]").forEach((btn) => {
-        btn.addEventListener("click", () => saveNapEntry({ mins: Number(btn.dataset.bcQuickNap) || 45 }));
+        btn.addEventListener("click", () => {
+            const dVal = container.querySelector("#bc-mnap-date")?.value || selectedDateISO;
+            const eVal = container.querySelector("#bc-mnap-end")?.value || getNowHHMM();
+            saveNapEntry({ mins: Number(btn.dataset.bcQuickNap) || 45, dateISO: dVal, endTime: eVal });
+        });
     });
 
+    const mnapDate = container.querySelector("#bc-mnap-date");
     const mnapStart = container.querySelector("#bc-mnap-start");
     const mnapEnd = container.querySelector("#bc-mnap-end");
     const mnapMins = container.querySelector("#bc-mnap-mins");
+
     const syncManualNapMins = () => {
         const d = calcDurationMinsBetween(mnapStart?.value, mnapEnd?.value);
         if (d > 0 && mnapMins) mnapMins.value = String(d);
     };
     mnapStart?.addEventListener("change", syncManualNapMins);
     mnapEnd?.addEventListener("change", syncManualNapMins);
+    mnapMins?.addEventListener("change", () => {
+        const m = parseInt(mnapMins.value, 10) || 0;
+        if (m <= 0) return;
+        if (mnapStart?.value && !mnapEnd?.value) {
+            mnapEnd.value = shiftHHMM(mnapStart.value, m);
+        } else if (!mnapStart?.value && mnapEnd?.value) {
+            mnapStart.value = shiftHHMM(mnapEnd.value, -m);
+        }
+    });
+
+    container.querySelector("#bc-mnap-now-btn")?.addEventListener("click", () => {
+        if (mnapDate) mnapDate.value = getTodayISO();
+        if (mnapEnd) mnapEnd.value = getNowHHMM();
+        syncManualNapMins();
+    });
 
     container.querySelector("#bc-nap-manual-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
+        const dateISO = String(fd.get("date") || selectedDateISO);
         const startTime = String(fd.get("startTime") || "");
         const endTime = String(fd.get("endTime") || "");
         const mins = Math.max(1, parseInt(fd.get("mins"), 10) || calcDurationMinsBetween(startTime, endTime) || 30);
         const label = String(fd.get("label") || "").trim();
-        await saveNapEntry({ mins, label, startTime, endTime });
+        await saveNapEntry({ mins, label, dateISO, startTime, endTime });
     });
 
     container.querySelectorAll("[data-bc-del-nap]").forEach((btn) => {
@@ -2788,8 +3301,15 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
     container.querySelectorAll("[data-bc-diaper-log]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             const type = btn.dataset.bcDiaperLog;
-            const prev = logData.diaperLogs || {};
-            const dayList = [...(prev[dayKey] || [])];
+            const dEl = container.querySelector("#bc-dp-date-inp");
+            const tEl = container.querySelector("#bc-dp-time-inp");
+            const ts = resolveManualTimestamp(
+                dEl?.dataset.userEdited ? dEl.value : selectedDateISO,
+                tEl?.dataset.userEdited ? tEl.value : getNowHHMM()
+            );
+            const { data: targetDoc } = getHealthDocMeta(profile, ts.dt);
+            const prev = targetDoc.diaperLogs || {};
+            const dayList = [...(prev[ts.dayKey] || [])];
             const rect = e.currentTarget.getBoundingClientRect();
             dayList.push({
                 id: `dp_${Date.now()}`,
@@ -2797,16 +3317,19 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
                 texture: diaperTextureDraft,
                 color: diaperColorDraft,
                 creamApplied: diaperCreamDraft,
-                timeLabel: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-                loggedAt: new Date().toISOString()
+                dateISO: ts.dateISO,
+                timeHHMM: ts.hhmm,
+                timeLabel: ts.timeLabel,
+                loggedAt: ts.iso
             });
             diaperTextureDraft = "";
             diaperColorDraft = "";
             diaperCreamDraft = false;
 
-            await saveBabyHealthPatch(profile, { diaperLogs: { ...prev, [dayKey]: dayList } });
+            await saveBabyHealthPatch(profile, { diaperLogs: { ...prev, [ts.dayKey]: dayList } }, ts.dt);
+            focusViewOnTimestamp(ts);
             createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-            showToast(`Logged ${type} diaper!`, "success");
+            showToast(`Logged ${type} diaper (${ts.timeLabel})!`, "success");
             refresh();
         });
     });
@@ -2814,14 +3337,17 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
     container.querySelectorAll("[data-bc-potty-log]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             const outcome = btn.dataset.bcPottyLog;
+            const ts = resolveManualTimestamp(selectedDateISO, getNowHHMM());
             const prev = logData.pottyLogs || {};
             const dayList = [...(prev[dayKey] || [])];
             const rect = e.currentTarget.getBoundingClientRect();
             dayList.push({
                 id: `pt_${Date.now()}`,
                 outcome,
-                timeLabel: new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-                loggedAt: new Date().toISOString()
+                dateISO: ts.dateISO,
+                timeHHMM: ts.hhmm,
+                timeLabel: ts.timeLabel,
+                loggedAt: ts.iso
             });
             await saveBabyHealthPatch(profile, { pottyLogs: { ...prev, [dayKey]: dayList } });
             createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -2855,6 +3381,13 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         });
     });
 
+    container.querySelectorAll("[data-bc-tl-sort]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            timelineSortOrder = btn.dataset.bcTlSort === "asc" ? "asc" : "desc";
+            refresh();
+        });
+    });
+
     container.querySelectorAll("[data-bc-edit-kind]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -2866,10 +3399,19 @@ function bindBabyCareEvents(container, navigate, profile, weekId, dayKey, logDat
         btn.addEventListener("click", async () => {
             const kind = btn.dataset.bcDelKind;
             const idx = Number(btn.dataset.bcDelIdx);
-            const ok = await confirmDeleteModal({ title: "Delete care log?", itemName: "Selected entry" });
+            const ok = await confirmDeleteModal({
+                title: kind === "nightsleep" ? "Clear night sleep?" : "Delete care log?",
+                itemName: kind === "nightsleep" ? "Night sleep log" : "Selected entry"
+            });
             if (!ok) return;
 
-            if (kind === "feed" || kind === "pump") {
+            if (kind === "nightsleep") {
+                const dIdx = DAYS_ORDER.indexOf(dayKey);
+                const pKey = DAYS_ORDER[dIdx === 0 ? 6 : dIdx - 1];
+                const sleepMap = { ...(logData.sleep || {}) };
+                sleepMap[pKey] = { sleep: "", wake: "" };
+                await saveBabyHealthPatch(profile, { sleep: sleepMap });
+            } else if (kind === "feed" || kind === "pump") {
                 const list = [...((logData.babyFeeds || {})[dayKey] || [])];
                 list.splice(idx, 1);
                 await saveBabyHealthPatch(profile, { babyFeeds: { ...(logData.babyFeeds || {}), [dayKey]: list } });
