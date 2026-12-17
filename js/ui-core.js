@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Site-Wide Kawaii Icons • Wide/Compact Bar
-// Pinned Pure-Orb Rail • Chibi SVG Avatars • Profile-Linked Family & Roles
+// Pinned Pure-Orb Rail • Click-to-Expand Family Roles • Offline Sync Monitor
 // ============================================================================
 
 import {
@@ -11,7 +11,8 @@ import {
     addDoc,
     updateDoc,
     deleteDoc,
-    serverTimestamp
+    serverTimestamp,
+    offlineCacheEnabled
 } from "./firebase.js";
 
 import {
@@ -75,6 +76,7 @@ let clockInterval = null;
 let currentDrawerMode = null; // 'inbox' | 'notifications' | null
 let mascotQuipIndex = 0;
 let spatialPointerInitialized = false;
+let networkMonitorInitialized = false;
 let isWindowMinimized = false;
 let activeConfirmResolve = null;
 
@@ -103,6 +105,7 @@ export function initUICore(onNavigate) {
     setupModalsAndDrawer();
     setupConfirmDeleteModal();
     setupSpatialInteractions();
+    setupNetworkStatusMonitor();
     setupNestKnotMascot();
     startLiveClock();
 
@@ -135,6 +138,7 @@ export function initUICore(onNavigate) {
     syncWindowWidthUI();
     syncProfileDropdown();
     syncUserAvatarBadge();
+    syncHouseholdHeader();
     syncInboxBadge();
     syncNotificationBadge();
 }
@@ -146,6 +150,31 @@ function goToView(viewId) {
     if (typeof navigateHandler === "function") {
         navigateHandler(viewId);
     }
+}
+
+function setupNetworkStatusMonitor() {
+    if (networkMonitorInitialized) return;
+    networkMonitorInitialized = true;
+
+    window.addEventListener("offline", () => {
+        syncHouseholdHeader();
+        showToast(
+            offlineCacheEnabled
+                ? "Offline mode — changes are saved locally and will sync automatically when you reconnect."
+                : "You're offline — reconnect to save and sync changes.",
+            "warning"
+        );
+    });
+
+    window.addEventListener("online", () => {
+        syncHouseholdHeader();
+        showToast(
+            offlineCacheEnabled
+                ? "Back online! Syncing your saved changes with NestKnot."
+                : "Back online!",
+            "success"
+        );
+    });
 }
 
 // ============================================================================
@@ -461,7 +490,11 @@ function syncHouseholdHeader() {
     const roleEl = document.getElementById("user-menu-role");
     if (roleEl && state.user) {
         const roleLabel = (state.currentRole || "owner").replace(/^\w/, (c) => c.toUpperCase());
-        roleEl.textContent = state.user.isAnonymous ? `${roleLabel} • Guest Session` : `${roleLabel} • Synced`;
+        const isOnline = navigator.onLine !== false;
+        const statusLabel = !isOnline
+            ? (offlineCacheEnabled ? "Offline • Local Save" : "Offline")
+            : (state.user.isAnonymous ? "Guest Session" : "Synced");
+        roleEl.textContent = `${roleLabel} • ${statusLabel}`;
     }
 }
 
@@ -1908,7 +1941,7 @@ export function openCustomizeNavModal() {
 }
 
 // ============================================================================
-// 14. HOUSEHOLD SHARING, PROFILE ASSIGNMENT & PERMISSIONS
+// 14. HOUSEHOLD SHARING, CLICK-TO-EXPAND PROFILE ASSIGNMENT & PERMISSIONS
 // ============================================================================
 
 function buildProfileAssignmentOptions(targetUid, linkedProfileId = "") {
@@ -1927,7 +1960,7 @@ function buildProfileAssignmentOptions(targetUid, linkedProfileId = "") {
 
 export function openHouseholdSettingsModal() {
     const hh = state.household;
-    const canAdmin = isAdmin();
+    const canAdmin = isAdmin(); // Owner & Parent
     const memberRoles = hh?.memberRoles || {};
     const memberNames = hh?.memberNames || {};
     const memberPerms = hh?.memberPermissions || {};
@@ -1935,9 +1968,12 @@ export function openHouseholdSettingsModal() {
     openModal("Household Sharing & Permissions", `
         <div class="space-y-5">
             <div class="subtle-card p-4 space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-bold uppercase tracking-wider muted-text">Active Household</span>
-                    <span class="text-xs font-bold px-2.5 py-0.5 rounded-full app-pill capitalize">${escapeHtml(state.currentRole)}</span>
+                    <div class="flex items-center gap-1.5">
+                        ${offlineCacheEnabled ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card" title="IndexedDB offline sync enabled">⚡ Offline Sync Ready</span>` : ""}
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full app-pill capitalize">${escapeHtml(state.currentRole)}</span>
+                    </div>
                 </div>
                 <div class="flex gap-2">
                     <input id="hh-name-input" class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-semibold" value="${escapeHtml(hh?.name || "My Household")}" ${canAdmin ? "" : "disabled"}>
@@ -1972,52 +2008,79 @@ export function openHouseholdSettingsModal() {
 
             <div class="space-y-2.5">
                 <div>
-                    <p class="text-xs font-bold uppercase tracking-wider muted-text">Members, Assigned Profiles &amp; Permissions (${Object.keys(memberRoles).length})</p>
-                    <p class="text-[11px] muted-text mt-0.5">Link each signed-in account to the Family Member profile you created in People so their workspace &amp; trackers load automatically.</p>
+                    <p class="text-xs font-bold uppercase tracking-wider muted-text">
+                        ${canAdmin ? `Members, Assigned Profiles &amp; Permissions (${Object.keys(memberRoles).length})` : `Household Members (${Object.keys(memberRoles).length})`}
+                    </p>
+                    <p class="text-[11px] muted-text mt-0.5">
+                        ${canAdmin
+                            ? "Click any member to assign their Family Profile, role, and Health or Finance access."
+                            : "People currently sharing this household."}
+                    </p>
                 </div>
+
                 ${Object.entries(memberRoles).map(([uid, role]) => {
                     const isSelfRow = uid === state.userId;
                     const isOwnerRow = uid === hh?.ownerId;
                     const linkedProfile = state.profiles.find((p) => p.linkedUid === uid);
                     const display = linkedProfile?.name || memberNames[uid] || (isSelfRow ? "You" : `Member (${uid.slice(0, 6)})`);
                     const perms = memberPerms[uid] || {};
+                    const roleMeta = HOUSEHOLD_ROLES.find((r) => r.id === role);
+                    const roleDisplay = isOwnerRow ? "Owner" : (roleMeta?.label || role);
+
+                    // Owner & Parent can expand non-owner members; Owner can also expand their own row to link a profile
+                    const canExpandRow = canAdmin && (!isOwnerRow || isSelfRow || state.currentRole === "owner");
+
+                    const rowHeaderInner = `
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            ${renderAnimatedAvatar(linkedProfile?.avatar, {
+                                size: "sm",
+                                photoUrl: linkedProfile?.photoUrl || "",
+                                name: display
+                            })}
+                            <div class="min-w-0">
+                                <p class="text-sm font-bold truncate">
+                                    ${escapeHtml(display)}
+                                    ${isSelfRow ? '<span class="text-xs font-semibold muted-text">(You)</span>' : ""}
+                                </p>
+                                <p class="text-[11px] muted-text truncate">
+                                    ${escapeHtml(roleDisplay)}${linkedProfile ? ` • Linked to ${escapeHtml(linkedProfile.name)}` : (canAdmin ? " • Tap to assign profile" : "")}
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill capitalize">${escapeHtml(roleDisplay)}</span>
+                            ${canExpandRow ? `<span class="hh-member-chevron text-xs font-bold muted-text px-1 transition-transform">▾</span>` : ""}
+                        </div>
+                    `;
 
                     return `
-                        <div class="subtle-card p-3.5 space-y-2.5" data-member-uid="${escapeHtml(uid)}" data-member-name="${escapeHtml(display)}">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-2.5 min-w-0">
-                                    ${renderAnimatedAvatar(linkedProfile?.avatar, {
-                                        size: "sm",
-                                        photoUrl: linkedProfile?.photoUrl || "",
-                                        name: display
-                                    })}
-                                    <div class="min-w-0">
-                                        <p class="text-sm font-bold truncate">${escapeHtml(display)} ${isSelfRow ? '<span class="text-xs muted-text">(You)</span>' : ""}</p>
-                                        <p class="text-[11px] muted-text">
-                                            ${isOwnerRow ? "Household Owner" : `Role: ${role}`}
-                                            ${linkedProfile ? ` • Linked to ${escapeHtml(linkedProfile.name)}` : " • Not linked to a profile"}
-                                        </p>
-                                    </div>
+                        <div class="subtle-card overflow-hidden transition-all" data-member-uid="${escapeHtml(uid)}" data-member-name="${escapeHtml(display)}">
+                            ${canExpandRow ? `
+                                <button type="button" class="hh-member-toggle w-full p-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors" aria-expanded="false">
+                                    ${rowHeaderInner}
+                                </button>
+                            ` : `
+                                <div class="p-3.5 flex items-center justify-between gap-2">
+                                    ${rowHeaderInner}
                                 </div>
-                                ${canAdmin && !isOwnerRow ? `
-                                    <button type="button" class="hh-remove-member-btn btn-danger px-3 py-1 rounded-full text-xs font-semibold">Remove</button>
-                                ` : ""}
-                            </div>
+                            `}
 
-                            ${canAdmin && isOwnerRow ? `
-                                <div class="pt-2 border-t app-border flex items-end gap-2">
-                                    <div class="flex-1 min-w-0">
-                                        <label class="block text-[10px] font-bold muted-text mb-1">Assigned Family Profile</label>
-                                        <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                            ${buildProfileAssignmentOptions(uid, linkedProfile?.id || "")}
-                                        </select>
+                            ${canExpandRow && isOwnerRow ? `
+                                <div class="hh-member-panel hidden px-3.5 pb-3.5 pt-2.5 border-t app-border space-y-2.5">
+                                    <div class="flex items-end gap-2">
+                                        <div class="flex-1 min-w-0">
+                                            <label class="block text-[10px] font-bold muted-text mb-1">Assigned Family Profile</label>
+                                            <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
+                                                ${buildProfileAssignmentOptions(uid, linkedProfile?.id || "")}
+                                            </select>
+                                        </div>
+                                        <button type="button" class="hh-save-owner-profile-btn btn-primary px-3.5 py-1.5 rounded-full text-xs font-semibold flex-shrink-0">Save Link</button>
                                     </div>
-                                    <button type="button" class="hh-save-owner-profile-btn btn-secondary px-3.5 py-1.5 rounded-full text-xs font-semibold flex-shrink-0">Link Profile</button>
                                 </div>
                             ` : ""}
 
-                            ${canAdmin && !isOwnerRow ? `
-                                <div class="pt-2 border-t app-border space-y-2">
+                            ${canExpandRow && !isOwnerRow ? `
+                                <div class="hh-member-panel hidden px-3.5 pb-3.5 pt-2.5 border-t app-border space-y-2.5">
                                     <div>
                                         <label class="block text-[10px] font-bold muted-text mb-1">Assigned Family Profile (Auto-opens on sign-in)</label>
                                         <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
@@ -2050,7 +2113,10 @@ export function openHouseholdSettingsModal() {
                                             </select>
                                         </div>
                                     </div>
-                                    <button type="button" class="hh-save-member-btn btn-secondary w-full py-1.5 rounded-full text-xs font-semibold">Save Profile &amp; Permissions</button>
+                                    <div class="flex items-center gap-2 pt-1">
+                                        <button type="button" class="hh-save-member-btn btn-primary flex-1 py-2 rounded-full text-xs font-semibold">Save Profile &amp; Permissions</button>
+                                        <button type="button" class="hh-remove-member-btn btn-danger px-3.5 py-2 rounded-full text-xs font-semibold flex-shrink-0">Remove</button>
+                                    </div>
                                 </div>
                             ` : ""}
                         </div>
@@ -2061,6 +2127,34 @@ export function openHouseholdSettingsModal() {
     `, {
         maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
+            // Accordion click-to-expand for Owner & Parent member cards
+            bodyEl.querySelectorAll(".hh-member-toggle").forEach((toggleBtn) => {
+                toggleBtn.addEventListener("click", () => {
+                    const card = toggleBtn.closest("[data-member-uid]");
+                    const panel = card?.querySelector(".hh-member-panel");
+                    const chev = toggleBtn.querySelector(".hh-member-chevron");
+                    if (!panel) return;
+
+                    const isOpening = panel.classList.contains("hidden");
+
+                    // Collapse other open member cards so the modal stays tidy
+                    bodyEl.querySelectorAll(".hh-member-panel").forEach((otherPanel) => {
+                        if (otherPanel !== panel) {
+                            otherPanel.classList.add("hidden");
+                            const otherCard = otherPanel.closest("[data-member-uid]");
+                            const otherBtn = otherCard?.querySelector(".hh-member-toggle");
+                            const otherChev = otherCard?.querySelector(".hh-member-chevron");
+                            otherBtn?.setAttribute("aria-expanded", "false");
+                            if (otherChev) otherChev.style.transform = "";
+                        }
+                    });
+
+                    panel.classList.toggle("hidden", !isOpening);
+                    toggleBtn.setAttribute("aria-expanded", String(isOpening));
+                    if (chev) chev.style.transform = isOpening ? "rotate(180deg)" : "";
+                });
+            });
+
             bodyEl.querySelector("#hh-save-name-btn")?.addEventListener("click", async () => {
                 const val = bodyEl.querySelector("#hh-name-input")?.value;
                 await updateHouseholdName(val);

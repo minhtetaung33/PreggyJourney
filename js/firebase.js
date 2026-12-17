@@ -1,11 +1,14 @@
 // ============================================================================
-// LumaLife — Firebase Initialization & Firestore Path Helpers
+// NestKnot — Firebase Initialization, Offline IndexedDB Sync & Path Helpers
 // ============================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
     getFirestore,
+    initializeFirestore,
+    persistentLocalCache,
+    persistentMultipleTabManager,
     collection,
     doc,
     getDoc,
@@ -38,20 +41,35 @@ const firebaseConfig = {
 };
 
 let configError = false;
+let offlineCacheEnabled = false;
 let app = null;
 let auth = null;
 let db = null;
 
 if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) {
-    console.error("LumaLife Error: Firebase configuration is missing or incomplete.");
+    console.error("NestKnot Error: Firebase configuration is missing or incomplete.");
     configError = true;
 } else {
     try {
         app = initializeApp(firebaseConfig);
         auth = getAuth(app);
-        db = getFirestore(app);
+
+        // Enable multi-tab persistent IndexedDB offline cache with safe fallback
+        // (falls back to memory cache automatically in strict Private/Incognito windows)
+        try {
+            db = initializeFirestore(app, {
+                localCache: persistentLocalCache({
+                    tabManager: persistentMultipleTabManager()
+                })
+            });
+            offlineCacheEnabled = true;
+        } catch (cacheErr) {
+            console.warn("NestKnot: Persistent IndexedDB unavailable, falling back to memory cache.", cacheErr);
+            db = getFirestore(app);
+            offlineCacheEnabled = false;
+        }
     } catch (err) {
-        console.error("LumaLife Error: Failed to initialize Firebase:", err);
+        console.error("NestKnot Error: Failed to initialize Firebase:", err);
         configError = true;
     }
 }
@@ -68,9 +86,7 @@ export function userDocRef(uid) {
 }
 
 /**
- * Reference to a strictly private user collection: users/{uid}/private/{moduleName}
- * Note: To maintain valid Firestore collection/document parity (col/doc/col),
- * private module records live at: users/{uid}/private/vault/{moduleName}
+ * Reference to a strictly private user collection: users/{uid}/private/vault/{moduleName}
  * (Matched by `match /private/{document=**}` in firestore.rules)
  */
 export function privateCol(uid, moduleName) {
@@ -133,6 +149,7 @@ export {
     auth,
     db,
     configError,
+    offlineCacheEnabled,
     // Re-exported Firestore utilities for consistent SDK version across all modules
     collection,
     doc,
