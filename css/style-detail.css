@@ -2934,6 +2934,26 @@ label {
     }
 }
 
+/* ==========================================================================
+   FULLSCREEN SAFE-AREA SPACING (Samsung Fullscreen & iPhone Notch / Home Bar)
+   ========================================================================== */
+
+@media screen and (max-width: 768px) {
+    #hero-section {
+        padding-top: calc(2.5rem + env(safe-area-inset-top, 0px));
+        padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    #main-app {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    #mobile-bottom-nav {
+        bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
 @media (max-width: 640px) {
     .calendar-cell {
         min-height: 64px;

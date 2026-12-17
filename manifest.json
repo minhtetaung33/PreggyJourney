@@ -5,10 +5,10 @@
   "description": "Spatial personal and family life hub for schedules, baby care, health, meals, and money.",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "portrait-primary",
-  "background_color": "#f3e8ff",
-  "theme_color": "#8b5cf6",
+  "background_color": "#f8fafc",
+  "theme_color": "#f8fafc",
   "icons": [
     {
       "src": "./assets/logo-192.png",
