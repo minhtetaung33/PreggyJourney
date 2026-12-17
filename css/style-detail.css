@@ -2823,7 +2823,7 @@ html[data-mode="dark"] .tracker-dest-pill {
 }
 
 /* ==========================================================================
-   FIX: SQUARE BOX BEHIND ROUNDED SPATIAL WINDOW CORNERS
+   FIX: SQUARE BOX BEHIND ROUNDED SPATIAL WINDOW CORNERS (DESKTOP)
    ========================================================================== */
 
 #spatial-main-window.spatial-window {
@@ -2845,7 +2845,7 @@ html[data-mode="dark"] .tracker-dest-pill {
 }
 
 /* ==========================================================================
-   iPHONE / iOS SAFARI AUTO-ZOOM, VIEWPORT & MOBILE GPU MISSING-TEXT FIX
+   GLOBAL STABILITY & BLANK GLASS BOX PREVENTION (DESKTOP + MOBILE)
    ========================================================================== */
 
 html,
@@ -2864,6 +2864,11 @@ label {
     touch-action: manipulation;
 }
 
+#main-view-container {
+    position: relative;
+    z-index: 1;
+}
+
 .no-view-anim .stagger-box,
 .no-view-anim .hero-animate-in,
 .no-view-anim .hero-tile-pop,
@@ -2875,6 +2880,33 @@ label {
     opacity: 1 !important;
     transform: none !important;
 }
+
+/* Outer #spatial-main-window already blurs the backdrop on desktop; removing
+   the redundant 2nd blur on inner cards prevents blank-card paint drops */
+#spatial-main-window .surface-card,
+#spatial-main-window .bento-metric-orb,
+#spatial-main-window .subtle-card,
+#spatial-main-window .meal-slot-card,
+#spatial-main-window .med-gauge-card,
+#spatial-main-window .bc-story-card,
+#spatial-main-window .appt-section-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    will-change: auto !important;
+}
+
+#spatial-main-window .stagger-box,
+#spatial-main-window .health-snap-card,
+#spatial-main-window .bc-3d-card,
+#spatial-main-window .bc-story-card {
+    animation: none !important;
+    opacity: 1 !important;
+    will-change: auto !important;
+}
+
+/* ==========================================================================
+   MOBILE: SAMSUNG / ANDROID DARK-GRAY BOX FIX, iOS AUTO-ZOOM & SAFE AREAS
+   ========================================================================== */
 
 @media screen and (max-width: 768px) {
     /* Stop iOS Safari from auto-zooming when tapping inputs/pickers */
@@ -2894,31 +2926,45 @@ label {
         max-width: 100%;
     }
 
-    /* Keep frosted glass within mobile GPU tile limits so card text never vanishes */
+    /* Blur the fixed background photo once instead of blurring a tall scrolling page */
+    #env-photo-layer {
+        filter: blur(10px) saturate(125%);
+        transform: scale(1.05);
+    }
+
+    #env-caustics-layer {
+        animation: none !important;
+    }
+
+    /* Turn off backdrop-filter, overflow:clip & isolation on the tall scrolling window
+       so Android Chrome never runs out of GPU tile memory or paints dark-gray boxes */
+    #spatial-main-window,
+    #spatial-main-window.spatial-window,
     .spatial-window {
-        backdrop-filter: blur(12px) saturate(140%) !important;
-        -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
-    }
-
-    .surface-card,
-    .bento-metric-orb {
-        backdrop-filter: blur(8px) saturate(135%) !important;
-        -webkit-backdrop-filter: blur(8px) saturate(135%) !important;
-        will-change: auto !important;
-    }
-
-    /* Remove redundant 3rd nested blur layer on inner cards while keeping translucent fills */
-    .subtle-card,
-    .meal-slot-card,
-    .bc-story-card,
-    .med-gauge-card,
-    .appt-section-card {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
+        overflow: visible !important;
+        isolation: auto !important;
+        transform: none !important;
         will-change: auto !important;
+        background: rgba(248, 250, 252, 0.82) !important;
     }
 
-    /* Disable 3D tilt & heavy entrance animations on phone screens */
+    html[data-mode="dark"] #spatial-main-window,
+    html[data-mode="dark"] #spatial-main-window.spatial-window,
+    html[data-mode="dark"] .spatial-window {
+        background: rgba(15, 23, 42, 0.84) !important;
+    }
+
+    /* Remove nested backdrop-filter from topbar & every scrolling card/element on mobile */
+    #app-topbar,
+    #main-view-container,
+    #main-view-container * {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    /* Disable 3D tilt, heavy entrance animations & infinite timeline shimmer/beam loops on phones */
     .daily-hero,
     .daily-hero.hero-animate-in,
     .stagger-box,
@@ -2931,6 +2977,20 @@ label {
         opacity: 1 !important;
         transform: none !important;
         will-change: auto !important;
+    }
+
+    .day-flow-block::after,
+    .event-graphic-fill::after,
+    .timeline-finish-pill::after {
+        display: none !important;
+        animation: none !important;
+    }
+
+    .timeline-span-beam,
+    .day-flow-now-needle::before,
+    .event-live-pill,
+    .timeline-finish-dot {
+        animation: none !important;
     }
 
     /* Keep header, sign-in card & dock clear of phone notches and bottom gesture bars */
@@ -2947,39 +3007,6 @@ label {
     #mobile-bottom-nav {
         bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
     }
-}
-
-/* ==========================================================================
-   FIX: BLANK GLASS BOXES (PREVENT NESTED BACKDROP-FILTER GPU PAINT DROPS)
-   ========================================================================== */
-
-#main-view-container {
-    position: relative;
-    z-index: 1;
-}
-
-/* Outer #spatial-main-window already blurs the backdrop; removing the
-   redundant 2nd blur on inner cards stops Chrome & Safari from dropping text */
-#spatial-main-window .surface-card,
-#spatial-main-window .bento-metric-orb,
-#spatial-main-window .subtle-card,
-#spatial-main-window .meal-slot-card,
-#spatial-main-window .med-gauge-card,
-#spatial-main-window .bc-story-card,
-#spatial-main-window .appt-section-card {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    will-change: auto !important;
-}
-
-/* Prevent card entrance animations from getting stuck invisible on GPU repaints */
-#spatial-main-window .stagger-box,
-#spatial-main-window .health-snap-card,
-#spatial-main-window .bc-3d-card,
-#spatial-main-window .bc-story-card {
-    animation: none !important;
-    opacity: 1 !important;
-    will-change: auto !important;
 }
 
 @media (max-width: 640px) {
