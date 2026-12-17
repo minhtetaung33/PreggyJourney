@@ -2932,13 +2932,8 @@ label {
         transform: none !important;
         will-change: auto !important;
     }
-}
 
-/* ==========================================================================
-   FULLSCREEN SAFE-AREA SPACING (Samsung Fullscreen & iPhone Notch / Home Bar)
-   ========================================================================== */
-
-@media screen and (max-width: 768px) {
+    /* Keep header, sign-in card & dock clear of phone notches and bottom gesture bars */
     #hero-section {
         padding-top: calc(2.5rem + env(safe-area-inset-top, 0px));
         padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
@@ -2952,6 +2947,39 @@ label {
     #mobile-bottom-nav {
         bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
     }
+}
+
+/* ==========================================================================
+   FIX: BLANK GLASS BOXES (PREVENT NESTED BACKDROP-FILTER GPU PAINT DROPS)
+   ========================================================================== */
+
+#main-view-container {
+    position: relative;
+    z-index: 1;
+}
+
+/* Outer #spatial-main-window already blurs the backdrop; removing the
+   redundant 2nd blur on inner cards stops Chrome & Safari from dropping text */
+#spatial-main-window .surface-card,
+#spatial-main-window .bento-metric-orb,
+#spatial-main-window .subtle-card,
+#spatial-main-window .meal-slot-card,
+#spatial-main-window .med-gauge-card,
+#spatial-main-window .bc-story-card,
+#spatial-main-window .appt-section-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    will-change: auto !important;
+}
+
+/* Prevent card entrance animations from getting stuck invisible on GPU repaints */
+#spatial-main-window .stagger-box,
+#spatial-main-window .health-snap-card,
+#spatial-main-window .bc-3d-card,
+#spatial-main-window .bc-story-card {
+    animation: none !important;
+    opacity: 1 !important;
+    will-change: auto !important;
 }
 
 @media (max-width: 640px) {
