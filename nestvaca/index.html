@@ -164,7 +164,7 @@
       <header class="sticky top-0 z-30 rounded-t-[24px] sm:rounded-t-[34px] bg-[#141925]/74 backdrop-blur-2xl border-b border-white/12 px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3">
         <div class="flex flex-nowrap md:flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-2.5 lg:gap-3">
 
-          <!-- Left: NestVaca Brand Logo (Matched to NestKnot Mascot Animation & Effects) & Trips Switcher -->
+          <!-- Left: NestVaca Brand Logo (Clean Full-Size Logo + Sway & Sparkle Effects) & Trips Switcher -->
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
             <button
               type="button"
@@ -174,8 +174,7 @@
               title="NestVaca · Back to Dashboard"
             >
               <span id="nestvaca-brand-logo" class="nv-mascot nv-mini relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center shrink-0">
-                <span class="nv-aura" aria-hidden="true"></span>
-                <span class="nv-nest-sway relative z-10 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center">
+                <span class="nv-nest-sway relative z-10 w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center">
                   <img
                     src="../assets/nestvaca-logo.png"
                     alt="NestVaca"
@@ -274,7 +273,7 @@
             </button>
           </nav>
 
-          <!-- Right: Global Search (Icon-Only Button on Mobile, Inline Pill on sm+) + Compact Action Icons + Lock + Avatars -->
+          <!-- Right: Global Search (Icon-Only Button on Mobile, Inline Pill on sm+) + Compact Action Icons + Lock + Hover-Expand Traveler Avatar Dock -->
           <div class="flex items-center gap-1.5 shrink-0 justify-end">
             <!-- Global Search Wrapper -->
             <div id="globalSearchWrap" class="static sm:relative shrink-0">
@@ -292,7 +291,7 @@
               </button>
 
               <!-- Search Input Container (Floating Dropdown on Mobile when tapped; Inline Pill on sm+) -->
-              <div id="globalSearchBox" class="global-search-box hidden sm:block sm:w-40 lg:w-32 xl:w-44 max-w-none sm:max-w-[200px]">
+              <div id="globalSearchBox" class="global-search-box hidden sm:block sm:w-40 lg:w-32 xl:w-36 2xl:w-44 max-w-none sm:max-w-[200px]">
                 <div class="relative w-full">
                   <span class="pointer-events-none absolute left-3 sm:left-2.5 top-1/2 -translate-y-1/2 text-white/50">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 sm:w-3.5 sm:h-3.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -376,13 +375,15 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
             </button>
 
-            <!-- Cute Traveler Avatars Cluster (Jumps to Budget -> Travelers) -->
-            <button
-              id="topBarTravelerAvatars"
-              type="button"
-              title="View Travelers & Profiles"
-              class="hidden xl:flex items-center -space-x-2 pl-0.5 cursor-pointer hover:scale-[1.03] transition-transform shrink-0"
-            ></button>
+            <!-- Cute Traveler Avatars Dock (Shows 1 Avatar; Fans Out All to the Left on Hover) -->
+            <div class="topbar-traveler-slot hidden xl:block relative w-8 h-8 shrink-0">
+              <button
+                id="topBarTravelerAvatars"
+                type="button"
+                title="View Travelers & Profiles"
+                class="topbar-avatar-dock cursor-pointer focus:outline-none"
+              ></button>
+            </div>
           </div>
         </div>
       </header>
