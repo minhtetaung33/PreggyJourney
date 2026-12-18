@@ -304,6 +304,42 @@ export function isChildRole() {
     return getCurrentRole() === "child";
 }
 
+/**
+ * Only Owner & Parent have full profile management (add, edit any, delete any).
+ */
+export function canManageProfiles() {
+    return isAdmin();
+}
+
+/**
+ * Checks whether a profile card belongs to the currently signed-in account.
+ */
+export function isOwnProfile(profile) {
+    if (!profile || !state.userId) return false;
+    if (profile.linkedUid && profile.linkedUid === state.userId) return true;
+    const hasLinked = state.profiles.some((p) => p.linkedUid === state.userId);
+    if (!hasLinked && profile.createdBy === state.userId && profile.relationship === "me") {
+        return true;
+    }
+    return false;
+}
+
+/**
+ * Owner & Parent can edit any profile; all other roles can only edit their own.
+ */
+export function canEditProfile(profile) {
+    if (!profile) return false;
+    return isAdmin() || isOwnProfile(profile);
+}
+
+/**
+ * Only Owner & Parent can delete household profiles.
+ */
+export function canDeleteProfile(profile) {
+    if (!profile) return false;
+    return isAdmin();
+}
+
 function getModulePermissionOverride(moduleName) {
     if (!state.household || !state.userId) return "default";
     return state.household.memberPermissions?.[state.userId]?.[moduleName] || "default";
@@ -335,7 +371,10 @@ export function canEditModule(moduleName) {
     if (moduleName === "health") {
         return role === "caregiver" || perm === "edit";
     }
-    if (moduleName === "profiles" || moduleName === "rules") {
+    if (moduleName === "profiles") {
+        return isAdmin();
+    }
+    if (moduleName === "rules") {
         return isAdultOrCaregiver();
     }
     return true;

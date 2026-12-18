@@ -1,7 +1,7 @@
 // ============================================================================
-// NestKnot — More Life Modules, Pet Care Studio & Rule-Based Automations
-// Exports: renderMoreModules, renderPetCare, cleanupMoreTimers
-// Kawaii Icons • Chibi Avatars • Edit Everything • Cute Yes/No Delete
+// NestKnot — More Life Modules & Rule-Based Automations
+// Exports: renderMoreModules, cleanupMoreTimers
+// Kawaii Icons • Chibi Avatars • Vehicle Start/Due Dates • Cute Yes/No Delete
 // ============================================================================
 
 import {
@@ -17,7 +17,6 @@ import {
     state,
     saveUserPrefs,
     filterByActiveProfile,
-    setActiveProfile,
     getProfileById,
     getTodayISO,
     formatDateShort,
@@ -52,19 +51,13 @@ import {
     guessProductIcon
 } from "../avatars.js";
 
-import {
-    hasPetCareEnabled,
-    resolvePetCareTrackers
-} from "../life-stage.js";
-
-// --- Catalog of Optional "More" Modules ---
+// --- Catalog of Optional "More" Modules (Pet Care now has its own Veterinary Studio) ---
 const EXTRA_MODULES = [
     { id: "wishlist",     label: "Shopping Wishlist",     kwIcon: "more",      desc: "Track desired items, prices, store links & purchase progress." },
     { id: "travel",       label: "Travel Planner",        kwIcon: "env",       desc: "Destinations, trip dates, itineraries & packing notes." },
     { id: "event",        label: "Events & Activities",   kwIcon: "calendar",  desc: "Parties, family outings, playdates & community events." },
     { id: "gift",         label: "Gift & Birthday Plan",  kwIcon: "sparkles",  desc: "Gift ideas, recipients, budgets & wrapped status." },
-    { id: "pet_care",     label: "Pet Care Tracker",      prodIcon: "pet",     desc: "Vet visits, vaccines, medications, feeding & grooming." },
-    { id: "vehicle",      label: "Vehicle Maintenance",   kwIcon: "household", desc: "Oil changes, tire rotations, mileage, registration & service costs." },
+    { id: "vehicle",      label: "Vehicle Maintenance",   kwIcon: "household", desc: "Oil changes, tire rotations, mileage, registration, start/due dates & service costs." },
     { id: "contact",      label: "Contact Directory",     kwIcon: "people",    desc: "Doctors, schools, contractors, emergency & family contacts." },
     { id: "bucket_list",  label: "Bucket List",           kwIcon: "goals",     desc: "Dream experiences, places to see & life adventures." },
     { id: "project",      label: "Personal Projects",     kwIcon: "customize", desc: "Side projects, creative builds & progress milestones." },
@@ -78,7 +71,6 @@ const TIME_CATEGORIES = ["Work", "Study", "Personal Project", "Household", "Care
 // --- Local Module UI State ---
 let activeExtraId = "wishlist";
 let moduleSearchTerm = "";
-let petCareCatFilter = "all";
 
 // --- Live Time Tracker Stopwatch State ---
 let ttInterval = null;
@@ -157,231 +149,6 @@ function getItemsForModule(moduleId) {
 }
 
 // ============================================================================
-// DEDICATED PET CARE STUDIO (WIRED TO 🐾 PET CARE SIDEBAR ORB)
-// ============================================================================
-
-export function renderPetCare(container, navigate) {
-    if (!container) return;
-
-    const petMod = EXTRA_MODULES.find((m) => m.id === "pet_care");
-    const petProfiles = (state.profiles || []).filter((p) => hasPetCareEnabled(p));
-    const focusedPet = state.activeProfileId && state.activeProfileId !== "all"
-        ? getProfileById(state.activeProfileId)
-        : (petProfiles[0] || null);
-    const petFlags = resolvePetCareTrackers(focusedPet);
-
-    const allPetItems = filterByActiveProfile(state.extras)
-        .filter((e) => e.moduleType === "pet_care")
-        .sort((a, b) => Number(Boolean(a.completed)) - Number(Boolean(b.completed)) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
-
-    const visibleItems = petCareCatFilter === "all"
-        ? allPetItems
-        : allPetItems.filter((i) => (i.category || "Vet & Vaccine") === petCareCatFilter);
-
-    const openVetCount = allPetItems.filter((i) => !i.completed && i.category === "Vet & Vaccine").length;
-    const openMedCount = allPetItems.filter((i) => !i.completed && i.category === "Medication").length;
-    const openFeedCount = allPetItems.filter((i) => !i.completed && i.category === "Feeding & Supplies").length;
-    const openGroomCount = allPetItems.filter((i) => !i.completed && i.category === "Grooming").length;
-
-    container.innerHTML = `
-        <div class="space-y-6 view-enter">
-
-            <!-- PET CARE HEADER BANNER -->
-            <section class="module-banner surface-card flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(251,146,60,0.18), rgba(244,114,182,0.12), rgba(253,224,71,0.10));">
-                <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="w-14 h-14 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
-                        ${focusedPet
-                            ? renderAnimatedAvatar(focusedPet.avatar, { size: "lg", photoUrl: focusedPet.photoUrl || "", name: focusedPet.name, interactive: false })
-                            : renderProductIcon("pet", { size: "lg" })
-                        }
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-300">
-                            Feeding • Vet &amp; Vaccines • Medications • Grooming &amp; Walks
-                        </p>
-                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5 flex flex-wrap items-center gap-2">
-                            <span>🐾 Pet Care Studio</span>
-                            ${focusedPet ? `<span class="text-xs font-bold px-2.5 py-0.5 rounded-full app-pill">${escapeHtml(focusedPet.name)}</span>` : ""}
-                        </h1>
-                        <p class="text-sm muted-text mt-0.5">Keep every furry friend healthy, fed, vaccinated, and happy in one cozy space.</p>
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap gap-2 flex-shrink-0">
-                    <button type="button" id="pet-open-cal-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                        📅 Vet Calendar →
-                    </button>
-                    <button type="button" id="pet-add-entry-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
-                        + Add Pet Care Task
-                    </button>
-                </div>
-            </section>
-
-            <!-- PET PROFILE SWITCHER -->
-            ${petProfiles.length > 0 ? `
-                <section class="surface-card rounded-2xl p-3.5 flex flex-wrap items-center gap-2">
-                    <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1">🐾 Pets:</span>
-                    <button type="button" data-pet-scope="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">All Pets</button>
-                    ${petProfiles.map((p) => `
-                        <button type="button" data-pet-scope="${escapeHtml(p.id)}" class="pl-1.5 pr-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 ${state.activeProfileId === p.id ? "app-pill" : "btn-secondary"}">
-                            ${renderAnimatedAvatar(p.avatar, { size: "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
-                            <span>${escapeHtml(p.name)}</span>
-                        </button>
-                    `).join("")}
-                </section>
-            ` : ""}
-
-            <!-- 4 PET CARE KPI STUDIO CARDS -->
-            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-                ${petFlags.feeding ? `
-                    <button type="button" data-pet-quick-cat="Feeding & Supplies" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(251,146,60,0.16), transparent 80%);">
-                        <span class="text-2xl">🥣</span>
-                        <div>
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Feeding &amp; Supplies</p>
-                            <p class="font-display text-xl font-extrabold mt-0.5">${openFeedCount} <span class="text-xs font-semibold muted-text">open</span></p>
-                        </div>
-                    </button>
-                ` : ""}
-                ${petFlags.vet ? `
-                    <button type="button" data-pet-quick-cat="Vet & Vaccine" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(16,185,129,0.16), transparent 80%);">
-                        <span class="text-2xl">🩺</span>
-                        <div>
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Vet &amp; Vaccines</p>
-                            <p class="font-display text-xl font-extrabold mt-0.5">${openVetCount} <span class="text-xs font-semibold muted-text">upcoming</span></p>
-                        </div>
-                    </button>
-                ` : ""}
-                ${petFlags.meds ? `
-                    <button type="button" data-pet-quick-cat="Medication" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(56,189,248,0.16), transparent 80%);">
-                        <span class="text-2xl">💊</span>
-                        <div>
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Pet Medications</p>
-                            <p class="font-display text-xl font-extrabold mt-0.5">${openMedCount} <span class="text-xs font-semibold muted-text">due</span></p>
-                        </div>
-                    </button>
-                ` : ""}
-                ${petFlags.grooming ? `
-                    <button type="button" data-pet-quick-cat="Grooming" class="pet-studio-card bento-metric-orb gaze-target p-4 text-left flex flex-col justify-between gap-2 h-full" style="background: linear-gradient(145deg, rgba(244,114,182,0.16), transparent 80%);">
-                        <span class="text-2xl">🐾</span>
-                        <div>
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Grooming &amp; Walks</p>
-                            <p class="font-display text-xl font-extrabold mt-0.5">${openGroomCount} <span class="text-xs font-semibold muted-text">scheduled</span></p>
-                        </div>
-                    </button>
-                ` : ""}
-            </section>
-
-            <!-- 1-TAP QUICK LOG BAR -->
-            <section class="surface-card rounded-2xl p-4 flex flex-wrap items-center gap-2">
-                <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1">⚡ Quick Log:</span>
-                <button type="button" data-pet-instant="Feeding & Supplies|Fed Breakfast / Dinner" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">🥣 Fed Meal</button>
-                <button type="button" data-pet-instant="Grooming|Walk & Playtime" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">🐕 Walk &amp; Play</button>
-                <button type="button" data-pet-instant="Medication|Flea / Heartworm Dose" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">💊 Monthly Dose</button>
-                <button type="button" data-pet-instant="Grooming|Bath & Brush" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">🛁 Bath &amp; Brush</button>
-            </section>
-
-            <!-- FILTERED CARE LOGS -->
-            <section class="surface-card rounded-3xl p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap gap-1.5">
-                        ${["all", "Feeding & Supplies", "Vet & Vaccine", "Medication", "Grooming"].map((cat) => `
-                            <button type="button" data-pet-cat="${escapeHtml(cat)}" class="px-3 py-1.5 rounded-full text-xs font-bold ${petCareCatFilter === cat ? "app-pill" : "btn-secondary"}">
-                                ${cat === "all" ? `All (${allPetItems.length})` : escapeHtml(cat)}
-                            </button>
-                        `).join("")}
-                    </div>
-                </div>
-
-                ${visibleItems.length === 0 ? `
-                    <div class="subtle-card p-10 text-center space-y-2">
-                        <div class="flex justify-center">${renderProductIcon("pet", { size: "lg" })}</div>
-                        <p class="font-bold text-sm">No pet care entries here yet</p>
-                        <p class="text-xs muted-text">Use a Quick Log button above or add a vet appointment, vaccine, medication, or grooming note.</p>
-                    </div>
-                ` : `
-                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                        ${visibleItems.map((item) => renderExtraCard("pet_care", item)).join("")}
-                    </div>
-                `}
-            </section>
-        </div>
-    `;
-
-    // Bind Pet Care Events
-    container.querySelector("#pet-open-cal-btn")?.addEventListener("click", () => navigate("calendar"));
-    container.querySelector("#pet-add-entry-btn")?.addEventListener("click", () => openExtraEntryModal(petMod, null));
-
-    container.querySelectorAll("[data-pet-scope]").forEach((btn) => {
-        btn.addEventListener("click", () => setActiveProfile(btn.dataset.petScope));
-    });
-
-    container.querySelectorAll("[data-pet-cat]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            petCareCatFilter = btn.dataset.petCat || "all";
-            renderPetCare(container, navigate);
-        });
-    });
-
-    container.querySelectorAll("[data-pet-quick-cat]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            petCareCatFilter = btn.dataset.petQuickCat || "all";
-            renderPetCare(container, navigate);
-        });
-    });
-
-    container.querySelectorAll("[data-pet-instant]").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-            if (!state.householdId) return;
-            const [category, title] = (btn.dataset.petInstant || "").split("|");
-            const rect = e.currentTarget.getBoundingClientRect();
-            await addDoc(householdCol(state.householdId, "extras"), {
-                moduleType: "pet_care",
-                title: title || "Pet Care",
-                category: category || "Feeding & Supplies",
-                dueDate: getTodayISO(),
-                profileId: focusedPet?.id || state.activeProfileId || "all",
-                completed: true,
-                isPrivate: false,
-                createdBy: state.userId,
-                createdAt: serverTimestamp()
-            });
-            createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-            showToast(`Logged "${title}" for ${focusedPet?.name || "your pet"}! 🐾`, "success");
-        });
-    });
-
-    container.querySelectorAll(".extra-toggle-cb").forEach((cb) => {
-        cb.addEventListener("change", async (e) => {
-            await updateDoc(householdDocRef(state.householdId, "extras", cb.dataset.exId), { completed: cb.checked });
-            if (cb.checked) {
-                const rect = e.target.getBoundingClientRect();
-                createSparkleAnimation(rect.left + 8, rect.top + 8);
-            }
-        });
-    });
-
-    container.querySelectorAll(".extra-edit-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const item = state.extras.find((x) => x.id === btn.dataset.exId);
-            if (item) openExtraEntryModal(petMod, item);
-        });
-    });
-
-    container.querySelectorAll(".extra-del-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const item = state.extras.find((x) => x.id === btn.dataset.exId);
-            const ok = await confirmDeleteModal({
-                title: "Delete pet care entry?",
-                itemName: item?.title || "Entry"
-            });
-            if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "extras", btn.dataset.exId));
-            showToast("Removed entry.", "info");
-        });
-    });
-}
-
-// ============================================================================
 // MAIN RENDER ENTRYPOINT (MORE LIFE MODULES)
 // ============================================================================
 
@@ -409,7 +176,7 @@ export function renderMoreModules(container, navigate) {
                             Optional Life Organizers &amp; Rule-Based Automations
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">More Life Modules</h1>
-                        <p class="text-sm muted-text mt-0.5">Turn optional modules on or off to tailor your hub—from travel, pets, vehicles, and wishlists to custom automations.</p>
+                        <p class="text-sm muted-text mt-0.5">Turn optional modules on or off to tailor your hub—from travel, vehicles, and wishlists to custom automations.</p>
                     </div>
                 </div>
 
@@ -468,7 +235,7 @@ export function renderMoreModules(container, navigate) {
 }
 
 // ============================================================================
-// WORKSPACE ROUTER FOR THE 12 MODULES
+// WORKSPACE ROUTER FOR THE 11 MODULES
 // ============================================================================
 
 function renderActiveExtraWorkspace(mod) {
@@ -755,7 +522,11 @@ function renderStructuredCardsModule(mod) {
         kpiHtml = `<span class="text-xs font-extrabold px-3 py-1 rounded-full app-pill">Achieved: ${done} / ${items.length}</span>`;
     } else if (mod.id === "vehicle") {
         const cost = items.reduce((s, i) => s + (Number(i.price) || 0), 0);
-        kpiHtml = `<span class="text-xs font-extrabold px-3 py-1 rounded-full app-pill">Logged Service Costs: ${formatCurrency(cost)}</span>`;
+        const dueSoon = items.filter((i) => !i.completed && i.dueDate && getDaysFromToday(i.dueDate) !== null && getDaysFromToday(i.dueDate) <= 14).length;
+        kpiHtml = `
+            <span class="text-xs font-extrabold px-3 py-1 rounded-full app-pill">Logged Service Costs: ${formatCurrency(cost)}</span>
+            ${dueSoon > 0 ? `<span class="med-status-badge med-badge-warn">${dueSoon} due soon / overdue</span>` : ""}
+        `;
     }
 
     return `
@@ -792,10 +563,23 @@ function renderStructuredCardsModule(mod) {
     `;
 }
 
+function renderVehicleDuePill(item) {
+    if (item.completed) {
+        return `<span class="med-status-badge med-badge-healthy">✓ Completed</span>`;
+    }
+    if (!item.dueDate) return "";
+    const days = getDaysFromToday(item.dueDate);
+    if (days === null) return "";
+    if (days < 0) return `<span class="med-status-badge med-badge-alert">Overdue ${Math.abs(days)}d</span>`;
+    if (days === 0) return `<span class="med-status-badge med-badge-warn">Due Today</span>`;
+    if (days <= 14) return `<span class="med-status-badge med-badge-warn">Due in ${days}d</span>`;
+    return `<span class="med-status-badge med-badge-healthy">In ${days}d</span>`;
+}
+
 function renderExtraCard(modId, item) {
     const person = getProfileById(item.profileId);
     const daysLeft = getDaysFromToday(item.dueDate);
-    const hasCheck = ["bucket_list", "gift", "event", "pet_care", "vehicle", "travel"].includes(modId);
+    const hasCheck = ["bucket_list", "gift", "event", "vehicle", "travel"].includes(modId);
 
     return `
         <article class="subtle-card p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-60" : ""}">
@@ -805,7 +589,10 @@ function renderExtraCard(modId, item) {
                         ${hasCheck ? `<input type="checkbox" class="app-checkbox mt-0.5 extra-toggle-cb flex-shrink-0" data-ex-id="${escapeHtml(item.id)}" ${item.completed ? "checked" : ""}>` : ""}
                         <div class="min-w-0">
                             <h3 class="font-display font-bold text-base break-words ${item.completed ? "line-through" : ""}">${escapeHtml(item.title)}</h3>
-                            ${item.category ? `<span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill inline-block mt-0.5">${escapeHtml(item.category)}</span>` : ""}
+                            <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                ${item.category ? `<span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill inline-block">${escapeHtml(item.category)}</span>` : ""}
+                                ${modId === "vehicle" ? renderVehicleDuePill(item) : ""}
+                            </div>
                         </div>
                     </div>
                     <div class="flex items-center gap-1 flex-shrink-0">
@@ -826,11 +613,30 @@ function renderExtraCard(modId, item) {
                     ${item.vehicleName ? `<p>Vehicle: <strong class="secondary-text">${escapeHtml(item.vehicleName)}</strong>${item.mileage ? ` • ${escapeHtml(item.mileage)} mi` : ""}</p>` : ""}
                     ${item.phone ? `<p>Phone: <a href="tel:${escapeHtml(item.phone)}" class="hover:underline font-semibold">${escapeHtml(item.phone)}</a></p>` : ""}
                     ${item.email ? `<p>Email: <a href="mailto:${escapeHtml(item.email)}" class="hover:underline font-semibold">${escapeHtml(item.email)}</a></p>` : ""}
-                    ${item.dueDate ? `
+
+                    ${modId === "vehicle" && (item.startDate || item.dueDate) ? `
+                        <div class="rounded-2xl px-3 py-2 bg-white/35 dark:bg-white/5 border app-border text-[11px] space-y-1 my-1">
+                            ${item.startDate ? `
+                                <p class="flex justify-between gap-2">
+                                    <span class="muted-text font-semibold">Start Date:</span>
+                                    <span class="font-bold secondary-text">${escapeHtml(formatDateShort(item.startDate))}</span>
+                                </p>
+                            ` : ""}
+                            ${item.dueDate ? `
+                                <p class="flex justify-between gap-2">
+                                    <span class="muted-text font-semibold">Due Date:</span>
+                                    <span class="font-extrabold ${!item.completed && daysLeft !== null && daysLeft < 0 ? "text-rose-500" : !item.completed && daysLeft !== null && daysLeft <= 14 ? "text-amber-600 dark:text-amber-400" : "secondary-text"}">
+                                        ${escapeHtml(formatDateShort(item.dueDate))}
+                                    </span>
+                                </p>
+                            ` : ""}
+                        </div>
+                    ` : item.dueDate ? `
                         <p class="${!item.completed && daysLeft !== null && daysLeft <= 7 ? "text-amber-600 dark:text-amber-400 font-bold" : ""}">
                             Date: ${escapeHtml(formatDateShort(item.dueDate))}${item.endDate ? ` → ${escapeHtml(formatDateShort(item.endDate))}` : ""}
                         </p>
                     ` : ""}
+
                     ${item.price ? `<p class="font-semibold text-teal-600 dark:text-teal-400">Budget / Cost: ${formatCurrency(item.price)}</p>` : ""}
                     ${item.hours ? `<p class="font-semibold text-indigo-500">${escapeHtml(item.hours)} volunteer hr(s)</p>` : ""}
                     ${person ? `<div class="pt-0.5">${renderMiniPerson(person)}</div>` : ""}
@@ -996,7 +802,8 @@ function openExtraEntryModal(mod, existing = null) {
         mileage: "",
         phone: "",
         email: "",
-        dueDate: today,
+        startDate: today,
+        dueDate: mod.id === "vehicle" ? "" : today,
         endDate: "",
         price: "",
         hours: "",
@@ -1078,34 +885,28 @@ function openExtraEntryModal(mod, existing = null) {
             <input type="url" name="link" value="${escapeHtml(ex.link || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Store Link (optional)">
             <input name="notes" value="${escapeHtml(ex.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Gift wrap or delivery notes (optional)">
         `;
-    } else if (mod.id === "pet_care") {
-        fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Care Task (e.g., Annual Rabies Vaccine, Flea Meds, Grooming)">
-            <div class="grid grid-cols-2 gap-2.5">
-                <select name="category" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${["Vet & Vaccine", "Medication", "Grooming", "Feeding & Supplies"].map((c) => `
-                        <option value="${c}" ${(ex.category || "Vet & Vaccine") === c ? "selected" : ""}>${c}</option>
-                    `).join("")}
-                </select>
-                <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || today)}" class="app-input px-3 py-2 rounded-2xl text-xs">
-            </div>
-            <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(ex.profileId || "all", true)}</select>
-            <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Vet Clinic / Groomer">
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Dosage, weight, or notes...">${escapeHtml(ex.notes || "")}</textarea>
-        `;
     } else if (mod.id === "vehicle") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Service (e.g., Oil Change, Brake Inspection, Tire Rotation, Smog)">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Service (e.g., Oil Change, Brake Inspection, Tire Rotation, Registration)">
             <div class="grid grid-cols-2 gap-2.5">
                 <input name="vehicleName" required value="${escapeHtml(ex.vehicleName || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Vehicle (e.g., 2024 Honda CR-V)">
                 <input name="mileage" value="${escapeHtml(ex.mileage || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mileage (e.g., 32,500)">
             </div>
             <div class="grid grid-cols-2 gap-2.5">
-                <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || today)}" class="app-input px-3 py-2 rounded-2xl text-xs" title="Service / Next Due Date">
-                <input type="number" step="0.01" min="0" name="price" value="${escapeHtml(String(ex.price || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Cost ($)">
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Start Date (Service / Policy Start)</label>
+                    <input type="date" name="startDate" value="${escapeHtml(ex.startDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Due Date (Next Service / Renewal)</label>
+                    <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
             </div>
-            <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Mechanic / Dealership">
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Parts replaced, warranty info...">${escapeHtml(ex.notes || "")}</textarea>
+            <div class="grid grid-cols-2 gap-2.5">
+                <input type="number" step="0.01" min="0" name="price" value="${escapeHtml(String(ex.price || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Cost ($)">
+                <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mechanic / Dealership">
+            </div>
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Parts replaced, oil grade, warranty info...">${escapeHtml(ex.notes || "")}</textarea>
         `;
     } else if (mod.id === "contact") {
         fieldsHtml = `
@@ -1196,6 +997,7 @@ function openExtraEntryModal(mod, existing = null) {
                     mileage: (fd.get("mileage") || "").trim(),
                     phone: (fd.get("phone") || "").trim(),
                     email: (fd.get("email") || "").trim(),
+                    startDate: fd.get("startDate") || "",
                     dueDate: fd.get("dueDate") || "",
                     endDate: fd.get("endDate") || "",
                     price: parseFloat(fd.get("price")) || 0,

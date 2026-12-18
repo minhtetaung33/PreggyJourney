@@ -1,6 +1,6 @@
 // ============================================================================
 // NestKnot — People & Household Profiles Module
-// 16 Chibi Characters • Destination-Mapped Enabled Trackers • Smart Quick-Jumps
+// 16 Chibi Characters • Specific Pet Types & Vet ID • Role-Safe Permissions
 // ============================================================================
 
 import {
@@ -27,7 +27,11 @@ import {
 import {
     state,
     setActiveProfile,
-    isAdmin,
+    canManageProfiles,
+    isOwnProfile,
+    canEditProfile,
+    canDeleteProfile,
+    canSwitchWorkspace,
     escapeHtml,
     formatDateShort
 } from "../state.js";
@@ -55,7 +59,24 @@ import {
     getProfileQuickJumps
 } from "../life-stage.js";
 
+export const PET_SPECIES_OPTIONS = [
+    { id: "dog",     label: "Dog",                icon: "🐶" },
+    { id: "cat",     label: "Cat",                icon: "🐱" },
+    { id: "bird",    label: "Bird / Parrot",      icon: "🦜" },
+    { id: "rabbit",  label: "Rabbit / Bunny",     icon: "🐰" },
+    { id: "hamster", label: "Hamster / Guinea",   icon: "🐹" },
+    { id: "fish",    label: "Fish / Aquarium",    icon: "🐠" },
+    { id: "reptile", label: "Turtle / Reptile",   icon: "🐢" },
+    { id: "ferret",  label: "Ferret / Small Pet", icon: "🦦" },
+    { id: "horse",   label: "Horse / Farm",       icon: "🐴" },
+    { id: "other",   label: "Other Pet",          icon: "🐾" }
+];
+
 let activeRelationFilter = "all"; // 'all' | 'adults' | 'kids' | 'pets'
+
+function getPetSpeciesMeta(speciesId) {
+    return PET_SPECIES_OPTIONS.find((s) => s.id === speciesId) || null;
+}
 
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
@@ -66,6 +87,8 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
 
     const profiles = state.profiles || [];
     const filtered = profiles.filter((p) => matchesRelationFilter(p, activeRelationFilter));
+    const canManageAll = canManageProfiles();
+    const canSwitch = canSwitchWorkspace();
 
     const totalAllergies = profiles.reduce((acc, p) => acc + (Array.isArray(p.allergies) ? p.allergies.length : 0), 0);
     const totalTrackers = profiles.reduce((acc, p) => acc + (Array.isArray(p.enabledModules) ? p.enabledModules.length : 0), 0);
@@ -97,20 +120,31 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                                     ${renderKawaiiIcon("people", { size: "md" })}
                                     <span>People &amp; Profiles</span>
                                 </h1>
-                                <p class="text-xs sm:text-sm muted-text">Manage animated Chibi family avatars, life stages, allergies, medications, and active workspace trackers.</p>
+                                <p class="text-xs sm:text-sm muted-text">
+                                    ${canManageAll
+                                        ? "Manage animated Chibi family avatars, pet types, life stages, allergies, medications, and active trackers."
+                                        : "View your household roster and update your own personal profile settings."}
+                                </p>
                             </div>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2.5">
+                        ${!canManageAll ? `
+                            <span class="text-[11px] font-bold px-3 py-1.5 rounded-full subtle-card muted-text">
+                                🔒 Edit your own profile only
+                            </span>
+                        ` : ""}
                         <button type="button" id="people-roles-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
                             ${renderKawaiiIcon("family", { size: "xs", animate: false })}
                             <span>Family &amp; Roles</span>
                         </button>
-                        <button type="button" id="people-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
-                            <span>+</span>
-                            <span>Add Profile</span>
-                        </button>
+                        ${canManageAll ? `
+                            <button type="button" id="people-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                                <span>+</span>
+                                <span>Add Profile</span>
+                            </button>
+                        ` : ""}
                     </div>
                 </div>
             </section>
@@ -161,7 +195,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                         { id: "all",    label: `All (${profiles.length})` },
                         { id: "adults", label: "Adults & Seniors" },
                         { id: "kids",   label: "Babies, Kids & Teens" },
-                        { id: "pets",   label: "Pets" }
+                        { id: "pets",   label: `Pets (${petCount})` }
                     ].map((tab) => `
                         <button type="button" data-rel-filter="${tab.id}" class="subtab-btn ${activeRelationFilter === tab.id ? "active font-bold" : ""}">
                             ${escapeHtml(tab.label)}
@@ -169,7 +203,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                     `).join("")}
                 </div>
 
-                ${state.activeProfileId !== "all" ? `
+                ${canSwitch && state.activeProfileId !== "all" ? `
                     <button type="button" id="people-reset-scope-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold">
                         Show All Household
                     </button>
@@ -183,8 +217,12 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                         ${renderAnimatedAvatar("chibi-mom", { size: "xl", name: "Add a Profile" })}
                     </div>
                     <h2 class="font-display text-lg font-bold">${profiles.length === 0 ? "Create your first animated profile" : "No profiles match this filter"}</h2>
-                    <p class="text-sm muted-text max-w-md mx-auto">Add family members, kids, babies, parents, roommates, or pets with animated Chibi characters and custom life-stage trackers.</p>
-                    <button type="button" id="people-empty-add-btn" class="btn-primary px-6 py-2.5 rounded-full text-sm">+ Add Profile</button>
+                    <p class="text-sm muted-text max-w-md mx-auto">
+                        ${canManageAll
+                            ? "Add family members, kids, babies, parents, roommates, or pets with animated Chibi characters and custom life-stage trackers."
+                            : "Ask the Household Owner or a Parent to add new profiles to this household."}
+                    </p>
+                    ${canManageAll ? `<button type="button" id="people-empty-add-btn" class="btn-primary px-6 py-2.5 rounded-full text-sm">+ Add Profile</button>` : ""}
                 </section>
             ` : `
                 <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
@@ -212,8 +250,15 @@ function renderProfileCard(profile, staggerIdx, animClass) {
     const meds = Array.isArray(profile.medications) ? profile.medications : [];
     const modules = Array.isArray(profile.enabledModules) ? profile.enabledModules : [];
     const isFocused = state.activeProfileId === profile.id;
+    const isMine = isOwnProfile(profile);
+    const allowEdit = canEditProfile(profile);
+    const allowDelete = canDeleteProfile(profile);
+    const allowWorkspaceSwitch = canSwitchWorkspace() || isMine;
     const accentColor = profile.color || "#8b5cf6";
     const avatarMeta = getAvatarMeta(profile.avatar);
+
+    const isPet = profile.relationship === "pet" || stages.includes("pet") || stageMeta.isPet;
+    const petSpecies = isPet ? getPetSpeciesMeta(profile.petType) : null;
 
     const pregnancyInfo = stages.includes("pregnant") && profile.pregnancyStartDate
         ? getPregnancyWeekInfo(profile.pregnancyStartDate)
@@ -247,10 +292,14 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <h2 class="font-display text-lg font-extrabold truncate">${escapeHtml(profile.name)}</h2>
+                                ${isMine ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-700 dark:text-emerald-300">You</span>` : ""}
                                 ${isFocused ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">Active</span>` : ""}
                             </div>
                             <p class="text-xs font-semibold muted-text truncate">
-                                ${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.name)}
+                                ${isPet && petSpecies
+                                    ? `${petSpecies.icon} ${escapeHtml(petSpecies.label)}${profile.petBreed ? ` • ${escapeHtml(profile.petBreed)}` : ""}`
+                                    : `${escapeHtml(relMeta.label)} • ${escapeHtml(avatarMeta.name)}`
+                                }
                             </p>
                             <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
                                 <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${stageMeta.pillClass}">${escapeHtml(stageMeta.badge)}</span>
@@ -260,17 +309,33 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-1 flex-shrink-0">
-                        <button type="button" class="prof-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit Profile" aria-label="Edit Profile">
-                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                        </button>
-                        ${(isAdmin() || profile.relationship !== "me") ? `
-                            <button type="button" class="prof-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete Profile" aria-label="Delete Profile">
-                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                            </button>
-                        ` : ""}
-                    </div>
+                    ${(allowEdit || allowDelete) ? `
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            ${allowEdit ? `
+                                <button type="button" class="prof-edit-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Edit Profile" aria-label="Edit Profile">
+                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                                </button>
+                            ` : ""}
+                            ${allowDelete ? `
+                                <button type="button" class="prof-del-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" title="Delete Profile" aria-label="Delete Profile">
+                                    ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
+                                </button>
+                            ` : ""}
+                        </div>
+                    ` : ""}
                 </div>
+
+                <!-- Pet Veterinary ID Quick Strip -->
+                ${isPet && (petSpecies || profile.petBreed || profile.vetClinic || profile.petMicrochip || profile.petFixed) ? `
+                    <div class="px-3.5 py-2.5 rounded-2xl bg-orange-500/12 border border-orange-400/30 text-xs space-y-1">
+                        <div class="flex flex-wrap items-center gap-1.5 font-bold text-orange-700 dark:text-orange-300">
+                            <span>${petSpecies?.icon || "🐾"} ${escapeHtml(petSpecies?.label || "Pet")}${profile.petBreed ? ` — ${escapeHtml(profile.petBreed)}` : ""}</span>
+                            ${profile.petFixed ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/50 dark:bg-white/10">${escapeHtml(profile.petFixed)}</span>` : ""}
+                        </div>
+                        ${profile.vetClinic ? `<p class="text-[11px] muted-text">🏥 Vet: <strong class="secondary-text">${escapeHtml(profile.vetClinic)}</strong>${profile.vetPhone ? ` • ${escapeHtml(profile.vetPhone)}` : ""}</p>` : ""}
+                        ${profile.petMicrochip ? `<p class="text-[10.5px] muted-text font-mono">Chip: ${escapeHtml(profile.petMicrochip)}</p>` : ""}
+                    </div>
+                ` : ""}
 
                 <!-- Optional Pregnancy Week Banner -->
                 ${pregnancyInfo ? `
@@ -329,7 +394,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                                 const m = TRACKABLE_MODULES.find((tm) => tm.id === mid);
                                 if (!m) return "";
                                 const dest = getTrackerDestination(mid);
-                                return `
+                                return allowWorkspaceSwitch ? `
                                     <button
                                         type="button"
                                         data-prof-jump-view="${escapeHtml(dest.view)}"
@@ -339,6 +404,10 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                                         <span>${escapeHtml(m.label)}</span>
                                         <span class="opacity-70 text-[9.5px]">→ ${escapeHtml(dest.label)}</span>
                                     </button>
+                                ` : `
+                                    <span class="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-white/35 dark:bg-white/10 inline-flex items-center gap-1">
+                                        <span>${escapeHtml(m.label)}</span>
+                                    </span>
                                 `;
                             }).join("")}
                             ${modules.length > 4 ? `<span class="text-[11px] muted-text px-1.5 py-0.5">+${modules.length - 4} more</span>` : ""}
@@ -353,40 +422,56 @@ function renderProfileCard(profile, staggerIdx, animClass) {
             </div>
 
             <!-- Card Footer Actions: Workspace Focus + Tailored Tracker Quick-Jumps -->
-            <div class="space-y-2 pt-2.5 border-t app-border">
-                ${quickJumps.length > 0 ? `
-                    <div class="flex flex-wrap gap-1.5">
-                        ${quickJumps.map((j) => `
-                            <button
-                                type="button"
-                                data-prof-jump-view="${escapeHtml(j.view)}"
-                                class="btn-secondary flex-1 min-w-[92px] px-2.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap"
-                                title="Focus ${escapeHtml(profile.name)} and open ${escapeHtml(j.label)}"
-                            >
-                                <span>${j.icon}</span>
-                                <span>${escapeHtml(j.label)} →</span>
-                            </button>
-                        `).join("")}
-                    </div>
-                ` : ""}
-                <button type="button" class="prof-focus-btn w-full py-2 rounded-full text-xs font-bold ${isFocused ? "btn-primary" : "btn-secondary"}">
-                    ${isFocused ? "✓ Focused Workspace (Tap to Show All)" : `Focus ${escapeHtml(profile.name)}'s Workspace`}
-                </button>
-            </div>
+            ${allowWorkspaceSwitch ? `
+                <div class="space-y-2 pt-2.5 border-t app-border">
+                    ${quickJumps.length > 0 ? `
+                        <div class="flex flex-wrap gap-1.5">
+                            ${quickJumps.map((j) => `
+                                <button
+                                    type="button"
+                                    data-prof-jump-view="${escapeHtml(j.view)}"
+                                    class="btn-secondary flex-1 min-w-[92px] px-2.5 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                                    title="Focus ${escapeHtml(profile.name)} and open ${escapeHtml(j.label)}"
+                                >
+                                    <span>${j.icon}</span>
+                                    <span>${escapeHtml(j.label)} →</span>
+                                </button>
+                            `).join("")}
+                        </div>
+                    ` : ""}
+                    ${canSwitchWorkspace() ? `
+                        <button type="button" class="prof-focus-btn w-full py-2 rounded-full text-xs font-bold ${isFocused ? "btn-primary" : "btn-secondary"}">
+                            ${isFocused ? "✓ Focused Workspace (Tap to Show All)" : `Focus ${escapeHtml(profile.name)}'s Workspace`}
+                        </button>
+                    ` : ""}
+                </div>
+            ` : ""}
         </article>
     `;
 }
 
 // ============================================================================
-// ADD / EDIT PROFILE MODAL WITH 16 CHIBI GALLERY & DESTINATION-MAPPED TRACKERS
+// ADD / EDIT PROFILE MODAL WITH 16 CHIBI GALLERY & SPECIFIC PET TYPE PICKER
 // ============================================================================
 
 export function openProfileModal(existingProfile = null) {
     const isEdit = Boolean(existingProfile);
+
+    if (!isEdit && !canManageProfiles()) {
+        showToast("Only the Household Owner or a Parent can add new profiles.", "warning");
+        return;
+    }
+    if (isEdit && !canEditProfile(existingProfile)) {
+        showToast("You can only edit your own profile.", "warning");
+        return;
+    }
+
+    const canManageAll = canManageProfiles();
     let selectedAvatarId = resolveAvatarId(existingProfile?.avatar);
     let userPickedAvatar = isEdit;
     let selectedColor = existingProfile?.color || PROFILE_COLORS[0];
     let selectedStages = new Set(existingProfile?.lifeStages || (isEdit ? [] : ["adult"]));
+    let selectedPetType = existingProfile?.petType || "dog";
     let selectedAllergies = new Set(existingProfile?.allergies || []);
     let selectedDiets = new Set(existingProfile?.dietaryRestrictions || []);
     let selectedModules = new Set(
@@ -399,6 +484,8 @@ export function openProfileModal(existingProfile = null) {
             schedule: String(m.schedule || "")
         }))
         : [];
+
+    const initialIsPet = (existingProfile?.relationship === "pet") || selectedStages.has("pet");
 
     const modulesByGroup = TRACKABLE_MODULES.reduce((map, mod) => {
         if (!map[mod.group]) map[mod.group] = [];
@@ -456,7 +543,7 @@ export function openProfileModal(existingProfile = null) {
                 </div>
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Relationship</label>
-                    <select name="relationship" id="prof-rel-select" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm">
+                    <select name="relationship" id="prof-rel-select" class="app-input w-full px-3 py-2.5 rounded-2xl text-sm" ${canManageAll ? "" : "disabled"}>
                         ${RELATIONSHIPS.map((r) => `
                             <option value="${escapeHtml(r.id)}" ${(existingProfile?.relationship || "child") === r.id ? "selected" : ""}>
                                 ${escapeHtml(r.label)}
@@ -466,9 +553,63 @@ export function openProfileModal(existingProfile = null) {
                 </div>
             </div>
 
+            <!-- 2B. SPECIFIC PET TYPE & VETERINARY ID (AUTO-SHOWN FOR PET PROFILES) -->
+            <div id="prof-pet-details-wrap" class="${initialIsPet ? "" : "hidden"} subtle-card p-4 space-y-3 border border-orange-400/35" style="background: linear-gradient(145deg, rgba(251,146,60,0.12), rgba(244,114,182,0.06));">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-300">🐾 Specific Pet Type &amp; Vet ID</span>
+                    <span class="text-[10.5px] muted-text">Powers Veterinary Specialist Studio</span>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold mb-1.5 muted-text">Select Specific Pet Type *</label>
+                    <div id="prof-pet-species-grid" class="flex flex-wrap gap-1.5">
+                        ${PET_SPECIES_OPTIONS.map((sp) => `
+                            <button
+                                type="button"
+                                data-pet-species="${escapeHtml(sp.id)}"
+                                class="px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 transition-all ${selectedPetType === sp.id ? "btn-primary" : "btn-secondary"}"
+                            >
+                                <span>${sp.icon}</span>
+                                <span>${escapeHtml(sp.label)}</span>
+                            </button>
+                        `).join("")}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Breed / Variety</label>
+                        <input name="petBreed" value="${escapeHtml(existingProfile?.petBreed || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., Golden Retriever, Ragdoll, Holland Lop">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Spayed / Neutered Status</label>
+                        <select name="petFixed" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                            <option value="" ${!existingProfile?.petFixed ? "selected" : ""}>Not specified</option>
+                            <option value="Spayed / Neutered" ${existingProfile?.petFixed === "Spayed / Neutered" ? "selected" : ""}>Spayed / Neutered</option>
+                            <option value="Intact" ${existingProfile?.petFixed === "Intact" ? "selected" : ""}>Intact</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Microchip #</label>
+                        <input name="petMicrochip" value="${escapeHtml(existingProfile?.petMicrochip || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-mono" placeholder="e.g., 9851120045...">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Primary Vet Clinic</label>
+                        <input name="vetClinic" value="${escapeHtml(existingProfile?.vetClinic || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., Happy Paws Animal Hospital">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Vet / Emergency Phone</label>
+                        <input type="tel" name="vetPhone" value="${escapeHtml(existingProfile?.vetPhone || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="(555) 123-4567">
+                    </div>
+                </div>
+            </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Date of Birth (for Age &amp; Birthday)</label>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Date of Birth / Gotcha Day (for Age &amp; Birthday)</label>
                     <input type="date" name="dob" id="prof-dob-input" value="${escapeHtml(existingProfile?.dob || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm">
                 </div>
                 <div>
@@ -516,7 +657,7 @@ export function openProfileModal(existingProfile = null) {
             <!-- 4. ALLERGIES & DIETARY RESTRICTIONS -->
             <div class="space-y-3">
                 <div>
-                    <label class="block text-xs font-extrabold uppercase tracking-wider muted-text mb-1.5">Allergies (Auto-Warned in Meals)</label>
+                    <label class="block text-xs font-extrabold uppercase tracking-wider muted-text mb-1.5">Allergies (Auto-Warned in Meals &amp; Pet Care)</label>
                     <div id="prof-allergies-grid" class="flex flex-wrap gap-1.5">
                         ${COMMON_ALLERGENS.map((al) => `
                             <button
@@ -533,7 +674,7 @@ export function openProfileModal(existingProfile = null) {
                         name="customAllergies"
                         value="${escapeHtml(Array.from(selectedAllergies).filter((a) => !COMMON_ALLERGENS.includes(a)).join(", "))}"
                         class="app-input w-full mt-2 px-3.5 py-2 rounded-2xl text-xs"
-                        placeholder="Other allergies (comma-separated, optional)"
+                        placeholder="Other allergies (comma-separated, e.g., Chicken, Grain, Pollen)"
                     >
                 </div>
 
@@ -605,7 +746,7 @@ export function openProfileModal(existingProfile = null) {
             <!-- 7. MEDICAL / SCHOOL / PET CARE NOTES -->
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Important Care, School, Doctor, or Pet Notes</label>
-                <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Pediatrician Dr. Kim, blood type, school teacher, vet clinic...">${escapeHtml(existingProfile?.notes || "")}</textarea>
+                <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Pediatrician Dr. Kim, blood type, school teacher, vet clinic, favorite treats...">${escapeHtml(existingProfile?.notes || "")}</textarea>
             </div>
 
             <!-- SUBMIT BAR -->
@@ -617,6 +758,12 @@ export function openProfileModal(existingProfile = null) {
     `, {
         maxWidth: "max-w-2xl",
         onMount: (bodyEl) => {
+            const syncPetDetailsVisibility = () => {
+                const relVal = bodyEl.querySelector("#prof-rel-select")?.value || existingProfile?.relationship || "";
+                const showPet = relVal === "pet" || selectedStages.has("pet");
+                bodyEl.querySelector("#prof-pet-details-wrap")?.classList.toggle("hidden", !showPet);
+            };
+
             const selectAvatarInUI = (avatarId) => {
                 selectedAvatarId = resolveAvatarId(avatarId);
                 bodyEl.querySelectorAll("[data-avatar-id]").forEach((b) => {
@@ -654,7 +801,7 @@ export function openProfileModal(existingProfile = null) {
                 const listEl = bodyEl.querySelector("#prof-meds-list");
                 if (!listEl) return;
                 if (workingMeds.length === 0) {
-                    listEl.innerHTML = `<p class="text-[11px] muted-text">No scheduled medications yet. Add daily vitamins or prescriptions to track doses in Health.</p>`;
+                    listEl.innerHTML = `<p class="text-[11px] muted-text">No scheduled medications yet. Add daily vitamins or prescriptions to track doses.</p>`;
                     return;
                 }
                 listEl.innerHTML = workingMeds.map((m, idx) => `
@@ -700,6 +847,15 @@ export function openProfileModal(existingProfile = null) {
                 });
             });
 
+            bodyEl.querySelectorAll("[data-pet-species]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    selectedPetType = btn.dataset.petSpecies || "dog";
+                    bodyEl.querySelectorAll("[data-pet-species]").forEach((b) => {
+                        b.className = `px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1 transition-all ${b.dataset.petSpecies === selectedPetType ? "btn-primary" : "btn-secondary"}`;
+                    });
+                });
+            });
+
             bodyEl.querySelector("#prof-photo-url-input")?.addEventListener("input", refreshPreview);
 
             bodyEl.querySelectorAll("[data-color-pick]").forEach((btn) => {
@@ -738,6 +894,7 @@ export function openProfileModal(existingProfile = null) {
                     selectedModules = new Set(getRecommendedModulesForStages(["pet"]));
                     syncModuleCheckboxes();
                 }
+                syncPetDetailsVisibility();
             });
 
             bodyEl.querySelectorAll("[data-stage-id]").forEach((btn) => {
@@ -747,6 +904,7 @@ export function openProfileModal(existingProfile = null) {
                     else selectedStages.add(sid);
                     btn.className = `px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${selectedStages.has(sid) ? "btn-primary" : "btn-secondary"}`;
                     bodyEl.querySelector("#prof-pregnancy-wrap")?.classList.toggle("hidden", !selectedStages.has("pregnant"));
+                    syncPetDetailsVisibility();
                 });
             });
 
@@ -797,9 +955,23 @@ export function openProfileModal(existingProfile = null) {
                 e.preventDefault();
                 if (!state.householdId) return;
 
+                if (!isEdit && !canManageProfiles()) {
+                    showToast("Only Owner or Parent can add new profiles.", "error");
+                    return;
+                }
+                if (isEdit && !canEditProfile(existingProfile)) {
+                    showToast("You can only edit your own profile.", "error");
+                    return;
+                }
+
                 const fd = new FormData(e.target);
                 const name = String(fd.get("name") || "").trim();
                 if (!name) return;
+
+                const finalRelationship = canManageAll
+                    ? String(fd.get("relationship") || "member")
+                    : (existingProfile?.relationship || "member");
+                const isPetProfile = finalRelationship === "pet" || selectedStages.has("pet");
 
                 const customAllergies = String(fd.get("customAllergies") || "")
                     .split(",")
@@ -820,10 +992,16 @@ export function openProfileModal(existingProfile = null) {
                     avatar: selectedAvatarId,
                     photoUrl: String(fd.get("photoUrl") || "").trim(),
                     color: selectedColor,
-                    relationship: String(fd.get("relationship") || "member"),
+                    relationship: finalRelationship,
                     dob: String(fd.get("dob") || ""),
                     lifeStages: Array.from(selectedStages),
                     pregnancyStartDate: selectedStages.has("pregnant") ? String(fd.get("pregnancyStartDate") || "") : "",
+                    petType: isPetProfile ? (selectedPetType || "dog") : "",
+                    petBreed: isPetProfile ? String(fd.get("petBreed") || "").trim() : "",
+                    petFixed: isPetProfile ? String(fd.get("petFixed") || "") : "",
+                    petMicrochip: isPetProfile ? String(fd.get("petMicrochip") || "").trim() : "",
+                    vetClinic: isPetProfile ? String(fd.get("vetClinic") || "").trim() : "",
+                    vetPhone: isPetProfile ? String(fd.get("vetPhone") || "").trim() : "",
                     allergies: finalAllergies,
                     dietaryRestrictions: Array.from(selectedDiets),
                     medications: cleanedMeds,
@@ -925,6 +1103,10 @@ function bindPeopleEvents(container, navigate) {
 
         card.querySelector(".prof-del-btn")?.addEventListener("click", async () => {
             if (!state.householdId) return;
+            if (!canDeleteProfile(profile)) {
+                showToast("Only Owner or Parent can delete profiles.", "warning");
+                return;
+            }
             const ok = await confirmDeleteModal({
                 title: "Delete profile?",
                 itemName: profile.name,

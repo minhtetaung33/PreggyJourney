@@ -20,7 +20,8 @@ import { renderSchoolWork, cleanupSchoolWorkTimers } from "./modules/school-work
 import { renderMoney, cleanupMoneyCharts } from "./modules/money.js";
 import { renderHomeManager } from "./modules/home-manager.js";
 import { renderNotes, renderGoals } from "./modules/notes-goals.js";
-import { renderMoreModules, renderPetCare, cleanupMoreTimers } from "./modules/more-modules.js";
+import { renderMoreModules, cleanupMoreTimers } from "./modules/more-modules.js";
+import { renderPetCare } from "./modules/pet-care.js";
 
 const VIEW_RENDERERS = {
     "home":        renderDashboard,
