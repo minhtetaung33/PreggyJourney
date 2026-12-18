@@ -75,6 +75,7 @@ let navigateHandler = null;
 let clockInterval = null;
 let currentDrawerMode = null; // 'inbox' | 'notifications' | null
 let mascotQuipIndex = 0;
+let nestvacaQuipIndex = 0;
 let spatialPointerInitialized = false;
 let networkMonitorInitialized = false;
 let isWindowMinimized = false;
@@ -93,6 +94,13 @@ const NESTKNOT_QUIPS = [
     "Cozy family vibes today 🏡",
     "Tap any orb to jump right in 🫧",
     ...(Array.isArray(LUMA_QUIPS) ? LUMA_QUIPS : [])
+];
+
+const NESTVACA_QUIPS = [
+    "Plan with joy, travel with ease ✈️",
+    "Ready for your next family adventure! 🌴",
+    "All your trips, maps & budgets in one nest ✨",
+    "Pack your bags—adventure awaits! 🧳"
 ];
 
 // ============================================================================
@@ -285,12 +293,36 @@ export function setActiveAppSuite(suiteId, { silent = false } = {}) {
     closeMobileSidebar();
 }
 
+function triggerSuiteLogoJump(orbEl) {
+    if (!orbEl) return;
+    orbEl.classList.remove("nk-happy-jump");
+    void orbEl.offsetWidth;
+    orbEl.classList.add("nk-happy-jump");
+    const rect = orbEl.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+        createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
+    setTimeout(() => {
+        orbEl.classList.remove("nk-happy-jump");
+    }, 750);
+}
+
 function setupAppSuiteSwitcher() {
     document.querySelectorAll("[data-app-suite]").forEach((btn) => {
         btn.addEventListener("click", () => {
+            const orb = btn.querySelector(".app-suite-orb");
+            triggerSuiteLogoJump(orb);
             btn.blur();
             setActiveAppSuite(btn.dataset.appSuite);
         });
+    });
+
+    document.getElementById("nestvaca-mobile-logo")?.addEventListener("click", (e) => {
+        const logoBtn = e.currentTarget;
+        triggerSuiteLogoJump(logoBtn);
+        const quip = NESTVACA_QUIPS[nestvacaQuipIndex % NESTVACA_QUIPS.length];
+        nestvacaQuipIndex++;
+        showToast(quip, "info");
     });
 
     document.getElementById("nestvaca-mobile-menu-btn")?.addEventListener("click", () => {

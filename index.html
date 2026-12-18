@@ -293,7 +293,7 @@
                 </button>
             </div>
 
-            <!-- DUAL COMPANY LOGO APP SWITCHER (NestKnot + NestVaca Stacked on Left Bar) -->
+            <!-- DUAL COMPANY LOGO APP SWITCHER (NestKnot + NestVaca — Matched Animations & Effects) -->
             <div id="app-suite-switcher" class="app-suite-switcher px-2.5 pt-2.5 pb-2.5 border-b app-border space-y-1.5 flex-shrink-0" role="tablist" aria-label="Switch Company App">
                 <!-- App 1: NestKnot -->
                 <button
@@ -305,8 +305,9 @@
                     class="app-suite-btn active gaze-target"
                     title="NestKnot — Family Life Hub"
                 >
-                    <span class="app-suite-orb app-suite-orb--nestknot" aria-hidden="true">
-                        <svg viewBox="0 0 140 140" class="w-8 h-8 overflow-visible">
+                    <span class="app-suite-orb app-suite-orb--nestknot nk-mascot nk-mini" aria-hidden="true">
+                        <span class="nk-aura app-suite-aura" aria-hidden="true"></span>
+                        <svg viewBox="0 0 140 140" class="w-8 h-8 overflow-visible relative z-10">
                             <defs>
                                 <radialGradient id="nkSw_blue" cx="35%" cy="28%" r="72%">
                                     <stop offset="0%" stop-color="#c9eeff"/>
@@ -344,6 +345,8 @@
                                 <path d="M25 78 C36 109 73 119 103 105 C117 97 123 82 119 66" fill="none" stroke="#5bb4b6" stroke-width="11" stroke-linecap="round"/>
                                 <path d="M21 66 C29 97 64 111 97 99 C111 93 119 80 117 64" fill="none" stroke="#f3b649" stroke-width="10.5" stroke-linecap="round"/>
                                 <path class="nk-heart-main" d="M72 57 C72 57 62 50 62 44 C62 40.5 65 38 68 38 C70 38 71.3 39.3 72 41 C72.7 39.3 74 38 76 38 C79 38 82 40.5 82 44 C82 50 72 57 72 57 Z" fill="url(#nkSw_heart)"/>
+                                <path class="nk-heart-float-1" d="M117 28 C117 28 110 23.2 110 19.2 C110 17 111.8 15.4 113.8 15.4 C115.2 15.4 116.3 16.2 117 17.5 C117.7 16.2 118.8 15.4 120.2 15.4 C122.2 15.4 124 17 124 19.2 C124 23.2 117 28 117 28 Z" fill="#fbd374"/>
+                                <path class="nk-sparkle" d="M123 102 L124.8 97 L126.6 102 L131.5 103.8 L126.6 105.5 L124.8 110.5 L123 105.5 L118 103.8 Z" fill="#fef08a"/>
                             </g>
                         </svg>
                     </span>
@@ -356,7 +359,7 @@
                     <span class="sidebar-label app-suite-dot" aria-hidden="true"></span>
                 </button>
 
-                <!-- App 2: NestVaca (Custom Logo: assets/nestvaca-logo.png) -->
+                <!-- App 2: NestVaca (Exact Same Mascot Animation & Effects as NestKnot) -->
                 <button
                     type="button"
                     id="suite-switch-nestvaca"
@@ -366,13 +369,18 @@
                     class="app-suite-btn gaze-target"
                     title="NestVaca — Vacation Organizer"
                 >
-                    <span class="app-suite-orb app-suite-orb--nestvaca" aria-hidden="true">
-                        <span class="app-suite-orb-inner">
+                    <span id="nestvaca-suite-logo" class="app-suite-orb app-suite-orb--nestvaca nk-mascot nk-mini" aria-hidden="true">
+                        <span class="nk-aura app-suite-aura" aria-hidden="true"></span>
+                        <span class="nv-logo-sway-wrap nk-nest-sway relative z-10 w-8 h-8 flex items-center justify-center">
                             <img
                                 src="./assets/nestvaca-logo.png"
                                 alt="NestVaca"
                                 class="app-suite-logo-img"
                             >
+                            <svg viewBox="0 0 140 140" class="nv-logo-accents pointer-events-none" aria-hidden="true">
+                                <path class="nk-heart-float-1" d="M117 28 C117 28 110 23.2 110 19.2 C110 17 111.8 15.4 113.8 15.4 C115.2 15.4 116.3 16.2 117 17.5 C117.7 16.2 118.8 15.4 120.2 15.4 C122.2 15.4 124 17 124 19.2 C124 23.2 117 28 117 28 Z" fill="#fbd374"/>
+                                <path class="nk-sparkle" d="M123 102 L124.8 97 L126.6 102 L131.5 103.8 L126.6 105.5 L124.8 110.5 L123 105.5 L118 103.8 Z" fill="#fef08a"/>
+                            </svg>
                         </span>
                     </span>
                     <span class="sidebar-label app-suite-text">
@@ -657,11 +665,18 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
                             </svg>
                         </button>
-                        <img
-                            src="./assets/nestvaca-logo.png"
-                            alt="NestVaca logo"
-                            class="w-6 h-6 rounded-lg object-cover border border-white/25 flex-shrink-0"
-                        >
+                        <button type="button" id="nestvaca-mobile-logo" class="nk-mascot nk-mini relative w-7 h-7 flex items-center justify-center flex-shrink-0 focus:outline-none" aria-label="NestVaca">
+                            <span class="nk-nest-sway w-full h-full flex items-center justify-center">
+                                <img
+                                    src="./assets/nestvaca-logo.png"
+                                    alt="NestVaca logo"
+                                    class="w-7 h-7 rounded-full object-cover border border-white/30 block"
+                                >
+                                <svg viewBox="0 0 140 140" class="nv-logo-accents pointer-events-none" aria-hidden="true">
+                                    <path class="nk-sparkle" d="M123 102 L124.8 97 L126.6 102 L131.5 103.8 L126.6 105.5 L124.8 110.5 L123 105.5 L118 103.8 Z" fill="#fef08a"/>
+                                </svg>
+                            </span>
+                        </button>
                         <span class="text-xs font-extrabold tracking-tight truncate">
                             <span class="nv-word-nest">Nest</span><span class="text-white">Vaca</span>
                             <span class="text-[10px] font-semibold text-white/60 ml-1">• Family Trips</span>

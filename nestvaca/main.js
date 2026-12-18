@@ -129,6 +129,41 @@ const TAB_LABELS = {
 };
 
 /**
+ * Sparkle Burst & Happy-Jump Celebration for the NestVaca Header Logo (Matches NestKnot)
+ */
+function createNestVacaSparkles(x, y) {
+  const container = document.getElementById('sparkleContainer');
+  if (!container) return;
+  for (let i = 0; i < 8; i++) {
+    const sp = document.createElement('div');
+    sp.className = 'nv-sparkle-particle';
+    const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.4;
+    const radius = 14 + Math.random() * 28;
+    sp.style.left = `${x + Math.cos(angle) * radius}px`;
+    sp.style.top = `${y + Math.sin(angle) * radius}px`;
+    container.appendChild(sp);
+    setTimeout(() => sp.remove(), 900);
+  }
+}
+
+function triggerNestVacaLogoJump() {
+  const logoEl = document.getElementById('nestvaca-brand-logo');
+  if (!logoEl) return;
+  logoEl.classList.remove('nv-happy-jump');
+  void logoEl.offsetWidth;
+  logoEl.classList.add('nv-happy-jump');
+
+  const rect = logoEl.getBoundingClientRect();
+  if (rect.width > 0 && rect.height > 0) {
+    createNestVacaSparkles(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  }
+
+  setTimeout(() => {
+    logoEl.classList.remove('nv-happy-jump');
+  }, 750);
+}
+
+/**
  * Sync Focused Day vs All Days Toggle Pills Across Schedule & Mapify Tabs
  */
 function syncMapifyScopeButtons() {
@@ -309,6 +344,11 @@ function bindMobileViewportGuards() {
  * Bind Global UI Controls, Tab Navigation, Lock Button, Touch Swipe & Keyboard Shortcuts
  */
 function bindGlobalEvents() {
+  // NestVaca Header Brand Logo Happy-Jump & Sparkle Celebration
+  document.getElementById('nestvacaBrandBtn')?.addEventListener('click', () => {
+    triggerNestVacaLogoJump();
+  });
+
   // Primary Navigation Tabs (Top Glass Bar + Mobile Bottom Dock)
   document.querySelectorAll('[data-app-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {

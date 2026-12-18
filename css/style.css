@@ -1201,7 +1201,7 @@ html[data-mode="dark"] .topbar-select option {
 }
 
 /* ==========================================================================
-   DUAL COMPANY LOGO APP SWITCHER (NESTKNOT + NESTVACA) & EMBEDDED STAGE
+   DUAL COMPANY LOGO APP SWITCHER (NESTKNOT + NESTVACA — MATCHED MASCOT FX)
    ========================================================================== */
 
 .app-suite-btn {
@@ -1217,6 +1217,7 @@ html[data-mode="dark"] .topbar-select option {
     cursor: pointer;
     text-align: left;
     position: relative;
+    overflow: visible;
     transition:
         transform 0.32s var(--spring),
         background-color 0.22s ease,
@@ -1250,40 +1251,49 @@ html[data-mode="dark"] .topbar-select option {
     justify-content: center;
     flex-shrink: 0;
     position: relative;
+    overflow: visible;
     transition: transform 0.32s var(--spring), box-shadow 0.25s ease, border-color 0.22s ease;
 }
 
-.app-suite-orb--nestknot {
+.app-suite-orb--nestknot,
+.app-suite-orb--nestvaca {
     background: linear-gradient(145deg, rgba(255, 255, 255, 0.85), rgba(237, 233, 254, 0.72));
     border: 1.5px solid rgba(167, 139, 250, 0.55);
     box-shadow: 0 4px 12px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
-html[data-mode="dark"] .app-suite-orb--nestknot {
+html[data-mode="dark"] .app-suite-orb--nestknot,
+html[data-mode="dark"] .app-suite-orb--nestvaca {
     background: linear-gradient(145deg, rgba(49, 46, 129, 0.78), rgba(30, 27, 75, 0.85));
     border-color: rgba(196, 181, 253, 0.55);
 }
 
-.app-suite-btn.active .app-suite-orb--nestknot {
+.app-suite-btn.active .app-suite-orb--nestknot,
+.app-suite-btn.active .app-suite-orb--nestvaca {
     border-color: #a855f7;
     box-shadow: 0 0 0 2.5px rgba(168, 85, 247, 0.32), 0 6px 18px rgba(139, 92, 246, 0.36);
 }
 
-.app-suite-orb--nestvaca {
-    background: linear-gradient(135deg, #fb923c 0%, #fb7185 52%, #38bdf8 100%);
-    padding: 2px;
-    box-shadow: 0 4px 14px rgba(251, 146, 60, 0.28);
+.app-suite-btn:hover .app-suite-orb {
+    transform: scale(1.08) rotate(-3deg);
 }
 
-.app-suite-orb-inner {
-    width: 100%;
-    height: 100%;
-    border-radius: 9999px;
-    background: #101522;
+.app-suite-aura {
+    inset: -5px !important;
+    opacity: 0.45;
+}
+
+.app-suite-btn:hover .app-suite-aura,
+.app-suite-btn.active .app-suite-aura {
+    opacity: 0.85;
+}
+
+.nv-logo-sway-wrap {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
+    transform-origin: center bottom;
 }
 
 .app-suite-logo-img {
@@ -1292,14 +1302,16 @@ html[data-mode="dark"] .app-suite-orb--nestknot {
     object-fit: cover;
     border-radius: 9999px;
     display: block;
+    filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.25));
 }
 
-.app-suite-btn.active .app-suite-orb--nestvaca {
-    box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.42), 0 6px 20px rgba(251, 146, 60, 0.42);
-}
-
-.app-suite-btn:hover .app-suite-orb {
-    transform: scale(1.08) rotate(-3deg);
+.nv-logo-accents {
+    position: absolute;
+    inset: -3px;
+    width: calc(100% + 6px);
+    height: calc(100% + 6px);
+    overflow: visible;
+    z-index: 12;
 }
 
 .app-suite-text {

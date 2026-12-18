@@ -164,21 +164,27 @@
       <header class="sticky top-0 z-30 rounded-t-[24px] sm:rounded-t-[34px] bg-[#141925]/74 backdrop-blur-2xl border-b border-white/12 px-3 sm:px-5 lg:px-6 py-2.5 sm:py-3">
         <div class="flex flex-nowrap md:flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-2.5 lg:gap-3">
 
-          <!-- Left: NestVaca Custom Company Brand Logo & Trips Switcher -->
+          <!-- Left: NestVaca Brand Logo (Matched to NestKnot Mascot Animation & Effects) & Trips Switcher -->
           <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
             <button
               type="button"
+              id="nestvacaBrandBtn"
               data-app-tab="dashboard"
               class="nestvaca-brand group inline-flex items-center gap-2 cursor-pointer shrink-0 focus:outline-none"
               title="NestVaca · Back to Dashboard"
             >
-              <span class="nestvaca-logo-badge relative w-9 h-9 rounded-2xl bg-gradient-to-br from-orange-400 via-rose-400 to-sky-400 p-[1.5px] shadow-lg shadow-orange-500/25 flex items-center justify-center shrink-0">
-                <span class="w-full h-full rounded-[14px] bg-[#101522]/92 flex items-center justify-center overflow-hidden">
+              <span id="nestvaca-brand-logo" class="nv-mascot nv-mini relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center shrink-0">
+                <span class="nv-aura" aria-hidden="true"></span>
+                <span class="nv-nest-sway relative z-10 w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center">
                   <img
                     src="../assets/nestvaca-logo.png"
                     alt="NestVaca"
-                    class="w-full h-full object-cover rounded-[14px] block"
+                    class="w-full h-full object-cover rounded-full block"
                   />
+                  <svg viewBox="0 0 140 140" class="nv-logo-accents pointer-events-none" aria-hidden="true">
+                    <path class="nv-heart-float-1" d="M117 28 C117 28 110 23.2 110 19.2 C110 17 111.8 15.4 113.8 15.4 C115.2 15.4 116.3 16.2 117 17.5 C117.7 16.2 118.8 15.4 120.2 15.4 C122.2 15.4 124 17 124 19.2 C124 23.2 117 28 117 28 Z" fill="#fbd374"/>
+                    <path class="nv-sparkle-star" d="M123 102 L124.8 97 L126.6 102 L131.5 103.8 L126.6 105.5 L124.8 110.5 L123 105.5 L118 103.8 Z" fill="#fef08a"/>
+                  </svg>
                 </span>
               </span>
               <span class="text-sm sm:text-[16px] font-extrabold tracking-tight leading-none">
@@ -1350,6 +1356,9 @@
       <div id="modalFooter" class="px-5 sm:px-6 py-4 bg-black/30 border-t border-white/10 flex flex-wrap items-center justify-end gap-2.5 shrink-0"></div>
     </div>
   </div>
+
+  <!-- Sparkle Burst Layer (Matches NestKnot Logo Click Celebration) -->
+  <div id="sparkleContainer" class="fixed inset-0 pointer-events-none z-[140]"></div>
 
   <!-- Floating Glass Toast Container -->
   <div id="toastContainer" class="fixed bottom-20 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 flex flex-col items-center sm:items-end gap-2 pointer-events-none"></div>
