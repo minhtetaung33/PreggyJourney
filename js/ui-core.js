@@ -1,6 +1,6 @@
 // ============================================================================
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
-// Animated NestKnot Family Logo • Site-Wide Kawaii Icons • Wide/Compact Bar
+// Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
 // Pinned Pure-Orb Rail • Click-to-Expand Family Roles • Offline Sync Monitor
 // ============================================================================
 
@@ -80,6 +80,13 @@ let networkMonitorInitialized = false;
 let isWindowMinimized = false;
 let activeConfirmResolve = null;
 
+// --- Dual Company App Suite State (NestKnot + NestVaca) ---
+let activeAppSuite = "nestknot"; // 'nestknot' | 'nestvaca'
+let nestvacaIframeMounted = false;
+let nestvacaIframeReady = false;
+let nestvacaSyncedHouseholdId = null;
+let nestvacaLoadFallbackTimer = null;
+
 const NESTKNOT_QUIPS = [
     "Welcome home to NestKnot! 💛",
     "Everything woven in harmony ✨",
@@ -98,6 +105,7 @@ export function initUICore(onNavigate) {
     // Render all Kawaii SVGs in index.html immediately
     hydrateKawaiiIcons(document);
 
+    setupAppSuiteSwitcher();
     setupSidebarAndNav();
     setupTopbarControls();
     setupSpatialWindowBar();
@@ -109,14 +117,20 @@ export function initUICore(onNavigate) {
     setupNestKnotMascot();
     startLiveClock();
 
-    // Keep shell badges, combined workspace switcher, Chibi avatar & window controls live-synced
+    // Keep shell badges, combined workspace switcher, Chibi avatar, NestVaca household & window controls live-synced
     subscribeState((changedKey) => {
+        if (changedKey === "reset") {
+            resetNestVacaStage();
+        }
         if (["profiles", "activeProfileId", "household", "reset"].includes(changedKey)) {
             syncProfileDropdown();
             syncUserAvatarBadge();
         }
         if (["household", "reset"].includes(changedKey)) {
             syncHouseholdHeader();
+            if (changedKey === "household") {
+                syncNestVacaHousehold();
+            }
         }
         if (["userPrefs", "activeView"].includes(changedKey)) {
             syncNavigationUI();
@@ -145,11 +159,161 @@ export function initUICore(onNavigate) {
 
 function goToView(viewId) {
     if (!viewId) return;
+    if (activeAppSuite !== "nestknot") {
+        setActiveAppSuite("nestknot", { silent: true });
+    }
     setActiveView(viewId);
     closeMobileSidebar();
     if (typeof navigateHandler === "function") {
         navigateHandler(viewId);
     }
+}
+
+// ============================================================================
+// 1B. DUAL COMPANY LOGO APP SWITCHER (NESTKNOT <-> NESTVACA)
+// ============================================================================
+
+function sanitizeHouseholdParam(rawId) {
+    return String(rawId || "").trim().replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
+function buildNestVacaUrl(householdId) {
+    const cleanHh = sanitizeHouseholdParam(householdId);
+    return cleanHh
+        ? `./nestvaca/index.html?hh=${encodeURIComponent(cleanHh)}`
+        : "./nestvaca/index.html";
+}
+
+function postHouseholdToNestVaca(householdId) {
+    const iframe = document.getElementById("nestvaca-iframe");
+    if (!iframe?.contentWindow) return;
+    const cleanHh = sanitizeHouseholdParam(householdId);
+    try {
+        const targetOrigin = window.location.origin && window.location.origin !== "null"
+            ? window.location.origin
+            : "*";
+        iframe.contentWindow.postMessage(
+            { type: "NESTKNOT_SET_HOUSEHOLD", householdId: cleanHh },
+            targetOrigin
+        );
+        nestvacaSyncedHouseholdId = cleanHh;
+    } catch (err) {
+        console.warn("NestVaca household postMessage skipped:", err);
+    }
+}
+
+function mountOrSyncNestVacaIframe() {
+    const iframe = document.getElementById("nestvaca-iframe");
+    const loader = document.getElementById("nestvaca-loading-overlay");
+    if (!iframe) return;
+
+    const currentHh = sanitizeHouseholdParam(state.householdId);
+
+    if (!nestvacaIframeMounted) {
+        nestvacaIframeMounted = true;
+        nestvacaIframeReady = false;
+        nestvacaSyncedHouseholdId = currentHh;
+        loader?.classList.remove("hidden");
+        clearTimeout(nestvacaLoadFallbackTimer);
+        nestvacaLoadFallbackTimer = setTimeout(() => {
+            loader?.classList.add("hidden");
+        }, 4500);
+        iframe.src = buildNestVacaUrl(currentHh);
+        return;
+    }
+
+    if (nestvacaIframeReady && currentHh !== nestvacaSyncedHouseholdId) {
+        postHouseholdToNestVaca(currentHh);
+    }
+}
+
+function syncNestVacaHousehold() {
+    if (!nestvacaIframeMounted) return;
+    const currentHh = sanitizeHouseholdParam(state.householdId);
+    if (currentHh === nestvacaSyncedHouseholdId) return;
+    if (nestvacaIframeReady) {
+        postHouseholdToNestVaca(currentHh);
+    }
+}
+
+function resetNestVacaStage() {
+    clearTimeout(nestvacaLoadFallbackTimer);
+    setActiveAppSuite("nestknot", { silent: true });
+    const iframe = document.getElementById("nestvaca-iframe");
+    const loader = document.getElementById("nestvaca-loading-overlay");
+    if (iframe) {
+        iframe.removeAttribute("src");
+    }
+    loader?.classList.add("hidden");
+    nestvacaIframeMounted = false;
+    nestvacaIframeReady = false;
+    nestvacaSyncedHouseholdId = null;
+}
+
+export function setActiveAppSuite(suiteId, { silent = false } = {}) {
+    const nextSuite = suiteId === "nestvaca" ? "nestvaca" : "nestknot";
+    const mainApp = document.getElementById("main-app");
+    const stage = document.getElementById("nestvaca-app-stage");
+
+    activeAppSuite = nextSuite;
+
+    if (isWindowMinimized) {
+        setWindowMinimized(false);
+    }
+
+    mainApp?.classList.toggle("suite-nestvaca", nextSuite === "nestvaca");
+    stage?.classList.toggle("hidden", nextSuite !== "nestvaca");
+
+    document.querySelectorAll("[data-app-suite]").forEach((btn) => {
+        const isMatch = btn.dataset.appSuite === nextSuite;
+        btn.classList.toggle("active", isMatch);
+        btn.setAttribute("aria-selected", String(isMatch));
+    });
+
+    if (nextSuite === "nestvaca") {
+        document.title = "NestVaca — Vacation Organizer";
+        closeDrawer();
+        document.getElementById("user-menu-dropdown")?.classList.add("hidden");
+        mountOrSyncNestVacaIframe();
+        if (!silent) {
+            showToast("Switched to NestVaca Trips ✈️", "info");
+        }
+    } else {
+        document.title = "NestKnot — Spatial Personal & Family Life Hub";
+    }
+
+    closeMobileSidebar();
+}
+
+function setupAppSuiteSwitcher() {
+    document.querySelectorAll("[data-app-suite]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            btn.blur();
+            setActiveAppSuite(btn.dataset.appSuite);
+        });
+    });
+
+    document.getElementById("nestvaca-mobile-menu-btn")?.addEventListener("click", () => {
+        document.getElementById("app-sidebar")?.classList.add("mobile-open");
+        document.getElementById("sidebar-backdrop")?.classList.remove("hidden");
+    });
+
+    document.getElementById("nestvaca-back-to-nestknot-btn")?.addEventListener("click", () => {
+        setActiveAppSuite("nestknot");
+    });
+
+    const iframe = document.getElementById("nestvaca-iframe");
+    iframe?.addEventListener("load", () => {
+        if (!iframe.getAttribute("src")) return;
+        clearTimeout(nestvacaLoadFallbackTimer);
+        document.getElementById("nestvaca-loading-overlay")?.classList.add("hidden");
+        nestvacaIframeReady = true;
+
+        const latestHh = sanitizeHouseholdParam(state.householdId);
+        if (latestHh !== nestvacaSyncedHouseholdId) {
+            postHouseholdToNestVaca(latestHh);
+        }
+    });
 }
 
 function setupNetworkStatusMonitor() {
@@ -759,6 +923,7 @@ function setupUniversalSearch() {
 
     document.addEventListener("keydown", (e) => {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+            if (activeAppSuite === "nestvaca") return;
             e.preventDefault();
             if (isWindowMinimized) setWindowMinimized(false);
             if (input && window.innerWidth >= 640) {
@@ -2027,7 +2192,6 @@ export function openHouseholdSettingsModal() {
                     const roleMeta = HOUSEHOLD_ROLES.find((r) => r.id === role);
                     const roleDisplay = isOwnerRow ? "Owner" : (roleMeta?.label || role);
 
-                    // Owner & Parent can expand non-owner members; Owner can also expand their own row to link a profile
                     const canExpandRow = canAdmin && (!isOwnerRow || isSelfRow || state.currentRole === "owner");
 
                     const rowHeaderInner = `
@@ -2127,7 +2291,6 @@ export function openHouseholdSettingsModal() {
     `, {
         maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
-            // Accordion click-to-expand for Owner & Parent member cards
             bodyEl.querySelectorAll(".hh-member-toggle").forEach((toggleBtn) => {
                 toggleBtn.addEventListener("click", () => {
                     const card = toggleBtn.closest("[data-member-uid]");
@@ -2137,7 +2300,6 @@ export function openHouseholdSettingsModal() {
 
                     const isOpening = panel.classList.contains("hidden");
 
-                    // Collapse other open member cards so the modal stays tidy
                     bodyEl.querySelectorAll(".hh-member-panel").forEach((otherPanel) => {
                         if (otherPanel !== panel) {
                             otherPanel.classList.add("hidden");

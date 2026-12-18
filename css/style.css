@@ -1200,6 +1200,261 @@ html[data-mode="dark"] .topbar-select option {
     box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular-top);
 }
 
+/* ==========================================================================
+   DUAL COMPANY LOGO APP SWITCHER (NESTKNOT + NESTVACA) & EMBEDDED STAGE
+   ========================================================================== */
+
+.app-suite-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.72rem;
+    padding: 0.36rem 0.5rem;
+    border-radius: 9999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    text-align: left;
+    position: relative;
+    transition:
+        transform 0.32s var(--spring),
+        background-color 0.22s ease,
+        border-color 0.22s ease,
+        box-shadow 0.25s ease;
+}
+
+.app-suite-btn:hover {
+    background: var(--glass-subtle-bg);
+    border-color: var(--specular-edge);
+    transform: translateY(-1px) scale(1.015);
+}
+
+.app-suite-btn:active {
+    transform: scale(0.94);
+}
+
+.app-suite-btn.active {
+    background: var(--glass-card-bg);
+    border-color: var(--specular-top);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular-top);
+}
+
+.app-suite-orb {
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+    transition: transform 0.32s var(--spring), box-shadow 0.25s ease, border-color 0.22s ease;
+}
+
+.app-suite-orb--nestknot {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.85), rgba(237, 233, 254, 0.72));
+    border: 1.5px solid rgba(167, 139, 250, 0.55);
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html[data-mode="dark"] .app-suite-orb--nestknot {
+    background: linear-gradient(145deg, rgba(49, 46, 129, 0.78), rgba(30, 27, 75, 0.85));
+    border-color: rgba(196, 181, 253, 0.55);
+}
+
+.app-suite-btn.active .app-suite-orb--nestknot {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 2.5px rgba(168, 85, 247, 0.32), 0 6px 18px rgba(139, 92, 246, 0.36);
+}
+
+.app-suite-orb--nestvaca {
+    background: linear-gradient(135deg, #fb923c 0%, #fb7185 52%, #38bdf8 100%);
+    padding: 2px;
+    box-shadow: 0 4px 14px rgba(251, 146, 60, 0.28);
+}
+
+.app-suite-orb-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    background: #101522;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.app-suite-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 9999px;
+    display: block;
+}
+
+.app-suite-btn.active .app-suite-orb--nestvaca {
+    box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.42), 0 6px 20px rgba(251, 146, 60, 0.42);
+}
+
+.app-suite-btn:hover .app-suite-orb {
+    transform: scale(1.08) rotate(-3deg);
+}
+
+.app-suite-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.app-suite-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    margin-right: 4px;
+    flex-shrink: 0;
+    background: transparent;
+    transition: background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.app-suite-btn.active .app-suite-dot {
+    background: #10b981;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.85);
+}
+
+.nv-word-nest {
+    background: linear-gradient(90deg, #fb923c 0%, #f59e0b 50%, #38bdf8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.nv-word-vaca {
+    color: var(--text-primary);
+}
+
+/* Embedded NestVaca Workspace Stage */
+.nestvaca-app-stage {
+    position: relative;
+    width: 100%;
+    background: #10131a;
+    overflow: hidden;
+    height: 100vh;
+    height: 100dvh;
+}
+
+@media (min-width: 1024px) {
+    .nestvaca-app-stage {
+        max-width: 1560px;
+        height: calc(100vh - 3rem);
+        border-radius: 34px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow: 0 32px 88px rgba(0, 0, 0, 0.52);
+    }
+}
+
+.nestvaca-iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: #10131a;
+}
+
+.nestvaca-mobile-bar {
+    background: #101522;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+    color: #ffffff;
+    flex-shrink: 0;
+}
+
+.nv-mobile-icon-btn {
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+    cursor: pointer;
+}
+
+.nv-back-pill {
+    background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    box-shadow: 0 4px 14px rgba(139, 92, 246, 0.38);
+    cursor: pointer;
+}
+
+.nestvaca-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(16, 19, 26, 0.86);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.nestvaca-loading-overlay.hidden {
+    display: none;
+}
+
+.nestvaca-loading-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.75rem 1.25rem;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.nv-spinner {
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    border: 2.5px solid rgba(255, 255, 255, 0.22);
+    border-top-color: #fb923c;
+    border-right-color: #38bdf8;
+    animation: nvSpin 0.8s linear infinite;
+}
+
+@keyframes nvSpin {
+    to { transform: rotate(360deg); }
+}
+
+/* Suite Mode Visibility Toggles */
+#main-app.suite-nestvaca #spatial-main-window,
+#main-app.suite-nestvaca #spatial-window-bar,
+#main-app.suite-nestvaca #mobile-bottom-nav {
+    display: none !important;
+}
+
+#main-app.suite-nestvaca #nestvaca-app-stage {
+    display: flex !important;
+}
+
+#main-app.suite-nestvaca #sidebar-nav {
+    opacity: 0.72;
+    transition: opacity 0.22s ease;
+}
+
+#main-app.suite-nestvaca #app-sidebar:hover #sidebar-nav,
+#main-app.suite-nestvaca #app-sidebar.mobile-open #sidebar-nav {
+    opacity: 1;
+}
+
+@media screen and (max-width: 1023px) {
+    #main-app.suite-nestvaca {
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+    }
+}
+
 @media (max-width: 640px) {
     .subtab-bar {
         border-radius: 22px;

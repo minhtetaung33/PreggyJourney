@@ -240,7 +240,7 @@
             </h1>
 
             <p class="text-base sm:text-lg max-w-2xl mx-auto mb-8 secondary-text leading-relaxed">
-                Organize daily timelines, family profiles, health &amp; meals, school &amp; work, budgets, chores, memories, and goals—crafted for babies, kids, teens, adults, parents, caregivers, and older adults.
+                Organize daily timelines, family profiles, health &amp; meals, school &amp; work, budgets, chores, memories, and vacations—crafted for babies, kids, teens, adults, parents, caregivers, and older adults.
             </p>
 
             <div id="auth-buttons" class="flex flex-wrap justify-center items-center gap-3.5 mb-10">
@@ -271,8 +271,8 @@
                 </div>
                 <div class="surface-card gaze-target p-4 rounded-3xl">
                     <div class="mb-2" data-kw-icon="family" data-kw-size="lg"></div>
-                    <h3 class="font-display font-bold text-sm mb-1">Private &amp; Role-Safe</h3>
-                    <p class="text-xs muted-text">Backend-enforced family roles and strictly private personal vaults.</p>
+                    <h3 class="font-display font-bold text-sm mb-1">NestKnot + NestVaca</h3>
+                    <p class="text-xs muted-text">Switch seamlessly between your Family Life Hub and Vacation Organizer.</p>
                 </div>
             </div>
         </div>
@@ -284,10 +284,8 @@
 
         <aside id="app-sidebar" class="app-sidebar spatial-orb-rail fixed top-0 lg:top-6 left-0 lg:left-6 h-screen lg:h-[calc(100vh-3rem)] z-50 flex flex-col -translate-x-full lg:translate-x-0">
 
-            <div class="lg:hidden px-4 py-3.5 flex items-center justify-between border-b app-border flex-shrink-0">
-                <span class="font-display font-extrabold text-sm tracking-tight nk-wordmark">
-                    <span class="nk-word-nest">Nest</span><span class="nk-word-knot">Knot</span>
-                </span>
+            <div class="lg:hidden px-4 py-3 flex items-center justify-between border-b app-border flex-shrink-0">
+                <span class="font-display font-extrabold text-xs uppercase tracking-wider muted-text">Switch App</span>
                 <button id="mobile-sidebar-close-btn" class="icon-btn w-8 h-8 flex items-center justify-center rounded-full" aria-label="Close Navigation">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
@@ -295,7 +293,99 @@
                 </button>
             </div>
 
-            <nav id="sidebar-nav" class="flex-1 overflow-y-auto custom-scroll py-3.5 px-2.5 space-y-1.5" aria-label="Main Spatial Navigation">
+            <!-- DUAL COMPANY LOGO APP SWITCHER (NestKnot + NestVaca Stacked on Left Bar) -->
+            <div id="app-suite-switcher" class="app-suite-switcher px-2.5 pt-2.5 pb-2.5 border-b app-border space-y-1.5 flex-shrink-0" role="tablist" aria-label="Switch Company App">
+                <!-- App 1: NestKnot -->
+                <button
+                    type="button"
+                    id="suite-switch-nestknot"
+                    role="tab"
+                    aria-selected="true"
+                    data-app-suite="nestknot"
+                    class="app-suite-btn active gaze-target"
+                    title="NestKnot — Family Life Hub"
+                >
+                    <span class="app-suite-orb app-suite-orb--nestknot" aria-hidden="true">
+                        <svg viewBox="0 0 140 140" class="w-8 h-8 overflow-visible">
+                            <defs>
+                                <radialGradient id="nkSw_blue" cx="35%" cy="28%" r="72%">
+                                    <stop offset="0%" stop-color="#c9eeff"/>
+                                    <stop offset="100%" stop-color="#4d9cbf"/>
+                                </radialGradient>
+                                <radialGradient id="nkSw_coral" cx="35%" cy="28%" r="72%">
+                                    <stop offset="0%" stop-color="#ffd6ca"/>
+                                    <stop offset="100%" stop-color="#de725d"/>
+                                </radialGradient>
+                                <radialGradient id="nkSw_baby" cx="38%" cy="28%" r="72%">
+                                    <stop offset="0%" stop-color="#fef9c3"/>
+                                    <stop offset="100%" stop-color="#f5b83d"/>
+                                </radialGradient>
+                                <linearGradient id="nkSw_heart" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#ffd8e2"/>
+                                    <stop offset="100%" stop-color="#f47292"/>
+                                </linearGradient>
+                            </defs>
+                            <g class="nk-nest-sway">
+                                <ellipse cx="70" cy="74" rx="48" ry="43" fill="rgba(120, 68, 42, 0.24)"/>
+                                <path d="M23 68 C23 35 51 19 82 23 C107 27 121 47 119 72" fill="none" stroke="#f3b649" stroke-width="12" stroke-linecap="round"/>
+                                <path d="M27 53 C41 25 78 17 107 35 C119 43 123 60 117 78" fill="none" stroke="#5bb4b6" stroke-width="11" stroke-linecap="round"/>
+                                <path d="M21 76 C21 45 45 27 74 27 C101 27 119 45 117 74" fill="none" stroke="#ef7c58" stroke-width="10.5" stroke-linecap="round"/>
+                                <ellipse cx="55" cy="70" rx="19.5" ry="21.5" fill="url(#nkSw_blue)"/>
+                                <circle cx="49" cy="66" r="3.4" fill="#1e293b"/>
+                                <circle cx="62" cy="66" r="3.4" fill="#1e293b"/>
+                                <path d="M52 71.5 Q55.5 76 59 71.5" fill="none" stroke="#1e293b" stroke-width="2.4" stroke-linecap="round"/>
+                                <ellipse cx="87" cy="72" rx="18.5" ry="20" fill="url(#nkSw_coral)"/>
+                                <path d="M77 68 Q80 64.5 83 68 M91 68 Q94 64.5 97 68" fill="none" stroke="#431407" stroke-width="2.5" stroke-linecap="round"/>
+                                <path d="M84 72.5 Q87 76.5 90 72.5" fill="none" stroke="#431407" stroke-width="2.4" stroke-linecap="round"/>
+                                <circle cx="71" cy="83" r="14" fill="url(#nkSw_baby)"/>
+                                <path d="M63.5 80.5 Q66 78 68.5 80.5 M73.5 80.5 Q76 78 78.5 80.5" fill="none" stroke="#451a03" stroke-width="2.2" stroke-linecap="round"/>
+                                <path d="M67.8 84.5 Q71 90.5 74.2 84.5 Z" fill="#dc2626"/>
+                                <path d="M21 72 C23 107 52 121 85 117 C109 113 121 94 119 70" fill="none" stroke="#ef7c58" stroke-width="12" stroke-linecap="round"/>
+                                <path d="M25 78 C36 109 73 119 103 105 C117 97 123 82 119 66" fill="none" stroke="#5bb4b6" stroke-width="11" stroke-linecap="round"/>
+                                <path d="M21 66 C29 97 64 111 97 99 C111 93 119 80 117 64" fill="none" stroke="#f3b649" stroke-width="10.5" stroke-linecap="round"/>
+                                <path class="nk-heart-main" d="M72 57 C72 57 62 50 62 44 C62 40.5 65 38 68 38 C70 38 71.3 39.3 72 41 C72.7 39.3 74 38 76 38 C79 38 82 40.5 82 44 C82 50 72 57 72 57 Z" fill="url(#nkSw_heart)"/>
+                            </g>
+                        </svg>
+                    </span>
+                    <span class="sidebar-label app-suite-text">
+                        <span class="font-display font-extrabold text-[13.5px] leading-tight block nk-wordmark">
+                            <span class="nk-word-nest">Nest</span><span class="nk-word-knot">Knot</span>
+                        </span>
+                        <span class="text-[10px] font-semibold muted-text block leading-tight">Family Life Hub</span>
+                    </span>
+                    <span class="sidebar-label app-suite-dot" aria-hidden="true"></span>
+                </button>
+
+                <!-- App 2: NestVaca (Custom Logo: assets/nestvaca-logo.png) -->
+                <button
+                    type="button"
+                    id="suite-switch-nestvaca"
+                    role="tab"
+                    aria-selected="false"
+                    data-app-suite="nestvaca"
+                    class="app-suite-btn gaze-target"
+                    title="NestVaca — Vacation Organizer"
+                >
+                    <span class="app-suite-orb app-suite-orb--nestvaca" aria-hidden="true">
+                        <span class="app-suite-orb-inner">
+                            <img
+                                src="./assets/nestvaca-logo.png"
+                                alt="NestVaca"
+                                class="app-suite-logo-img"
+                            >
+                        </span>
+                    </span>
+                    <span class="sidebar-label app-suite-text">
+                        <span class="font-display font-extrabold text-[13.5px] leading-tight block nv-wordmark">
+                            <span class="nv-word-nest">Nest</span><span class="nv-word-vaca">Vaca</span>
+                        </span>
+                        <span class="text-[10px] font-semibold muted-text block leading-tight">Vacation Trips</span>
+                    </span>
+                    <span class="sidebar-label app-suite-dot" aria-hidden="true"></span>
+                </button>
+            </div>
+
+            <nav id="sidebar-nav" class="flex-1 overflow-y-auto custom-scroll py-3 px-2.5 space-y-1.5" aria-label="Main Spatial Navigation">
                 <button class="nav-item orb-btn gaze-target active" data-view="home" data-module-color="indigo" title="Home">
                     <span class="nav-icon orb-bubble" data-kw-icon="home" data-kw-size="md"></span>
                     <span class="sidebar-label nav-text">Home</span>
@@ -556,6 +646,49 @@
 
                 <main id="main-view-container" class="flex-1 px-4 sm:px-6 py-5 sm:py-6 pb-24 lg:pb-8 w-full"></main>
             </div>
+
+            <!-- EMBEDDED NESTVACA FULL WORKSPACE STAGE (Preserves 100% of NestVaca Features) -->
+            <section id="nestvaca-app-stage" class="nestvaca-app-stage hidden w-full flex-1 flex flex-col min-w-0" aria-label="NestVaca Vacation Organizer">
+                <!-- Slim Mobile Switcher Bar (Visible only on phones/tablets when in NestVaca mode) -->
+                <div id="nestvaca-mobile-switcher" class="nestvaca-mobile-bar lg:hidden flex items-center justify-between gap-2 px-3 py-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button type="button" id="nestvaca-mobile-menu-btn" class="nv-mobile-icon-btn w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" aria-label="Open App Menu">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                            </svg>
+                        </button>
+                        <img
+                            src="./assets/nestvaca-logo.png"
+                            alt="NestVaca logo"
+                            class="w-6 h-6 rounded-lg object-cover border border-white/25 flex-shrink-0"
+                        >
+                        <span class="text-xs font-extrabold tracking-tight truncate">
+                            <span class="nv-word-nest">Nest</span><span class="text-white">Vaca</span>
+                            <span class="text-[10px] font-semibold text-white/60 ml-1">• Family Trips</span>
+                        </span>
+                    </div>
+                    <button type="button" id="nestvaca-back-to-nestknot-btn" class="nv-back-pill px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 flex-shrink-0">
+                        <span>←</span>
+                        <span>NestKnot</span>
+                    </button>
+                </div>
+
+                <div class="relative flex-1 w-full min-h-0">
+                    <div id="nestvaca-loading-overlay" class="nestvaca-loading-overlay hidden">
+                        <div class="nestvaca-loading-pill">
+                            <span class="nv-spinner" aria-hidden="true"></span>
+                            <span>Opening NestVaca Trips...</span>
+                        </div>
+                    </div>
+                    <iframe
+                        id="nestvaca-iframe"
+                        class="nestvaca-iframe"
+                        title="NestVaca Vacation Organizer"
+                        allow="geolocation; clipboard-write"
+                        loading="lazy"
+                    ></iframe>
+                </div>
+            </section>
 
             <div id="spatial-window-bar" class="spatial-window-bar hidden lg:flex items-center justify-center gap-3 pt-3.5 pb-1 select-none">
                 <div id="window-bar-controls" class="flex items-center gap-3">

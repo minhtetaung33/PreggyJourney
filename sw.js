@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v7";
+const CACHE_NAME = "nestknot-shell-v8";
 
 const CORE_ASSETS = [
     "./",
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
     "./manifest.json",
     "./assets/logo-192.png",
     "./assets/logo-512.png",
+    "./assets/nestvaca-logo.png",
     "./css/style.css",
     "./css/style-detail.css",
     "./css/style-creator.css",
@@ -13,12 +14,34 @@ const CORE_ASSETS = [
     "./js/firebase.js",
     "./js/state.js",
     "./js/auth.js",
-    "./js/ui-core.js"
+    "./js/ui-core.js",
+    "./js/modules/people.js",
+    "./js/modules/pet-care.js",
+    "./js/modules/more-modules.js",
+    "./nestvaca/index.html",
+    "./nestvaca/style.css",
+    "./nestvaca/main.js",
+    "./nestvaca/trip-planner.js",
+    "./nestvaca/trip-planner-creator.js",
+    "./nestvaca/trip-planner-detail.js",
+    "./nestvaca/trip-dashboard.js",
+    "./nestvaca/trip-security.js",
+    "./nestvaca/trip-weather.js",
+    "./nestvaca/trip-spotlight.js",
+    "./nestvaca/trip-booki.js",
+    "./nestvaca/trip-checklist.js",
+    "./nestvaca/trip-budget-estimator.js",
+    "./nestvaca/trip-budget-estimator-creator.js",
+    "./nestvaca/trip-budget-estimator-detail.js",
+    "./nestvaca/trip-timeline-engine.js",
+    "./nestvaca/trip-mapify.js"
 ];
 
 const STATIC_CDN_HOSTS = [
     "cdn.tailwindcss.com",
     "cdn.jsdelivr.net",
+    "cdnjs.cloudflare.com",
+    "unpkg.com",
     "www.gstatic.com",
     "fonts.googleapis.com",
     "fonts.gstatic.com"
@@ -29,7 +52,8 @@ const BYPASS_HOSTS = [
     "identitytoolkit.googleapis.com",
     "securetoken.googleapis.com",
     "firebaseinstallations.googleapis.com",
-    "api.open-meteo.com"
+    "api.open-meteo.com",
+    "geocoding-api.open-meteo.com"
 ];
 
 self.addEventListener("install", (event) => {
@@ -59,12 +83,12 @@ self.addEventListener("fetch", (event) => {
 
     const url = new URL(event.request.url);
 
-    // Let Firebase live data, auth, and weather handle their own network/IndexedDB sync
+    // Let Firebase live data, auth, and live weather handle their own network/IndexedDB sync
     if (BYPASS_HOSTS.some((host) => url.hostname.includes(host))) {
         return;
     }
 
-    // Same-origin NestKnot files: Network-first so GitHub updates show up right away,
+    // Same-origin NestKnot & NestVaca files: Network-first so GitHub updates show up right away,
     // falling back to the saved offline copy when there is no internet.
     if (url.origin === self.location.origin) {
         event.respondWith(
@@ -77,9 +101,16 @@ self.addEventListener("fetch", (event) => {
                     return response;
                 })
                 .catch(async () => {
-                    const cached = await caches.match(event.request);
-                    if (cached) return cached;
+                    const exact = await caches.match(event.request);
+                    if (exact) return exact;
+
+                    const noQuery = await caches.match(event.request, { ignoreSearch: true });
+                    if (noQuery) return noQuery;
+
                     if (event.request.mode === "navigate") {
+                        if (url.pathname.includes("/nestvaca/")) {
+                            return caches.match("./nestvaca/index.html");
+                        }
                         return caches.match("./index.html");
                     }
                     return Response.error();
@@ -88,7 +119,7 @@ self.addEventListener("fetch", (event) => {
         return;
     }
 
-    // Static UI libraries & fonts: Cache-first for fast offline launch
+    // Static UI libraries, Leaflet, jsPDF & fonts: Cache-first for fast offline launch
     if (STATIC_CDN_HOSTS.some((host) => url.hostname === host)) {
         event.respondWith(
             caches.match(event.request).then((cached) => {
