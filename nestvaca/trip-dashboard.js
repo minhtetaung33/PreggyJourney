@@ -5,7 +5,8 @@ import {
   esc,
   getCategoryMeta,
   normalizeTripStage,
-  renderTripStageBadgeHtml
+  renderTripStageBadgeHtml,
+  switchToTrip
 } from './trip-planner.js';
 
 import {
@@ -50,7 +51,7 @@ import {
 
 /**
  * ============================================================================
- * INTERNAL DASHBOARD STATE (Attraction Slideshow, Top 7-Day Drawer & Search)
+ * INTERNAL DASHBOARD STATE (Attraction Slideshow, Destinations Map & Search)
  * ============================================================================
  */
 const attractionGalleryCache = new Map();
@@ -66,7 +67,10 @@ const dashState = {
   currentHeroSrc: '',
   eventsBound: false,
   weatherSectionOpen: false, // Always starts hidden; opens at the top when user clicks "7-Day"
-  mobileSearchOpen: false    // Mobile-only icon toggle state for the floating search bar
+  mobileSearchOpen: false,   // Mobile-only icon toggle state for the floating search bar
+  mapMode: 'trip',           // 'trip' (Active Trip) | 'visited' (Places I've Been across all saved trips)
+  selectedVisitedKey: '',    // Active pin key in "Visited" mode
+  lastTripStats: null        // Cached tripStats for instant map mode toggling
 };
 
 /**
@@ -874,7 +878,7 @@ function renderDashBookingTwinCard() {
 
 /**
  * ============================================================================
- * 5. DOTTED-MATRIX WORLD DESTINATIONS MAP (Vector SVG)
+ * 5. DOTTED-MATRIX WORLD DESTINATIONS MAP (This Trip + Full "Places I've Been")
  * ============================================================================
  */
 const WORLD_LAND_POLYGONS = [
@@ -936,32 +940,300 @@ function projectToDotMap(lat, lng) {
   return { x, y };
 }
 
+function resolveDayCoords(day) {
+  if (!day) return null;
+  if (day.locationCoords && Number.isFinite(Number(day.locationCoords.lat)) && Number.isFinite(Number(day.locationCoords.lng))) {
+    return day.locationCoords;
+  }
+  const direct = resolveCachedCoords(day.location);
+  if (direct) return direct;
+  for (const ev of day.events || []) {
+    if (ev?.locationCoords && Number.isFinite(Number(ev.locationCoords.lat)) && Number.isFinite(Number(ev.locationCoords.lng))) {
+      return ev.locationCoords;
+    }
+    const evCoords = resolveCachedCoords(ev?.location);
+    if (evCoords) return evCoords;
+  }
+  return null;
+}
+
+function getDayVisitStatus(trip, day) {
+  const stage = normalizeTripStage(trip?.stage);
+  const events = Array.isArray(day?.events) ? day.events : [];
+  const completedCount = events.filter((ev) => Boolean(ev?.completed)).length;
+  const totalCount = events.length;
+
+  if (stage === 'cancelled' || stage === 'wishlist') {
+    return { visited: false, allStopsDone: false, completedCount, totalCount };
+  }
+
+  const allStopsDone = totalCount > 0 && completedCount === totalCount;
+  const visited = stage === 'completed' || completedCount > 0;
+  return { visited, allStopsDone, completedCount, totalCount };
+}
+
+function normalizePlaceDedupeKey(locationName, coords) {
+  const cityPart = String(locationName || '').split(',')[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (cityPart) return `loc:${cityPart}`;
+  return `geo:${Math.round(Number(coords.lat) * 2)}:${Math.round(Number(coords.lng) * 2)}`;
+}
+
+/**
+ * Scan ALL Saved Trips to Build the "Places I've Been" Atlas
+ * - Visited: every destination in a Completed trip, plus any day with checked-off stops
+ * - Upcoming/Planned: subtle background pins from active/upcoming/booked/planning trips
+ */
+function collectAllTripsDestinations() {
+  const trips = Array.isArray(appStore.trips) ? appStore.trips : [];
+  const visitedMap = new Map();
+  const plannedMap = new Map();
+  const visitedTripIds = new Set();
+
+  trips.forEach((trip) => {
+    const stage = normalizeTripStage(trip?.stage);
+    if (stage === 'cancelled') return;
+
+    (trip?.days || []).forEach((day, dayIdx) => {
+      const coords = resolveDayCoords(day);
+      if (!coords) return;
+
+      const status = getDayVisitStatus(trip, day);
+      const pt = projectToDotMap(coords.lat, coords.lng);
+      const locLabel = String(day.location || day.title || 'Destination').trim();
+      const key = normalizePlaceDedupeKey(locLabel, coords);
+
+      if (status.visited) {
+        visitedTripIds.add(trip.id);
+        const existing = visitedMap.get(key);
+        const dateStamp = String(day.isoDate || '').trim();
+        if (!existing) {
+          visitedMap.set(key, {
+            key,
+            location: locLabel,
+            coords,
+            x: pt.x,
+            y: pt.y,
+            tripId: trip.id,
+            tripTitle: trip.meta?.title || 'Saved Trip',
+            dayIdx,
+            shortDate: day.shortDate || '',
+            isoDate: dateStamp,
+            photo: getCardPhotoUrl(day),
+            tripIds: new Set([trip.id]),
+            completedStops: status.completedCount,
+            totalStops: status.totalCount,
+            isCompletedTrip: stage === 'completed'
+          });
+        } else {
+          existing.tripIds.add(trip.id);
+          existing.completedStops += status.completedCount;
+          existing.totalStops += status.totalCount;
+          if (stage === 'completed') existing.isCompletedTrip = true;
+          if (dateStamp && (!existing.isoDate || dateStamp > existing.isoDate)) {
+            existing.isoDate = dateStamp;
+            existing.shortDate = day.shortDate || existing.shortDate;
+            existing.tripId = trip.id;
+            existing.tripTitle = trip.meta?.title || existing.tripTitle;
+            existing.dayIdx = dayIdx;
+            existing.photo = getCardPhotoUrl(day);
+          }
+        }
+      } else if (stage !== 'wishlist') {
+        if (!plannedMap.has(key)) {
+          plannedMap.set(key, {
+            key,
+            location: locLabel,
+            x: pt.x,
+            y: pt.y,
+            tripId: trip.id,
+            tripTitle: trip.meta?.title || 'Planned Trip',
+            dayIdx
+          });
+        }
+      }
+    });
+  });
+
+  // Remove planned background dots that are already marked visited
+  visitedMap.forEach((_, key) => plannedMap.delete(key));
+
+  const visitedPlaces = Array.from(visitedMap.values()).sort((a, b) =>
+    (b.isoDate || '').localeCompare(a.isoDate || '')
+  );
+  const plannedPlaces = Array.from(plannedMap.values());
+
+  return {
+    visitedPlaces,
+    plannedPlaces,
+    visitedTripCount: visitedTripIds.size
+  };
+}
+
 function renderDashDottedMap(tripStats) {
   const container = document.getElementById('dashDottedMapContainer');
   const pillEl = document.getElementById('dashMapTelemetryPill');
   if (!container) return;
 
+  if (tripStats) dashState.lastTripStats = tripStats;
+  const stats = tripStats || dashState.lastTripStats || analyzeTripTimeline(appStore.state);
+
   const state = appStore.state;
   const days = state?.days || [];
   const activeDay = days[appStore.activeCarouselIndex] || days[0];
+  const atlas = collectAllTripsDestinations();
+  const visitedCount = atlas.visitedPlaces.length;
+  const isVisitedMode = dashState.mapMode === 'visited';
 
+  // Header telemetry pill updates per mode
   if (pillEl) {
-    pillEl.textContent = tripStats.totalDistanceMiles > 0
-      ? `${formatDistance(tripStats.totalDistanceMiles)} · ${formatDuration(tripStats.totalTravelMinutes)}`
-      : `${days.length} day${days.length === 1 ? '' : 's'}`;
+    if (isVisitedMode) {
+      pillEl.textContent = visitedCount > 0
+        ? `${visitedCount} place${visitedCount === 1 ? '' : 's'} · ${atlas.visitedTripCount} trip${atlas.visitedTripCount === 1 ? '' : 's'}`
+        : '0 visited yet';
+    } else {
+      const baseText = stats.totalDistanceMiles > 0
+        ? `${formatDistance(stats.totalDistanceMiles)} · ${formatDuration(stats.totalTravelMinutes)}`
+        : `${days.length} day${days.length === 1 ? '' : 's'}`;
+      pillEl.textContent = baseText;
+    }
   }
 
+  // Top-left frosted mode toggle pill (This Trip vs. Visited Places Across All Trips)
+  const modeToggleHtml = `
+    <div data-dash-map-control="1" class="absolute left-2 top-2 z-20 inline-flex items-center gap-0.5 p-0.5 rounded-full bg-[#0f131f]/82 backdrop-blur-xl border border-white/18 shadow-lg">
+      <button
+        type="button"
+        data-dash-map-mode="trip"
+        data-dash-map-control="1"
+        class="px-2 py-0.5 rounded-full text-[9.5px] font-bold transition-all cursor-pointer ${!isVisitedMode ? 'bg-gradient-to-r from-orange-500/90 to-sky-500/90 text-white shadow-sm' : 'text-white/65 hover:text-white'}"
+      >This Trip</button>
+      <button
+        type="button"
+        data-dash-map-mode="visited"
+        data-dash-map-control="1"
+        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold transition-all cursor-pointer ${isVisitedMode ? 'bg-emerald-500/85 text-slate-950 shadow-sm' : 'text-emerald-200/80 hover:text-emerald-100'}"
+      >
+        <span class="w-1.5 h-1.5 rounded-full ${isVisitedMode ? 'bg-slate-950' : 'bg-emerald-400'}"></span>
+        <span>Visited${visitedCount > 0 ? ` (${visitedCount})` : ''}</span>
+      </button>
+    </div>
+  `;
+
+  if (isVisitedMode) {
+    // Ensure a valid selected visited place
+    if (
+      visitedCount > 0 &&
+      !atlas.visitedPlaces.some((p) => p.key === dashState.selectedVisitedKey)
+    ) {
+      dashState.selectedVisitedKey = atlas.visitedPlaces[0].key;
+    }
+    const selectedPlace = atlas.visitedPlaces.find((p) => p.key === dashState.selectedVisitedKey) || null;
+
+    // Subtle travel arcs linking visited places chronologically
+    const chronoVisited = [...atlas.visitedPlaces].reverse();
+    let visitedArcsSvg = '';
+    for (let i = 0; i < chronoVisited.length - 1; i++) {
+      const a = chronoVisited[i];
+      const b = chronoVisited[i + 1];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      if (dist > 4) {
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2 - Math.min(28, dist * 0.25);
+        visitedArcsSvg += `<path d="M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}" fill="none" stroke="#34d399" stroke-width="1.35" class="dash-map-arc" opacity="0.58"/>`;
+      }
+    }
+
+    // Faint background dots for planned (not-yet-visited) trips
+    const plannedDotsSvg = atlas.plannedPlaces.map((p) => `
+      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.6" fill="#38bdf8" opacity="0.35">
+        <title>${esc(p.location)} (Planned · ${esc(p.tripTitle)})</title>
+      </circle>
+    `).join('');
+
+    // Prominent emerald pins for all Visited Places across every saved trip
+    const visitedPinsSvg = atlas.visitedPlaces.map((p) => {
+      const isSelected = selectedPlace && p.key === selectedPlace.key;
+      const tripCount = p.tripIds.size;
+      return `
+        <g data-visited-pin="${esc(p.key)}" data-dash-map-control="1" class="cursor-pointer">
+          <title>${esc(p.location)} · Visited (${tripCount} trip${tripCount === 1 ? '' : 's'})</title>
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="12" fill="transparent"/>
+          ${isSelected
+            ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8.5" fill="rgba(52,211,153,0.34)" class="dash-map-pin-pulse"/>`
+            : `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="6" fill="rgba(52,211,153,0.18)"/>`}
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSelected ? 5.5 : 4.2}" fill="#34d399" stroke="#06281e" stroke-width="1.6"/>
+          <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSelected ? 1.8 : 1.3}" fill="#ecfdf5"/>
+        </g>
+      `;
+    }).join('');
+
+    const legendHtml = `
+      <div class="absolute left-2.5 bottom-2 z-10 inline-flex items-center gap-2 px-2 py-0.5 rounded-full bg-black/50 backdrop-blur-md border border-white/10 text-[9px] font-semibold text-white/70 pointer-events-none">
+        <span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Visited</span>
+        ${atlas.plannedPlaces.length > 0 ? `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-sky-400/60"></span>Planned</span>` : ''}
+      </div>
+    `;
+
+    const visitedCardHtml = selectedPlace ? `
+      <div data-dash-map-control="1" class="absolute right-2.5 bottom-2.5 max-w-[250px] rounded-2xl bg-[#111c1e]/94 backdrop-blur-xl border border-emerald-400/35 p-2 pr-2.5 shadow-2xl flex items-center gap-2.5 z-20">
+        <img
+          src="${esc(selectedPlace.photo)}"
+          alt="${esc(selectedPlace.location)}"
+          class="w-10 h-10 rounded-xl object-cover border border-emerald-300/35 shrink-0"
+        />
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[9px] font-extrabold uppercase tracking-wider text-emerald-300 truncate">✓ Visited${selectedPlace.tripIds.size > 1 ? ` · ${selectedPlace.tripIds.size} trips` : ''}</span>
+          </div>
+          <div class="text-xs font-bold text-white truncate">${esc(selectedPlace.location)}</div>
+          <div class="text-[10px] text-white/65 truncate">${esc(selectedPlace.tripTitle)}${selectedPlace.shortDate ? ` · ${esc(selectedPlace.shortDate)}` : ''}</div>
+        </div>
+        <button
+          type="button"
+          data-open-visited-trip="${esc(selectedPlace.tripId)}"
+          data-open-visited-day="${selectedPlace.dayIdx}"
+          data-dash-map-control="1"
+          title="Open this trip"
+          class="px-2 py-1 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/45 border border-emerald-400/45 text-[9.5px] font-bold text-emerald-100 transition-all cursor-pointer shrink-0"
+        >${selectedPlace.tripId === appStore.activeTripId ? 'View' : 'Open'}</button>
+      </div>
+    ` : `
+      <div data-dash-map-control="1" class="absolute right-2.5 bottom-2.5 max-w-[245px] rounded-2xl bg-[#161b28]/92 backdrop-blur-xl border border-white/18 px-3 py-2 shadow-2xl z-20">
+        <div class="text-[10px] font-bold text-emerald-300">Start Your Travel Atlas</div>
+        <div class="text-[10px] text-white/65 leading-snug mt-0.5">Mark a trip <strong>Completed</strong> or check off stops as you visit to pin places here.</div>
+      </div>
+    `;
+
+    container.innerHTML = `
+      ${modeToggleHtml}
+      <svg viewBox="0 0 460 210" preserveAspectRatio="xMidYMid meet" class="w-full h-full opacity-95">
+        ${getWorldDotMatrixSvg()}
+        ${visitedArcsSvg}
+        ${plannedDotsSvg}
+        ${visitedPinsSvg}
+      </svg>
+      ${legendHtml}
+      ${visitedCardHtml}
+    `;
+
+    bindDashMapInteractiveControls(container);
+    return;
+  }
+
+  // --- MODE 1: THIS TRIP (Active Trip Pins with Visited Emerald Distinction) ---
   const pins = [];
   days.forEach((d, idx) => {
-    const coords = d?.locationCoords || resolveCachedCoords(d?.location);
+    const coords = resolveDayCoords(d);
     if (!coords) return;
     const pt = projectToDotMap(coords.lat, coords.lng);
+    const visitStatus = getDayVisitStatus(state, d);
     pins.push({
       day: d,
       idx,
       x: pt.x,
       y: pt.y,
-      isActive: idx === appStore.activeCarouselIndex
+      isActive: idx === appStore.activeCarouselIndex,
+      visited: visitStatus.visited
     });
   });
 
@@ -973,24 +1245,33 @@ function renderDashDottedMap(tripStats) {
     if (dist > 3) {
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2 - Math.min(28, dist * 0.25);
-      arcsSvg += `<path d="M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}" fill="none" stroke="#38bdf8" stroke-width="1.6" class="dash-map-arc" opacity="0.85"/>`;
+      const legVisited = a.visited && b.visited;
+      arcsSvg += `<path d="M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}" fill="none" stroke="${legVisited ? '#34d399' : '#38bdf8'}" stroke-width="1.6" class="dash-map-arc" opacity="0.85"/>`;
     }
   }
 
   const pinsSvg = pins.map((p) => {
-    const color = p.isActive ? '#fb923c' : '#38bdf8';
+    const color = p.isActive
+      ? (p.visited ? '#34d399' : '#fb923c')
+      : (p.visited ? '#34d399' : '#38bdf8');
+    const pulseFill = p.visited ? 'rgba(52,211,153,0.32)' : 'rgba(251,146,60,0.28)';
     return `
-      <g>
-        ${p.isActive ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7.5" fill="rgba(251,146,60,0.28)" class="dash-map-pin-pulse"/>` : ''}
-        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.isActive ? 5.2 : 3.6}" fill="${color}" stroke="#0f172a" stroke-width="1.6"/>
+      <g data-trip-day-pin="${p.idx}" data-dash-map-control="1" class="cursor-pointer">
+        <title>${esc(p.day.location || p.day.title)}${p.visited ? ' (Visited ✓)' : ''}</title>
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="11" fill="transparent"/>
+        ${p.isActive ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="7.5" fill="${pulseFill}" class="dash-map-pin-pulse"/>` : ''}
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.isActive ? 5.2 : 3.8}" fill="${color}" stroke="#0f172a" stroke-width="1.6"/>
+        ${p.visited ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="1.4" fill="#ecfdf5"/>` : ''}
       </g>
     `;
   }).join('');
 
   const activePhoto = activeDay ? getCardPhotoUrl(activeDay) : REAL_CARD_BACKDROPS.desert;
   const activeStopCount = activeDay?.events?.length || 0;
+  const activeVisit = activeDay ? getDayVisitStatus(state, activeDay) : { visited: false };
 
   container.innerHTML = `
+    ${modeToggleHtml}
     <svg viewBox="0 0 460 210" preserveAspectRatio="xMidYMid meet" class="w-full h-full opacity-95">
       ${getWorldDotMatrixSvg()}
       ${arcsSvg}
@@ -998,20 +1279,77 @@ function renderDashDottedMap(tripStats) {
     </svg>
 
     ${activeDay ? `
-      <div class="absolute right-2.5 bottom-2.5 max-w-[230px] rounded-2xl bg-[#161b28]/92 backdrop-blur-xl border border-white/22 p-2 pr-3 shadow-2xl flex items-center gap-2.5 pointer-events-none">
+      <div class="absolute right-2.5 bottom-2.5 max-w-[235px] rounded-2xl bg-[#161b28]/92 backdrop-blur-xl border ${activeVisit.visited ? 'border-emerald-400/40' : 'border-white/22'} p-2 pr-3 shadow-2xl flex items-center gap-2.5 pointer-events-none">
         <img
           src="${esc(activePhoto)}"
           alt="${esc(activeDay.location || 'Stop')}"
           class="w-10 h-10 rounded-xl object-cover border border-white/20 shrink-0"
         />
         <div class="min-w-0">
-          <div class="text-[9px] font-bold uppercase tracking-wider text-orange-300 truncate">${esc(activeDay.tag || activeDay.shortDay || 'Active Stop')}</div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[9px] font-bold uppercase tracking-wider ${activeVisit.visited ? 'text-emerald-300' : 'text-orange-300'} truncate">
+              ${activeVisit.visited ? '✓ Visited · ' : ''}${esc(activeDay.tag || activeDay.shortDay || 'Active Stop')}
+            </span>
+          </div>
           <div class="text-xs font-bold text-white truncate">${esc(activeDay.location || activeDay.title)}</div>
           <div class="text-[10px] text-white/60 truncate tabular-nums">${activeStopCount} stop${activeStopCount === 1 ? '' : 's'} · Tap for Mapify</div>
         </div>
       </div>
     ` : ''}
   `;
+
+  bindDashMapInteractiveControls(container);
+}
+
+function bindDashMapInteractiveControls(container) {
+  if (!container) return;
+
+  container.querySelectorAll('[data-dash-map-mode]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const nextMode = btn.dataset.dashMapMode === 'visited' ? 'visited' : 'trip';
+      if (dashState.mapMode !== nextMode) {
+        dashState.mapMode = nextMode;
+        renderDashDottedMap();
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-trip-day-pin]').forEach((pin) => {
+    pin.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = Number(pin.dataset.tripDayPin);
+      if (Number.isFinite(idx)) {
+        setActiveCarouselIndex(idx);
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-visited-pin]').forEach((pin) => {
+    pin.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const key = pin.dataset.visitedPin;
+      if (key && dashState.selectedVisitedKey !== key) {
+        dashState.selectedVisitedKey = key;
+        renderDashDottedMap();
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-open-visited-trip]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const tripId = btn.dataset.openVisitedTrip;
+      const dayIdx = Number(btn.dataset.openVisitedDay) || 0;
+      if (!tripId) return;
+      if (tripId !== appStore.activeTripId) {
+        switchToTrip(tripId);
+      }
+      setActiveCarouselIndex(dayIdx);
+      dashState.mapMode = 'trip';
+      renderDashDottedMap();
+    });
+  });
 }
 
 /**
@@ -1412,8 +1750,9 @@ function bindDashboardControlsOnce() {
     setDashWeatherOpen(!dashState.weatherSectionOpen, { scrollIntoView: !dashState.weatherSectionOpen });
   });
 
-  // Dotted Map Click -> Opens Full Mapify Tab (Automatically prompts unlock if locked)
-  document.getElementById('dashDottedMapContainer')?.addEventListener('click', () => {
+  // Dotted Map Background Click -> Opens Full Mapify Tab (Ignores clicks on pins & mode toggle)
+  document.getElementById('dashDottedMapContainer')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-dash-map-control]')) return;
     plannerHooks.setActiveTab('mapify');
   });
 
