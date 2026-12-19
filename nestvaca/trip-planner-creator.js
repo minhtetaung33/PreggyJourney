@@ -29,11 +29,7 @@ import {
   switchToTrip,
   scheduleCloudSave,
   refreshTripTravelRoutes,
-  renderHero,
-  getCloudSyncMeta,
-  importTripsFromCloudSyncId,
-  exportTripsBackupJson,
-  importTripsFromJsonText
+  renderHero
 } from './trip-planner.js';
 
 import {
@@ -345,223 +341,11 @@ export function openHeroModal(mode = 'edit') {
 }
 
 /**
- * ============================================================================
- * IMPORT & BACKUP TRIPS MODAL
- * (1-Click Copy from Legacy NestVaca Sync ID + .json Export / Restore)
- * ============================================================================
- */
-export function openImportBackupTripsModal() {
-  const syncMeta = getCloudSyncMeta();
-  const inp = 'w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:ring-2 focus:ring-sky-400/45 transition-all';
-  const defaultSourceId = syncMeta.isHouseholdScoped ? syncMeta.legacyDefaultId : '';
-  let importMode = 'merge';
-
-  openModal({
-    title: 'Import & Backup Trips',
-    bodyHtml: `
-      <div class="space-y-4">
-        <!-- Active Family Workspace Sync Banner -->
-        <div class="rounded-2xl bg-gradient-to-r from-sky-500/15 via-indigo-500/12 to-orange-500/15 border border-white/18 p-3.5 flex items-start gap-3">
-          <span class="w-9 h-9 rounded-xl bg-black/40 border border-white/18 flex items-center justify-center text-sky-300 shrink-0 mt-0.5">
-            ${ICONS.shieldCheck}
-          </span>
-          <div class="min-w-0 space-y-0.5">
-            <div class="text-xs font-bold text-white flex flex-wrap items-center gap-1.5">
-              <span>${syncMeta.isHouseholdScoped ? 'Private NestKnot Family Vault Active' : 'Standalone NestVaca Cloud Active'}</span>
-              <span class="px-2 py-0.5 rounded-full text-[9.5px] font-mono bg-black/45 border border-white/15 text-sky-200">${esc(syncMeta.syncId)}</span>
-            </div>
-            <p class="text-[11px] text-white/65 leading-relaxed">
-              ${syncMeta.isHouseholdScoped
-                ? 'Each NestKnot family has its own separate trips. Copy your existing saved trips below — your original NestVaca data stays untouched as a safe backup.'
-                : 'Back up your trips to a .json file or import trips from another NestVaca Sync ID.'}
-            </p>
-          </div>
-        </div>
-
-        <!-- Import Mode Selector (Merge vs Replace) -->
-        <div class="space-y-1.5">
-          <label class="block text-[11px] font-bold uppercase tracking-wider text-white/55">When Importing</label>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" data-import-mode="merge" class="py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all">
-              Merge &amp; Keep Current
-            </button>
-            <button type="button" data-import-mode="replace" class="py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all">
-              Replace Current Trips
-            </button>
-          </div>
-          <p class="text-[10.5px] text-white/45">Tip: If this family only has the untouched default sample trip, importing automatically replaces it cleanly.</p>
-        </div>
-
-        <!-- Section 1: 1-Click Cloud Import from Legacy NestVaca -->
-        <div class="rounded-2xl border border-orange-400/30 bg-orange-500/[0.07] p-3.5 space-y-2.5">
-          <div class="flex items-center gap-2 text-xs font-bold text-orange-200">
-            <span>${ICONS.trips}</span>
-            <span>Import from Existing NestVaca Cloud</span>
-          </div>
-          <p class="text-[11px] text-white/65 leading-relaxed">
-            Enter your old NestVaca Sync ID (default is <code class="px-1.5 py-0.5 rounded bg-black/45 text-orange-200">my-trip-planner</code>) to copy all saved trips into this family account.
-          </p>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input
-              id="legacySyncIdInput"
-              type="text"
-              autocomplete="off"
-              placeholder="e.g. my-trip-planner"
-              value="${esc(defaultSourceId)}"
-              class="${inp} font-mono text-xs flex-1"
-            />
-            <button
-              id="runCloudImportBtn"
-              type="button"
-              class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-sky-500 hover:from-orange-400 hover:to-sky-400 text-xs font-bold text-white shadow-lg transition-all cursor-pointer shrink-0"
-            >Import Trips</button>
-          </div>
-          <div id="cloudImportStatus" class="hidden text-xs font-semibold"></div>
-        </div>
-
-        <!-- Section 2: Download / Restore Local JSON Backup -->
-        <div class="rounded-2xl border border-white/14 bg-white/[0.04] p-3.5 space-y-2.5">
-          <div class="flex items-center gap-2 text-xs font-bold text-sky-200">
-            <span>${ICONS.download}</span>
-            <span>JSON File Backup &amp; Restore</span>
-          </div>
-          <p class="text-[11px] text-white/60 leading-relaxed">
-            Save an offline <code>.json</code> copy of all trips in this workspace, or upload a previous backup file.
-          </p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              id="exportTripsJsonBtn"
-              type="button"
-              class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-sky-500/25 border border-white/15 hover:border-sky-400/45 text-xs font-bold text-white transition-all cursor-pointer"
-            >
-              <span>${ICONS.download}</span>
-              <span>Download .json Backup</span>
-            </button>
-            <button
-              id="triggerJsonUploadBtn"
-              type="button"
-              class="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-emerald-500/25 border border-white/15 hover:border-emerald-400/45 text-xs font-bold text-white transition-all cursor-pointer"
-            >
-              <span>${ICONS.upload}</span>
-              <span>Restore from .json File</span>
-            </button>
-            <input id="importJsonFileInput" type="file" accept=".json,application/json" class="hidden" />
-          </div>
-          <div id="jsonImportStatus" class="hidden text-xs font-semibold"></div>
-        </div>
-      </div>
-    `,
-    footerButtons: [
-      { label: '← Back to My Trips', onClick: () => openTripsModal() },
-      { label: 'Close', onClick: closeModal }
-    ]
-  });
-
-  const syncModeButtons = () => {
-    document.querySelectorAll('[data-import-mode]').forEach((btn) => {
-      const active = btn.dataset.importMode === importMode;
-      btn.className = active
-        ? 'py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all bg-sky-500/24 border-sky-400/55 text-white ring-1 ring-white/30'
-        : 'py-2 px-3 rounded-xl border text-xs font-semibold cursor-pointer transition-all bg-black/35 border-white/12 text-white/60 hover:text-white hover:bg-white/10';
-    });
-  };
-
-  document.querySelectorAll('[data-import-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      importMode = btn.dataset.importMode || 'merge';
-      syncModeButtons();
-    });
-  });
-  syncModeButtons();
-
-  // 1. Cloud Import Handler
-  const cloudBtn = document.getElementById('runCloudImportBtn');
-  const cloudInp = document.getElementById('legacySyncIdInput');
-  const cloudStatus = document.getElementById('cloudImportStatus');
-
-  cloudBtn?.addEventListener('click', async () => {
-    const sourceId = cloudInp?.value.trim() || '';
-    if (!sourceId) {
-      if (cloudStatus) {
-        cloudStatus.className = 'text-xs font-semibold text-rose-300';
-        cloudStatus.textContent = 'Please enter a Sync ID (e.g. my-trip-planner).';
-      }
-      cloudInp?.focus();
-      return;
-    }
-
-    cloudBtn.disabled = true;
-    cloudBtn.textContent = 'Importing...';
-    if (cloudStatus) {
-      cloudStatus.className = 'text-xs font-semibold text-sky-200';
-      cloudStatus.textContent = `Fetching saved trips from "${sourceId}"...`;
-    }
-
-    const res = await importTripsFromCloudSyncId(sourceId, { mode: importMode });
-
-    cloudBtn.disabled = false;
-    cloudBtn.textContent = 'Import Trips';
-
-    if (res.ok) {
-      showToast(`Imported ${res.count} saved trip${res.count === 1 ? '' : 's'} into your family NestVaca!`);
-      openTripsModal();
-    } else if (cloudStatus) {
-      cloudStatus.className = 'text-xs font-semibold text-rose-300';
-      cloudStatus.textContent = res.error || 'Could not import trips.';
-    }
-  });
-
-  // 2. JSON Export Handler
-  document.getElementById('exportTripsJsonBtn')?.addEventListener('click', () => {
-    const ok = exportTripsBackupJson();
-    if (ok) showToast('Downloaded NestVaca .json backup!');
-    else showToast('Unable to export backup file', 'error');
-  });
-
-  // 3. JSON Restore Handler
-  const fileInput = document.getElementById('importJsonFileInput');
-  const jsonStatus = document.getElementById('jsonImportStatus');
-
-  document.getElementById('triggerJsonUploadBtn')?.addEventListener('click', () => {
-    fileInput?.click();
-  });
-
-  fileInput?.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
-    if (jsonStatus) {
-      jsonStatus.className = 'text-xs font-semibold text-sky-200';
-      jsonStatus.textContent = `Reading "${file.name}"...`;
-    }
-    try {
-      const text = await file.text();
-      const res = await importTripsFromJsonText(text, { mode: importMode });
-      if (res.ok) {
-        showToast(`Restored ${res.count} trip${res.count === 1 ? '' : 's'} from backup!`);
-        openTripsModal();
-      } else if (jsonStatus) {
-        jsonStatus.className = 'text-xs font-semibold text-rose-300';
-        jsonStatus.textContent = res.error || 'Could not restore backup.';
-      }
-    } catch (err) {
-      if (jsonStatus) {
-        jsonStatus.className = 'text-xs font-semibold text-rose-300';
-        jsonStatus.textContent = 'Unable to read that file.';
-      }
-    } finally {
-      fileInput.value = '';
-    }
-  });
-}
-
-/**
  * Previous & Saved Trips Switcher Modal
  * - Animated 8-Stage Dropdown right next to each Trip Title
- * - Includes Import / Backup access for transferring legacy NestVaca trips per NestKnot household
  */
 export function openTripsModal() {
   const locked = isAppCurrentlyLocked();
-  const syncMeta = getCloudSyncMeta();
 
   const tripCardsHtml = appStore.trips.map((trip, idx) => {
     const isCurrent = trip.id === appStore.activeTripId;
@@ -662,17 +446,6 @@ export function openTripsModal() {
     title: `My Trips (${appStore.trips.length})`,
     bodyHtml: `
       <div id="myTripsModalRoot" class="space-y-3">
-        ${syncMeta.isHouseholdScoped ? `
-          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-400/25 text-[11px] text-sky-100">
-            <span class="inline-flex items-center gap-1.5">
-              <span class="text-sky-300">${ICONS.shieldCheck}</span>
-              <span>Private to your NestKnot household</span>
-            </span>
-            <button type="button" id="tripsQuickImportLink" class="font-bold text-orange-200 hover:text-white underline cursor-pointer">
-              Have old saved trips? Import →
-            </button>
-          </div>
-        ` : ''}
         <p class="text-xs text-white/60">
           ${locked
             ? 'Select any trip below to view its Dashboard. Unlock NestVaca with your PIN or Password to change stages or create, edit, and delete trips.'
@@ -682,18 +455,6 @@ export function openTripsModal() {
       </div>
     `,
     footerButtons: [
-      {
-        label: 'Import / Backup',
-        onClick: () => {
-          plannerHooks.requireUnlock(
-            () => openImportBackupTripsModal(),
-            {
-              title: 'Unlock Import & Backup',
-              reason: 'Enter your PIN or Password to import or back up trips.'
-            }
-          );
-        }
-      },
       {
         label: locked ? 'Unlock · + New Trip' : '+ New Trip',
         variant: 'primary',
@@ -710,16 +471,6 @@ export function openTripsModal() {
       },
       { label: 'Close', onClick: closeModal }
     ]
-  });
-
-  document.getElementById('tripsQuickImportLink')?.addEventListener('click', () => {
-    plannerHooks.requireUnlock(
-      () => openImportBackupTripsModal(),
-      {
-        title: 'Unlock Import & Backup',
-        reason: 'Enter your PIN or Password to import saved trips.'
-      }
-    );
   });
 
   const modalRoot = document.getElementById('myTripsModalRoot');
@@ -779,6 +530,8 @@ export function openTripsModal() {
 
       if (targetTrip.id === appStore.activeTripId) {
         renderHero();
+      } else {
+        plannerHooks.renderDashboard();
       }
       scheduleCloudSave();
       showToast(`"${targetTrip.meta?.title || 'Trip'}" set to ${stageMeta.label}`);
