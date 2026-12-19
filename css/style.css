@@ -536,6 +536,12 @@ body.loaded #page-load-overlay {
     white-space: nowrap;
 }
 
+@media (max-width: 1023px) {
+    .spatial-orb-rail {
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+}
+
 @media (min-width: 1024px) {
     .spatial-orb-rail {
         position: fixed !important;
@@ -1255,23 +1261,38 @@ html[data-mode="dark"] .topbar-select option {
     transition: transform 0.32s var(--spring), box-shadow 0.25s ease, border-color 0.22s ease;
 }
 
-.app-suite-orb--nestknot,
-.app-suite-orb--nestvaca {
+.app-suite-orb--nestknot {
     background: linear-gradient(145deg, rgba(255, 255, 255, 0.85), rgba(237, 233, 254, 0.72));
     border: 1.5px solid rgba(167, 139, 250, 0.55);
     box-shadow: 0 4px 12px rgba(139, 92, 246, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
-html[data-mode="dark"] .app-suite-orb--nestknot,
-html[data-mode="dark"] .app-suite-orb--nestvaca {
+html[data-mode="dark"] .app-suite-orb--nestknot {
     background: linear-gradient(145deg, rgba(49, 46, 129, 0.78), rgba(30, 27, 75, 0.85));
     border-color: rgba(196, 181, 253, 0.55);
 }
 
-.app-suite-btn.active .app-suite-orb--nestknot,
-.app-suite-btn.active .app-suite-orb--nestvaca {
+.app-suite-btn.active .app-suite-orb--nestknot {
     border-color: #a855f7;
     box-shadow: 0 0 0 2.5px rgba(168, 85, 247, 0.32), 0 6px 18px rgba(139, 92, 246, 0.36);
+}
+
+/* NestVaca Sidebar Orb: No Purple Ring or Aura — Full-Bleed Circular Logo */
+.app-suite-orb--nestvaca,
+html[data-mode="dark"] .app-suite-orb--nestvaca,
+.app-suite-btn.active .app-suite-orb--nestvaca {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+.app-suite-orb--nestvaca .app-suite-aura {
+    display: none;
+}
+
+.app-suite-orb--nestvaca .nv-logo-sway-wrap {
+    width: 100%;
+    height: 100%;
 }
 
 .app-suite-btn:hover .app-suite-orb {
@@ -1373,27 +1394,38 @@ html[data-mode="dark"] .app-suite-orb--nestvaca {
     background: #10131a;
 }
 
-.nestvaca-mobile-bar {
+/* iPhone / Mobile Safe-Area Bar for NestVaca (Clears Dynamic Island & Status Bar) */
+#nestvaca-mobile-switcher.nestvaca-mobile-bar {
     background: #101522;
     border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-    padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem) !important;
+    padding-bottom: 0.65rem !important;
+    padding-left: max(1rem, env(safe-area-inset-left, 0px)) !important;
+    padding-right: max(1rem, env(safe-area-inset-right, 0px)) !important;
     color: #ffffff;
     flex-shrink: 0;
 }
 
-.nv-mobile-icon-btn {
-    background: rgba(255, 255, 255, 0.10);
-    border: 1px solid rgba(255, 255, 255, 0.18);
+#nestvaca-mobile-switcher .nv-mobile-icon-btn {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     color: #ffffff;
+    min-width: 40px;
+    min-height: 40px;
     cursor: pointer;
+    touch-action: manipulation;
 }
 
-.nv-back-pill {
+#nestvaca-mobile-switcher .nv-back-pill {
     background: linear-gradient(135deg, #8b5cf6 0%, #ec4899 100%);
     color: #ffffff;
     border: 1px solid rgba(255, 255, 255, 0.35);
     box-shadow: 0 4px 14px rgba(139, 92, 246, 0.38);
+    min-height: 38px;
+    padding-left: 0.9rem !important;
+    padding-right: 0.9rem !important;
     cursor: pointer;
+    touch-action: manipulation;
 }
 
 .nestvaca-loading-overlay {
