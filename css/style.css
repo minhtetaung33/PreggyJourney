@@ -558,7 +558,8 @@ body.loaded #page-load-overlay {
     }
 
     .spatial-orb-rail:hover,
-    .spatial-orb-rail:focus-within {
+    .spatial-orb-rail:focus-within,
+    .spatial-orb-rail.is-reordering-nav {
         width: var(--rail-width);
         background: var(--glass-rail-hover-bg);
         border-color: var(--specular-top);
@@ -578,7 +579,8 @@ body.loaded #page-load-overlay {
     }
 
     .spatial-orb-rail:hover .sidebar-label,
-    .spatial-orb-rail:focus-within .sidebar-label {
+    .spatial-orb-rail:focus-within .sidebar-label,
+    .spatial-orb-rail.is-reordering-nav .sidebar-label {
         opacity: 1;
         max-width: 165px;
         transform: translateX(0);
@@ -605,7 +607,10 @@ body.loaded #page-load-overlay {
     text-align: left;
     position: relative;
     overflow: hidden;
-    transition: transform 0.32s var(--spring), background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.25s ease, color 0.2s ease;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    transition: transform 0.32s var(--spring), background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.25s ease, color 0.2s ease, opacity 0.2s ease;
 }
 
 .orb-bubble {
@@ -664,6 +669,132 @@ body.loaded #page-load-overlay {
 .nav-item.active[data-module-color="violet"]  .orb-bubble { background: linear-gradient(135deg, #8b5cf6, #a855f7); }
 .nav-item.active[data-module-color="yellow"]  .orb-bubble { background: linear-gradient(135deg, #eab308, #f97316); }
 .nav-item.active[data-module-color="slate"]   .orb-bubble { background: linear-gradient(135deg, #64748b, #8b5cf6); }
+
+/* ==========================================================================
+   LONG-PRESS DRAG & REORDER VISUALS FOR LEFT SIDEBAR NAVIGATION
+   ========================================================================== */
+
+.spatial-orb-rail.is-reordering-nav {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.spatial-orb-rail.is-reordering-nav #sidebar-nav {
+    cursor: grabbing;
+}
+
+.nav-item.orb-btn.is-hold-pressing {
+    transform: scale(0.95);
+    border-color: var(--accent-ring);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.spatial-orb-rail.is-reordering-nav .nav-item.orb-btn:not(.is-drag-placeholder) {
+    animation: navItemWiggle 0.34s ease-in-out infinite alternate;
+}
+
+.nav-item.orb-btn.is-drag-placeholder {
+    opacity: 0.34;
+    border: 1.5px dashed var(--accent) !important;
+    background: var(--accent-soft) !important;
+    box-shadow: none !important;
+    transform: scale(0.97) !important;
+}
+
+.nav-item.orb-btn.just-reordered {
+    animation: navItemDropPop 0.42s var(--spring);
+}
+
+.nav-drag-ghost {
+    position: fixed !important;
+    z-index: 260 !important;
+    pointer-events: none !important;
+    margin: 0 !important;
+    background: var(--glass-popover-bg) !important;
+    backdrop-filter: blur(28px) saturate(210%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(210%) !important;
+    border: 1.5px solid var(--specular-top) !important;
+    color: var(--text-primary) !important;
+    box-shadow:
+        0 20px 46px rgba(15, 23, 42, 0.34),
+        0 0 0 3px var(--accent-ring),
+        inset 0 1px 0 var(--specular-top) !important;
+    transform: scale(1.045) rotate(-0.8deg);
+    cursor: grabbing !important;
+    opacity: 0.98;
+}
+
+.nav-drag-ghost .sidebar-label {
+    opacity: 1 !important;
+    max-width: 170px !important;
+    transform: none !important;
+}
+
+.nav-reorder-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    margin: 0.5rem 0.65rem 0;
+    padding: 0.36rem 0.7rem;
+    border-radius: 9999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: #ffffff;
+    background: var(--accent-gradient);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 6px 18px var(--accent-ring);
+    flex-shrink: 0;
+    animation: toastPop 0.24s var(--spring) forwards;
+}
+
+.nav-reorder-banner.hidden {
+    display: none !important;
+}
+
+.nav-reset-order-btn {
+    width: 100%;
+    margin-top: 0.45rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    background: var(--glass-subtle-bg);
+    border: 1px dashed var(--border-color);
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, transform 0.25s var(--spring);
+}
+
+.nav-reset-order-btn:hover {
+    color: var(--text-primary);
+    background: var(--glass-card-bg);
+    border-color: var(--specular-top);
+}
+
+.nav-reset-order-btn:active {
+    transform: scale(0.95);
+}
+
+.nav-reset-order-btn.hidden {
+    display: none !important;
+}
+
+@keyframes navItemWiggle {
+    0%   { transform: rotate(-0.6deg); }
+    100% { transform: rotate(0.6deg); }
+}
+
+@keyframes navItemDropPop {
+    0%   { transform: scale(1.06); box-shadow: 0 0 0 4px var(--accent-ring); }
+    100% { transform: scale(1); }
+}
 
 .nav-utility-btn {
     color: var(--text-secondary);

@@ -3,6 +3,7 @@ import {
     state,
     subscribeState,
     setActiveView,
+    saveUserPrefs,
     hydrateLocalAppearance
 } from "./state.js";
 import { setupAuthentication } from "./auth.js";
@@ -99,6 +100,427 @@ let initialRevealRenderTimer = null;
 let viewAnimLockUntil = 0;
 let shellRevealed = false;
 
+// ============================================================================
+// LONG-PRESS DRAG & REORDER ENGINE FOR LEFT SIDEBAR NAVIGATION (#sidebar-nav)
+// ============================================================================
+
+const LONG_PRESS_MS = 380;
+const MOVE_CANCEL_PX = 9;
+
+let defaultSidebarNavOrder = [];
+let navDragInitialized = false;
+
+function getSidebarNavButtons() {
+    const nav = document.getElementById("sidebar-nav");
+    if (!nav) return [];
+    return Array.from(nav.querySelectorAll(":scope > .nav-item[data-view]"));
+}
+
+function getCurrentDomNavOrder() {
+    return getSidebarNavButtons().map((btn) => btn.dataset.view).filter(Boolean);
+}
+
+function isCustomSidebarOrder(orderArr) {
+    if (!Array.isArray(orderArr) || orderArr.length === 0 || defaultSidebarNavOrder.length === 0) {
+        return false;
+    }
+    const current = getCurrentDomNavOrder();
+    if (current.length !== defaultSidebarNavOrder.length) return false;
+    return current.some((id, idx) => id !== defaultSidebarNavOrder[idx]);
+}
+
+function syncResetOrderButtonVisibility() {
+    const btn = document.getElementById("reset-sidebar-order-btn");
+    if (!btn) return;
+    const hasCustom = isCustomSidebarOrder(state.userPrefs.sidebarNavOrder);
+    btn.classList.toggle("hidden", !hasCustom);
+}
+
+function applySidebarNavOrder(preferredOrder = state.userPrefs.sidebarNavOrder) {
+    const nav = document.getElementById("sidebar-nav");
+    if (!nav) return;
+
+    const buttons = getSidebarNavButtons();
+    if (buttons.length === 0) return;
+
+    if (defaultSidebarNavOrder.length === 0) {
+        defaultSidebarNavOrder = buttons.map((b) => b.dataset.view);
+    }
+
+    const byView = new Map(buttons.map((b) => [b.dataset.view, b]));
+    const cleanPreferred = Array.isArray(preferredOrder) ? preferredOrder : [];
+    const targetOrder = [];
+    const seen = new Set();
+
+    cleanPreferred.forEach((viewId) => {
+        if (byView.has(viewId) && !seen.has(viewId)) {
+            targetOrder.push(viewId);
+            seen.add(viewId);
+        }
+    });
+
+    defaultSidebarNavOrder.forEach((viewId) => {
+        if (byView.has(viewId) && !seen.has(viewId)) {
+            targetOrder.push(viewId);
+            seen.add(viewId);
+        }
+    });
+
+    buttons.forEach((b) => {
+        const viewId = b.dataset.view;
+        if (!seen.has(viewId)) {
+            targetOrder.push(viewId);
+            seen.add(viewId);
+        }
+    });
+
+    const currentOrder = buttons.map((b) => b.dataset.view);
+    const orderChanged = targetOrder.some((id, idx) => id !== currentOrder[idx]);
+
+    if (orderChanged) {
+        const resetBtn = document.getElementById("reset-sidebar-order-btn");
+        targetOrder.forEach((viewId) => {
+            const el = byView.get(viewId);
+            if (!el) return;
+            if (resetBtn && resetBtn.parentElement === nav) {
+                nav.insertBefore(el, resetBtn);
+            } else {
+                nav.appendChild(el);
+            }
+        });
+    }
+
+    syncResetOrderButtonVisibility();
+}
+
+function initSidebarDragReorder() {
+    if (navDragInitialized) return;
+    const nav = document.getElementById("sidebar-nav");
+    const sidebar = document.getElementById("app-sidebar");
+    if (!nav || !sidebar) return;
+    navDragInitialized = true;
+
+    defaultSidebarNavOrder = getCurrentDomNavOrder();
+
+    // Inject subtle floating "Drag to reorder" pill (visible only while dragging)
+    let banner = document.getElementById("nav-reorder-banner");
+    if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "nav-reorder-banner";
+        banner.className = "nav-reorder-banner hidden";
+        banner.setAttribute("aria-live", "polite");
+        banner.innerHTML = `<span>↕</span><span>Drag to rearrange</span>`;
+        nav.parentElement?.insertBefore(banner, nav);
+    }
+
+    // Inject unobtrusive "Reset Order" button at the bottom of #sidebar-nav (only shown when customized)
+    let resetBtn = document.getElementById("reset-sidebar-order-btn");
+    if (!resetBtn) {
+        resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.id = "reset-sidebar-order-btn";
+        resetBtn.className = "nav-reset-order-btn sidebar-label hidden";
+        resetBtn.title = "Restore default menu order";
+        resetBtn.innerHTML = `<span>↺</span><span>Reset Menu Order</span>`;
+        nav.appendChild(resetBtn);
+
+        resetBtn.addEventListener("click", async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            applySidebarNavOrder([]);
+            await saveUserPrefs({ sidebarNavOrder: [] });
+            showToast("Menu order restored to default!", "info");
+        });
+    }
+
+    // Apply any locally saved order immediately before Firestore finishes hydrating
+    applySidebarNavOrder(state.userPrefs.sidebarNavOrder);
+
+    let holdTimer = null;
+    let pressItem = null;
+    let pressPointerId = null;
+    let pressStartX = 0;
+    let pressStartY = 0;
+
+    let isDragging = false;
+    let dragItem = null;
+    let dragGhost = null;
+    let dragOffsetY = 0;
+    let dragStartOrder = [];
+    let latestClientY = 0;
+    let autoScrollRaf = null;
+    let suppressClickUntil = 0;
+
+    const clearHoldTimer = () => {
+        if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+        }
+        if (pressItem) {
+            pressItem.classList.remove("is-hold-pressing");
+        }
+    };
+
+    const stopAutoScroll = () => {
+        if (autoScrollRaf !== null) {
+            cancelAnimationFrame(autoScrollRaf);
+            autoScrollRaf = null;
+        }
+    };
+
+    const isItemVisibleInNav = (el) => {
+        if (!el || el === dragItem) return false;
+        if (el.classList.contains("tracker-hidden") || el.classList.contains("hidden")) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.height > 0 && rect.width > 0;
+    };
+
+    const updateGhostAndReorder = (clientY) => {
+        if (!isDragging || !dragItem || !dragGhost) return;
+        latestClientY = clientY;
+
+        const navRect = nav.getBoundingClientRect();
+        const ghostHeight = dragGhost.offsetHeight || 48;
+        const clampedTop = Math.max(
+            navRect.top - 10,
+            Math.min(navRect.bottom - ghostHeight + 10, clientY - dragOffsetY)
+        );
+        dragGhost.style.top = `${clampedTop}px`;
+
+        const pointerMidY = clampedTop + ghostHeight / 2;
+        const siblings = getSidebarNavButtons().filter(isItemVisibleInNav);
+
+        for (const sib of siblings) {
+            const r = sib.getBoundingClientRect();
+            const mid = r.top + r.height / 2;
+            const dragRect = dragItem.getBoundingClientRect();
+
+            if (pointerMidY < mid && dragRect.top > r.top) {
+                nav.insertBefore(dragItem, sib);
+                break;
+            } else if (pointerMidY > mid && dragRect.top < r.top) {
+                nav.insertBefore(dragItem, sib.nextElementSibling);
+                break;
+            }
+        }
+    };
+
+    const runAutoScrollLoop = () => {
+        if (!isDragging) {
+            autoScrollRaf = null;
+            return;
+        }
+        const navRect = nav.getBoundingClientRect();
+        const edgeZone = 44;
+        let delta = 0;
+
+        if (latestClientY < navRect.top + edgeZone) {
+            delta = -Math.ceil(((navRect.top + edgeZone) - latestClientY) / 5);
+        } else if (latestClientY > navRect.bottom - edgeZone) {
+            delta = Math.ceil((latestClientY - (navRect.bottom - edgeZone)) / 5);
+        }
+
+        if (delta !== 0) {
+            nav.scrollTop += delta;
+            updateGhostAndReorder(latestClientY);
+        }
+
+        autoScrollRaf = requestAnimationFrame(runAutoScrollLoop);
+    };
+
+    const beginDrag = (item, clientY) => {
+        clearHoldTimer();
+        isDragging = true;
+        dragItem = item;
+        dragStartOrder = getCurrentDomNavOrder();
+        latestClientY = clientY;
+
+        if (navigator.vibrate) {
+            try { navigator.vibrate(18); } catch (_) { /* ignore */ }
+        }
+
+        sidebar.classList.add("is-reordering-nav");
+        banner.classList.remove("hidden");
+
+        // Measure after locking rail width open so ghost matches expanded pill width
+        const rect = item.getBoundingClientRect();
+        dragOffsetY = Math.max(8, Math.min(rect.height - 8, clientY - rect.top));
+
+        dragGhost = item.cloneNode(true);
+        dragGhost.removeAttribute("id");
+        dragGhost.classList.remove("is-hold-pressing", "gaze-target");
+        dragGhost.classList.add("nav-drag-ghost");
+        dragGhost.style.left = `${rect.left}px`;
+        dragGhost.style.top = `${rect.top}px`;
+        dragGhost.style.width = `${rect.width}px`;
+        document.body.appendChild(dragGhost);
+
+        item.classList.add("is-drag-placeholder");
+
+        stopAutoScroll();
+        autoScrollRaf = requestAnimationFrame(runAutoScrollLoop);
+    };
+
+    const finishDrag = async ({ cancel = false } = {}) => {
+        clearHoldTimer();
+        stopAutoScroll();
+
+        pressItem = null;
+        pressPointerId = null;
+
+        if (!isDragging) return;
+
+        const droppedItem = dragItem;
+        isDragging = false;
+        dragItem = null;
+        suppressClickUntil = Date.now() + 420;
+
+        if (dragGhost) {
+            dragGhost.remove();
+            dragGhost = null;
+        }
+
+        sidebar.classList.remove("is-reordering-nav");
+        banner.classList.add("hidden");
+
+        if (droppedItem) {
+            droppedItem.classList.remove("is-drag-placeholder");
+        }
+
+        if (cancel) {
+            applySidebarNavOrder(dragStartOrder);
+            return;
+        }
+
+        const nextOrder = getCurrentDomNavOrder();
+        const changed = nextOrder.some((id, idx) => id !== dragStartOrder[idx]);
+
+        if (droppedItem) {
+            droppedItem.classList.remove("just-reordered");
+            void droppedItem.offsetWidth;
+            droppedItem.classList.add("just-reordered");
+            setTimeout(() => droppedItem.classList.remove("just-reordered"), 450);
+        }
+
+        if (changed) {
+            const matchesDefault = nextOrder.every((id, idx) => id === defaultSidebarNavOrder[idx]);
+            const toSave = matchesDefault ? [] : nextOrder;
+            syncResetOrderButtonVisibility();
+            await saveUserPrefs({ sidebarNavOrder: toSave });
+            showToast("Menu order saved!", "success");
+        }
+    };
+
+    // Suppress navigation click immediately after a long-press drag
+    nav.addEventListener("click", (e) => {
+        if (Date.now() < suppressClickUntil || isDragging) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    // Block native mobile long-press context menu on nav pills
+    nav.addEventListener("contextmenu", (e) => {
+        if (e.target.closest(".nav-item[data-view]")) {
+            e.preventDefault();
+        }
+    });
+
+    nav.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+        const item = e.target.closest(".nav-item[data-view]");
+        if (!item || !nav.contains(item)) return;
+
+        clearHoldTimer();
+        pressItem = item;
+        pressPointerId = e.pointerId;
+        pressStartX = e.clientX;
+        pressStartY = e.clientY;
+        item.classList.add("is-hold-pressing");
+
+        holdTimer = setTimeout(() => {
+            if (pressItem === item) {
+                beginDrag(item, pressStartY);
+            }
+        }, LONG_PRESS_MS);
+    });
+
+    window.addEventListener("pointermove", (e) => {
+        if (isDragging) {
+            updateGhostAndReorder(e.clientY);
+            return;
+        }
+        if (holdTimer && pressItem && e.pointerId === pressPointerId) {
+            const dx = e.clientX - pressStartX;
+            const dy = e.clientY - pressStartY;
+            if (Math.hypot(dx, dy) > MOVE_CANCEL_PX) {
+                clearHoldTimer();
+                pressItem = null;
+                pressPointerId = null;
+            }
+        }
+    }, { passive: true });
+
+    // Non-passive touchmove locks scroll ONLY once long-press drag is active (keeps iPhone smooth)
+    window.addEventListener("touchmove", (e) => {
+        if (!isDragging || !e.touches?.length) return;
+        e.preventDefault();
+        updateGhostAndReorder(e.touches[0].clientY);
+    }, { passive: false });
+
+    window.addEventListener("pointerup", () => {
+        if (isDragging) {
+            finishDrag({ cancel: false });
+        } else {
+            clearHoldTimer();
+            pressItem = null;
+            pressPointerId = null;
+        }
+    });
+
+    window.addEventListener("pointercancel", (e) => {
+        // On iOS touch, ignore pointercancel if already actively dragging (touchend handles drop)
+        if (isDragging && e.pointerType === "touch") return;
+        if (isDragging) {
+            finishDrag({ cancel: false });
+        } else {
+            clearHoldTimer();
+            pressItem = null;
+            pressPointerId = null;
+        }
+    });
+
+    window.addEventListener("touchend", () => {
+        if (isDragging) {
+            finishDrag({ cancel: false });
+        } else {
+            clearHoldTimer();
+            pressItem = null;
+            pressPointerId = null;
+        }
+    });
+
+    window.addEventListener("touchcancel", () => {
+        if (isDragging) {
+            finishDrag({ cancel: false });
+        } else {
+            clearHoldTimer();
+            pressItem = null;
+            pressPointerId = null;
+        }
+    });
+
+    window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && isDragging) {
+            finishDrag({ cancel: true });
+        }
+    });
+}
+
+// ============================================================================
+// VIEW LIFECYCLE & NAVIGATION
+// ============================================================================
+
 function cleanupViewResources(viewId) {
     if (viewId === "health") cleanupHealthTimers();
     else if (viewId === "baby-care") cleanupBabyCareTimers();
@@ -124,6 +546,8 @@ function syncTrackerNavVisibility() {
             btn.setAttribute("aria-hidden", isVisible ? "false" : "true");
         });
     });
+
+    applySidebarNavOrder(state.userPrefs.sidebarNavOrder);
 
     if (
         state.listenersReady
@@ -314,6 +738,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     initUICore(navigateTo);
+    initSidebarDragReorder();
     syncTrackerNavVisibility();
 
     subscribeState((changedKey) => {

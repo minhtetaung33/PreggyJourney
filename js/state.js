@@ -21,6 +21,7 @@ const DEFAULT_PREFS = {
     glassIntensity: "balanced",  // 'clear' | 'balanced' | 'frosted'
     customBgUrl: "",             // Optional real-world room photo URL
     sidebarCollapsed: false,
+    sidebarNavOrder: [],         // Custom dragged order of left sidebar nav views
     hiddenNavModules: [],
     hiddenExtraModules: [],
     dashboardPreset: "personal",
@@ -180,6 +181,7 @@ export function applyAppearancePrefs(prefs = state.userPrefs) {
     const environment = prefs.environment || "living-room";
     const glassIntensity = prefs.glassIntensity || "balanced";
     const customBgUrl = (prefs.customBgUrl || "").trim();
+    const sidebarNavOrder = Array.isArray(prefs.sidebarNavOrder) ? prefs.sidebarNavOrder : [];
 
     html.setAttribute("data-mode", mode);
     html.setAttribute("data-theme", theme);
@@ -200,7 +202,8 @@ export function applyAppearancePrefs(prefs = state.userPrefs) {
             environment,
             glassIntensity,
             customBgUrl,
-            sidebarCollapsed: !!prefs.sidebarCollapsed
+            sidebarCollapsed: !!prefs.sidebarCollapsed,
+            sidebarNavOrder
         }));
     } catch (_) {
         // Ignore storage quota or private browsing restrictions
