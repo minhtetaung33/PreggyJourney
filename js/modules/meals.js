@@ -69,7 +69,7 @@ import {
 import {
     openCombineBreastMilkModal,
     getBreastMilkStashItems
-} from "./baby-care.js";
+} from "./baby-care/baby-care.js";
 
 import { render3DNutritionPreviewBanner } from "../visual-charts.js";
 
@@ -215,9 +215,9 @@ const CATEGORY_ICON_HINTS = {
     "Snacks & Sweets": "snack",
     "Beverages & Drinks": "drink",
     "Coffee & Tea": "coffee",
-    "Breakfast & Cereal": "eggs",
-    "Plant-Based & Tofu": "avocado",
-    "Baking Supplies": "bread",
+    "Breakfast & Cereal": "cereal",
+    "Plant-Based & Tofu": "tofu",
+    "Baking Supplies": "flour",
     "Baby & Kids": "babycare",
     "Pet Food & Care": "pet",
     "Household & Cleaning": "cleaning",
@@ -236,6 +236,64 @@ let pantryCategoryFilter = "all";
 let pantryFilter = "all";
 let pantrySort = "expiry";
 let recipeSearch = "";
+let pendingMobileSnapToSlots = false;
+
+function snapMealPlannerToLeftOnMobile(root = document) {
+    if (typeof window === "undefined" || window.innerWidth >= 1024) return;
+    const scroller = root?.querySelector?.("#meal-planner-grid-scroll")
+        || document.getElementById("meal-planner-grid-scroll");
+    if (!scroller) return;
+    try {
+        scroller.scrollTo({ left: 0, behavior: "smooth" });
+    } catch (_) {
+        scroller.scrollLeft = 0;
+    }
+}
+
+function requestMobileReturnToSlots(root = document) {
+    if (typeof window === "undefined" || window.innerWidth >= 1024) return;
+    pendingMobileSnapToSlots = true;
+    requestAnimationFrame(() => snapMealPlannerToLeftOnMobile(root));
+}
+
+async function autoSaveNewMealToRecipes(mealName, slotMeta, { calories = 0, nutrients = null } = {}) {
+    const cleanName = String(mealName || "").trim();
+    if (!cleanName || !state.householdId) return false;
+    const lower = cleanName.toLowerCase();
+
+    const existsInRecipes = (state.recipes || []).some(
+        (r) => String(r.title || "").trim().toLowerCase() === lower
+    );
+    if (existsInRecipes) return false;
+
+    const existsInBuiltIn = MEAL_CATALOG.some(
+        (m) => String(m.name || "").trim().toLowerCase() === lower
+    ) || ALL_LITTLE_CATALOG.some(
+        (m) => String(m.name || "").trim().toLowerCase() === lower
+    );
+    if (existsInBuiltIn) return false;
+
+    const catKey = slotMeta?.catalogCat || "dinner";
+    const mealTypeLabel = catKey.charAt(0).toUpperCase() + catKey.slice(1);
+    const fallbackEst = estimateMealNutrition(cleanName, catKey);
+    const finalCal = Number(calories) > 0 ? Number(calories) : fallbackEst.calories;
+    const finalNutrients = nutrients && typeof nutrients === "object" ? nutrients : fallbackEst.nutrients;
+
+    await addDoc(householdCol(state.householdId, "recipes"), {
+        title: cleanName,
+        mealType: mealTypeLabel,
+        prepTime: "",
+        calories: finalCal,
+        nutrients: finalNutrients,
+        ingredients: "",
+        instructions: "",
+        productIcon: smartGuessFoodIcon(cleanName, catKey),
+        autoSavedFromPlanner: true,
+        createdBy: state.userId,
+        createdAt: serverTimestamp()
+    });
+    return true;
+}
 
 function getFocusedMealProfile() {
     if (!state.activeProfileId || state.activeProfileId === "all") return null;
@@ -491,7 +549,10 @@ function formatWeekRangeLabel(dateObj) {
     return `${mon.toLocaleDateString(undefined, opts)} – ${sun.toLocaleDateString(undefined, opts)}`;
 }
 
-function getFreshnessInfo(expiryIso) {
+function getFreshnessInfo(expiryIso, noExpiry = false) {
+    if (noExpiry) {
+        return { status: "none", label: "No expiry needed", cls: "bought-pill" };
+    }
     const diff = diffDaysFromToday(expiryIso);
     if (diff === null) {
         return { status: "none", label: "No expiry set", cls: "bought-pill" };
@@ -691,6 +752,7 @@ export function renderMeals(container, navigate) {
             const exp = computeBreastMilkExpiry(item.pumpedAt || item.boughtDate, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
             return exp.isExpired || exp.isUrgent;
         }
+        if (item.noExpiry) return false;
         const d = diffDaysFromToday(item.expiryDate);
         return d !== null && d <= 5;
     }).length;
@@ -761,6 +823,11 @@ export function renderMeals(container, navigate) {
     `;
 
     bindMealsEvents(container, navigate);
+
+    if (pendingMobileSnapToSlots && activeSubtab === "planner") {
+        pendingMobileSnapToSlots = false;
+        requestAnimationFrame(() => snapMealPlannerToLeftOnMobile(container));
+    }
 }
 
 function renderMealPlannerTab() {
@@ -900,7 +967,7 @@ function renderMealPlannerTab() {
                     </div>
                 </div>
 
-                <div class="overflow-x-auto custom-scroll pb-1">
+                <div id="meal-planner-grid-scroll" class="overflow-x-auto custom-scroll pb-1">
                     <div class="min-w-[880px] grid grid-cols-8 gap-2">
                         <div></div>
                         ${WEEK_DAYS.map((d) => {
@@ -1728,6 +1795,7 @@ function renderPantryListMarkup() {
                     const exp = computeBreastMilkExpiry(item.pumpedAt || item.boughtDate, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
                     return !exp.isExpired && exp.isUrgent;
                 }
+                if (item.noExpiry) return false;
                 const d = diffDaysFromToday(item.expiryDate);
                 return d !== null && d >= 0 && d <= 5;
             }
@@ -1736,6 +1804,7 @@ function renderPantryListMarkup() {
                     const exp = computeBreastMilkExpiry(item.pumpedAt || item.boughtDate, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
                     return exp.isExpired;
                 }
+                if (item.noExpiry) return false;
                 const d = diffDaysFromToday(item.expiryDate);
                 return d !== null && d < 0;
             }
@@ -1747,8 +1816,8 @@ function renderPantryListMarkup() {
         .sort((a, b) => {
             if (pantrySort === "name") return (a.name || "").localeCompare(b.name || "");
             if (pantrySort === "bought") return (b.boughtDate || "").localeCompare(a.boughtDate || "");
-            const ea = a.expiryDate || "9999-12-31";
-            const eb = b.expiryDate || "9999-12-31";
+            const ea = (!a.noExpiry && a.expiryDate) ? a.expiryDate : "9999-12-31";
+            const eb = (!b.noExpiry && b.expiryDate) ? b.expiryDate : "9999-12-31";
             return ea.localeCompare(eb);
         });
 
@@ -1773,7 +1842,7 @@ function renderPantryListMarkup() {
                 const iconId = item.productIcon || smartGuessFoodIcon(item.name, item.category);
                 const qty = Math.max(0, Number(item.quantity) || 1);
                 const unitStr = item.unit ? ` ${item.unit}` : "";
-                const freshness = getFreshnessInfo(item.expiryDate);
+                const freshness = getFreshnessInfo(item.expiryDate, Boolean(item.noExpiry));
 
                 const lowerName = String(item.name || "").trim().toLowerCase();
                 const linkedGrocery =
@@ -1799,7 +1868,7 @@ function renderPantryListMarkup() {
                                         🛍️ Bought: ${item.boughtDate ? escapeHtml(formatDateShort(item.boughtDate)) : "Not set"}
                                     </span>
                                     <span class="${freshness.cls}" title="Expiration Status">
-                                        ⏳ ${escapeHtml(freshness.label)}
+                                        ${item.noExpiry ? "∞" : "⏳"} ${escapeHtml(freshness.label)}
                                     </span>
                                 </div>
                                 ${item.notes ? `<p class="text-[11px] muted-text mt-1.5 break-words">${escapeHtml(item.notes)}</p>` : ""}
@@ -1837,6 +1906,7 @@ function renderPantryTab() {
         if (i.category === BREAST_MILK_CATEGORY || i.isBreastMilk) {
             return computeBreastMilkExpiry(i.pumpedAt || i.boughtDate, i.storage || "Fridge", i.milkState || "fresh", i.thawedAt || "").isExpired;
         }
+        if (i.noExpiry) return false;
         const d = diffDaysFromToday(i.expiryDate);
         return d !== null && d < 0;
     }).length;
@@ -1845,6 +1915,7 @@ function renderPantryTab() {
             const e = computeBreastMilkExpiry(i.pumpedAt || i.boughtDate, i.storage || "Fridge", i.milkState || "fresh", i.thawedAt || "");
             return !e.isExpired && e.isUrgent;
         }
+        if (i.noExpiry) return false;
         const d = diffDaysFromToday(i.expiryDate);
         return d !== null && d >= 0 && d <= 5;
     }).length;
@@ -2171,7 +2242,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
                     name: r.title,
                     calories: Number(r.calories) || info.calories,
                     nutrients: info.nutrients,
-                    badge: "My Recipe",
+                    badge: r.autoSavedFromPlanner ? "Saved Meal" : "My Recipe",
                     warnings: safetyWarn
                 };
             });
@@ -2196,7 +2267,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
             });
 
         const seen = new Set();
-        const combined = [...(focusedStage?.isLittle ? catalogItems : recipeItems), ...(focusedStage?.isLittle ? recipeItems : catalogItems)].filter((item) => {
+        const combined = [...recipeItems, ...catalogItems].filter((item) => {
             const key = item.name.toLowerCase();
             if (seen.has(key)) return false;
             seen.add(key);
@@ -2204,7 +2275,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
         });
 
         if (combined.length === 0) {
-            return `<p class="text-xs muted-text text-center py-4">No suggestions match "${escapeHtml(pickerQuery)}" — type any custom meal above and we'll auto-estimate its nutrition!</p>`;
+            return `<p class="text-xs muted-text text-center py-4">No suggestions match "${escapeHtml(pickerQuery)}" — type any custom meal above and we'll save it to Ideas &amp; Saved Recipes automatically!</p>`;
         }
 
         return combined.map((item) => {
@@ -2299,7 +2370,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
 
             <div>
                 <label class="block text-xs font-extrabold mb-1 muted-text">
-                    ${focusedProfile ? `✨ Option 2: Add ${escapeHtml(focusedProfile.name)}'s Own Meal` : `Family Table ${escapeHtml(slotMeta.label)}`} (Type Anything or Pick Below)
+                    ${focusedProfile ? `✨ Option 2: Add ${escapeHtml(focusedProfile.name)}'s Own Meal` : `Family Table ${escapeHtml(slotMeta.label)}`} (New meals auto-save to Ideas &amp; Saved Recipes)
                 </label>
                 <input name="mealName" id="slot-meal-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${focusedStage?.isLittle ? "e.g., Mini Banana Pancakes & Mashed Berries" : "e.g., Grilled Salmon, Rice & Spinach"}">
                 <div id="slot-safety-live">${focusedProfile ? renderFoodSafetyBadgesHtml(currentVal, focusedProfile) : ""}</div>
@@ -2346,12 +2417,12 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
 
             <div class="space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-extrabold muted-text">${focusedStage?.isLittle ? `🧸 Little Menu ${escapeHtml(slotMeta.label)} Ideas` : `${escapeHtml(slotMeta.label)} Ideas &amp; Saved Recipes`}</span>
+                    <span class="text-xs font-extrabold muted-text">${focusedStage?.isLittle ? `🧸 Little Menu ${escapeHtml(slotMeta.label)} Ideas &amp; Saved Recipes` : `${escapeHtml(slotMeta.label)} Ideas &amp; Saved Recipes`}</span>
                     <button type="button" id="slot-toggle-all-cats" class="text-[11px] font-bold accent-gradient-text hover:underline">
                         Show All Meal Types
                     </button>
                 </div>
-                <input type="search" id="slot-picker-search" class="app-input w-full px-3.5 py-2 rounded-full text-xs" placeholder="Filter ideas (e.g., salmon, egg, yogurt, banana)...">
+                <input type="search" id="slot-picker-search" class="app-input w-full px-3.5 py-2 rounded-full text-xs" placeholder="Filter ideas &amp; saved recipes...">
                 <div id="slot-ideas-list" class="max-h-44 overflow-y-auto custom-scroll space-y-1.5 pr-1">
                     ${buildCandidateCards()}
                 </div>
@@ -2479,6 +2550,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
                     await toggleMealEatenForProfile(focusedProfile.id, weekId, dayKey, slotKey, Boolean(eatenCb.checked));
                 }
                 selectedNutritionDayKey = dayKey;
+                requestMobileReturnToSlots();
                 closeModal();
                 showToast(`Picked "${resolved.sharedMeal}" from Family Table for ${focusedProfile.name}!`, "success");
                 if (typeof onRefresh === "function") onRefresh();
@@ -2505,6 +2577,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
                 if (count > 0) {
                     const rect = e.currentTarget.getBoundingClientRect();
                     createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    requestMobileReturnToSlots();
                     closeModal();
                     if (typeof onRefresh === "function") onRefresh();
                 }
@@ -2538,6 +2611,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
                         updatedAt: serverTimestamp()
                     }, { merge: true });
                 }
+                requestMobileReturnToSlots();
                 closeModal();
                 showToast("Meal slot cleared", "info");
                 if (typeof onRefresh === "function") onRefresh();
@@ -2563,9 +2637,10 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
                     payload[slotKey] = { ...(currentPlan[slotKey] || {}), [dayKey]: val };
                 }
 
+                let finalCal = 0;
+                const finalNuts = {};
                 if (val) {
-                    const finalCal = Math.max(0, Number(calInp?.value) || 0);
-                    const finalNuts = {};
+                    finalCal = Math.max(0, Number(calInp?.value) || 0);
                     NUTRIENT_KEYS.forEach((k) => {
                         finalNuts[k] = Math.max(0, Math.min(5, Number(bodyEl.querySelector(`#slot-nut-${k}`)?.value) || 0));
                     });
@@ -2577,15 +2652,26 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
 
                 await setDoc(householdDocRef(state.householdId, "mealPlans", weekId), payload, { merge: true });
 
+                let autoSavedNewIdea = false;
+                if (val) {
+                    autoSavedNewIdea = await autoSaveNewMealToRecipes(val, slotMeta, {
+                        calories: finalCal,
+                        nutrients: finalNuts
+                    });
+                }
+
                 if (focusedProfile && eatenCb) {
                     await toggleMealEatenForProfile(focusedProfile.id, weekId, dayKey, slotKey, Boolean(val && eatenCb.checked));
                 }
 
                 selectedNutritionDayKey = dayKey;
+                requestMobileReturnToSlots();
                 closeModal();
                 showToast(
                     val
-                        ? (focusedProfile ? `Saved "${val}" for ${focusedProfile.name}!` : `Saved "${val}" to Family Table!`)
+                        ? (autoSavedNewIdea
+                            ? `Saved "${val}" & added to Ideas & Saved Recipes!`
+                            : (focusedProfile ? `Saved "${val}" for ${focusedProfile.name}!` : `Saved "${val}" to Family Table!`))
                         : "Meal slot cleared",
                     "success"
                 );
@@ -2601,14 +2687,15 @@ function openFoodInventoryModal(existingItem = null) {
     const initialCat = existingItem?.category || "Vegetables";
     const initialIcon = existingItem?.productIcon || smartGuessFoodIcon(existingItem?.name || "", initialCat);
     const initialBought = existingItem?.boughtDate || today;
-    const initialExpiry = existingItem?.expiryDate || "";
+    const initialNoExpiry = Boolean(existingItem?.noExpiry);
+    const initialExpiry = initialNoExpiry ? "" : (existingItem?.expiryDate || "");
     const initialStorage = existingItem?.storage || DEFAULT_STORAGE_BY_CATEGORY[initialCat] || "Fridge";
 
     openModal(isEdit ? "Edit Food Inventory Item" : "Add to Food Inventory", `
         <form id="pantry-item-form" class="space-y-3.5">
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Item Name</label>
-                <input name="name" required value="${escapeHtml(existingItem?.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Organic Milk, Fresh Strawberries, Chicken Breast">
+                <input name="name" required value="${escapeHtml(existingItem?.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Organic Milk, Russet Potatoes, Chicken Breast">
             </div>
 
             <div class="grid grid-cols-2 gap-3">
@@ -2647,19 +2734,44 @@ function openFoodInventoryModal(existingItem = null) {
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">🛍️ Bought / Pumped Date</label>
                     <input type="date" name="boughtDate" value="${escapeHtml(initialBought)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">⏳ Expiry Date</label>
-                    <input type="date" name="expiryDate" value="${escapeHtml(initialExpiry)}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <label class="block text-xs font-semibold muted-text">⏳ Expiry Date <span class="font-normal opacity-75">(Optional)</span></label>
+                        <button
+                            type="button"
+                            id="pantry-clear-expiry-btn"
+                            class="text-[11px] font-extrabold text-rose-500 hover:underline px-1.5 py-0.5 rounded-full ${initialExpiry ? "" : "hidden"}"
+                            title="Clear expiry date"
+                        >✕ Clear</button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <input
+                            type="date"
+                            name="expiryDate"
+                            id="pantry-expiry-date-inp"
+                            value="${escapeHtml(initialExpiry)}"
+                            ${initialNoExpiry ? "disabled" : ""}
+                            class="app-input flex-1 min-w-0 px-3 py-2 rounded-2xl text-sm ${initialNoExpiry ? "opacity-45" : ""}"
+                        >
+                    </div>
+                    <p id="pantry-no-expiry-note" class="text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-300 mt-1 ${initialNoExpiry ? "" : "hidden"}">
+                        ∞ Marked as No Expiry Needed (never shows expiry warnings)
+                    </p>
                 </div>
             </div>
 
             <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-[10px] font-bold uppercase tracking-wider muted-text mr-1">Quick Expiry:</span>
+                <button
+                    type="button"
+                    id="pantry-no-expiry-btn"
+                    class="wrapup-quick-date-btn ${initialNoExpiry ? "!bg-emerald-500/20 !border-emerald-400/60 !text-emerald-700 dark:!text-emerald-300 font-extrabold" : ""}"
+                >∞ No Expiry Needed</button>
                 ${[
                     { label: "+3 Days", days: 3 },
                     { label: "+4 Days", days: 4 },
@@ -2673,7 +2785,7 @@ function openFoodInventoryModal(existingItem = null) {
             </div>
 
             <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">Kawaii Product Icon (Auto-Matched or Tap to Pick)</label>
+                <label class="block text-xs font-semibold mb-1 muted-text">Kawaii Product Icon (Auto-Matched or Search Below)</label>
                 ${renderProductIconPicker(initialIcon, { inputName: "productIcon" })}
             </div>
 
@@ -2693,7 +2805,52 @@ function openFoodInventoryModal(existingItem = null) {
             const form = bodyEl.querySelector("#pantry-item-form");
             const catSel = bodyEl.querySelector("#pantry-modal-cat-sel");
             const storageSel = bodyEl.querySelector("#pantry-modal-storage-sel");
+            const expInput = bodyEl.querySelector("#pantry-expiry-date-inp");
+            const clearExpBtn = bodyEl.querySelector("#pantry-clear-expiry-btn");
+            const noExpBtn = bodyEl.querySelector("#pantry-no-expiry-btn");
+            const noExpNote = bodyEl.querySelector("#pantry-no-expiry-note");
             let userTouchedStorage = isEdit;
+            let noExpiryFlag = initialNoExpiry;
+
+            const syncExpiryUi = () => {
+                if (expInput) {
+                    expInput.disabled = noExpiryFlag;
+                    expInput.classList.toggle("opacity-45", noExpiryFlag);
+                    if (noExpiryFlag) expInput.value = "";
+                }
+                if (clearExpBtn) {
+                    clearExpBtn.classList.toggle("hidden", noExpiryFlag || !expInput?.value);
+                }
+                if (noExpNote) {
+                    noExpNote.classList.toggle("hidden", !noExpiryFlag);
+                }
+                if (noExpBtn) {
+                    noExpBtn.className = noExpiryFlag
+                        ? "wrapup-quick-date-btn !bg-emerald-500/20 !border-emerald-400/60 !text-emerald-700 dark:!text-emerald-300 font-extrabold"
+                        : "wrapup-quick-date-btn";
+                }
+            };
+
+            clearExpBtn?.addEventListener("click", () => {
+                noExpiryFlag = false;
+                if (expInput) expInput.value = "";
+                syncExpiryUi();
+            });
+
+            noExpBtn?.addEventListener("click", () => {
+                noExpiryFlag = !noExpiryFlag;
+                syncExpiryUi();
+            });
+
+            expInput?.addEventListener("change", () => {
+                if (expInput.value) noExpiryFlag = false;
+                syncExpiryUi();
+            });
+
+            expInput?.addEventListener("input", () => {
+                if (expInput.value) noExpiryFlag = false;
+                syncExpiryUi();
+            });
 
             bindCustomSelectToggle(
                 catSel,
@@ -2725,11 +2882,17 @@ function openFoodInventoryModal(existingItem = null) {
                 btn.addEventListener("click", () => {
                     const days = Number(btn.dataset.quickExp) || 7;
                     const boughtInput = form.querySelector('input[name="boughtDate"]');
-                    const expInput = form.querySelector('input[name="expiryDate"]');
                     const base = boughtInput?.value || getTodayISO();
-                    if (expInput) expInput.value = addDaysISO(base, days);
+                    noExpiryFlag = false;
+                    if (expInput) {
+                        expInput.disabled = false;
+                        expInput.value = addDaysISO(base, days);
+                    }
+                    syncExpiryUi();
                 });
             });
+
+            syncExpiryUi();
 
             bodyEl.querySelector("#pantry-modal-cancel")?.addEventListener("click", closeModal);
 
@@ -2743,6 +2906,7 @@ function openFoodInventoryModal(existingItem = null) {
                 const storage = resolveStorageFromForm(fd, "Pantry");
                 const isMilk = category === BREAST_MILK_CATEGORY || Boolean(existingItem?.isBreastMilk);
                 const rawQty = parseFloat(fd.get("quantity")) || 1;
+                const finalExpiry = noExpiryFlag ? "" : String(expInput?.value || "").trim();
 
                 const payload = {
                     name,
@@ -2751,7 +2915,8 @@ function openFoodInventoryModal(existingItem = null) {
                     quantity: isMilk ? 1 : Math.max(1, Math.round(rawQty)),
                     unit: String(fd.get("unit") || "").trim(),
                     boughtDate: String(fd.get("boughtDate") || today),
-                    expiryDate: String(fd.get("expiryDate") || ""),
+                    expiryDate: finalExpiry,
+                    noExpiry: Boolean(noExpiryFlag),
                     productIcon: String(fd.get("productIcon") || smartGuessFoodIcon(name, category)),
                     notes: String(fd.get("notes") || "").trim(),
                     updatedAt: serverTimestamp()
@@ -2992,6 +3157,7 @@ async function handleGroceryCheckToggle(groceryItem, nextChecked, sourceEvent) {
                 unit: groceryItem.unit || "",
                 boughtDate: today,
                 expiryDate: addDaysISO(today, shelfDays),
+                noExpiry: false,
                 productIcon: iconId,
                 notes: groceryItem.notes || "",
                 sourceGroceryId: groceryItem.id,
@@ -3463,6 +3629,7 @@ function bindMealsEvents(container, navigate) {
             const rect = btn.getBoundingClientRect();
 
             await toggleMealEatenForProfile(focusedProfile.id, weekId, dayKey, slotKey, !cur);
+            requestMobileReturnToSlots(container);
             refreshView();
 
             if (!cur) {
@@ -3481,6 +3648,7 @@ function bindMealsEvents(container, navigate) {
             const count = await markFamilyAteTogether(plan, weekId, btn.dataset.familyAteSlot, btn.dataset.familyAteDay);
             if (count > 0) {
                 createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                requestMobileReturnToSlots(container);
                 refreshView();
             }
         });

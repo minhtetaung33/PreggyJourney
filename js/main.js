@@ -15,7 +15,7 @@ import { renderDashboard } from "./modules/dashboard.js";
 import { renderPeople } from "./modules/people.js";
 import { renderMyDay, renderCalendar } from "./modules/planner.js";
 import { renderHealth, cleanupHealthTimers } from "./modules/health.js";
-import { renderBabyCare, cleanupBabyCareTimers } from "./modules/baby-care.js";
+import { renderBabyCare, cleanupBabyCareTimers } from "./modules/baby-care/baby-care.js";
 import { renderMeals } from "./modules/meals.js";
 import { renderSchoolWork, cleanupSchoolWorkTimers } from "./modules/school-work.js";
 import { renderMoney, cleanupMoneyCharts } from "./modules/money.js";
@@ -120,22 +120,6 @@ function getCurrentDomNavOrder() {
     return getSidebarNavButtons().map((btn) => btn.dataset.view).filter(Boolean);
 }
 
-function isCustomSidebarOrder(orderArr) {
-    if (!Array.isArray(orderArr) || orderArr.length === 0 || defaultSidebarNavOrder.length === 0) {
-        return false;
-    }
-    const current = getCurrentDomNavOrder();
-    if (current.length !== defaultSidebarNavOrder.length) return false;
-    return current.some((id, idx) => id !== defaultSidebarNavOrder[idx]);
-}
-
-function syncResetOrderButtonVisibility() {
-    const btn = document.getElementById("reset-sidebar-order-btn");
-    if (!btn) return;
-    const hasCustom = isCustomSidebarOrder(state.userPrefs.sidebarNavOrder);
-    btn.classList.toggle("hidden", !hasCustom);
-}
-
 function applySidebarNavOrder(preferredOrder = state.userPrefs.sidebarNavOrder) {
     const nav = document.getElementById("sidebar-nav");
     if (!nav) return;
@@ -178,19 +162,11 @@ function applySidebarNavOrder(preferredOrder = state.userPrefs.sidebarNavOrder) 
     const orderChanged = targetOrder.some((id, idx) => id !== currentOrder[idx]);
 
     if (orderChanged) {
-        const resetBtn = document.getElementById("reset-sidebar-order-btn");
         targetOrder.forEach((viewId) => {
             const el = byView.get(viewId);
-            if (!el) return;
-            if (resetBtn && resetBtn.parentElement === nav) {
-                nav.insertBefore(el, resetBtn);
-            } else {
-                nav.appendChild(el);
-            }
+            if (el) nav.appendChild(el);
         });
     }
-
-    syncResetOrderButtonVisibility();
 }
 
 function initSidebarDragReorder() {
@@ -202,7 +178,7 @@ function initSidebarDragReorder() {
 
     defaultSidebarNavOrder = getCurrentDomNavOrder();
 
-    // Inject subtle floating "Drag to reorder" pill (visible only while dragging)
+    // Floating "Drag to rearrange" pill (visible only while dragging)
     let banner = document.getElementById("nav-reorder-banner");
     if (!banner) {
         banner = document.createElement("div");
@@ -211,26 +187,6 @@ function initSidebarDragReorder() {
         banner.setAttribute("aria-live", "polite");
         banner.innerHTML = `<span>↕</span><span>Drag to rearrange</span>`;
         nav.parentElement?.insertBefore(banner, nav);
-    }
-
-    // Inject unobtrusive "Reset Order" button at the bottom of #sidebar-nav (only shown when customized)
-    let resetBtn = document.getElementById("reset-sidebar-order-btn");
-    if (!resetBtn) {
-        resetBtn = document.createElement("button");
-        resetBtn.type = "button";
-        resetBtn.id = "reset-sidebar-order-btn";
-        resetBtn.className = "nav-reset-order-btn sidebar-label hidden";
-        resetBtn.title = "Restore default menu order";
-        resetBtn.innerHTML = `<span>↺</span><span>Reset Menu Order</span>`;
-        nav.appendChild(resetBtn);
-
-        resetBtn.addEventListener("click", async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            applySidebarNavOrder([]);
-            await saveUserPrefs({ sidebarNavOrder: [] });
-            showToast("Menu order restored to default!", "info");
-        });
     }
 
     // Apply any locally saved order immediately before Firestore finishes hydrating
@@ -342,7 +298,6 @@ function initSidebarDragReorder() {
         sidebar.classList.add("is-reordering-nav");
         banner.classList.remove("hidden");
 
-        // Measure after locking rail width open so ghost matches expanded pill width
         const rect = item.getBoundingClientRect();
         dragOffsetY = Math.max(8, Math.min(rect.height - 8, clientY - rect.top));
 
@@ -405,13 +360,11 @@ function initSidebarDragReorder() {
         if (changed) {
             const matchesDefault = nextOrder.every((id, idx) => id === defaultSidebarNavOrder[idx]);
             const toSave = matchesDefault ? [] : nextOrder;
-            syncResetOrderButtonVisibility();
             await saveUserPrefs({ sidebarNavOrder: toSave });
             showToast("Menu order saved!", "success");
         }
     };
 
-    // Suppress navigation click immediately after a long-press drag
     nav.addEventListener("click", (e) => {
         if (Date.now() < suppressClickUntil || isDragging) {
             e.preventDefault();
@@ -419,7 +372,6 @@ function initSidebarDragReorder() {
         }
     }, true);
 
-    // Block native mobile long-press context menu on nav pills
     nav.addEventListener("contextmenu", (e) => {
         if (e.target.closest(".nav-item[data-view]")) {
             e.preventDefault();
@@ -461,7 +413,6 @@ function initSidebarDragReorder() {
         }
     }, { passive: true });
 
-    // Non-passive touchmove locks scroll ONLY once long-press drag is active (keeps iPhone smooth)
     window.addEventListener("touchmove", (e) => {
         if (!isDragging || !e.touches?.length) return;
         e.preventDefault();
@@ -479,7 +430,6 @@ function initSidebarDragReorder() {
     });
 
     window.addEventListener("pointercancel", (e) => {
-        // On iOS touch, ignore pointercancel if already actively dragging (touchend handles drop)
         if (isDragging && e.pointerType === "touch") return;
         if (isDragging) {
             finishDrag({ cancel: false });

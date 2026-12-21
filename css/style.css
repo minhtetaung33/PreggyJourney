@@ -153,6 +153,7 @@ html {
     scroll-behavior: smooth;
     scrollbar-width: none;
     -ms-overflow-style: none;
+    overflow-x: clip;
 }
 
 body.spatial-body {
@@ -160,7 +161,7 @@ body.spatial-body {
     background-color: #111827;
     color: var(--text-primary);
     min-height: 100vh;
-    overflow-x: hidden;
+    overflow-x: clip;
     scrollbar-width: none;
     -ms-overflow-style: none;
     transition: color 0.25s ease;
@@ -540,6 +541,32 @@ body.loaded #page-load-overlay {
     .spatial-orb-rail {
         padding-top: env(safe-area-inset-top, 0px);
     }
+
+    /* Pin NestKnot Top Bar on Mobile Scroll (Clears iPhone Notch / Dynamic Island) */
+    #app-topbar {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        z-index: 35 !important;
+        height: auto !important;
+        min-height: calc(4rem + env(safe-area-inset-top, 0px)) !important;
+        padding-top: env(safe-area-inset-top, 0px) !important;
+        padding-left: max(0.75rem, env(safe-area-inset-left, 0px)) !important;
+        padding-right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
+        background: var(--glass-popover-bg) !important;
+        backdrop-filter: blur(26px) saturate(195%) !important;
+        -webkit-backdrop-filter: blur(26px) saturate(195%) !important;
+        box-shadow: 0 8px 26px rgba(15, 23, 42, 0.14);
+    }
+
+    html[data-mode="dark"] #app-topbar {
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+    }
+
+    #main-view-container {
+        padding-top: calc(4.75rem + env(safe-area-inset-top, 0px)) !important;
+    }
 }
 
 @media (min-width: 1024px) {
@@ -751,38 +778,6 @@ body.loaded #page-load-overlay {
 }
 
 .nav-reorder-banner.hidden {
-    display: none !important;
-}
-
-.nav-reset-order-btn {
-    width: 100%;
-    margin-top: 0.45rem;
-    padding: 0.45rem 0.75rem;
-    border-radius: 9999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--text-muted);
-    background: var(--glass-subtle-bg);
-    border: 1px dashed var(--border-color);
-    cursor: pointer;
-    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, transform 0.25s var(--spring);
-}
-
-.nav-reset-order-btn:hover {
-    color: var(--text-primary);
-    background: var(--glass-card-bg);
-    border-color: var(--specular-top);
-}
-
-.nav-reset-order-btn:active {
-    transform: scale(0.95);
-}
-
-.nav-reset-order-btn.hidden {
     display: none !important;
 }
 

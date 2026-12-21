@@ -913,63 +913,150 @@ export function renderKawaiiDeleteBuddy() {
     `;
 }
 
+// ============================================================================
+// 75 KAWAII PRODUCT ICONS (Vegetables, Fruits, Proteins, Pantry, Drinks, Snacks, Baby & Home)
+// Ordered with specific multi-word items first so guessProductIcon() matches accurately
+// ============================================================================
+
 export const KAWAII_PRODUCT_ICONS = [
-    { id: "milk",       label: "Milk",        bg: "#e0f2fe", keywords: ["oat milk", "soy milk", "almond milk", "whole milk", "cream", "dairy", "milk"] },
-    { id: "eggs",       label: "Eggs",        bg: "#fef9c3", keywords: ["egg", "eggs", "omelet", "omelette", "frittata"] },
-    { id: "cheese",     label: "Cheese",      bg: "#fef3c7", keywords: ["cheese", "cheddar", "mozzarella", "butter", "parmesan", "feta"] },
-    { id: "yogurt",     label: "Yogurt",      bg: "#fce7f3", keywords: ["yogurt", "yoghurt", "kefir", "pudding", "parfait"] },
-    { id: "apple",      label: "Apple",       bg: "#fee2e2", keywords: ["apple", "pear", "peach", "fruit"] },
-    { id: "strawberry", label: "Berry",       bg: "#ffe4e6", keywords: ["strawberr", "blueberr", "raspberr", "berry", "berries", "cherry"] },
-    { id: "banana",     label: "Banana",      bg: "#fef9c3", keywords: ["banana", "lemon", "mango", "pineapple", "citrus", "orange"] },
-    { id: "avocado",    label: "Avocado",     bg: "#dcfce7", keywords: ["avocado", "guac", "lime", "kiwi"] },
-    { id: "broccoli",   label: "Greens",      bg: "#d1fae5", keywords: ["broccoli", "spinach", "lettuce", "kale", "veggie", "vegetable", "celery", "cucumber", "salad", "herb", "produce", "asparagus", "bok choy"] },
-    { id: "carrot",     label: "Carrot",      bg: "#ffedd5", keywords: ["carrot", "sweet potato", "potato", "onion", "garlic", "ginger", "pumpkin"] },
-    { id: "tomato",     label: "Tomato",      bg: "#fee2e2", keywords: ["tomato", "pepper", "chili", "salsa"] },
-    { id: "meat",       label: "Meat",        bg: "#ffe4e6", keywords: ["beef", "steak", "pork", "bacon", "ham", "meat", "lamb", "sausage"] },
-    { id: "chicken",    label: "Poultry",     bg: "#ffedd5", keywords: ["chicken", "turkey", "wing", "breast", "nugget", "protein"] },
-    { id: "fish",       label: "Seafood",     bg: "#e0f2fe", keywords: ["fish", "salmon", "tuna", "shrimp", "prawn", "crab", "seafood", "sushi"] },
-    { id: "bread",      label: "Bread",       bg: "#fef3c7", keywords: ["bread", "toast", "bagel", "croissant", "bun", "tortilla", "bakery", "muffin", "cake", "sandwich", "wrap", "cracker"] },
-    { id: "rice",       label: "Rice/Grain",  bg: "#f3f4f6", keywords: ["rice", "oat", "oatmeal", "quinoa", "cereal", "flour", "grain", "congee", "porridge", "bowl"] },
-    { id: "pasta",      label: "Noodles",     bg: "#fef9c3", keywords: ["pasta", "noodle", "spaghetti", "ramen", "macaroni", "udon", "pho"] },
-    { id: "soup",       label: "Soup/Can",    bg: "#ffedd5", keywords: ["soup", "broth", "stew", "beans", "lentil", "chickpea", "can", "canned", "tofu", "miso", "curry", "hummus"] },
-    { id: "drink",      label: "Drink",       bg: "#cffafe", keywords: ["water", "juice", "soda", "sparkling", "smoothie", "drink", "beverage"] },
-    { id: "coffee",     label: "Coffee/Tea",  bg: "#f5f0e6", keywords: ["coffee", "tea", "matcha", "latte", "espresso", "cocoa"] },
-    { id: "snack",      label: "Snack",       bg: "#fef3c7", keywords: ["snack", "chip", "cookie", "chocolate", "candy", "nut", "almond", "walnut", "popcorn", "bar", "peanut butter"] },
-    { id: "icecream",   label: "Treats",      bg: "#fce7f3", keywords: ["ice cream", "gelato", "popsicle", "dessert", "sorbet"] },
-    { id: "frozen",     label: "Frozen",      bg: "#e0f2fe", keywords: ["frozen", "ice", "dumpling", "pizza"] },
-    { id: "sauce",      label: "Sauce/Oil",   bg: "#fee2e2", keywords: ["oil", "olive", "sauce", "ketchup", "soy", "honey", "jam", "salt", "spice", "vinegar", "dressing"] },
-    { id: "baby",       label: "Baby Milk",   bg: "#fef3c7", keywords: ["breast milk", "liquid gold", "pumped", "formula", "baby food", "bottle", "puree", "puffs"] },
-    { id: "babycare",   label: "Baby Care",   bg: "#fce7f3", keywords: ["diaper", "wipe", "pacifier", "stroller", "crib", "baby", "nursery"] },
-    { id: "cleaning",   label: "Household",   bg: "#cffafe", keywords: ["soap", "detergent", "paper", "towel", "tissue", "sponge", "trash", "clean", "shampoo", "toothpaste", "household"] },
-    { id: "pet",        label: "Pet",         bg: "#ffedd5", keywords: ["dog", "cat", "pet", "kibble", "litter", "treat"] },
-    { id: "medicine",   label: "Vitamins",    bg: "#ede9fe", keywords: ["vitamin", "supplement", "medicine", "prenatal", "pill", "iron", "calcium", "health", "pharmacy"] },
-    { id: "pantry",     label: "Pantry",      bg: "#ede9fe", keywords: ["pantry", "grocery", "other", "box", "bag"] }
+    // --- Baby & Little ---
+    { id: "baby",         label: "Baby Milk",    bg: "#fef3c7", keywords: ["breast milk", "liquid gold", "pumped", "formula", "bottle"] },
+    { id: "puree",        label: "Baby Puree",   bg: "#ffedd5", keywords: ["baby food", "puree", "pouch", "puffs", "gerber", "mash"] },
+    { id: "babycare",     label: "Baby Care",    bg: "#fce7f3", keywords: ["diaper", "wipes", "pacifier", "stroller", "crib", "nursery", "baby"] },
+
+    // --- Vegetables & Root Produce ---
+    { id: "sweetpotato",  label: "Sweet Potato", bg: "#ffedd5", keywords: ["sweet potato", "yam", "taro", "ube"] },
+    { id: "potato",       label: "Potato",       bg: "#fef3c7", keywords: ["potato", "potatoes", "spud", "russet", "yukon", "fries", "tater", "hashbrown"] },
+    { id: "onion",        label: "Onion",        bg: "#f3e8ff", keywords: ["onion", "shallot", "scallion", "green onion", "leek", "chive"] },
+    { id: "garlic",       label: "Garlic",       bg: "#fef9c3", keywords: ["garlic", "ginger", "turmeric"] },
+    { id: "carrot",       label: "Carrot",       bg: "#ffedd5", keywords: ["carrot", "radish", "turnip", "parsnip", "beet"] },
+    { id: "corn",         label: "Corn",         bg: "#fef9c3", keywords: ["corn", "sweetcorn", "cob"] },
+    { id: "mushroom",     label: "Mushroom",     bg: "#f5f0e6", keywords: ["mushroom", "shiitake", "enoki", "portobello", "cremini"] },
+    { id: "bellpepper",   label: "Bell Pepper",  bg: "#fee2e2", keywords: ["bell pepper", "sweet pepper", "capsicum"] },
+    { id: "chili",        label: "Chili",        bg: "#ffe4e6", keywords: ["chili", "jalapeno", "jalapeño", "habanero", "serrano", "cayenne", "hot pepper"] },
+    { id: "cucumber",     label: "Cucumber",     bg: "#dcfce7", keywords: ["cucumber", "zucchini", "pickle", "squash", "courgette"] },
+    { id: "eggplant",     label: "Eggplant",     bg: "#f3e8ff", keywords: ["eggplant", "aubergine"] },
+    { id: "pumpkin",      label: "Pumpkin",      bg: "#ffedd5", keywords: ["pumpkin", "butternut", "gourd"] },
+    { id: "tomato",       label: "Tomato",       bg: "#fee2e2", keywords: ["tomato", "salsa", "marinara"] },
+    { id: "avocado",      label: "Avocado",      bg: "#dcfce7", keywords: ["avocado", "guac", "kiwi"] },
+    { id: "lettuce",      label: "Lettuce",      bg: "#dcfce7", keywords: ["lettuce", "spinach", "kale", "cabbage", "bok choy", "arugula", "salad", "greens", "cilantro", "parsley", "basil", "herb"] },
+    { id: "broccoli",     label: "Broccoli",     bg: "#d1fae5", keywords: ["broccoli", "cauliflower", "asparagus", "celery", "brussels", "veggie", "vegetable", "produce"] },
+
+    // --- Fruits ---
+    { id: "watermelon",   label: "Watermelon",   bg: "#ffe4e6", keywords: ["watermelon", "melon", "cantaloupe", "honeydew"] },
+    { id: "pineapple",    label: "Pineapple",    bg: "#fef9c3", keywords: ["pineapple"] },
+    { id: "strawberry",   label: "Berry",        bg: "#ffe4e6", keywords: ["strawberr", "blueberr", "raspberr", "blackberr", "cranberr", "berry", "berries", "cherry", "cherries"] },
+    { id: "grapes",       label: "Grapes",       bg: "#f3e8ff", keywords: ["grape", "grapes", "raisin"] },
+    { id: "orange",       label: "Orange",       bg: "#ffedd5", keywords: ["orange", "tangerine", "clementine", "mandarin", "grapefruit", "pomelo"] },
+    { id: "lemon",        label: "Lemon",        bg: "#fef9c3", keywords: ["lemon", "lime", "yuzu", "citrus"] },
+    { id: "peach",        label: "Peach",        bg: "#ffe4e6", keywords: ["peach", "nectarine", "plum", "apricot", "persimmon"] },
+    { id: "mango",        label: "Mango",        bg: "#fef3c7", keywords: ["mango", "papaya", "guava", "passionfruit"] },
+    { id: "pear",         label: "Pear",         bg: "#ecfccb", keywords: ["pear", "quince"] },
+    { id: "apple",        label: "Apple",        bg: "#fee2e2", keywords: ["apple", "fruit"] },
+    { id: "banana",       label: "Banana",       bg: "#fef9c3", keywords: ["banana", "plantain"] },
+
+    // --- Dairy & Eggs ---
+    { id: "icecream",     label: "Ice Cream",    bg: "#fce7f3", keywords: ["ice cream", "gelato", "popsicle", "sorbet", "sundae"] },
+    { id: "peanutbutter", label: "Nut Butter",   bg: "#fef3c7", keywords: ["peanut butter", "almond butter", "nutella", "tahini", "spread"] },
+    { id: "milk",         label: "Milk",         bg: "#e0f2fe", keywords: ["oat milk", "soy milk", "almond milk", "coconut milk", "whole milk", "heavy cream", "half and half", "creamer", "dairy", "milk"] },
+    { id: "butter",       label: "Butter",       bg: "#fef9c3", keywords: ["butter", "ghee", "margarine"] },
+    { id: "cheese",       label: "Cheese",       bg: "#fef3c7", keywords: ["cheese", "cheddar", "mozzarella", "parmesan", "feta", "brie", "gouda"] },
+    { id: "yogurt",       label: "Yogurt",       bg: "#fce7f3", keywords: ["yogurt", "yoghurt", "kefir", "pudding", "parfait"] },
+    { id: "eggs",         label: "Eggs",         bg: "#fef9c3", keywords: ["egg", "eggs", "omelet", "omelette", "frittata"] },
+
+    // --- Meat, Seafood & Plant Protein ---
+    { id: "shrimp",       label: "Shrimp",       bg: "#ffedd5", keywords: ["shrimp", "prawn", "lobster", "crab", "clam", "mussel", "oyster", "scallop"] },
+    { id: "fish",         label: "Seafood",      bg: "#e0f2fe", keywords: ["fish", "salmon", "tuna", "cod", "tilapia", "mackerel", "sushi", "sashimi", "seafood"] },
+    { id: "bacon",        label: "Bacon",        bg: "#ffe4e6", keywords: ["bacon", "sausage", "hot dog", "pepperoni", "salami", "ham", "chorizo"] },
+    { id: "meat",         label: "Meat",         bg: "#ffe4e6", keywords: ["beef", "steak", "pork", "lamb", "brisket", "ribs", "burger", "ground", "meat"] },
+    { id: "chicken",      label: "Poultry",      bg: "#ffedd5", keywords: ["chicken", "turkey", "duck", "wing", "breast", "thigh", "nugget", "poultry", "protein"] },
+    { id: "tofu",         label: "Tofu",         bg: "#f5f5f4", keywords: ["tofu", "tempeh", "edamame", "seitan"] },
+    { id: "beans",        label: "Beans",        bg: "#ffedd5", keywords: ["bean", "beans", "lentil", "chickpea", "hummus", "pea", "peas", "legume"] },
+
+    // --- Bakery, Grains & Pantry ---
+    { id: "croissant",    label: "Pastry",       bg: "#fef3c7", keywords: ["croissant", "bagel", "muffin", "donut", "doughnut", "scone", "danish", "pastry", "pancake", "waffle"] },
+    { id: "bread",        label: "Bread",        bg: "#fef3c7", keywords: ["bread", "toast", "loaf", "baguette", "bun", "tortilla", "pita", "naan", "wrap", "sandwich", "bakery"] },
+    { id: "cereal",       label: "Oats/Cereal",  bg: "#fef3c7", keywords: ["oat", "oatmeal", "cereal", "granola", "muesli", "porridge"] },
+    { id: "flour",        label: "Baking",       bg: "#f5f5f4", keywords: ["flour", "sugar", "baking", "yeast", "cornstarch", "starch"] },
+    { id: "rice",         label: "Rice/Grain",   bg: "#f3f4f6", keywords: ["rice", "quinoa", "couscous", "barley", "grain", "congee", "risotto", "bowl"] },
+    { id: "pasta",        label: "Noodles",      bg: "#fef9c3", keywords: ["pasta", "noodle", "spaghetti", "ramen", "macaroni", "udon", "pho", "soba", "penne"] },
+    { id: "oil",          label: "Oil",          bg: "#fef9c3", keywords: ["olive oil", "avocado oil", "sesame oil", "vegetable oil", "cooking oil", "oil", "vinegar"] },
+    { id: "honey",        label: "Honey/Jam",    bg: "#fef3c7", keywords: ["honey", "maple", "syrup", "jam", "jelly", "marmalade"] },
+    { id: "spices",       label: "Spices",       bg: "#ffedd5", keywords: ["salt", "black pepper", "peppercorn", "spice", "seasoning", "cinnamon", "paprika", "cumin", "oregano", "curry powder"] },
+    { id: "sauce",        label: "Sauce",        bg: "#fee2e2", keywords: ["soy sauce", "ketchup", "mustard", "mayo", "mayonnaise", "dressing", "bbq", "sriracha", "teriyaki", "oyster sauce", "fish sauce", "sauce", "miso"] },
+    { id: "soup",         label: "Soup/Can",     bg: "#ffedd5", keywords: ["soup", "broth", "stock", "stew", "curry", "can", "canned"] },
+    { id: "frozen",       label: "Frozen",       bg: "#e0f2fe", keywords: ["frozen", "dumpling", "gyoza", "dim sum", "pizza", "ice"] },
+
+    // --- Drinks ---
+    { id: "boba",         label: "Boba/Shake",   bg: "#fce7f3", keywords: ["boba", "bubble tea", "milk tea", "smoothie", "milkshake", "frappe"] },
+    { id: "tea",          label: "Tea/Matcha",   bg: "#dcfce7", keywords: ["matcha", "green tea", "black tea", "herbal tea", "chai", "tea"] },
+    { id: "coffee",       label: "Coffee",       bg: "#f5f0e6", keywords: ["coffee", "latte", "espresso", "cappuccino", "cold brew", "mocha", "cocoa"] },
+    { id: "water",        label: "Water",        bg: "#e0f2fe", keywords: ["water", "seltzer", "mineral", "electrolyte"] },
+    { id: "juice",        label: "Juice",        bg: "#ffedd5", keywords: ["juice", "lemonade", "cider", "punch"] },
+    { id: "soda",         label: "Soda",         bg: "#fee2e2", keywords: ["soda", "cola", "sparkling", "kombucha", "ginger ale", "coke", "sprite"] },
+    { id: "drink",        label: "Drink",        bg: "#cffafe", keywords: ["drink", "beverage"] },
+
+    // --- Snacks & Sweets ---
+    { id: "chips",        label: "Chips",        bg: "#fef3c7", keywords: ["chip", "chips", "cracker", "pretzel", "nacho", "crisp"] },
+    { id: "popcorn",      label: "Popcorn",      bg: "#fee2e2", keywords: ["popcorn"] },
+    { id: "chocolate",    label: "Chocolate",    bg: "#f5e6d8", keywords: ["chocolate", "brownie", "truffle", "fudge", "candy", "gummy"] },
+    { id: "cake",         label: "Cake",         bg: "#fce7f3", keywords: ["cake", "cupcake", "pie", "tart", "dessert", "cheesecake"] },
+    { id: "nuts",         label: "Nuts/Seeds",   bg: "#fef3c7", keywords: ["nut", "nuts", "almond", "walnut", "cashew", "pistachio", "peanut", "pecan", "trail mix", "seed", "chia", "flax"] },
+    { id: "snack",        label: "Cookie/Snack", bg: "#fef3c7", keywords: ["cookie", "biscuit", "snack", "granola bar", "protein bar", "bar", "macaron"] },
+
+    // --- Household, Pet & Health ---
+    { id: "laundry",      label: "Laundry",      bg: "#dbeafe", keywords: ["laundry", "detergent", "softener", "bleach", "dryer sheet", "stain"] },
+    { id: "paper",        label: "Paper Goods",  bg: "#f1f5f9", keywords: ["paper towel", "toilet paper", "tissue", "napkin", "foil", "parchment", "ziploc", "trash bag"] },
+    { id: "cleaning",     label: "Cleaning",     bg: "#cffafe", keywords: ["soap", "dish soap", "shampoo", "conditioner", "toothpaste", "lotion", "sponge", "clean", "household"] },
+    { id: "pet",          label: "Pet",          bg: "#ffedd5", keywords: ["dog", "cat", "pet", "kibble", "litter", "treat"] },
+    { id: "medicine",     label: "Vitamins",     bg: "#ede9fe", keywords: ["vitamin", "supplement", "medicine", "prenatal", "pill", "iron", "calcium", "probiotic", "health", "pharmacy"] },
+    { id: "pantry",       label: "Pantry",       bg: "#ede9fe", keywords: ["pantry", "grocery", "other", "box", "bag"] }
 ];
 
 const CATEGORY_TO_DEFAULT_ICON = {
     "breast milk stash": "baby",
+    "vegetables": "broccoli",
     "produce": "broccoli",
-    "fruit": "strawberry",
     "vege": "broccoli",
+    "fruits": "strawberry",
+    "fruit": "strawberry",
     "dairy & eggs": "milk",
     "dairy": "milk",
     "diary": "milk",
+    "meat & poultry": "meat",
     "protein": "chicken",
     "meat": "meat",
+    "seafood & fish": "fish",
     "seafood": "fish",
+    "bakery & bread": "bread",
     "bakery": "bread",
+    "grains, rice & pasta": "rice",
     "grain": "rice",
+    "pantry & dry goods": "pantry",
     "pantry": "pantry",
+    "canned & jarred": "soup",
+    "sauces, oils & spices": "sauce",
+    "frozen foods": "frozen",
     "frozen": "frozen",
+    "deli & prepared": "chicken",
+    "beverages & drinks": "drink",
     "beverages": "drink",
     "drinks": "drink",
+    "coffee & tea": "coffee",
+    "breakfast & cereal": "cereal",
+    "plant-based & tofu": "tofu",
+    "baking supplies": "flour",
+    "snacks & sweets": "snack",
     "snacks": "snack",
     "snack": "snack",
     "soup": "soup",
+    "household & cleaning": "cleaning",
     "household": "cleaning",
     "baby & kids": "babycare",
     "baby": "baby",
+    "health & personal care": "medicine",
     "health": "medicine",
+    "pet food & care": "pet",
     "pet": "pet",
     "dog": "pet"
 };
@@ -996,54 +1083,97 @@ export function guessProductIcon(name = "", category = "") {
 
 function buildProductSvg(iconId) {
     switch (iconId) {
-        case "milk":
+        // --- Vegetables & Root Produce ---
+        case "potato":
             return `
-                <rect x="26" y="34" width="48" height="54" rx="10" fill="#ffffff" stroke="#38bdf8" stroke-width="3.5"/>
-                <path d="M26 36 L38 18 L62 18 L74 36 Z" fill="#bae6fd" stroke="#38bdf8" stroke-width="3" stroke-linejoin="round"/>
-                <rect x="38" y="11" width="24" height="8" rx="4" fill="#38bdf8"/>
-                <rect x="28" y="42" width="44" height="14" fill="#e0f2fe"/>
-                ${kwEyes(40, 60, 62, 3.1, 5)}
-            `;
-        case "eggs":
-            return `
-                <ellipse cx="42" cy="58" rx="22" ry="28" fill="#fffbeb" stroke="#f59e0b" stroke-width="3"/>
-                <ellipse cx="62" cy="60" rx="20" ry="26" fill="#fef3c7" stroke="#f59e0b" stroke-width="3"/>
-                <circle cx="62" cy="62" r="10" fill="#facc15"/>
-                ${kwEyes(35, 49, 56, 2.8, 4)}
-            `;
-        case "cheese":
-            return `
-                <path d="M16 46 L76 22 L84 78 L16 78 Z" fill="#fde047" stroke="#f59e0b" stroke-width="3.5" stroke-linejoin="round"/>
-                <circle cx="66" cy="44" r="5" fill="#f59e0b" opacity="0.5"/>
-                <circle cx="72" cy="66" r="4" fill="#f59e0b" opacity="0.5"/>
-                ${kwEyes(36, 54, 60, 3, 5)}
-            `;
-        case "yogurt":
-            return `
-                <path d="M24 34 L76 34 L69 84 C68 88 32 88 31 84 Z" fill="#ffffff" stroke="#f472b6" stroke-width="3.5"/>
-                <rect x="19" y="24" width="62" height="12" rx="6" fill="#f472b6"/>
-                <circle cx="50" cy="20" r="7" fill="#fb7185"/>
-                ${kwEyes(40, 60, 58, 3.1, 5)}
-            `;
-        case "apple":
-            return `
-                <path d="M50 28 Q50 14 58 14" fill="none" stroke="#92400e" stroke-width="4.5" stroke-linecap="round"/>
-                <path d="M53 24 Q68 14 70 26 Q60 32 53 24 Z" fill="#4ade80"/>
-                <path d="M50 32 C34 26 18 40 20 62 C22 82 38 90 50 86 C62 90 78 82 80 62 C82 40 66 26 50 32 Z" fill="#fb7185" stroke="#ffffff" stroke-width="3"/>
-                ${kwEyes(39, 61, 56, 3.3, 5)}
-            `;
-        case "strawberry":
-            return `
-                <path d="M50 88 C30 86 18 60 22 40 C25 28 36 24 50 26 C64 24 75 28 78 40 C82 60 70 86 50 88 Z" fill="#fb7185" stroke="#ffffff" stroke-width="3"/>
-                <path d="M32 28 Q50 12 68 28 Q58 34 50 26 Q42 34 32 28 Z" fill="#4ade80"/>
-                <circle cx="32" cy="44" r="2.2" fill="#fef08a"/><circle cx="68" cy="44" r="2.2" fill="#fef08a"/>
+                <path d="M20 56 C16 36 32 22 52 24 C74 26 86 42 82 62 C78 82 58 88 38 84 C24 81 22 70 20 56 Z" fill="#d9a066" stroke="#a16207" stroke-width="3.5"/>
+                <ellipse cx="36" cy="36" rx="10" ry="4.5" fill="rgba(255,255,255,0.34)" transform="rotate(-18 36 36)"/>
+                <circle cx="29" cy="68" r="2.2" fill="#92400e" opacity="0.55"/>
+                <circle cx="71" cy="42" r="2.4" fill="#92400e" opacity="0.55"/>
+                <circle cx="67" cy="72" r="2" fill="#92400e" opacity="0.55"/>
                 ${kwEyes(40, 60, 55, 3.2, 5)}
             `;
-        case "banana":
+        case "sweetpotato":
             return `
-                <path d="M24 74 C44 88 82 68 82 26 C74 22 68 24 68 30 C66 54 44 64 26 60 C20 59 18 69 24 74 Z" fill="#fde047" stroke="#eab308" stroke-width="3.5" stroke-linejoin="round"/>
-                <rect x="70" y="16" width="9" height="10" rx="3" fill="#92400e"/>
-                ${kwEyes(48, 63, 58, 2.8, 4)}
+                <path d="M16 66 C14 52 30 28 56 22 C74 18 86 28 84 44 C82 62 60 82 34 84 C22 85 18 76 16 66 Z" fill="#ea580c" stroke="#9a3412" stroke-width="3.5"/>
+                <ellipse cx="42" cy="37" rx="10" ry="4" fill="rgba(255,255,255,0.3)" transform="rotate(-24 42 37)"/>
+                <circle cx="68" cy="38" r="2" fill="#7c2d12" opacity="0.5"/>
+                <circle cx="32" cy="70" r="2" fill="#7c2d12" opacity="0.5"/>
+                ${kwEyes(42, 60, 54, 3.1, 5)}
+            `;
+        case "onion":
+            return `
+                <path d="M50 24 Q42 10 38 14 M50 24 Q58 10 62 14 M50 24 L50 10" fill="none" stroke="#4ade80" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M50 24 C34 32 18 46 18 64 C18 80 32 88 50 88 C68 88 82 80 82 64 C82 46 66 32 50 24 Z" fill="#c084fc" stroke="#7e22ce" stroke-width="3.5"/>
+                <path d="M50 26 C38 38 34 62 38 86 M50 26 C62 38 66 62 62 86" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="2.5"/>
+                ${kwEyes(40, 60, 60, 3.1, 5)}
+            `;
+        case "garlic":
+            return `
+                <path d="M50 14 C46 28 20 38 20 62 C20 79 34 86 50 86 C66 86 80 79 80 62 C80 38 54 28 50 14 Z" fill="#fffbeb" stroke="#d6d3d1" stroke-width="3.5"/>
+                <path d="M50 22 C38 36 34 60 36 84 M50 22 C62 36 66 60 64 84" fill="none" stroke="#e7e5e4" stroke-width="3"/>
+                ${kwEyes(40, 60, 59, 3.1, 5)}
+            `;
+        case "corn":
+            return `
+                <ellipse cx="50" cy="46" rx="22" ry="34" fill="#fde047" stroke="#eab308" stroke-width="3.5"/>
+                <path d="M36 26 L36 62 M50 18 L50 64 M64 26 L64 62 M30 36 L70 36" stroke="#f59e0b" stroke-width="2" opacity="0.45"/>
+                <path d="M22 50 C20 74 34 88 50 88 C38 78 36 62 38 50 Z" fill="#4ade80" stroke="#16a34a" stroke-width="2.5"/>
+                <path d="M78 50 C80 74 66 88 50 88 C62 78 64 62 62 50 Z" fill="#22c55e" stroke="#16a34a" stroke-width="2.5"/>
+                ${kwEyes(41, 59, 49, 3, 5)}
+            `;
+        case "mushroom":
+            return `
+                <rect x="34" y="50" width="32" height="36" rx="14" fill="#fef3c7" stroke="#d6d3d1" stroke-width="3"/>
+                <path d="M14 54 C14 26 30 16 50 16 C70 16 86 26 86 54 C86 60 14 60 14 54 Z" fill="#fb7185" stroke="#ffffff" stroke-width="3.5"/>
+                <circle cx="32" cy="34" r="6" fill="#ffffff" opacity="0.88"/>
+                <circle cx="68" cy="36" r="5" fill="#ffffff" opacity="0.88"/>
+                <circle cx="50" cy="25" r="4.5" fill="#ffffff" opacity="0.88"/>
+                ${kwEyes(42, 58, 69, 2.8, 4)}
+            `;
+        case "bellpepper":
+            return `
+                <path d="M50 26 Q50 13 58 14" fill="none" stroke="#16a34a" stroke-width="5.5" stroke-linecap="round"/>
+                <ellipse cx="32" cy="58" rx="17" ry="27" fill="#ef4444" stroke="#ffffff" stroke-width="2.5"/>
+                <ellipse cx="68" cy="58" rx="17" ry="27" fill="#ef4444" stroke="#ffffff" stroke-width="2.5"/>
+                <ellipse cx="50" cy="58" rx="20" ry="29" fill="#f87171" stroke="#ffffff" stroke-width="2.5"/>
+                ${kwEyes(40, 60, 56, 3.2, 5)}
+            `;
+        case "chili":
+            return `
+                <path d="M66 24 Q74 12 82 18" fill="none" stroke="#16a34a" stroke-width="5.5" stroke-linecap="round"/>
+                <path d="M22 76 C44 88 78 66 76 28 C66 22 56 26 56 34 C54 54 38 64 20 66 C16 68 18 74 22 76 Z" fill="#ef4444" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+                ${kwEyes(47, 61, 56, 2.8, 4)}
+            `;
+        case "cucumber":
+            return `
+                <rect x="30" y="14" width="40" height="74" rx="20" transform="rotate(-14 50 51)" fill="#4ade80" stroke="#15803d" stroke-width="3.5"/>
+                <circle cx="38" cy="30" r="2.2" fill="#15803d" opacity="0.45"/>
+                <circle cx="62" cy="68" r="2.2" fill="#15803d" opacity="0.45"/>
+                ${kwEyes(41, 59, 51, 3, 5)}
+            `;
+        case "eggplant":
+            return `
+                <path d="M50 18 C38 22 24 44 22 64 C20 80 34 88 50 88 C66 88 78 78 78 60 C78 40 62 22 50 18 Z" fill="#9333ea" stroke="#ffffff" stroke-width="3.5"/>
+                <path d="M36 28 Q50 12 64 28 L56 34 L50 26 L44 34 Z" fill="#22c55e" stroke="#15803d" stroke-width="2"/>
+                <ellipse cx="36" cy="48" rx="4.5" ry="10" fill="rgba(255,255,255,0.32)" transform="rotate(14 36 48)"/>
+                ${kwEyes(40, 60, 60, 3.1, 5)}
+            `;
+        case "pumpkin":
+            return `
+                <path d="M50 26 Q52 13 60 15" fill="none" stroke="#15803d" stroke-width="6" stroke-linecap="round"/>
+                <ellipse cx="30" cy="58" rx="18" ry="26" fill="#ea580c" stroke="#ffffff" stroke-width="2.5"/>
+                <ellipse cx="70" cy="58" rx="18" ry="26" fill="#ea580c" stroke="#ffffff" stroke-width="2.5"/>
+                <ellipse cx="50" cy="58" rx="22" ry="28" fill="#fb923c" stroke="#ffffff" stroke-width="2.5"/>
+                ${kwEyes(40, 60, 56, 3.2, 5)}
+            `;
+        case "lettuce":
+            return `
+                <circle cx="30" cy="44" r="20" fill="#86efac" stroke="#22c55e" stroke-width="2.5"/>
+                <circle cx="70" cy="44" r="20" fill="#86efac" stroke="#22c55e" stroke-width="2.5"/>
+                <circle cx="50" cy="34" r="22" fill="#4ade80" stroke="#22c55e" stroke-width="2.5"/>
+                <circle cx="50" cy="58" r="26" fill="#bbf7d0" stroke="#22c55e" stroke-width="3"/>
+                ${kwEyes(40, 60, 56, 3.2, 5)}
             `;
         case "avocado":
             return `
@@ -1071,11 +1201,143 @@ function buildProductSvg(iconId) {
                 <path d="M36 30 L50 20 L64 30 L55 34 L50 28 L45 34 Z" fill="#22c55e"/>
                 ${kwEyes(39, 61, 56, 3.3, 6)}
             `;
+
+        // --- Fruits ---
+        case "apple":
+            return `
+                <path d="M50 28 Q50 14 58 14" fill="none" stroke="#92400e" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M53 24 Q68 14 70 26 Q60 32 53 24 Z" fill="#4ade80"/>
+                <path d="M50 32 C34 26 18 40 20 62 C22 82 38 90 50 86 C62 90 78 82 80 62 C82 40 66 26 50 32 Z" fill="#fb7185" stroke="#ffffff" stroke-width="3"/>
+                ${kwEyes(39, 61, 56, 3.3, 5)}
+            `;
+        case "strawberry":
+            return `
+                <path d="M50 88 C30 86 18 60 22 40 C25 28 36 24 50 26 C64 24 75 28 78 40 C82 60 70 86 50 88 Z" fill="#fb7185" stroke="#ffffff" stroke-width="3"/>
+                <path d="M32 28 Q50 12 68 28 Q58 34 50 26 Q42 34 32 28 Z" fill="#4ade80"/>
+                <circle cx="32" cy="44" r="2.2" fill="#fef08a"/><circle cx="68" cy="44" r="2.2" fill="#fef08a"/>
+                ${kwEyes(40, 60, 55, 3.2, 5)}
+            `;
+        case "banana":
+            return `
+                <path d="M24 74 C44 88 82 68 82 26 C74 22 68 24 68 30 C66 54 44 64 26 60 C20 59 18 69 24 74 Z" fill="#fde047" stroke="#eab308" stroke-width="3.5" stroke-linejoin="round"/>
+                <rect x="70" y="16" width="9" height="10" rx="3" fill="#92400e"/>
+                ${kwEyes(48, 63, 58, 2.8, 4)}
+            `;
+        case "orange":
+            return `
+                <path d="M50 24 Q64 12 72 22 Q60 30 50 24 Z" fill="#4ade80" stroke="#16a34a" stroke-width="2"/>
+                <circle cx="50" cy="56" r="32" fill="#fb923c" stroke="#ffffff" stroke-width="3.5"/>
+                <ellipse cx="36" cy="40" rx="8" ry="4" fill="rgba(255,255,255,0.4)" transform="rotate(-24 36 40)"/>
+                ${kwEyes(39, 61, 56, 3.3, 6)}
+            `;
+        case "lemon":
+            return `
+                <path d="M16 54 C24 30 76 30 84 54 C76 78 24 78 16 54 Z" fill="#fde047" stroke="#eab308" stroke-width="3.5" stroke-linejoin="round"/>
+                <ellipse cx="38" cy="43" rx="10" ry="3.8" fill="rgba(255,255,255,0.5)" transform="rotate(-12 38 43)"/>
+                ${kwEyes(40, 60, 54, 3.1, 5)}
+            `;
+        case "grapes":
+            return `
+                <path d="M50 22 Q54 12 62 14" fill="none" stroke="#16a34a" stroke-width="5" stroke-linecap="round"/>
+                <circle cx="34" cy="38" r="13" fill="#a855f7" stroke="#ffffff" stroke-width="2"/>
+                <circle cx="50" cy="36" r="13" fill="#c084fc" stroke="#ffffff" stroke-width="2"/>
+                <circle cx="66" cy="38" r="13" fill="#a855f7" stroke="#ffffff" stroke-width="2"/>
+                <circle cx="40" cy="56" r="14" fill="#9333ea" stroke="#ffffff" stroke-width="2"/>
+                <circle cx="60" cy="56" r="14" fill="#a855f7" stroke="#ffffff" stroke-width="2"/>
+                <circle cx="50" cy="72" r="13" fill="#c084fc" stroke="#ffffff" stroke-width="2"/>
+                ${kwEyes(41, 59, 54, 3, 5)}
+            `;
+        case "watermelon":
+            return `
+                <path d="M14 42 C14 78 86 78 86 42 Z" fill="#22c55e" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+                <path d="M21 44 C21 70 79 70 79 44 Z" fill="#fb7185"/>
+                <circle cx="32" cy="52" r="2.2" fill="#1e1b4b"/><circle cx="68" cy="52" r="2.2" fill="#1e1b4b"/>
+                ${kwEyes(42, 58, 54, 2.9, 4)}
+            `;
+        case "peach":
+            return `
+                <path d="M50 24 Q64 12 72 24 Q60 32 50 24 Z" fill="#4ade80" stroke="#16a34a" stroke-width="2"/>
+                <path d="M50 24 C32 24 18 42 20 62 C22 80 42 88 50 88 C58 88 78 80 80 62 C82 42 68 24 50 24 Z" fill="#fda4af" stroke="#ffffff" stroke-width="3.5"/>
+                <path d="M50 24 Q42 46 50 70" fill="none" stroke="#fb7185" stroke-width="2.5" opacity="0.45"/>
+                ${kwEyes(39, 61, 56, 3.2, 6)}
+            `;
+        case "mango":
+            return `
+                <path d="M54 20 Q68 12 74 22 Q62 28 54 20 Z" fill="#4ade80"/>
+                <path d="M52 22 C32 22 18 44 24 68 C28 84 48 90 62 82 C78 72 80 44 68 28 C64 23 58 22 52 22 Z" fill="#fbbf24" stroke="#f59e0b" stroke-width="3.5"/>
+                <ellipse cx="40" cy="40" rx="8" ry="4" fill="#fb7185" opacity="0.35" transform="rotate(-24 40 40)"/>
+                ${kwEyes(41, 60, 56, 3.1, 5)}
+            `;
+        case "pineapple":
+            return `
+                <path d="M50 32 L34 12 L46 24 L50 8 L54 24 L66 12 Z" fill="#22c55e" stroke="#15803d" stroke-width="2" stroke-linejoin="round"/>
+                <ellipse cx="50" cy="60" rx="26" ry="29" fill="#fde047" stroke="#eab308" stroke-width="3.5"/>
+                <path d="M32 42 L68 78 M68 42 L32 78" stroke="#f59e0b" stroke-width="2" opacity="0.35"/>
+                ${kwEyes(40, 60, 59, 3.1, 5)}
+            `;
+        case "pear":
+            return `
+                <path d="M50 18 Q52 10 58 12" fill="none" stroke="#92400e" stroke-width="4.5" stroke-linecap="round"/>
+                <path d="M50 20 C40 20 36 34 32 44 C22 56 22 86 50 86 C78 86 78 56 68 44 C64 34 60 20 50 20 Z" fill="#bef264" stroke="#65a30d" stroke-width="3.5"/>
+                ${kwEyes(40, 60, 62, 3.1, 5)}
+            `;
+
+        // --- Dairy & Eggs ---
+        case "milk":
+            return `
+                <rect x="26" y="34" width="48" height="54" rx="10" fill="#ffffff" stroke="#38bdf8" stroke-width="3.5"/>
+                <path d="M26 36 L38 18 L62 18 L74 36 Z" fill="#bae6fd" stroke="#38bdf8" stroke-width="3" stroke-linejoin="round"/>
+                <rect x="38" y="11" width="24" height="8" rx="4" fill="#38bdf8"/>
+                <rect x="28" y="42" width="44" height="14" fill="#e0f2fe"/>
+                ${kwEyes(40, 60, 62, 3.1, 5)}
+            `;
+        case "butter":
+            return `
+                <rect x="14" y="54" width="72" height="28" rx="10" fill="#e0f2fe" stroke="#38bdf8" stroke-width="3"/>
+                <rect x="22" y="30" width="56" height="36" rx="10" fill="#fef08a" stroke="#eab308" stroke-width="3.5"/>
+                ${kwEyes(40, 60, 48, 3, 5)}
+            `;
+        case "eggs":
+            return `
+                <ellipse cx="42" cy="58" rx="22" ry="28" fill="#fffbeb" stroke="#f59e0b" stroke-width="3"/>
+                <ellipse cx="62" cy="60" rx="20" ry="26" fill="#fef3c7" stroke="#f59e0b" stroke-width="3"/>
+                <circle cx="62" cy="62" r="10" fill="#facc15"/>
+                ${kwEyes(35, 49, 56, 2.8, 4)}
+            `;
+        case "cheese":
+            return `
+                <path d="M16 46 L76 22 L84 78 L16 78 Z" fill="#fde047" stroke="#f59e0b" stroke-width="3.5" stroke-linejoin="round"/>
+                <circle cx="66" cy="44" r="5" fill="#f59e0b" opacity="0.5"/>
+                <circle cx="72" cy="66" r="4" fill="#f59e0b" opacity="0.5"/>
+                ${kwEyes(36, 54, 60, 3, 5)}
+            `;
+        case "yogurt":
+            return `
+                <path d="M24 34 L76 34 L69 84 C68 88 32 88 31 84 Z" fill="#ffffff" stroke="#f472b6" stroke-width="3.5"/>
+                <rect x="19" y="24" width="62" height="12" rx="6" fill="#f472b6"/>
+                <circle cx="50" cy="20" r="7" fill="#fb7185"/>
+                ${kwEyes(40, 60, 58, 3.1, 5)}
+            `;
+        case "icecream":
+            return `
+                <polygon points="32,54 68,54 50,92" fill="#fcd34d" stroke="#d97706" stroke-width="3" stroke-linejoin="round"/>
+                <circle cx="50" cy="38" r="24" fill="#fbcfe8" stroke="#ffffff" stroke-width="3"/>
+                <circle cx="50" cy="14" r="6" fill="#fb7185"/>
+                ${kwEyes(40, 60, 40, 3.1, 5)}
+            `;
+
+        // --- Meat, Seafood & Plant Protein ---
         case "meat":
             return `
                 <path d="M20 58 C18 34 40 20 62 24 C82 28 88 52 78 72 C68 88 24 84 20 58 Z" fill="#f43f5e" stroke="#ffffff" stroke-width="4.5"/>
                 <ellipse cx="38" cy="44" rx="9" ry="7" fill="#ffffff"/>
                 ${kwEyes(46, 66, 56, 3, 5)}
+            `;
+        case "bacon":
+            return `
+                <path d="M18 36 Q34 22 50 36 T82 36 L82 68 Q66 82 50 68 T18 68 Z" fill="#fb7185" stroke="#be123c" stroke-width="3.5" stroke-linejoin="round"/>
+                <path d="M20 48 Q35 36 50 48 T80 48" fill="none" stroke="#fff1f2" stroke-width="6.5"/>
+                ${kwEyes(40, 60, 54, 3, 5)}
             `;
         case "chicken":
             return `
@@ -1092,10 +1354,48 @@ function buildProductSvg(iconId) {
                 <ellipse cx="34" cy="57" rx="4" ry="2.2" fill="#fb7185" opacity="0.6"/>
                 <path d="M22 57 Q27 61 31 58" fill="none" stroke="#1e1b4b" stroke-width="2.2" stroke-linecap="round"/>
             `;
+        case "shrimp":
+            return `
+                <path d="M72 72 C88 52 76 22 48 22 C24 22 18 46 32 62 C40 70 54 68 58 58 C62 48 52 40 44 46" fill="none" stroke="#fb923c" stroke-width="22" stroke-linecap="round"/>
+                <polygon points="62,76 80,68 78,86" fill="#f97316"/>
+                ${kwEyes(34, 48, 38, 2.7, 4)}
+            `;
+        case "tofu":
+            return `
+                <rect x="20" y="26" width="60" height="54" rx="14" fill="#fffbeb" stroke="#d6d3d1" stroke-width="3.5"/>
+                <ellipse cx="44" cy="36" rx="14" ry="4" fill="#ffffff" opacity="0.8"/>
+                ${kwEyes(40, 60, 54, 3.2, 5)}
+            `;
+        case "beans":
+            return `
+                <ellipse cx="36" cy="52" rx="18" ry="26" transform="rotate(-18 36 52)" fill="#b45309" stroke="#ffffff" stroke-width="3"/>
+                <ellipse cx="64" cy="56" rx="18" ry="26" transform="rotate(16 64 56)" fill="#d97706" stroke="#ffffff" stroke-width="3"/>
+                ${kwEyes(56, 71, 56, 2.7, 4)}
+            `;
+
+        // --- Bakery, Grains & Pantry ---
+        case "croissant":
+            return `
+                <path d="M16 64 C20 30 80 30 84 64 C76 74 66 64 50 64 C34 64 24 74 16 64 Z" fill="#f59e0b" stroke="#b45309" stroke-width="3.5" stroke-linejoin="round"/>
+                <path d="M36 37 L32 62 M64 37 L68 62" stroke="#b45309" stroke-width="2.5" opacity="0.5"/>
+                ${kwEyes(41, 59, 50, 3, 5)}
+            `;
         case "bread":
             return `
                 <path d="M20 42 C14 26 30 16 50 16 C70 16 86 26 80 42 L78 82 C78 86 22 86 22 82 Z" fill="#fde68a" stroke="#d97706" stroke-width="4.5" stroke-linejoin="round"/>
                 ${kwEyes(39, 61, 54, 3.3, 6)}
+            `;
+        case "cereal":
+            return `
+                <circle cx="36" cy="40" r="8" fill="#fbbf24"/><circle cx="52" cy="36" r="8" fill="#fb923c"/><circle cx="66" cy="42" r="8" fill="#fde047"/>
+                <path d="M16 48 L84 48 C82 78 68 88 50 88 C32 88 18 78 16 48 Z" fill="#38bdf8" stroke="#ffffff" stroke-width="3.5"/>
+                ${kwEyes(39, 61, 66, 3.1, 5)}
+            `;
+        case "flour":
+            return `
+                <path d="M30 22 L70 22 L76 84 C76 88 24 88 24 84 Z" fill="#f5f5f4" stroke="#a8a29e" stroke-width="3.5" stroke-linejoin="round"/>
+                <rect x="28" y="18" width="44" height="10" rx="5" fill="#fbbf24"/>
+                ${kwEyes(40, 60, 56, 3.1, 5)}
             `;
         case "rice":
             return `
@@ -1110,46 +1410,32 @@ function buildProductSvg(iconId) {
                 <path d="M18 54 L82 54 C80 78 66 88 50 88 C34 88 20 78 18 54 Z" fill="#60a5fa" stroke="#ffffff" stroke-width="3"/>
                 ${kwEyes(40, 60, 68, 3, 5)}
             `;
-        case "soup":
+        case "oil":
             return `
-                <path d="M36 24 Q33 16 38 12 M50 22 Q47 14 52 10 M64 24 Q61 16 66 12" fill="none" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round"/>
-                <rect x="20" y="34" width="60" height="50" rx="16" fill="#fb923c" stroke="#ffffff" stroke-width="3.5"/>
-                <rect x="24" y="44" width="52" height="28" rx="8" fill="#fff7ed"/>
+                <rect x="42" y="12" width="16" height="16" rx="4" fill="#d97706"/>
+                <path d="M40 28 L60 28 L72 48 L72 82 C72 86 28 86 28 82 L28 48 Z" fill="#fde047" stroke="#ca8a04" stroke-width="3.5" stroke-linejoin="round"/>
+                ${kwEyes(41, 59, 62, 3, 5)}
+            `;
+        case "honey":
+            return `
+                <rect x="28" y="16" width="44" height="12" rx="6" fill="#d97706"/>
+                <path d="M24 28 L76 28 L80 76 C80 86 20 86 20 76 Z" fill="#fbbf24" stroke="#ffffff" stroke-width="3.5"/>
+                <path d="M24 34 Q36 46 46 34 Q58 48 76 34" fill="none" stroke="#fef08a" stroke-width="4" stroke-linecap="round"/>
+                ${kwEyes(40, 60, 58, 3.1, 5)}
+            `;
+        case "peanutbutter":
+            return `
+                <rect x="26" y="16" width="48" height="12" rx="6" fill="#ef4444"/>
+                <rect x="22" y="28" width="56" height="58" rx="16" fill="#d97706" stroke="#ffffff" stroke-width="3.5"/>
+                <rect x="28" y="42" width="44" height="30" rx="8" fill="#fef3c7"/>
                 ${kwEyes(40, 60, 56, 3, 5)}
             `;
-        case "drink":
+        case "spices":
             return `
-                <line x1="56" y1="30" x2="68" y2="10" stroke="#f472b6" stroke-width="5.5" stroke-linecap="round"/>
-                <path d="M28 30 L72 30 L66 86 L34 86 Z" fill="#67e8f9" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
-                <rect x="24" y="26" width="52" height="9" rx="4.5" fill="#ffffff"/>
-                ${kwEyes(41, 59, 57, 3.1, 5)}
-            `;
-        case "coffee":
-            return `
-                <path d="M72 44 C86 44 86 68 72 68" fill="none" stroke="#d97706" stroke-width="6"/>
-                <rect x="20" y="34" width="54" height="50" rx="16" fill="#fed7aa" stroke="#ffffff" stroke-width="3.5"/>
-                <ellipse cx="47" cy="36" rx="22" ry="6" fill="#92400e"/>
-                ${kwEyes(37, 57, 58, 3.1, 5)}
-            `;
-        case "snack":
-            return `
-                <circle cx="50" cy="52" r="34" fill="#fbbf24" stroke="#d97706" stroke-width="3.5"/>
-                <circle cx="32" cy="36" r="4" fill="#78350f"/><circle cx="68" cy="38" r="3.5" fill="#78350f"/>
-                <circle cx="34" cy="70" r="3.5" fill="#78350f"/><circle cx="66" cy="68" r="4" fill="#78350f"/>
-                ${kwEyes(40, 60, 52, 3.2, 5)}
-            `;
-        case "icecream":
-            return `
-                <polygon points="32,54 68,54 50,92" fill="#fcd34d" stroke="#d97706" stroke-width="3" stroke-linejoin="round"/>
-                <circle cx="50" cy="38" r="24" fill="#fbcfe8" stroke="#ffffff" stroke-width="3"/>
-                <circle cx="50" cy="14" r="6" fill="#fb7185"/>
-                ${kwEyes(40, 60, 40, 3.1, 5)}
-            `;
-        case "frozen":
-            return `
-                <rect x="18" y="20" width="64" height="64" rx="18" fill="#bae6fd" stroke="#ffffff" stroke-width="3.5"/>
-                <path d="M50 28 L50 42 M43 35 L57 35" stroke="#0284c7" stroke-width="3.5" stroke-linecap="round"/>
-                ${kwEyes(39, 61, 58, 3.2, 5)}
+                <path d="M32 28 C32 16 68 16 68 28 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="2.5"/>
+                <rect x="26" y="28" width="48" height="58" rx="14" fill="#fed7aa" stroke="#ffffff" stroke-width="3.5"/>
+                <rect x="30" y="44" width="40" height="28" rx="8" fill="#ffffff"/>
+                ${kwEyes(41, 59, 57, 2.9, 5)}
             `;
         case "sauce":
             return `
@@ -1158,6 +1444,118 @@ function buildProductSvg(iconId) {
                 <rect x="34" y="44" width="32" height="30" rx="8" fill="#ffffff"/>
                 ${kwEyes(42, 58, 57, 2.8, 4)}
             `;
+        case "soup":
+            return `
+                <path d="M36 24 Q33 16 38 12 M50 22 Q47 14 52 10 M64 24 Q61 16 66 12" fill="none" stroke="#94a3b8" stroke-width="3.2" stroke-linecap="round"/>
+                <rect x="20" y="34" width="60" height="50" rx="16" fill="#fb923c" stroke="#ffffff" stroke-width="3.5"/>
+                <rect x="24" y="44" width="52" height="28" rx="8" fill="#fff7ed"/>
+                ${kwEyes(40, 60, 56, 3, 5)}
+            `;
+        case "frozen":
+            return `
+                <rect x="18" y="20" width="64" height="64" rx="18" fill="#bae6fd" stroke="#ffffff" stroke-width="3.5"/>
+                <path d="M50 28 L50 42 M43 35 L57 35" stroke="#0284c7" stroke-width="3.5" stroke-linecap="round"/>
+                ${kwEyes(39, 61, 58, 3.2, 5)}
+            `;
+
+        // --- Drinks ---
+        case "boba":
+            return `
+                <line x1="50" y1="28" x2="58" y2="8" stroke="#ec4899" stroke-width="6.5" stroke-linecap="round"/>
+                <path d="M26 30 L74 30 L67 86 L33 86 Z" fill="#fed7aa" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+                <rect x="22" y="25" width="56" height="9" rx="4.5" fill="#f9a8d4"/>
+                <circle cx="40" cy="76" r="4.5" fill="#451a03"/><circle cx="51" cy="78" r="4.5" fill="#451a03"/><circle cx="61" cy="75" r="4.5" fill="#451a03"/>
+                ${kwEyes(41, 59, 54, 3, 5)}
+            `;
+        case "tea":
+            return `
+                <path d="M72 44 C86 44 86 68 72 68" fill="none" stroke="#16a34a" stroke-width="6"/>
+                <rect x="20" y="34" width="54" height="50" rx="16" fill="#86efac" stroke="#ffffff" stroke-width="3.5"/>
+                <ellipse cx="47" cy="36" rx="22" ry="6" fill="#15803d"/>
+                ${kwEyes(37, 57, 58, 3.1, 5)}
+            `;
+        case "coffee":
+            return `
+                <path d="M72 44 C86 44 86 68 72 68" fill="none" stroke="#d97706" stroke-width="6"/>
+                <rect x="20" y="34" width="54" height="50" rx="16" fill="#fed7aa" stroke="#ffffff" stroke-width="3.5"/>
+                <ellipse cx="47" cy="36" rx="22" ry="6" fill="#92400e"/>
+                ${kwEyes(37, 57, 58, 3.1, 5)}
+            `;
+        case "water":
+            return `
+                <rect x="40" y="10" width="20" height="10" rx="4" fill="#0284c7"/>
+                <rect x="30" y="20" width="40" height="68" rx="14" fill="#bae6fd" stroke="#38bdf8" stroke-width="3.5"/>
+                <rect x="32" y="42" width="36" height="26" fill="#ffffff" opacity="0.78"/>
+                ${kwEyes(41, 59, 54, 3, 5)}
+            `;
+        case "juice":
+            return `
+                <line x1="56" y1="26" x2="66" y2="10" stroke="#22c55e" stroke-width="5" stroke-linecap="round"/>
+                <rect x="26" y="26" width="48" height="60" rx="12" fill="#fb923c" stroke="#ffffff" stroke-width="3.5"/>
+                <circle cx="50" cy="40" r="8" fill="#fde047"/>
+                ${kwEyes(40, 60, 60, 3, 5)}
+            `;
+        case "soda":
+            return `
+                <rect x="26" y="18" width="48" height="68" rx="14" fill="#ef4444" stroke="#ffffff" stroke-width="3.5"/>
+                <ellipse cx="50" cy="22" rx="20" ry="4" fill="#cbd5e1"/>
+                <path d="M28 54 Q50 42 72 54" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.8"/>
+                ${kwEyes(40, 60, 60, 3, 5)}
+            `;
+        case "drink":
+            return `
+                <line x1="56" y1="30" x2="68" y2="10" stroke="#f472b6" stroke-width="5.5" stroke-linecap="round"/>
+                <path d="M28 30 L72 30 L66 86 L34 86 Z" fill="#67e8f9" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+                <rect x="24" y="26" width="52" height="9" rx="4.5" fill="#ffffff"/>
+                ${kwEyes(41, 59, 57, 3.1, 5)}
+            `;
+
+        // --- Snacks & Sweets ---
+        case "chips":
+            return `
+                <path d="M22 18 L78 18 L74 84 L26 84 Z" fill="#f97316" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+                <rect x="22" y="16" width="56" height="10" rx="4" fill="#fde047"/>
+                <ellipse cx="50" cy="54" rx="20" ry="16" fill="#fef3c7"/>
+                ${kwEyes(41, 59, 54, 2.9, 4)}
+            `;
+        case "popcorn":
+            return `
+                <circle cx="34" cy="30" r="11" fill="#fffbeb" stroke="#fde047" stroke-width="2.5"/>
+                <circle cx="50" cy="24" r="12" fill="#fef9c3" stroke="#fde047" stroke-width="2.5"/>
+                <circle cx="66" cy="30" r="11" fill="#fffbeb" stroke="#fde047" stroke-width="2.5"/>
+                <path d="M22 36 L78 36 L70 86 L30 86 Z" fill="#ef4444" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+                <rect x="42" y="38" width="16" height="46" fill="#ffffff" opacity="0.88"/>
+                ${kwEyes(40, 60, 60, 3, 5)}
+            `;
+        case "chocolate":
+            return `
+                <rect x="22" y="16" width="56" height="68" rx="12" fill="#78350f" stroke="#ffffff" stroke-width="3.5"/>
+                <path d="M24 34 L76 34 M50 18 L50 48" stroke="#451a03" stroke-width="3"/>
+                <path d="M20 48 L80 48 L78 84 L22 84 Z" fill="#ec4899" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+                ${kwEyes(40, 60, 64, 3, 5)}
+            `;
+        case "cake":
+            return `
+                <circle cx="50" cy="18" r="7" fill="#ef4444"/>
+                <rect x="18" y="36" width="64" height="48" rx="14" fill="#fce7f3" stroke="#ffffff" stroke-width="3.5"/>
+                <path d="M18 46 Q30 58 40 46 Q50 58 60 46 Q70 58 82 46 L82 36 L18 36 Z" fill="#f472b6"/>
+                ${kwEyes(40, 60, 66, 3, 5)}
+            `;
+        case "nuts":
+            return `
+                <path d="M50 16 C32 28 24 52 28 72 C32 84 44 88 50 88 C56 88 68 84 72 72 C76 52 68 28 50 16 Z" fill="#b45309" stroke="#ffffff" stroke-width="3.5"/>
+                <path d="M26 42 C34 22 66 22 74 42 Z" fill="#78350f"/>
+                ${kwEyes(41, 59, 60, 3, 5)}
+            `;
+        case "snack":
+            return `
+                <circle cx="50" cy="52" r="34" fill="#fbbf24" stroke="#d97706" stroke-width="3.5"/>
+                <circle cx="32" cy="36" r="4" fill="#78350f"/><circle cx="68" cy="38" r="3.5" fill="#78350f"/>
+                <circle cx="34" cy="70" r="3.5" fill="#78350f"/><circle cx="66" cy="68" r="4" fill="#78350f"/>
+                ${kwEyes(40, 60, 52, 3.2, 5)}
+            `;
+
+        // --- Baby, Pet & Household ---
         case "baby":
             return `
                 <ellipse cx="50" cy="18" rx="7" ry="9" fill="#fde047"/>
@@ -1166,11 +1564,32 @@ function buildProductSvg(iconId) {
                 <rect x="33" y="54" width="34" height="30" rx="10" fill="#fef3c7"/>
                 ${kwEyes(41, 59, 60, 3, 5)}
             `;
+        case "puree":
+            return `
+                <rect x="42" y="10" width="16" height="12" rx="4" fill="#4ade80"/>
+                <path d="M26 24 L74 24 L80 78 C80 86 20 86 20 78 Z" fill="#fb923c" stroke="#ffffff" stroke-width="3.5" stroke-linejoin="round"/>
+                <rect x="30" y="42" width="40" height="28" rx="10" fill="#fff7ed"/>
+                ${kwEyes(41, 59, 55, 2.9, 4)}
+            `;
         case "babycare":
             return `
                 <path d="M20 34 L80 34 L76 62 C72 80 58 86 50 86 C42 86 28 80 24 62 Z" fill="#fce7f3" stroke="#f472b6" stroke-width="3.5"/>
                 <rect x="20" y="34" width="60" height="14" rx="5" fill="#f9a8d4"/>
                 ${kwEyes(40, 60, 60, 3.1, 5)}
+            `;
+        case "laundry":
+            return `
+                <rect x="46" y="12" width="18" height="12" rx="4" fill="#f472b6"/>
+                <path d="M26 24 L68 24 C78 24 80 36 80 52 L80 82 C80 86 22 86 22 82 L22 36 C22 28 24 24 26 24 Z" fill="#60a5fa" stroke="#ffffff" stroke-width="3.5"/>
+                <rect x="64" y="36" width="8" height="20" rx="4" fill="#dbeafe"/>
+                ${kwEyes(38, 56, 56, 3, 5)}
+            `;
+        case "paper":
+            return `
+                <rect x="20" y="28" width="56" height="54" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="3.5"/>
+                <ellipse cx="48" cy="28" rx="28" ry="10" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="3"/>
+                <ellipse cx="48" cy="28" rx="10" ry="3.5" fill="#94a3b8"/>
+                ${kwEyes(39, 57, 56, 3.1, 5)}
             `;
         case "cleaning":
             return `
@@ -1235,18 +1654,28 @@ export function renderProductIconPicker(selectedIconId = "pantry", { inputName =
     return `
         <div class="product-icon-picker-wrap space-y-2">
             <input type="hidden" name="${escapeAttr(inputName)}" class="product-icon-input" value="${escapeAttr(activeId)}">
-            <div class="grid grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-40 overflow-y-auto custom-scroll p-1">
-                ${KAWAII_PRODUCT_ICONS.map((p) => `
-                    <button
-                        type="button"
-                        data-product-icon-pick="${escapeAttr(p.id)}"
-                        class="product-icon-choice ${p.id === activeId ? "selected" : ""}"
-                        title="${escapeAttr(p.label)}"
-                    >
-                        ${renderProductIcon(p.id, { size: "sm" })}
-                        <span class="text-[9px] font-bold truncate w-full text-center">${escapeAttr(p.label)}</span>
-                    </button>
-                `).join("")}
+            <input
+                type="search"
+                class="product-icon-search app-input w-full px-3 py-1.5 rounded-full text-xs"
+                placeholder="Search ${KAWAII_PRODUCT_ICONS.length} kawaii icons (e.g., potato, egg, boba, soap)..."
+                autocomplete="off"
+            >
+            <div class="grid grid-cols-5 sm:grid-cols-6 gap-1.5 max-h-44 overflow-y-auto custom-scroll p-1">
+                ${KAWAII_PRODUCT_ICONS.map((p) => {
+                    const searchHay = `${p.id} ${p.label} ${(p.keywords || []).join(" ")}`.toLowerCase();
+                    return `
+                        <button
+                            type="button"
+                            data-product-icon-pick="${escapeAttr(p.id)}"
+                            data-icon-search="${escapeAttr(searchHay)}"
+                            class="product-icon-choice ${p.id === activeId ? "selected" : ""}"
+                            title="${escapeAttr(p.label)}"
+                        >
+                            ${renderProductIcon(p.id, { size: "sm" })}
+                            <span class="text-[9px] font-bold truncate w-full text-center">${escapeAttr(p.label)}</span>
+                        </button>
+                    `;
+                }).join("")}
             </div>
         </div>
     `;
@@ -1255,6 +1684,7 @@ export function renderProductIconPicker(selectedIconId = "pantry", { inputName =
 export function bindProductIconPicker(rootEl, { nameInputSelector = null, categorySelectSelector = null } = {}) {
     if (!rootEl) return;
     const hiddenInput = rootEl.querySelector(".product-icon-input");
+    const searchInput = rootEl.querySelector(".product-icon-search");
     const buttons = rootEl.querySelectorAll("[data-product-icon-pick]");
     let userManuallyPicked = false;
 
@@ -1270,6 +1700,14 @@ export function bindProductIconPicker(rootEl, { nameInputSelector = null, catego
         btn.addEventListener("click", () => {
             userManuallyPicked = true;
             selectIcon(btn.dataset.productIconPick);
+        });
+    });
+
+    searchInput?.addEventListener("input", () => {
+        const q = String(searchInput.value || "").trim().toLowerCase();
+        buttons.forEach((btn) => {
+            const hay = btn.dataset.iconSearch || "";
+            btn.classList.toggle("hidden", Boolean(q) && !hay.includes(q));
         });
     });
 
