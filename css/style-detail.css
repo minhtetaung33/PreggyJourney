@@ -717,8 +717,109 @@
 }
 
 /* ==========================================================================
+   LONG-PRESS DRAG & DROP REORDER FOR DASHBOARD BENTO CARDS
+   ========================================================================== */
+
+.dash-widget-card {
+    position: relative;
+}
+
+.dash-widget-header {
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.dash-drag-grip {
+    letter-spacing: -1px;
+    cursor: grab;
+    transition: opacity 0.2s ease, transform 0.25s var(--spring);
+}
+
+.dash-widget-card:hover .dash-drag-grip {
+    opacity: 0.95;
+    transform: scale(1.12);
+}
+
+.dash-widget-card.is-hold-pressing {
+    transform: scale(0.98) !important;
+    border-color: var(--accent-ring) !important;
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md) !important;
+}
+
+#dash-bento-grid.is-reordering-bento {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: grabbing;
+}
+
+#dash-bento-grid.is-reordering-bento .dash-widget-card:not(.is-drag-placeholder) {
+    animation: dashCardWiggle 0.38s ease-in-out infinite alternate !important;
+}
+
+.dash-widget-card.is-drag-placeholder {
+    opacity: 0.30 !important;
+    border: 2px dashed var(--accent) !important;
+    background: var(--accent-soft) !important;
+    box-shadow: none !important;
+    transform: scale(0.97) !important;
+}
+
+.dash-widget-card.just-reordered {
+    animation: navItemDropPop 0.44s var(--spring) !important;
+}
+
+.dash-drag-ghost {
+    position: fixed !important;
+    z-index: 260 !important;
+    pointer-events: none !important;
+    margin: 0 !important;
+    background: var(--glass-popover-bg) !important;
+    border: 1.5px solid var(--specular-top) !important;
+    box-shadow:
+        0 26px 64px rgba(15, 23, 42, 0.36),
+        0 0 0 3px var(--accent-ring),
+        inset 0 1px 0 var(--specular-top) !important;
+    transform: scale(1.025) rotate(-0.7deg) !important;
+    opacity: 0.96 !important;
+    overflow: hidden !important;
+}
+
+.dash-reorder-banner {
+    position: sticky;
+    top: 4.5rem;
+    z-index: 32;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.45rem 1.05rem;
+    border-radius: 9999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    background: var(--accent-gradient);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 10px 28px var(--accent-ring);
+    animation: toastPop 0.24s var(--spring) forwards;
+}
+
+.dash-reorder-banner.hidden {
+    display: none !important;
+}
+
+@keyframes dashCardWiggle {
+    0%   { transform: rotate(-0.35deg); }
+    100% { transform: rotate(0.35deg); }
+}
+
+/* ==========================================================================
    CATEGORY-MATCHED DASHBOARD SIGNATURE LAYOUTS
-   (Apple Wallet Deck • 3D Baby Carousel • Cockpit • Kitchen Shelf • Monograph • Polaroid)
+   (Frosted Glass Wallet Deck • Crisp 3D Baby Carousel • Cockpit • Shelf • Monograph • Live 2+2 Scrapbook)
    ========================================================================== */
 
 /* Quick +1 Water Button on Top 3D Hydration Card */
@@ -745,11 +846,11 @@
     transform: scale(0.9);
 }
 
-/* 1. Apple Wallet Stacked Card Deck (Money) */
+/* 1. Frosted Spatial Glass Apple Wallet Stacked Card Deck (Money) */
 .wallet-deck-stage {
     position: relative;
     width: 100%;
-    min-height: 234px;
+    min-height: 256px;
     margin-top: 0.25rem;
     perspective: 1100px;
 }
@@ -759,14 +860,15 @@
     left: 0;
     right: 0;
     top: 0;
-    min-height: 168px;
+    min-height: 184px;
     padding: 0.95rem 1.15rem 1.05rem;
-    border-radius: 22px;
-    color: #ffffff;
-    border: 1px solid rgba(255, 255, 255, 0.42);
+    border-radius: 24px;
+    color: var(--text-primary);
+    border: 1.5px solid var(--specular-top);
     box-shadow:
-        0 14px 32px -10px rgba(15, 23, 42, 0.36),
-        inset 0 1px 0 rgba(255, 255, 255, 0.54);
+        0 14px 32px -12px rgba(15, 23, 42, 0.18),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+        inset 0 -1px 0 rgba(15, 23, 42, 0.06);
     cursor: pointer;
     display: flex;
     flex-direction: column;
@@ -776,72 +878,126 @@
         transform 0.44s var(--spring),
         opacity 0.32s ease,
         box-shadow 0.32s ease,
-        filter 0.28s ease;
+        border-color 0.25s ease;
+}
+
+html[data-mode="dark"] .wallet-pass-card {
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow:
+        0 18px 40px -12px rgba(0, 0, 0, 0.52),
+        inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
 .wallet-pass-card::before {
     content: '';
     position: absolute;
-    top: -40%;
-    right: -18%;
-    width: 180px;
-    height: 180px;
+    top: -42%;
+    right: -14%;
+    width: 190px;
+    height: 190px;
     border-radius: 9999px;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.24), transparent 70%);
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.55), transparent 68%);
     pointer-events: none;
 }
 
+html[data-mode="dark"] .wallet-pass-card::before {
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.14), transparent 68%);
+}
+
+.wallet-pass-art {
+    width: 56px;
+    height: 56px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.wallet-pass-art > svg {
+    width: 56px !important;
+    height: 56px !important;
+}
+
+/* Soft Frosted Pastel Glass Tints (Light Mode) */
 .wallet-pass-teal {
-    background: linear-gradient(135deg, #0d9488 0%, #0284c7 58%, #2563eb 100%);
+    background:
+        linear-gradient(145deg, rgba(20, 184, 166, 0.20) 0%, rgba(56, 189, 248, 0.16) 55%, rgba(255, 255, 255, 0.65) 100%),
+        rgba(246, 252, 255, 0.90);
 }
 
 .wallet-pass-violet {
-    background: linear-gradient(135deg, #6d28d9 0%, #7c3aed 54%, #db2777 100%);
+    background:
+        linear-gradient(145deg, rgba(139, 92, 246, 0.20) 0%, rgba(236, 72, 153, 0.15) 55%, rgba(255, 255, 255, 0.65) 100%),
+        rgba(248, 246, 255, 0.90);
 }
 
 .wallet-pass-gold {
-    background: linear-gradient(135deg, #059669 0%, #0d9488 52%, #d97706 100%);
+    background:
+        linear-gradient(145deg, rgba(16, 185, 129, 0.18) 0%, rgba(251, 191, 36, 0.18) 58%, rgba(255, 255, 255, 0.65) 100%),
+        rgba(246, 254, 250, 0.90);
+}
+
+/* Luminous Smoked Glass Tints (Dark Mode) */
+html[data-mode="dark"] .wallet-pass-teal {
+    background:
+        linear-gradient(145deg, rgba(20, 184, 166, 0.26) 0%, rgba(14, 165, 233, 0.18) 60%, rgba(15, 23, 42, 0.65) 100%),
+        rgba(20, 28, 44, 0.92);
+}
+
+html[data-mode="dark"] .wallet-pass-violet {
+    background:
+        linear-gradient(145deg, rgba(139, 92, 246, 0.28) 0%, rgba(236, 72, 153, 0.20) 60%, rgba(15, 23, 42, 0.65) 100%),
+        rgba(26, 24, 46, 0.92);
+}
+
+html[data-mode="dark"] .wallet-pass-gold {
+    background:
+        linear-gradient(145deg, rgba(16, 185, 129, 0.26) 0%, rgba(245, 158, 11, 0.20) 60%, rgba(15, 23, 42, 0.65) 100%),
+        rgba(20, 32, 36, 0.92);
 }
 
 .wallet-pass-card.is-back {
     transform: translateY(0px) scale(0.92);
     z-index: 1;
-    opacity: 0.86;
-    filter: brightness(0.92);
+    opacity: 0.88;
 }
 
 .wallet-pass-card.is-mid {
-    transform: translateY(30px) scale(0.96);
+    transform: translateY(34px) scale(0.96);
     z-index: 2;
     opacity: 0.95;
-    filter: brightness(0.97);
 }
 
 .wallet-pass-card.is-front {
-    transform: translateY(60px) scale(1);
+    transform: translateY(68px) scale(1);
     z-index: 3;
     opacity: 1;
     box-shadow:
-        0 22px 44px -12px rgba(15, 23, 42, 0.46),
-        inset 0 1.5px 0 rgba(255, 255, 255, 0.68);
+        0 20px 42px -14px rgba(15, 23, 42, 0.26),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.92);
+}
+
+html[data-mode="dark"] .wallet-pass-card.is-front {
+    box-shadow:
+        0 24px 48px -14px rgba(0, 0, 0, 0.58),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.42);
 }
 
 .wallet-pass-card.is-back:hover {
     transform: translateY(-6px) scale(0.94);
-    opacity: 0.96;
+    opacity: 0.98;
 }
 
 .wallet-pass-card.is-mid:hover {
-    transform: translateY(23px) scale(0.975);
+    transform: translateY(27px) scale(0.975);
     opacity: 1;
 }
 
-/* 2. Interactive 3D Perspective Carousel Wheel (Baby & Little Care) */
+/* 2. Interactive 3D Perspective Carousel Wheel (Baby & Little Care — Crisp, Non-See-Through Frosted Glass) */
 .baby-wheel-stage {
     position: relative;
     width: 100%;
-    height: 162px;
-    perspective: 960px;
+    height: 168px;
+    perspective: 980px;
     overflow: hidden;
     touch-action: pan-y;
 }
@@ -858,14 +1014,15 @@
 
 .baby-wheel-card {
     position: absolute;
-    width: min(78%, 272px);
-    height: 144px;
-    padding: 0.9rem 1rem;
+    width: min(76%, 276px);
+    height: 148px;
+    padding: 0.95rem 1.05rem;
     border-radius: 22px;
-    border: 1.5px solid var(--specular-top);
+    color: var(--text-primary);
+    border: 1.5px solid rgba(255, 255, 255, 0.92);
     box-shadow:
-        0 16px 34px -12px rgba(15, 23, 42, 0.24),
-        inset 0 1px 0 var(--specular-top);
+        0 18px 36px -12px rgba(15, 23, 42, 0.24),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.92);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -873,29 +1030,65 @@
     transition:
         transform 0.52s var(--spring),
         opacity 0.36s ease,
-        filter 0.32s ease;
+        filter 0.32s ease,
+        box-shadow 0.32s ease;
     -webkit-user-select: none;
     user-select: none;
 }
 
+html[data-mode="dark"] .baby-wheel-card {
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow:
+        0 20px 42px -12px rgba(0, 0, 0, 0.56),
+        inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+
+/* High-Opacity Frosted Pastel Glass Surfaces (Light Mode — Zero Bleed-Through) */
+.baby-wheel-tone-pink {
+    background: linear-gradient(145deg, rgba(255, 238, 246, 0.96) 0%, rgba(255, 248, 228, 0.96) 100%);
+}
+.baby-wheel-tone-violet {
+    background: linear-gradient(145deg, rgba(242, 236, 255, 0.96) 0%, rgba(232, 246, 255, 0.96) 100%);
+}
+.baby-wheel-tone-sky {
+    background: linear-gradient(145deg, rgba(232, 249, 255, 0.96) 0%, rgba(233, 253, 244, 0.96) 100%);
+}
+.baby-wheel-tone-gold {
+    background: linear-gradient(145deg, rgba(255, 249, 226, 0.96) 0%, rgba(238, 241, 255, 0.96) 100%);
+}
+
+/* High-Opacity Frosted Glass Surfaces (Dark Mode) */
+html[data-mode="dark"] .baby-wheel-tone-pink {
+    background: linear-gradient(145deg, rgba(58, 28, 48, 0.96) 0%, rgba(54, 40, 26, 0.96) 100%);
+}
+html[data-mode="dark"] .baby-wheel-tone-violet {
+    background: linear-gradient(145deg, rgba(40, 30, 68, 0.96) 0%, rgba(22, 42, 62, 0.96) 100%);
+}
+html[data-mode="dark"] .baby-wheel-tone-sky {
+    background: linear-gradient(145deg, rgba(20, 44, 62, 0.96) 0%, rgba(18, 52, 46, 0.96) 100%);
+}
+html[data-mode="dark"] .baby-wheel-tone-gold {
+    background: linear-gradient(145deg, rgba(58, 44, 22, 0.96) 0%, rgba(34, 34, 66, 0.96) 100%);
+}
+
 .baby-wheel-card.is-center {
-    transform: translate3d(0, 0, 20px) rotateY(0deg) scale(1);
-    z-index: 4;
+    transform: translate3d(0, 0, 24px) rotateY(0deg) scale(1);
+    z-index: 5;
     opacity: 1;
 }
 
 .baby-wheel-card.is-left {
-    transform: translate3d(-44%, 0, -90px) rotateY(22deg) scale(0.84);
+    transform: translate3d(-48%, 0, -90px) rotateY(22deg) scale(0.84);
     z-index: 2;
-    opacity: 0.62;
-    filter: saturate(0.85);
+    opacity: 0.78;
+    filter: saturate(0.88);
 }
 
 .baby-wheel-card.is-right {
-    transform: translate3d(44%, 0, -90px) rotateY(-22deg) scale(0.84);
+    transform: translate3d(48%, 0, -90px) rotateY(-22deg) scale(0.84);
     z-index: 2;
-    opacity: 0.62;
-    filter: saturate(0.85);
+    opacity: 0.78;
+    filter: saturate(0.88);
 }
 
 .baby-wheel-card.is-back {
@@ -988,55 +1181,72 @@ html[data-mode="dark"] .mono-bar-track {
     box-shadow: 0 0 10px rgba(139, 92, 246, 0.45);
 }
 
-/* 6. Polaroid Scrapbook Stack (Memories & Pinned Note) */
-.polaroid-stack-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-    gap: 0.8rem;
-    align-items: stretch;
-    padding: 0.2rem;
-}
-
+/* 6. Live Rotating 2+2 Polaroid Scrapbook Stack (Memories & Pinned Notes) */
 .polaroid-memory-card {
     display: flex;
     flex-direction: column;
-    padding: 0.55rem 0.55rem 0.7rem;
+    padding: 0.48rem 0.48rem 0.62rem;
     border-radius: 18px;
-    background: rgba(255, 255, 255, 0.88);
-    border: 1.5px solid rgba(255, 255, 255, 0.94);
-    box-shadow: 0 12px 26px -10px rgba(15, 23, 42, 0.22);
-    transform: rotate(-1.6deg);
+    background: rgba(255, 255, 255, 0.90);
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+    box-shadow: 0 10px 24px -10px rgba(15, 23, 42, 0.20);
     transition: transform 0.34s var(--spring), box-shadow 0.26s ease;
 }
 
 html[data-mode="dark"] .polaroid-memory-card {
-    background: rgba(30, 36, 54, 0.88);
+    background: rgba(30, 36, 54, 0.92);
     border-color: rgba(255, 255, 255, 0.24);
 }
 
+.polaroid-memory-card.is-tilt-left {
+    transform: rotate(-1.5deg);
+}
+
+.polaroid-memory-card.is-tilt-right {
+    transform: rotate(1.4deg);
+}
+
 .polaroid-memory-card:hover {
-    transform: rotate(0deg) translateY(-4px) scale(1.02);
+    transform: rotate(0deg) translateY(-4px) scale(1.03);
     box-shadow: var(--shadow-lg);
 }
 
 .polaroid-photo-frame {
     width: 100%;
-    height: 92px;
+    height: 76px;
     border-radius: 12px;
     overflow: hidden;
     border: 1px solid var(--border-color);
 }
 
 .polaroid-note-card {
-    transform: rotate(1.3deg);
+    padding: 0.72rem 0.8rem !important;
     height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
+    transition: transform 0.34s var(--spring), box-shadow 0.26s ease;
+}
+
+.polaroid-note-card.is-tilt-left {
+    transform: rotate(-1.2deg);
+}
+
+.polaroid-note-card.is-tilt-right {
+    transform: rotate(1.2deg);
 }
 
 .polaroid-note-card:hover {
-    transform: rotate(0deg) translateY(-4px) scale(1.02);
+    transform: rotate(0deg) translateY(-4px) scale(1.03);
+}
+
+.scrapbook-swap-in {
+    animation: scrapbookFadePop 0.45s var(--spring) both;
+}
+
+@keyframes scrapbookFadePop {
+    0%   { opacity: 0; transform: translateY(8px) scale(0.97); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .timeline-slot {
@@ -3417,15 +3627,23 @@ label {
         min-width: 470px;
     }
     .wallet-deck-stage {
-        min-height: 238px;
+        min-height: 268px;
+    }
+    .wallet-pass-art {
+        width: 46px;
+        height: 46px;
+    }
+    .wallet-pass-art > svg {
+        width: 46px !important;
+        height: 46px !important;
     }
     .baby-wheel-card {
         width: 82%;
     }
     .baby-wheel-card.is-left {
-        transform: translate3d(-34%, 0, -90px) rotateY(18deg) scale(0.84);
+        transform: translate3d(-36%, 0, -90px) rotateY(18deg) scale(0.84);
     }
     .baby-wheel-card.is-right {
-        transform: translate3d(34%, 0, -90px) rotateY(-18deg) scale(0.84);
+        transform: translate3d(36%, 0, -90px) rotateY(-18deg) scale(0.84);
     }
 }

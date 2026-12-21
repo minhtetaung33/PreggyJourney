@@ -85,7 +85,10 @@ import {
     render3DHabitsCubesSVG,
     render3DSpendVaultSVG,
     render3DSchoolPrismSVG,
-    render3DReadinessCrystalSVG
+    render3DReadinessCrystalSVG,
+    render3DSafeSpendVaultSVG,
+    render3DRecurringRadarSVG,
+    render3DSavingsRunwaySVG
 } from "../visual-charts.js";
 
 import {
@@ -100,9 +103,15 @@ let isForecastExpanded = false;
 let weatherSvgCounter = 0;
 
 // Interactive Card States (persist smoothly across re-renders)
-let activeWalletPassIdx = 0;    // 0: Safe-to-Spend | 1: Bills & Subs | 2: Savings & Runway
-let activeBabyWheelIdx = 0;     // 0: Milk | 1: Sleep & SweetSpot | 2: Diapers | 3: Liquid Gold
+let activeWalletPassIdx = 0;      // 0: Safe-to-Spend | 1: Bills & Subs | 2: Savings & Runway
+let activeBabyWheelIdx = 0;       // 0: Milk | 1: Sleep & SweetSpot | 2: Diapers | 3: Liquid Gold
+let memoryRotateOffset = 0;
+let noteRotateOffset = 0;
+let scrapbookPaused = false;
+
 let dashNapTickerInterval = null;
+let dashScrapbookInterval = null;
+let dashDragAbortController = null;
 
 const ALL_LITTLE_CATALOG = [...LITTLE_MENU_CATALOG.baby, ...LITTLE_MENU_CATALOG.toddler];
 const DAYS_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -235,6 +244,7 @@ function computeMoneySummaryForDash(todayISO) {
 
     const availableBase = monthIncome > 0 ? monthIncome : monthBudget;
     const safeToSpend = availableBase - monthSpent - unpaidThisMonth;
+    const safeToSpendPct = availableBase > 0 ? Math.min(100, Math.max(0, Math.round((safeToSpend / availableBase) * 100))) : 0;
     const dailySafe = safeToSpend > 0 ? safeToSpend / daysLeft : 0;
     const budgetPct = monthBudget > 0 ? Math.min(100, Math.round((monthSpent / monthBudget) * 100)) : 0;
 
@@ -256,11 +266,15 @@ function computeMoneySummaryForDash(todayISO) {
 
     const monthlyRecurringLoad = obligations.reduce((s, o) => s + normalizeToMonthly(o.amount, o.recurring), 0);
     const totalDebtBalance = obligations.filter((o) => o.recordType === "debt").reduce((s, d) => s + (Number(d.balance) || 0), 0);
+    const recurringLoadPct = monthIncome > 0
+        ? Math.min(100, Math.round((monthlyRecurringLoad / monthIncome) * 100))
+        : (monthlyRecurringLoad > 0 ? 38 : 0);
 
     const totalSaved = savingsGoals.reduce((s, g) => s + (Number(g.currentAmount) || 0), 0);
     const emergencySaved = savingsGoals.filter((g) => g.isEmergency).reduce((s, g) => s + (Number(g.currentAmount) || 0), 0);
     const avgMonthlySpend = monthSpent > 0 ? monthSpent : monthBudget;
     const runwayMonths = avgMonthlySpend > 0 ? Math.round(((emergencySaved > 0 ? emergencySaved : totalSaved) / avgMonthlySpend) * 10) / 10 : 0;
+    const savingsRatePct = monthIncome > 0 ? Math.max(0, Math.round(((monthIncome - monthSpent) / monthIncome) * 100)) : 0;
 
     return {
         monthIncome,
@@ -270,16 +284,19 @@ function computeMoneySummaryForDash(todayISO) {
         budgetPct,
         isOverBudget: monthBudget > 0 && monthSpent > monthBudget,
         safeToSpend,
+        safeToSpendPct,
         dailySafe,
         daysLeft,
         unpaidThisMonth,
         unpaidBillsList,
         obligations,
         monthlyRecurringLoad,
+        recurringLoadPct,
         totalDebtBalance,
         savingsGoals,
         totalSaved,
         runwayMonths,
+        savingsRatePct,
         needsPct,
         wantsPct,
         savPct
@@ -400,16 +417,25 @@ async function toggleDashboardPillboxSlot(profile, weekId, dayKey, slotId) {
     return nextVal;
 }
 
-function stopDashNapTicker() {
+function stopDashTimersAndDrag() {
     if (dashNapTickerInterval) {
         clearInterval(dashNapTickerInterval);
         dashNapTickerInterval = null;
     }
+    if (dashScrapbookInterval) {
+        clearInterval(dashScrapbookInterval);
+        dashScrapbookInterval = null;
+    }
+    if (dashDragAbortController) {
+        dashDragAbortController.abort();
+        dashDragAbortController = null;
+    }
+    document.querySelectorAll(".dash-drag-ghost").forEach((el) => el.remove());
 }
 
 export function renderDashboard(container, navigate, { animate = true } = {}) {
     if (!container) return;
-    stopDashNapTicker();
+    stopDashTimersAndDrag();
 
     const now = new Date();
     const todayISO = getTodayISO(now);
@@ -468,7 +494,6 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     const moneySummary = canSeeFinance ? computeMoneySummaryForDash(todayISO) : null;
     const schoolDueCount = getHomeworkDueSoon(7).length;
 
-    // Live Baby Nap Timer & Daily Celebration Pills for Hero Banner
     const babyProfile = getFocusedBabyProfileForDash();
     const activeNap = babyProfile ? getActiveNapState(babyProfile) : { running: false, elapsedSec: 0 };
     const heroCelebrations = [];
@@ -731,11 +756,20 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     `).join("")}
                 </div>
 
-                <button type="button" id="customize-dashboard-btn" class="btn-secondary gaze-target px-4 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
-                    ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
-                    <span>Customize Bento</span>
-                </button>
+                <div class="flex items-center gap-2">
+                    <span class="hidden md:inline text-[11px] font-semibold muted-text">Hold any card to drag &amp; rearrange</span>
+                    <button type="button" id="customize-dashboard-btn" class="btn-secondary gaze-target px-4 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                        ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
+                        <span>Customize Bento</span>
+                    </button>
+                </div>
             </section>
+
+            <!-- FLOATING DRAG REORDER BANNER (HIDDEN UNTIL LONG-PRESS DRAG) -->
+            <div id="dash-bento-reorder-banner" class="dash-reorder-banner hidden" aria-live="polite">
+                <span>↕</span>
+                <span>Drag card to rearrange • Release to save</span>
+            </div>
 
             <!-- CATEGORY-MATCHED BENTO WIDGET GRID -->
             ${!renderedWidgetsHtml ? `
@@ -746,7 +780,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     <button type="button" id="empty-customize-btn" class="btn-primary px-5 py-2.5 rounded-full text-sm">Customize Bento</button>
                 </div>
             ` : `
-                <section class="dashboard-widget-grid">
+                <section id="dash-bento-grid" class="dashboard-widget-grid">
                     ${renderedWidgetsHtml}
                 </section>
             `}
@@ -1703,7 +1737,7 @@ function getNormalizedWidgetsConfig() {
 }
 
 // ============================================================================
-// WIDGET ROUTER & SHELL
+// WIDGET ROUTER & SHELL (WITH LONG-PRESS DRAG HANDLE SUPPORT)
 // ============================================================================
 
 function renderWidgetShell(widgetCfg, ctx) {
@@ -1793,21 +1827,25 @@ function renderWidgetShell(widgetCfg, ctx) {
 
     return `
         <article
-            class="surface-card gaze-target ${ctx.animClass} rounded-[28px] p-5 flex flex-col justify-between ${sizeClass}"
+            data-widget-id="${escapeHtml(widgetCfg.id)}"
+            class="dash-widget-card surface-card gaze-target ${ctx.animClass} rounded-[28px] p-5 flex flex-col justify-between ${sizeClass}"
             style="--stagger-i: ${ctx.staggerIdx};"
         >
             <div class="h-full flex flex-col">
-                <div class="flex items-center justify-between gap-2 mb-4">
+                <div class="dash-widget-header flex items-center justify-between gap-2 mb-4">
                     <h2 class="font-display font-bold text-base flex items-center gap-2 min-w-0">
                         <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center flex-shrink-0">
                             ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
                         </span>
                         <span class="truncate">${escapeHtml(customTitle)}</span>
                     </h2>
-                    ${actionLink.drawer
-                        ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline flex-shrink-0">${actionLink.label}</button>`
-                        : `<button type="button" data-dash-nav="${actionLink.view}" class="text-xs font-bold accent-gradient-text hover:underline flex-shrink-0">${actionLink.label}</button>`
-                    }
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <span class="dash-drag-grip text-[11px] muted-text opacity-50 select-none" title="Press &amp; hold to drag card">⋮⋮</span>
+                        ${actionLink.drawer
+                            ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
+                            : `<button type="button" data-dash-nav="${actionLink.view}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
+                        }
+                    </div>
                 </div>
                 <div class="flex-1">
                     ${contentHtml}
@@ -1818,7 +1856,7 @@ function renderWidgetShell(widgetCfg, ctx) {
 }
 
 // ============================================================================
-// SIGNATURE CARD 1: MONEY — APPLE WALLET STACKED CARD DECK
+// SIGNATURE CARD 1: MONEY — FROSTED SPATIAL GLASS APPLE WALLET DECK
 // ============================================================================
 
 function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
@@ -1841,27 +1879,35 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
             tabLabel: "Safe-to-Spend",
             themeClass: "wallet-pass-teal",
             kicker: "NESTKNOT WALLET • CASHFLOW",
+            kickerIcon: "money",
             badge: m.safeToSpend >= 0 ? `${formatCurrency(m.dailySafe)}/day` : "Over Pace",
+            badgeTone: m.safeToSpend < 0 ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-teal-500/20 text-teal-700 dark:text-teal-300",
+            artHtml: render3DSafeSpendVaultSVG(m.safeToSpendPct, m.safeToSpend < 0),
             bodyHtml: `
-                <div class="flex items-end justify-between gap-2 mt-1">
-                    <div>
-                        <p class="text-[10.5px] font-bold opacity-80">Safe to Spend (${m.daysLeft}d left)</p>
-                        <p class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight leading-none mt-0.5">${formatCurrency(m.safeToSpend)}</p>
+                <div class="flex items-center gap-3 mt-1.5">
+                    <div class="wallet-pass-art flex-shrink-0">
+                        ${render3DSafeSpendVaultSVG(m.safeToSpendPct, m.safeToSpend < 0)}
                     </div>
-                    <div class="text-right text-[11px] font-bold opacity-90">
-                        <p>Spent: ${formatCurrency(m.monthSpent)}</p>
-                        <p class="opacity-80">Today: ${formatCurrency(m.todaySpent)}</p>
+                    <div class="min-w-0 flex-1 flex items-end justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-[10.5px] font-bold muted-text">Safe to Spend (${m.daysLeft}d left)</p>
+                            <p class="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight leading-none mt-0.5 truncate ${m.safeToSpend < 0 ? "text-rose-500" : "text-teal-600 dark:text-teal-300"}">${formatCurrency(m.safeToSpend)}</p>
+                        </div>
+                        <div class="text-right text-[11px] font-bold flex-shrink-0">
+                            <p>Spent: ${formatCurrency(m.monthSpent)}</p>
+                            <p class="muted-text">Today: ${formatCurrency(m.todaySpent)}</p>
+                        </div>
                     </div>
                 </div>
                 <div class="mt-3 space-y-1.5">
-                    <div class="flex justify-between text-[10px] font-extrabold opacity-90">
+                    <div class="flex justify-between text-[10px] font-extrabold secondary-text">
                         <span>50/30/20 Health</span>
                         <span>${m.needsPct}% Needs • ${m.wantsPct}% Wants • ${m.savPct}% Save</span>
                     </div>
-                    <div class="w-full h-2 rounded-full bg-black/20 overflow-hidden flex">
-                        <div class="h-full bg-sky-300" style="width:${barN}%;"></div>
-                        <div class="h-full bg-amber-300" style="width:${barW}%;"></div>
-                        <div class="h-full bg-emerald-300" style="width:${barS}%;"></div>
+                    <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden flex">
+                        <div class="h-full bg-sky-400" style="width:${barN}%;"></div>
+                        <div class="h-full bg-amber-400" style="width:${barW}%;"></div>
+                        <div class="h-full bg-emerald-400" style="width:${barS}%;"></div>
                     </div>
                 </div>
             `
@@ -1871,25 +1917,32 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
             tabLabel: "Bills & Subs",
             themeClass: "wallet-pass-violet",
             kicker: "RECURRING RADAR • BILLS",
+            kickerIcon: "calendar",
             badge: `${formatCurrency(m.monthlyRecurringLoad)}/mo`,
+            badgeTone: "bg-violet-500/20 text-violet-700 dark:text-violet-300",
             bodyHtml: `
-                <div class="mt-1 space-y-2">
-                    <div class="flex items-center justify-between text-xs font-bold">
-                        <span class="opacity-85">Upcoming Due (${m.unpaidBillsList.length})</span>
-                        <span>${m.totalDebtBalance > 0 ? `Debt ${formatCurrency(m.totalDebtBalance)}` : "No tracked debt ✨"}</span>
+                <div class="flex items-start gap-3 mt-1.5">
+                    <div class="wallet-pass-art flex-shrink-0">
+                        ${render3DRecurringRadarSVG(m.recurringLoadPct, m.totalDebtBalance > 0)}
                     </div>
-                    ${upcomingBills.length === 0 ? `
-                        <p class="text-xs opacity-85 py-3 text-center">All caught up on bills &amp; subscriptions!</p>
-                    ` : `
-                        <div class="space-y-1.5">
-                            ${upcomingBills.map((b) => `
-                                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/14 text-xs">
-                                    <span class="font-bold truncate">${escapeHtml(b.title)}</span>
-                                    <span class="font-extrabold flex-shrink-0">${formatCurrency(b.amount)} <span class="text-[10px] opacity-80">${b.dueDate ? `• ${escapeHtml(formatDateShort(b.dueDate).split(",")[0])}` : ""}</span></span>
-                                </div>
-                            `).join("")}
+                    <div class="min-w-0 flex-1 space-y-1.5">
+                        <div class="flex items-center justify-between text-[11px] font-bold">
+                            <span class="muted-text">Upcoming Due (${m.unpaidBillsList.length})</span>
+                            <span>${m.totalDebtBalance > 0 ? `Debt ${formatCurrency(m.totalDebtBalance)}` : "Zero debt ✨"}</span>
                         </div>
-                    `}
+                        ${upcomingBills.length === 0 ? `
+                            <p class="text-xs muted-text py-2">All caught up on bills &amp; subscriptions!</p>
+                        ` : `
+                            <div class="space-y-1">
+                                ${upcomingBills.map((b) => `
+                                    <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-white/55 dark:bg-white/10 border app-border text-[11px]">
+                                        <span class="font-bold truncate">${escapeHtml(b.title)}</span>
+                                        <span class="font-extrabold flex-shrink-0">${formatCurrency(b.amount)} <span class="text-[9.5px] muted-text">${b.dueDate ? `• ${escapeHtml(formatDateShort(b.dueDate).split(",")[0])}` : ""}</span></span>
+                                    </div>
+                                `).join("")}
+                            </div>
+                        `}
+                    </div>
                 </div>
             `
         },
@@ -1898,36 +1951,43 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
             tabLabel: "Savings Jars",
             themeClass: "wallet-pass-gold",
             kicker: "RESERVE VAULT • SAVINGS",
+            kickerIcon: "sparkles",
             badge: m.runwayMonths > 0 ? `🛡️ ${m.runwayMonths} mo runway` : `${m.savingsGoals.length} jar${m.savingsGoals.length === 1 ? "" : "s"}`,
+            badgeTone: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300",
             bodyHtml: `
-                <div class="mt-1 space-y-2.5">
-                    <div class="flex items-end justify-between gap-2">
-                        <div>
-                            <p class="text-[10.5px] font-bold opacity-85">Total Saved</p>
-                            <p class="font-display text-2xl font-extrabold leading-none mt-0.5">${formatCurrency(m.totalSaved)}</p>
-                        </div>
-                        <span class="text-[10.5px] font-bold opacity-85">${m.savingsGoals.length} active jar${m.savingsGoals.length === 1 ? "" : "s"}</span>
+                <div class="flex items-start gap-3 mt-1.5">
+                    <div class="wallet-pass-art flex-shrink-0">
+                        ${render3DSavingsRunwaySVG(m.savingsRatePct, m.runwayMonths)}
                     </div>
-                    ${topSavings.length === 0 ? `
-                        <p class="text-xs opacity-85 py-1">Create a Savings Jar or Emergency Fund in Money.</p>
-                    ` : `
-                        <div class="space-y-1.5">
-                            ${topSavings.map((g) => {
-                                const pct = Math.min(100, Math.round(((Number(g.currentAmount) || 0) / Math.max(1, Number(g.targetAmount) || 100)) * 100));
-                                return `
-                                    <div class="space-y-0.5">
-                                        <div class="flex justify-between text-[10.5px] font-bold">
-                                            <span class="truncate pr-2">${g.isEmergency ? "🛡️ " : "✨ "}${escapeHtml(g.title)}</span>
-                                            <span>${pct}%</span>
-                                        </div>
-                                        <div class="w-full h-1.5 rounded-full bg-black/20 overflow-hidden">
-                                            <div class="h-full rounded-full bg-white/90" style="width:${pct}%;"></div>
-                                        </div>
-                                    </div>
-                                `;
-                            }).join("")}
+                    <div class="min-w-0 flex-1 space-y-2">
+                        <div class="flex items-end justify-between gap-2">
+                            <div>
+                                <p class="text-[10.5px] font-bold muted-text">Total Saved</p>
+                                <p class="font-display text-2xl font-extrabold leading-none mt-0.5 text-emerald-600 dark:text-emerald-300">${formatCurrency(m.totalSaved)}</p>
+                            </div>
+                            <span class="text-[10.5px] font-bold muted-text">${m.savingsGoals.length} active jar${m.savingsGoals.length === 1 ? "" : "s"}</span>
                         </div>
-                    `}
+                        ${topSavings.length === 0 ? `
+                            <p class="text-xs muted-text">Create a Savings Jar or Emergency Fund in Money.</p>
+                        ` : `
+                            <div class="space-y-1.5">
+                                ${topSavings.map((g) => {
+                                    const pct = Math.min(100, Math.round(((Number(g.currentAmount) || 0) / Math.max(1, Number(g.targetAmount) || 100)) * 100));
+                                    return `
+                                        <div class="space-y-0.5">
+                                            <div class="flex justify-between text-[10.5px] font-bold">
+                                                <span class="truncate pr-2">${g.isEmergency ? "🛡️ " : "✨ "}${escapeHtml(g.title)}</span>
+                                                <span class="text-emerald-600 dark:text-emerald-300">${pct}%</span>
+                                            </div>
+                                            <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                                                <div class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400" style="width:${pct}%;"></div>
+                                            </div>
+                                        </div>
+                                    `;
+                                }).join("")}
+                            </div>
+                        `}
+                    </div>
                 </div>
             `
         }
@@ -1965,8 +2025,11 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
                         title="Tap to bring ${escapeHtml(p.tabLabel)} to front"
                     >
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-[9.5px] font-extrabold tracking-widest opacity-85 truncate">${escapeHtml(p.kicker)}</span>
-                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white/22 backdrop-blur-sm flex-shrink-0">${escapeHtml(p.badge)}</span>
+                            <span class="inline-flex items-center gap-1.5 text-[9.5px] font-extrabold tracking-widest muted-text truncate">
+                                ${renderKawaiiIcon(p.kickerIcon, { size: "xs", animate: false })}
+                                <span class="truncate">${escapeHtml(p.kicker)}</span>
+                            </span>
+                            <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full flex-shrink-0 ${p.badgeTone}">${escapeHtml(p.badge)}</span>
                         </div>
                         ${p.bodyHtml}
                     </div>
@@ -1977,7 +2040,7 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
 }
 
 // ============================================================================
-// SIGNATURE CARD 2: BABY & LITTLE CARE — INTERACTIVE 3D CAROUSEL WHEEL
+// SIGNATURE CARD 2: BABY & LITTLE CARE — HIGH-CONTRAST 3D CAROUSEL WHEEL
 // ============================================================================
 
 function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) {
@@ -2011,13 +2074,14 @@ function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) 
         {
             idx: 0,
             title: "Milk & Feeds",
-            icon: "🍼",
-            tone: "linear-gradient(145deg, rgba(244,114,182,0.28), rgba(251,191,36,0.22))",
+            toneClass: "baby-wheel-tone-pink",
+            badgeHtml: renderProductIcon("baby", { size: "xs" }),
             bigVal: formatMilkVolume(milkStats.totalOz, "oz"),
             sub: `${milkStats.feedCount} feed${milkStats.feedCount === 1 ? "" : "s"} • Goal ${formatMilkVolume(milkGoalOz, "oz")}`,
             pill: `${milkPct}% of goal`,
+            pillTone: "bg-pink-500/20 text-pink-600 dark:text-pink-300",
             extraHtml: `
-                <div class="w-full h-2 rounded-full bg-black/15 dark:bg-white/15 overflow-hidden mt-2">
+                <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden mt-2">
                     <div class="h-full rounded-full" style="width:${milkPct}%; background: linear-gradient(90deg, #f472b6, #fbbf24);"></div>
                 </div>
             `
@@ -2025,31 +2089,34 @@ function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) 
         {
             idx: 1,
             title: "Sleep & SweetSpot",
-            icon: "🌙",
-            tone: "linear-gradient(145deg, rgba(139,92,246,0.28), rgba(56,189,248,0.22))",
+            toneClass: "baby-wheel-tone-violet",
+            badgeHtml: renderKawaiiIcon("clock", { size: "xs", animate: false }),
             bigVal: activeNap.running ? fmtMMSS(activeNap.elapsedSec) : (totalSleepHrs > 0 ? `${totalSleepHrs} hrs` : `${napMins} min`),
             sub: activeNap.running ? "Live Nap Timer Running" : `${dayNaps.length} nap${dayNaps.length === 1 ? "" : "s"} • ${napEst.statusLabel}`,
             pill: activeNap.running ? "☁️ Live Nap" : (napEst.nextNapHHMM ? `Next ~${formatTime12h(napEst.nextNapHHMM)}` : "SweetSpot"),
+            pillTone: "bg-violet-500/20 text-violet-700 dark:text-violet-300",
             extraHtml: ""
         },
         {
             idx: 2,
             title: "Diaper Output",
-            icon: "🧷",
-            tone: "linear-gradient(145deg, rgba(56,189,248,0.28), rgba(16,185,129,0.20))",
+            toneClass: "baby-wheel-tone-sky",
+            badgeHtml: renderProductIcon("babycare", { size: "xs" }),
             bigVal: `💧 ${wetCount}  •  💩 ${dirtyCount}`,
             sub: `${dayDiapers.length} change${dayDiapers.length === 1 ? "" : "s"} logged today`,
             pill: wetCount >= 6 ? "Hydrated ✓" : `${wetCount}/6 wet`,
+            pillTone: wetCount >= 6 ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300" : "bg-sky-500/20 text-sky-700 dark:text-sky-300",
             extraHtml: ""
         },
         {
             idx: 3,
             title: "Liquid Gold Stash",
-            icon: "✨",
-            tone: "linear-gradient(145deg, rgba(251,191,36,0.30), rgba(99,102,241,0.18))",
+            toneClass: "baby-wheel-tone-gold",
+            badgeHtml: renderKawaiiIcon("sparkles", { size: "xs", animate: false }),
             bigVal: formatMilkVolume(totalStashOz, "oz"),
             sub: `❄️ Fridge ${fridgeOz} oz • 🧊 Freezer ${freezerOz} oz`,
             pill: `${stash.length} bag${stash.length === 1 ? "" : "s"}`,
+            pillTone: "bg-amber-500/20 text-amber-700 dark:text-amber-300",
             extraHtml: ""
         }
     ];
@@ -2082,15 +2149,14 @@ function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) 
                             role="button"
                             tabindex="0"
                             data-baby-wheel-idx="${s.idx}"
-                            class="baby-wheel-card ${posClass(s.idx)}"
-                            style="background: ${s.tone};"
+                            class="baby-wheel-card ${s.toneClass} ${posClass(s.idx)}"
                         >
                             <div class="flex items-center justify-between gap-1.5 w-full">
-                                <span class="text-xs font-extrabold flex items-center gap-1.5">
-                                    <span class="text-base">${s.icon}</span>
-                                    <span>${escapeHtml(s.title)}</span>
+                                <span class="text-xs font-extrabold flex items-center gap-1.5 min-w-0">
+                                    ${s.badgeHtml}
+                                    <span class="truncate">${escapeHtml(s.title)}</span>
                                 </span>
-                                <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/45 dark:bg-black/30">${escapeHtml(s.pill)}</span>
+                                <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${s.pillTone}">${escapeHtml(s.pill)}</span>
                             </div>
                             <div class="my-auto py-2">
                                 <p class="font-display text-2xl font-extrabold leading-tight">${escapeHtml(s.bigVal)}</p>
@@ -2159,7 +2225,6 @@ function renderHealthPulseCockpitWidget({ primaryProfile, primaryStage, weekId, 
 
     return `
         <div class="health-cockpit-grid">
-            <!-- Left: Vitality Readiness Dial -->
             <div class="subtle-card p-3.5 flex flex-col justify-between gap-2" style="background: linear-gradient(150deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
                 <div class="flex items-center gap-2.5">
                     ${render3DReadinessCrystalSVG(score, color)}
@@ -2181,7 +2246,6 @@ function renderHealthPulseCockpitWidget({ primaryProfile, primaryStage, weekId, 
                 </div>
             </div>
 
-            <!-- Right: Quick Meds OR 4-Time Pillbox -->
             <div class="subtle-card p-3.5 flex flex-col justify-between gap-2">
                 ${meds.length > 0 ? `
                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">💊 Quick Meds (${meds.length})</p>
@@ -2450,7 +2514,6 @@ function renderHomeVehicleWatchWidget(todayISO) {
 
     return `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <!-- Left Column: Pending Chores -->
             <div class="subtle-card p-3.5 space-y-2">
                 <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider muted-text">
                     <span>🪴 Chores</span>
@@ -2474,7 +2537,6 @@ function renderHomeVehicleWatchWidget(todayISO) {
                 `}
             </div>
 
-            <!-- Right Column: Vehicle & Home Maintenance -->
             <div class="subtle-card p-3.5 space-y-2">
                 <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider muted-text">
                     <span>🚗 Vehicles &amp; Upkeep</span>
@@ -2555,52 +2617,140 @@ function renderPetCarePassWidget() {
 }
 
 // ============================================================================
-// SIGNATURE CARD 8: MEMORIES & PINNED NOTE — POLAROID SCRAPBOOK STACK
+// SIGNATURE CARD 8: LIVE ROTATING 2 MEMORIES + 2 PINNED NOTES SCRAPBOOK
 // ============================================================================
 
-function renderMemoriesPolaroidWidget() {
-    const latestMemory = (state.timeline || [])[0] || null;
+function getScrapbookPools() {
+    const memories = Array.isArray(state.timeline) ? state.timeline : [];
     const visibleNotes = (state.notes || []).filter((n) => n.recordType !== "vault" && !n.isVault);
-    const pinnedNote = visibleNotes.find((n) => n.pinned) || visibleNotes[0] || null;
-    const noteColorClass = pinnedNote?.color ? `note-color-${pinnedNote.color}` : "note-color-lavender";
+    const pinnedFirst = [
+        ...visibleNotes.filter((n) => n.pinned),
+        ...visibleNotes.filter((n) => !n.pinned)
+    ];
+    return { memories, notes: pinnedFirst };
+}
 
-    if (!latestMemory && !pinnedNote) {
-        return `<div class="subtle-card p-6 text-center text-xs muted-text">Capture a family memory in Life Timeline or pin a note to see your Polaroid Scrapbook here.</div>`;
+function pickRotatingPair(list, offset) {
+    if (!Array.isArray(list) || list.length === 0) return [];
+    if (list.length <= 2) return list.slice(0, 2);
+    const first = list[offset % list.length];
+    const second = list[(offset + 1) % list.length];
+    return [first, second];
+}
+
+function renderScrapbookInnerMarkup({ animateSwap = false } = {}) {
+    const { memories, notes } = getScrapbookPools();
+    const shownMemories = pickRotatingPair(memories, memoryRotateOffset);
+    const shownNotes = pickRotatingPair(notes, noteRotateOffset);
+    const swapCls = animateSwap ? "scrapbook-swap-in" : "";
+
+    if (shownMemories.length === 0 && shownNotes.length === 0) {
+        return `<div class="subtle-card p-6 text-center text-xs muted-text">Capture family memories in Life Timeline or pin notes to see your Live Polaroid Scrapbook here.</div>`;
     }
 
     return `
-        <div class="polaroid-stack-grid">
-            ${latestMemory ? `
-                <button type="button" data-dash-nav="notes" class="polaroid-memory-card text-left cursor-pointer">
-                    <div class="polaroid-photo-frame">
-                        ${latestMemory.photoUrl
-                            ? `<img src="${escapeHtml(latestMemory.photoUrl)}" alt="" class="w-full h-full object-cover">`
-                            : `<div class="w-full h-full flex flex-col items-center justify-center gap-1" style="background: linear-gradient(135deg, rgba(244,114,182,0.24), rgba(139,92,246,0.24), rgba(56,189,248,0.20));">
-                                <span class="text-2xl">${escapeHtml(latestMemory.icon || "✨")}</span>
-                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider opacity-80">${escapeHtml(latestMemory.category || "Memory")}</span>
-                               </div>`
-                        }
+        <div class="space-y-3 ${swapCls}">
+            <!-- Row 1: 2 Live Rotating Polaroid Memories -->
+            ${shownMemories.length > 0 ? `
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text px-0.5">
+                        <span>📸 Life Memories (${memories.length})</span>
+                        ${memories.length > 2 ? `<span>${(memoryRotateOffset % memories.length) + 1}–${((memoryRotateOffset + 1) % memories.length) + 1} / ${memories.length}</span>` : ""}
                     </div>
-                    <p class="font-display text-xs font-extrabold truncate mt-2">${escapeHtml(latestMemory.title || "Cozy Memory")}</p>
-                    <p class="text-[10px] muted-text">${latestMemory.date ? escapeHtml(formatDateShort(latestMemory.date)) : "Life Timeline"}</p>
-                </button>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        ${shownMemories.map((mem, idx) => `
+                            <button type="button" data-dash-nav="notes" class="polaroid-memory-card ${idx === 0 ? "is-tilt-left" : "is-tilt-right"} text-left cursor-pointer">
+                                <div class="polaroid-photo-frame">
+                                    ${mem.photoUrl
+                                        ? `<img src="${escapeHtml(mem.photoUrl)}" alt="" class="w-full h-full object-cover">`
+                                        : `<div class="w-full h-full flex flex-col items-center justify-center gap-1" style="background: ${idx === 0
+                                            ? "linear-gradient(135deg, rgba(244,114,182,0.28), rgba(139,92,246,0.26), rgba(56,189,248,0.22))"
+                                            : "linear-gradient(135deg, rgba(251,191,36,0.28), rgba(244,114,182,0.24), rgba(16,185,129,0.20))"};">
+                                            <span class="text-xl">${escapeHtml(mem.icon || (idx === 0 ? "✨" : "💛"))}</span>
+                                            <span class="text-[9px] font-extrabold uppercase tracking-wider opacity-85">${escapeHtml(mem.category || "Memory")}</span>
+                                           </div>`
+                                    }
+                                </div>
+                                <p class="font-display text-[11.5px] font-extrabold truncate mt-1.5">${escapeHtml(mem.title || "Cozy Memory")}</p>
+                                <p class="text-[9.5px] muted-text truncate">${mem.date ? escapeHtml(formatDateShort(mem.date)) : "Life Timeline"}</p>
+                            </button>
+                        `).join("")}
+                        ${shownMemories.length === 1 ? `
+                            <button type="button" data-dash-nav="notes" class="polaroid-memory-card is-tilt-right border-dashed text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer opacity-80 hover:opacity-100">
+                                <span class="text-xl">➕</span>
+                                <span class="text-[11px] font-extrabold">Add Memory</span>
+                                <span class="text-[9.5px] muted-text">Capture a moment</span>
+                            </button>
+                        ` : ""}
+                    </div>
+                </div>
             ` : ""}
 
-            ${pinnedNote ? `
-                <button type="button" data-dash-nav="notes" class="polaroid-note-card note-card ${noteColorClass} text-left cursor-pointer">
-                    <div class="flex items-center justify-between gap-1 text-[10px] font-extrabold uppercase tracking-wider muted-text">
-                        <span>${pinnedNote.pinned ? "📌 Pinned Note" : "💌 Latest Note"}</span>
+            <!-- Row 2: 2 Live Rotating Pinned / Recent Notes -->
+            ${shownNotes.length > 0 ? `
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text px-0.5">
+                        <span>📌 Pinned &amp; Recent Notes (${notes.length})</span>
+                        ${notes.length > 2 ? `<span>${(noteRotateOffset % notes.length) + 1}–${((noteRotateOffset + 1) % notes.length) + 1} / ${notes.length}</span>` : ""}
                     </div>
-                    <p class="font-display text-xs font-extrabold mt-1 line-clamp-1">${escapeHtml(pinnedNote.title || "Quick Note")}</p>
-                    <p class="text-[11px] secondary-text mt-1 line-clamp-3 leading-relaxed">${escapeHtml(pinnedNote.content || pinnedNote.body || "")}</p>
-                </button>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        ${shownNotes.map((note, idx) => {
+                            const fallbackColor = idx === 0 ? "lavender" : "pink";
+                            const colorCls = note.color ? `note-color-${note.color}` : `note-color-${fallbackColor}`;
+                            return `
+                                <button type="button" data-dash-nav="notes" class="polaroid-note-card note-card ${colorCls} ${idx === 0 ? "is-tilt-right" : "is-tilt-left"} text-left cursor-pointer">
+                                    <span class="text-[9.5px] font-extrabold uppercase tracking-wider muted-text">${note.pinned ? "📌 Pinned" : "💌 Note"}</span>
+                                    <p class="font-display text-xs font-extrabold mt-0.5 line-clamp-1">${escapeHtml(note.title || "Quick Note")}</p>
+                                    <p class="text-[10.5px] secondary-text mt-1 line-clamp-2 leading-snug">${escapeHtml(note.content || note.body || "")}</p>
+                                </button>
+                            `;
+                        }).join("")}
+                        ${shownNotes.length === 1 ? `
+                            <button type="button" data-dash-nav="notes" class="polaroid-note-card note-card note-color-sky is-tilt-left border-dashed text-center flex flex-col items-center justify-center gap-1 cursor-pointer opacity-80 hover:opacity-100">
+                                <span class="text-lg">💌</span>
+                                <span class="text-[11px] font-extrabold">Add Note</span>
+                            </button>
+                        ` : ""}
+                    </div>
+                </div>
             ` : ""}
         </div>
     `;
 }
 
+function renderMemoriesPolaroidWidget() {
+    const { memories, notes } = getScrapbookPools();
+    const canRotate = memories.length > 2 || notes.length > 2;
+
+    return `
+        <div class="space-y-2.5" id="dash-scrapbook-root">
+            <div class="flex items-center justify-between gap-2">
+                <button
+                    type="button"
+                    id="dash-scrapbook-toggle-live"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full subtle-card text-[10px] font-extrabold cursor-pointer"
+                    title="${scrapbookPaused ? "Resume live rotation" : "Pause live rotation"}"
+                >
+                    <span class="w-1.5 h-1.5 rounded-full ${scrapbookPaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
+                    <span>${scrapbookPaused ? "Paused" : "Live"}</span>
+                </button>
+                ${canRotate ? `
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="dash-scrapbook-prev" class="icon-btn w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center" title="Previous">‹</button>
+                        <button type="button" id="dash-scrapbook-next" class="icon-btn w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center" title="Next">›</button>
+                    </div>
+                ` : `<span class="text-[10px] font-bold muted-text">2 Memories • 2 Notes</span>`}
+            </div>
+
+            <div id="dash-scrapbook-stage">
+                ${renderScrapbookInnerMarkup({ animateSwap: false })}
+            </div>
+        </div>
+    `;
+}
+
 // ============================================================================
-// CORE DAILY BENTO WIDGETS (KEPT & POLISHED)
+// CORE DAILY BENTO WIDGETS
 // ============================================================================
 
 function renderScheduleWidget(todayISO) {
@@ -2992,7 +3142,282 @@ function renderInboxWidget() {
 }
 
 // ============================================================================
-// CUSTOMIZE BENTO MODAL & EVENTS
+// LONG-PRESS DRAG & DROP REORDERING FOR BENTO DASHBOARD CARDS
+// ============================================================================
+
+function initDashboardBentoDrag(container) {
+    const grid = container.querySelector("#dash-bento-grid");
+    const banner = container.querySelector("#dash-bento-reorder-banner");
+    if (!grid) return;
+
+    dashDragAbortController = new AbortController();
+    const { signal } = dashDragAbortController;
+
+    const HOLD_MS = 380;
+    const CANCEL_MOVE_PX = 10;
+
+    let holdTimer = null;
+    let pressCard = null;
+    let pressPointerId = null;
+    let startX = 0;
+    let startY = 0;
+
+    let isDragging = false;
+    let dragCard = null;
+    let dragGhost = null;
+    let offsetX = 0;
+    let offsetY = 0;
+    let dragStartOrder = [];
+    let latestClientX = 0;
+    let latestClientY = 0;
+    let autoScrollRaf = null;
+    let suppressClickUntil = 0;
+
+    const getDomWidgetOrder = () =>
+        Array.from(grid.querySelectorAll(":scope > .dash-widget-card[data-widget-id]"))
+            .map((el) => el.dataset.widgetId)
+            .filter(Boolean);
+
+    const clearHold = () => {
+        if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+        }
+        if (pressCard) pressCard.classList.remove("is-hold-pressing");
+    };
+
+    const stopAutoScroll = () => {
+        if (autoScrollRaf !== null) {
+            cancelAnimationFrame(autoScrollRaf);
+            autoScrollRaf = null;
+        }
+    };
+
+    const updateGhostAndReorder = (clientX, clientY) => {
+        if (!isDragging || !dragCard || !dragGhost) return;
+        latestClientX = clientX;
+        latestClientY = clientY;
+
+        dragGhost.style.left = `${clientX - offsetX}px`;
+        dragGhost.style.top = `${clientY - offsetY}px`;
+
+        const under = document.elementFromPoint(clientX, clientY);
+        const targetCard = under?.closest?.(".dash-widget-card[data-widget-id]");
+        if (!targetCard || targetCard === dragCard || targetCard.parentElement !== grid) return;
+
+        const cards = Array.from(grid.querySelectorAll(":scope > .dash-widget-card[data-widget-id]"));
+        const dragIdx = cards.indexOf(dragCard);
+        const targetIdx = cards.indexOf(targetCard);
+        if (dragIdx < 0 || targetIdx < 0 || dragIdx === targetIdx) return;
+
+        if (dragIdx < targetIdx) {
+            grid.insertBefore(dragCard, targetCard.nextElementSibling);
+        } else {
+            grid.insertBefore(dragCard, targetCard);
+        }
+    };
+
+    const autoScrollLoop = () => {
+        if (!isDragging) {
+            autoScrollRaf = null;
+            return;
+        }
+        const edge = 76;
+        const vh = window.innerHeight;
+        let dy = 0;
+        if (latestClientY < edge) {
+            dy = -Math.ceil((edge - latestClientY) / 5);
+        } else if (latestClientY > vh - edge) {
+            dy = Math.ceil((latestClientY - (vh - edge)) / 5);
+        }
+        if (dy !== 0) {
+            window.scrollBy(0, dy);
+            updateGhostAndReorder(latestClientX, latestClientY);
+        }
+        autoScrollRaf = requestAnimationFrame(autoScrollLoop);
+    };
+
+    const beginDrag = (card, clientX, clientY) => {
+        clearHold();
+        isDragging = true;
+        dragCard = card;
+        dragStartOrder = getDomWidgetOrder();
+        latestClientX = clientX;
+        latestClientY = clientY;
+
+        if (navigator.vibrate) {
+            try { navigator.vibrate(20); } catch (_) { /* ignore */ }
+        }
+
+        const rect = card.getBoundingClientRect();
+        offsetX = Math.max(16, Math.min(rect.width - 16, clientX - rect.left));
+        offsetY = Math.max(16, Math.min(rect.height - 16, clientY - rect.top));
+
+        dragGhost = card.cloneNode(true);
+        dragGhost.removeAttribute("id");
+        dragGhost.classList.remove("is-hold-pressing", "stagger-box", "gaze-target");
+        dragGhost.classList.add("dash-drag-ghost");
+        dragGhost.style.left = `${rect.left}px`;
+        dragGhost.style.top = `${rect.top}px`;
+        dragGhost.style.width = `${rect.width}px`;
+        dragGhost.style.height = `${rect.height}px`;
+        document.body.appendChild(dragGhost);
+
+        card.classList.add("is-drag-placeholder");
+        grid.classList.add("is-reordering-bento");
+        banner?.classList.remove("hidden");
+
+        stopAutoScroll();
+        autoScrollRaf = requestAnimationFrame(autoScrollLoop);
+    };
+
+    const finishDrag = async ({ cancel = false } = {}) => {
+        clearHold();
+        stopAutoScroll();
+        pressCard = null;
+        pressPointerId = null;
+
+        if (!isDragging) return;
+        const droppedCard = dragCard;
+        isDragging = false;
+        dragCard = null;
+        suppressClickUntil = Date.now() + 450;
+
+        if (dragGhost) {
+            dragGhost.remove();
+            dragGhost = null;
+        }
+
+        grid.classList.remove("is-reordering-bento");
+        banner?.classList.add("hidden");
+        droppedCard?.classList.remove("is-drag-placeholder");
+
+        if (cancel) {
+            const byId = new Map(
+                Array.from(grid.querySelectorAll(":scope > .dash-widget-card[data-widget-id]")).map((el) => [el.dataset.widgetId, el])
+            );
+            dragStartOrder.forEach((id) => {
+                const el = byId.get(id);
+                if (el) grid.appendChild(el);
+            });
+            return;
+        }
+
+        const nextDomOrder = getDomWidgetOrder();
+        const changed = nextDomOrder.some((id, idx) => id !== dragStartOrder[idx]);
+
+        if (droppedCard) {
+            droppedCard.classList.remove("just-reordered");
+            void droppedCard.offsetWidth;
+            droppedCard.classList.add("just-reordered");
+            setTimeout(() => droppedCard.classList.remove("just-reordered"), 450);
+        }
+
+        if (changed) {
+            const fullConfig = getNormalizedWidgetsConfig();
+            const byId = new Map(fullConfig.map((w) => [w.id, w]));
+            const nextConfig = [];
+            const seen = new Set();
+
+            nextDomOrder.forEach((id) => {
+                if (byId.has(id) && !seen.has(id)) {
+                    nextConfig.push(byId.get(id));
+                    seen.add(id);
+                }
+            });
+            fullConfig.forEach((w) => {
+                if (!seen.has(w.id)) {
+                    nextConfig.push(w);
+                    seen.add(w.id);
+                }
+            });
+
+            await saveUserPrefs({ dashboardWidgets: nextConfig });
+            showToast("Dashboard order saved!", "success");
+        }
+    };
+
+    grid.addEventListener("click", (e) => {
+        if (Date.now() < suppressClickUntil || isDragging) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, { capture: true, signal });
+
+    grid.addEventListener("contextmenu", (e) => {
+        if (e.target.closest(".dash-widget-header, .dash-drag-grip")) {
+            e.preventDefault();
+        }
+    }, { signal });
+
+    grid.addEventListener("pointerdown", (e) => {
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+        if (e.target.closest("input, textarea, select, option, a")) return;
+        const card = e.target.closest(".dash-widget-card[data-widget-id]");
+        if (!card || card.parentElement !== grid) return;
+
+        clearHold();
+        pressCard = card;
+        pressPointerId = e.pointerId;
+        startX = e.clientX;
+        startY = e.clientY;
+        card.classList.add("is-hold-pressing");
+
+        holdTimer = setTimeout(() => {
+            if (pressCard === card) {
+                beginDrag(card, startX, startY);
+            }
+        }, HOLD_MS);
+    }, { signal });
+
+    window.addEventListener("pointermove", (e) => {
+        if (isDragging) {
+            updateGhostAndReorder(e.clientX, e.clientY);
+            return;
+        }
+        if (holdTimer && pressCard && e.pointerId === pressPointerId) {
+            if (Math.hypot(e.clientX - startX, e.clientY - startY) > CANCEL_MOVE_PX) {
+                clearHold();
+                pressCard = null;
+                pressPointerId = null;
+            }
+        }
+    }, { passive: true, signal });
+
+    window.addEventListener("touchmove", (e) => {
+        if (!isDragging || !e.touches?.length) return;
+        e.preventDefault();
+        updateGhostAndReorder(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false, signal });
+
+    window.addEventListener("pointerup", () => {
+        if (isDragging) finishDrag({ cancel: false });
+        else { clearHold(); pressCard = null; pressPointerId = null; }
+    }, { signal });
+
+    window.addEventListener("pointercancel", (e) => {
+        if (isDragging && e.pointerType === "touch") return;
+        if (isDragging) finishDrag({ cancel: false });
+        else { clearHold(); pressCard = null; pressPointerId = null; }
+    }, { signal });
+
+    window.addEventListener("touchend", () => {
+        if (isDragging) finishDrag({ cancel: false });
+        else { clearHold(); pressCard = null; pressPointerId = null; }
+    }, { signal });
+
+    window.addEventListener("touchcancel", () => {
+        if (isDragging) finishDrag({ cancel: false });
+        else { clearHold(); pressCard = null; pressPointerId = null; }
+    }, { signal });
+
+    window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && isDragging) finishDrag({ cancel: true });
+    }, { signal });
+}
+
+// ============================================================================
+// CUSTOMIZE BENTO MODAL & MASTER EVENT BINDINGS
 // ============================================================================
 
 function openCustomizeDashboardModal(container, navigate) {
@@ -3125,11 +3550,14 @@ function syncBabyWheelDOM(root) {
 }
 
 function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, primaryProfile, waterGoal, babyProfile, activeNap }) {
-    // Live Nap Timer Ticker on Hero Banner while on Home
+    // 1. Long-Press Drag & Drop Reorder for All Dashboard Bento Cards
+    initDashboardBentoDrag(container);
+
+    // 2. Live Nap Timer Ticker on Hero Banner while on Home
     if (babyProfile && activeNap?.running) {
         dashNapTickerInterval = setInterval(() => {
             if (state.activeView !== "home") {
-                stopDashNapTicker();
+                stopDashTimersAndDrag();
                 return;
             }
             const live = getActiveNapState(babyProfile);
@@ -3140,7 +3568,56 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         }, 1000);
     }
 
-    // Quick +1 Water Button on 3D Hydration Card
+    // 3. Live Rotating 2+2 Memories & Pinned Notes Scrapbook
+    const scrapbookRoot = container.querySelector("#dash-scrapbook-root");
+    const scrapbookStage = container.querySelector("#dash-scrapbook-stage");
+    const refreshScrapbookStage = (animateSwap = true) => {
+        if (!scrapbookStage) return;
+        scrapbookStage.innerHTML = renderScrapbookInnerMarkup({ animateSwap });
+        scrapbookStage.querySelectorAll("[data-dash-nav]").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                navigate(btn.dataset.dashNav);
+            });
+        });
+    };
+
+    const stepScrapbook = (delta) => {
+        const { memories, notes } = getScrapbookPools();
+        if (memories.length > 2) {
+            memoryRotateOffset = (memoryRotateOffset + delta + memories.length) % memories.length;
+        }
+        if (notes.length > 2) {
+            noteRotateOffset = (noteRotateOffset + delta + notes.length) % notes.length;
+        }
+        refreshScrapbookStage(true);
+    };
+
+    scrapbookRoot?.querySelector("#dash-scrapbook-prev")?.addEventListener("click", () => stepScrapbook(-1));
+    scrapbookRoot?.querySelector("#dash-scrapbook-next")?.addEventListener("click", () => stepScrapbook(1));
+    scrapbookRoot?.querySelector("#dash-scrapbook-toggle-live")?.addEventListener("click", (e) => {
+        scrapbookPaused = !scrapbookPaused;
+        e.currentTarget.innerHTML = `
+            <span class="w-1.5 h-1.5 rounded-full ${scrapbookPaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
+            <span>${scrapbookPaused ? "Paused" : "Live"}</span>
+        `;
+    });
+
+    if (scrapbookStage) {
+        const { memories, notes } = getScrapbookPools();
+        if (memories.length > 2 || notes.length > 2) {
+            dashScrapbookInterval = setInterval(() => {
+                if (state.activeView !== "home") {
+                    stopDashTimersAndDrag();
+                    return;
+                }
+                if (document.hidden || scrapbookPaused) return;
+                stepScrapbook(1);
+            }, 5800);
+        }
+    }
+
+    // 4. Quick +1 Water Button on 3D Hydration Card
     container.querySelector("#dash-quick-water-plus")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!primaryProfile) return;
@@ -3151,7 +3628,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         renderDashboard(container, navigate, { animate: false });
     });
 
-    // Apple Wallet Stacked Money Deck Interactions
+    // 5. Apple Wallet Stacked Money Deck Interactions
     const walletRoot = container.querySelector("#dash-money-wallet-root");
     walletRoot?.querySelectorAll("[data-wallet-pass]").forEach((el) => {
         el.addEventListener("click", (e) => {
@@ -3164,7 +3641,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         });
     });
 
-    // Baby & Little Care 3D Carousel Wheel Interactions (Arrows + Click + Touch Swipe)
+    // 6. Baby & Little Care 3D Carousel Wheel Interactions
     const wheelRoot = container.querySelector("#dash-baby-wheel-root");
     const stepWheel = (delta) => {
         activeBabyWheelIdx = (activeBabyWheelIdx + delta + 4) % 4;
@@ -3209,7 +3686,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         }, { passive: true });
     }
 
-    // Health Pulse Meds & Pillbox Quick Check-offs
+    // 7. Health Pulse Meds & Pillbox Quick Check-offs
     container.querySelectorAll("[data-dash-take-med]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
@@ -3238,7 +3715,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         });
     });
 
-    // Home & Vehicle Watch Chore Quick Check-off
+    // 8. Home & Vehicle Watch Chore Quick Check-off
     container.querySelectorAll(".dash-chore-toggle").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const id = cb.dataset.choreId;
@@ -3255,7 +3732,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         });
     });
 
-    // Core Navigation & Controls
+    // 9. Core Navigation & Controls
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             if (e.target.closest("#dash-quick-water-plus")) return;
