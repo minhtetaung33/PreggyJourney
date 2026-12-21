@@ -29,14 +29,17 @@ import {
     formatDateShort,
     formatTime12h,
     formatCurrency,
+    getDaysFromToday,
     escapeHtml,
-    canViewModule
+    canViewModule,
+    canEditModule
 } from "../state.js";
 
 import {
     getOverdueTasks,
     getHomeworkDueSoon,
     getUpcomingBirthdaysAndEvents,
+    recordMedicationCompletion,
     evaluateCustomRules
 } from "../rules-engine.js";
 
@@ -64,8 +67,16 @@ import {
 
 import {
     LITTLE_MENU_CATALOG,
+    BREAST_MILK_CATEGORY,
+    PILLBOX_SLOTS,
     resolveLifeStage,
-    resolveMealPlanSlot
+    resolveMealPlanSlot,
+    hasBabyCareEnabled,
+    computeBabyFeedsNutrition,
+    computeNextNapEstimate,
+    computeBreastMilkExpiry,
+    formatMilkVolume,
+    getDailyMilkTargetOz
 } from "../life-stage.js";
 
 import {
@@ -73,26 +84,65 @@ import {
     render3DFocusPrismSVG,
     render3DHabitsCubesSVG,
     render3DSpendVaultSVG,
-    render3DSchoolPrismSVG
+    render3DSchoolPrismSVG,
+    render3DReadinessCrystalSVG
 } from "../visual-charts.js";
+
+import {
+    getActiveNapState,
+    getBreastMilkStashItems,
+    fmtMMSS
+} from "./baby-care/baby-care.js";
 
 let isFetchingWeather = false;
 let lastWeatherFetchKey = "";
 let isForecastExpanded = false;
 let weatherSvgCounter = 0;
 
+// Interactive Card States (persist smoothly across re-renders)
+let activeWalletPassIdx = 0;    // 0: Safe-to-Spend | 1: Bills & Subs | 2: Savings & Runway
+let activeBabyWheelIdx = 0;     // 0: Milk | 1: Sleep & SweetSpot | 2: Diapers | 3: Liquid Gold
+let dashNapTickerInterval = null;
+
 const ALL_LITTLE_CATALOG = [...LITTLE_MENU_CATALOG.baby, ...LITTLE_MENU_CATALOG.toddler];
+const DAYS_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const DAY_SHORT_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MOOD_TO_SCORE = { "😣": 1, "😐": 2, "🙂": 3, "😊": 4, "🥰": 5 };
+
+const NEEDS_CATEGORIES = new Set([
+    "Housing & Rent",
+    "Groceries",
+    "Utilities & Internet",
+    "Transportation & Fuel",
+    "Healthcare & Meds",
+    "Health / Medical",
+    "Childcare & School",
+    "Insurance",
+    "Pet Care"
+]);
+
+const SAVINGS_DEBT_CATEGORIES = new Set([
+    "Savings & Emergency",
+    "Debt Payment"
+]);
 
 const WIDGET_KW_ICON = {
-    schedule:  "my-day",
-    tasks:     "my-day",
-    reminders: "bell",
-    goals:     "goals",
-    budget:    "money",
-    meals:     "meals",
-    family:    "people",
-    events:    "calendar",
-    inbox:     "inbox"
+    budget:         "money",
+    baby_studio:    "baby-care",
+    schedule:       "my-day",
+    tasks:          "my-day",
+    health_pulse:   "health",
+    kitchen_pulse:  "meals",
+    meals:          "meals",
+    time_projects:  "school-work",
+    home_vehicle:   "household",
+    pet_studio:     "people",
+    memories_notes: "notes",
+    reminders:      "bell",
+    goals:          "goals",
+    family:         "people",
+    events:         "calendar",
+    inbox:          "inbox"
 };
 
 const PRESET_KW_ICON = {
@@ -103,6 +153,138 @@ const PRESET_KW_ICON = {
     household: "household",
     wellness:  "health"
 };
+
+function calcSleepHours(sleepStr, wakeStr) {
+    if (!sleepStr || !wakeStr || !sleepStr.includes(":") || !wakeStr.includes(":")) return 0;
+    const [sH, sM] = sleepStr.split(":").map(Number);
+    const [wH, wM] = wakeStr.split(":").map(Number);
+    const sDate = new Date(2026, 0, 1, sH, sM);
+    const wDate = new Date(2026, 0, 1, wH, wM);
+    if (wDate <= sDate) wDate.setDate(wDate.getDate() + 1);
+    return Math.round(((wDate - sDate) / (1000 * 60 * 60)) * 10) / 10;
+}
+
+function normalizeToMonthly(amount, recurring = "monthly") {
+    const amt = Number(amount) || 0;
+    if (recurring === "yearly") return amt / 12;
+    if (recurring === "weekly") return amt * 4.333;
+    if (recurring === "once") return 0;
+    return amt;
+}
+
+function getFocusedBabyProfileForDash() {
+    const enabled = (state.profiles || []).filter((p) => hasBabyCareEnabled(p));
+    if (enabled.length === 0) return null;
+    if (state.activeProfileId && state.activeProfileId !== "all") {
+        const active = getProfileById(state.activeProfileId);
+        if (active && hasBabyCareEnabled(active)) return active;
+    }
+    return enabled[0];
+}
+
+function getPetProfilesForDash() {
+    return (state.profiles || []).filter((p) =>
+        p.relationship === "pet"
+        || (Array.isArray(p.lifeStages) && p.lifeStages.includes("pet"))
+        || (Array.isArray(p.enabledModules) && p.enabledModules.some((m) => m.startsWith("pet_")))
+    );
+}
+
+function getCurrentTimePeriod() {
+    const h = new Date().getHours();
+    if (h < 12) return "morning";
+    if (h < 17) return "afternoon";
+    return "evening";
+}
+
+function computeMoneySummaryForDash(todayISO) {
+    const monthPrefix = todayISO.slice(0, 7);
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysLeft = Math.max(1, daysInMonth - now.getDate() + 1);
+
+    const items = (state.finance || []).filter((item) => {
+        if (state.activeProfileId !== "all" && item.profileId && item.profileId !== "all" && item.profileId !== state.activeProfileId) {
+            return false;
+        }
+        return true;
+    });
+
+    const periodExpenses = items.filter((i) => i.recordType === "expense" && (i.date || "").startsWith(monthPrefix));
+    const periodIncomes = items.filter((i) => i.recordType === "income" && (i.date || "").startsWith(monthPrefix));
+    const budgets = items.filter((i) => i.recordType === "budget");
+    const obligations = items.filter((i) => ["bill", "subscription", "debt"].includes(i.recordType));
+    const savingsGoals = items.filter((i) => i.recordType === "savings");
+
+    const monthIncome = periodIncomes.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const monthSpent = periodExpenses.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const todaySpent = periodExpenses.filter((i) => i.date === todayISO).reduce((s, i) => s + (Number(i.amount) || 0), 0);
+    const monthBudget = budgets.reduce((s, b) => {
+        const amt = Number(b.amount) || 0;
+        return s + (b.period === "yearly" ? amt / 12 : amt);
+    }, 0);
+
+    const unpaidBillsList = obligations
+        .filter((o) => !o.paidForCurrentCycle)
+        .map((o) => ({ ...o, daysLeft: getDaysFromToday(o.dueDate) }))
+        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+
+    const unpaidThisMonth = unpaidBillsList
+        .filter((o) => (o.dueDate || "").startsWith(monthPrefix))
+        .reduce((s, o) => s + (Number(o.amount) || 0), 0);
+
+    const availableBase = monthIncome > 0 ? monthIncome : monthBudget;
+    const safeToSpend = availableBase - monthSpent - unpaidThisMonth;
+    const dailySafe = safeToSpend > 0 ? safeToSpend / daysLeft : 0;
+    const budgetPct = monthBudget > 0 ? Math.min(100, Math.round((monthSpent / monthBudget) * 100)) : 0;
+
+    let needs = 0;
+    let wants = 0;
+    let savDebt = 0;
+    periodExpenses.forEach((e) => {
+        const amt = Number(e.amount) || 0;
+        const cat = e.category || "Other";
+        if (SAVINGS_DEBT_CATEGORIES.has(cat)) savDebt += amt;
+        else if (NEEDS_CATEGORIES.has(cat)) needs += amt;
+        else wants += amt;
+    });
+    const surplus = monthIncome > 0 ? Math.max(0, monthIncome - monthSpent) : 0;
+    const denom = monthIncome > 0 ? monthIncome : Math.max(1, needs + wants + savDebt);
+    const needsPct = Math.round((needs / denom) * 100);
+    const wantsPct = Math.round((wants / denom) * 100);
+    const savPct = Math.round(((savDebt + surplus) / denom) * 100);
+
+    const monthlyRecurringLoad = obligations.reduce((s, o) => s + normalizeToMonthly(o.amount, o.recurring), 0);
+    const totalDebtBalance = obligations.filter((o) => o.recordType === "debt").reduce((s, d) => s + (Number(d.balance) || 0), 0);
+
+    const totalSaved = savingsGoals.reduce((s, g) => s + (Number(g.currentAmount) || 0), 0);
+    const emergencySaved = savingsGoals.filter((g) => g.isEmergency).reduce((s, g) => s + (Number(g.currentAmount) || 0), 0);
+    const avgMonthlySpend = monthSpent > 0 ? monthSpent : monthBudget;
+    const runwayMonths = avgMonthlySpend > 0 ? Math.round(((emergencySaved > 0 ? emergencySaved : totalSaved) / avgMonthlySpend) * 10) / 10 : 0;
+
+    return {
+        monthIncome,
+        monthSpent,
+        todaySpent,
+        monthBudget,
+        budgetPct,
+        isOverBudget: monthBudget > 0 && monthSpent > monthBudget,
+        safeToSpend,
+        dailySafe,
+        daysLeft,
+        unpaidThisMonth,
+        unpaidBillsList,
+        obligations,
+        monthlyRecurringLoad,
+        totalDebtBalance,
+        savingsGoals,
+        totalSaved,
+        runwayMonths,
+        needsPct,
+        wantsPct,
+        savPct
+    };
+}
 
 async function toggleDashboardMealEaten(profileId, weekId, dayKey, slotKey, nextVal) {
     if (!profileId || !state.householdId || !state.userId) return;
@@ -133,8 +315,101 @@ async function toggleDashboardMealEaten(profileId, weekId, dayKey, slotKey, next
     }, { merge: true });
 }
 
+async function quickIncrementDashboardWater(profile, weekId, dayKey, waterGoal) {
+    if (!profile || !state.householdId || !state.userId) return 0;
+    const docId = `${profile.id}_${weekId}`;
+    const existing = state.healthLogs[docId] || {};
+    const isPrivate = existing._storage === "private";
+    const targetRef = isPrivate
+        ? privateDocRef(state.userId, "healthLogs", docId)
+        : householdDocRef(state.householdId, "healthLogs", docId);
+
+    const cur = Number((existing.weeklyLog || {})[dayKey]?.waterIntake) || 0;
+    const cap = Math.max((waterGoal || 8) + 8, 24);
+    const nextVal = Math.min(cap, cur + 1);
+
+    const prevHyd = existing.hydrationLogs || {};
+    const dayHyd = [...(prevHyd[dayKey] || [])];
+    dayHyd.push({
+        id: `hyd_${Date.now()}`,
+        kind: "water",
+        amount: 1,
+        timeOfDay: getCurrentTimePeriod(),
+        loggedAt: new Date().toISOString()
+    });
+
+    const nextWeekly = {
+        ...(existing.weeklyLog || {}),
+        [dayKey]: { ...((existing.weeklyLog || {})[dayKey] || {}), waterIntake: nextVal }
+    };
+
+    state.healthLogs[docId] = {
+        ...existing,
+        profileId: profile.id,
+        weekId,
+        weeklyLog: nextWeekly,
+        hydrationLogs: { ...prevHyd, [dayKey]: dayHyd }
+    };
+
+    await setDoc(targetRef, {
+        profileId: profile.id,
+        weekId,
+        ownerUid: existing.ownerUid || state.userId,
+        sharedWithHousehold: !isPrivate,
+        isPrivate,
+        weeklyLog: nextWeekly,
+        hydrationLogs: { ...prevHyd, [dayKey]: dayHyd },
+        updatedAt: serverTimestamp()
+    }, { merge: true });
+
+    return nextVal;
+}
+
+async function toggleDashboardPillboxSlot(profile, weekId, dayKey, slotId) {
+    if (!profile || !state.householdId || !state.userId) return false;
+    const docId = `${profile.id}_${weekId}`;
+    const existing = state.healthLogs[docId] || {};
+    const isPrivate = existing._storage === "private";
+    const targetRef = isPrivate
+        ? privateDocRef(state.userId, "healthLogs", docId)
+        : householdDocRef(state.householdId, "healthLogs", docId);
+
+    const prevPb = existing.pillbox || {};
+    const dayPb = { ...(prevPb[dayKey] || {}) };
+    const nextVal = !Boolean(dayPb[slotId]);
+    dayPb[slotId] = nextVal;
+
+    const nextPillbox = { ...prevPb, [dayKey]: dayPb };
+    state.healthLogs[docId] = {
+        ...existing,
+        profileId: profile.id,
+        weekId,
+        pillbox: nextPillbox
+    };
+
+    await setDoc(targetRef, {
+        profileId: profile.id,
+        weekId,
+        ownerUid: existing.ownerUid || state.userId,
+        sharedWithHousehold: !isPrivate,
+        isPrivate,
+        pillbox: nextPillbox,
+        updatedAt: serverTimestamp()
+    }, { merge: true });
+
+    return nextVal;
+}
+
+function stopDashNapTicker() {
+    if (dashNapTickerInterval) {
+        clearInterval(dashNapTickerInterval);
+        dashNapTickerInterval = null;
+    }
+}
+
 export function renderDashboard(container, navigate, { animate = true } = {}) {
     if (!container) return;
+    stopDashNapTicker();
 
     const now = new Date();
     const todayISO = getTodayISO(now);
@@ -189,20 +464,52 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
             : "Hydration";
 
     const canSeeFinance = canViewModule("finance");
-    const monthPrefix = todayISO.slice(0, 7);
-    let monthSpent = 0;
-    let monthBudget = 0;
-    if (canSeeFinance) {
-        state.finance.forEach((f) => {
-            if (f.recordType === "expense" && (f.date || "").startsWith(monthPrefix)) monthSpent += Number(f.amount) || 0;
-            if (f.recordType === "budget") monthBudget += f.period === "yearly" ? (Number(f.amount) || 0) / 12 : (Number(f.amount) || 0);
-        });
-    }
-    const budgetPct = monthBudget > 0 ? Math.min(100, Math.round((monthSpent / monthBudget) * 100)) : 0;
-    const isOverBudget = monthBudget > 0 && monthSpent > monthBudget;
+    const canEditHealth = canEditModule("health");
+    const moneySummary = canSeeFinance ? computeMoneySummaryForDash(todayISO) : null;
     const schoolDueCount = getHomeworkDueSoon(7).length;
 
+    // Live Baby Nap Timer & Daily Celebration Pills for Hero Banner
+    const babyProfile = getFocusedBabyProfileForDash();
+    const activeNap = babyProfile ? getActiveNapState(babyProfile) : { running: false, elapsedSec: 0 };
+    const heroCelebrations = [];
+    if (waterToday >= waterGoal && waterGoal > 0) heroCelebrations.push("💧 Hydration Met");
+    if (habits.length > 0 && habitsDone === habits.length) heroCelebrations.push("🌟 All Habits Done");
+
+    const isFocusedBaby = Boolean(activeProfile && hasBabyCareEnabled(activeProfile));
+    let babyCardData = null;
+    if (isFocusedBaby) {
+        const bLog = state.healthLogs[`${activeProfile.id}_${weekId}`] || {};
+        const bFeeds = (bLog.babyFeeds || {})[dayKey] || [];
+        const bNaps = (bLog.naps || {})[dayKey] || [];
+        const bMilk = computeBabyFeedsNutrition(bFeeds);
+        const bGoal = getDailyMilkTargetOz(activeProfile);
+        const bPct = Math.min(100, Math.round((bMilk.totalOz / Math.max(1, bGoal)) * 100));
+        babyCardData = {
+            ozLabel: formatMilkVolume(bMilk.totalOz, "oz"),
+            sub: `${bMilk.feedCount} feed${bMilk.feedCount === 1 ? "" : "s"} • ${bNaps.length} nap${bNaps.length === 1 ? "" : "s"}`,
+            pct: bPct
+        };
+    }
+
     const boxAnimClass = animate ? "stagger-box" : "";
+
+    const renderedWidgetsHtml = visibleWidgets
+        .map((w, idx) => renderWidgetShell(w, {
+            todayISO,
+            weekId,
+            dayKey,
+            primaryProfile,
+            primaryStage,
+            moneySummary,
+            canSeeFinance,
+            canEditHealth,
+            babyProfile,
+            activeNap,
+            staggerIdx: 5 + idx,
+            animClass: boxAnimClass
+        }))
+        .filter(Boolean)
+        .join("");
 
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
@@ -233,8 +540,17 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
 
                     <div class="hero-sheen-sweep" aria-hidden="true"></div>
 
-                    ${(overdueCount > 0 || alertCount > 0) ? `
-                        <div class="hero-top-controls">
+                    ${(activeNap.running || heroCelebrations.length > 0 || overdueCount > 0 || alertCount > 0) ? `
+                        <div class="hero-top-controls flex-wrap justify-end">
+                            ${activeNap.running ? `
+                                <button type="button" data-dash-nav="baby-care" class="hero-live-nap-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-600/90 hover:bg-violet-500 text-white text-[11px] font-extrabold shadow-md transition-all cursor-pointer whitespace-nowrap" title="Live Nap Timer running for ${escapeHtml(babyProfile.name)}">
+                                    <span>🌙</span>
+                                    <span id="dash-hero-nap-chip">${escapeHtml(babyProfile.name)} Napping ${fmtMMSS(activeNap.elapsedSec)}</span>
+                                </button>
+                            ` : ""}
+                            ${heroCelebrations.slice(0, 1).map((pill) => `
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/88 text-white text-[11px] font-extrabold shadow-sm whitespace-nowrap">${escapeHtml(pill)}</span>
+                            `).join("")}
                             ${overdueCount > 0 ? `
                                 <button type="button" data-dash-nav="my-day" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/90 hover:bg-rose-500 text-white text-[11px] font-bold shadow-sm transition-all cursor-pointer whitespace-nowrap">
                                     ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
@@ -312,6 +628,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </div>
             </div>
 
+            <!-- TOP 4 INTERACTIVE 3D METRIC CARDS -->
             <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
                 ${render3DHomeMetricCard({
                     nav: "health",
@@ -322,6 +639,9 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     badgeClass: waterPct >= 80 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/20 text-sky-600 dark:text-sky-300",
                     tint: "linear-gradient(145deg, rgba(56,189,248,0.16), rgba(14,165,233,0.06), transparent 82%)",
                     artHtml: render3DHydrationTumblerSVG(waterPct, { sizeClass: "w-14 h-16", showFace: true }),
+                    extraActionHtml: canEditHealth && primaryProfile
+                        ? `<button type="button" id="dash-quick-water-plus" class="dash-water-quick-btn" title="Quick +1 ${escapeHtml(primaryStage.hydrationUnit)}">+1</button>`
+                        : "",
                     staggerIdx: 0,
                     animClass: boxAnimClass
                 })}
@@ -349,38 +669,54 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     staggerIdx: 2,
                     animClass: boxAnimClass
                 })}
-                ${canSeeFinance
+                ${babyCardData
                     ? render3DHomeMetricCard({
-                        nav: "money",
-                        title: "Month Spend",
-                        value: formatCurrency(monthSpent),
-                        subtitle: monthBudget > 0 ? `${budgetPct}% of ${formatCurrency(monthBudget)}` : "Tap to view budgets",
-                        badge: monthBudget > 0 ? (isOverBudget ? "Over" : `${budgetPct}%`) : "Vault",
-                        badgeClass: isOverBudget || budgetPct > 90
-                            ? "bg-rose-500/20 text-rose-600 dark:text-rose-300"
-                            : "bg-teal-500/20 text-teal-700 dark:text-teal-300",
-                        tint: isOverBudget
-                            ? "linear-gradient(145deg, rgba(244,63,94,0.16), rgba(245,158,11,0.08), transparent 82%)"
-                            : "linear-gradient(145deg, rgba(20,184,166,0.16), rgba(251,191,36,0.08), transparent 82%)",
-                        artHtml: render3DSpendVaultSVG(budgetPct, isOverBudget || budgetPct > 90),
+                        nav: "baby-care",
+                        title: `${activeProfile.name}'s Milk`,
+                        value: babyCardData.ozLabel,
+                        subtitle: babyCardData.sub,
+                        badge: `${babyCardData.pct}%`,
+                        badgeClass: "bg-pink-500/20 text-pink-600 dark:text-pink-300",
+                        tint: "linear-gradient(145deg, rgba(244,114,182,0.16), rgba(251,191,36,0.08), transparent 82%)",
+                        artHtml: render3DHydrationTumblerSVG(babyCardData.pct, { sizeClass: "w-14 h-16", showFace: true }),
                         staggerIdx: 3,
                         animClass: boxAnimClass
                     })
-                    : render3DHomeMetricCard({
-                        nav: "school-work",
-                        title: "School & Tasks",
-                        value: String(schoolDueCount),
-                        subtitle: "Due this week",
-                        badge: schoolDueCount > 0 ? `${schoolDueCount} due` : "All set",
-                        badgeClass: "bg-blue-500/20 text-blue-600 dark:text-blue-300",
-                        tint: "linear-gradient(145deg, rgba(59,130,246,0.16), rgba(99,102,241,0.08), transparent 82%)",
-                        artHtml: render3DSchoolPrismSVG(Math.min(100, schoolDueCount * 20)),
-                        staggerIdx: 3,
-                        animClass: boxAnimClass
-                    })
+                    : canSeeFinance && moneySummary
+                        ? render3DHomeMetricCard({
+                            nav: "money",
+                            title: "Month Spend",
+                            value: formatCurrency(moneySummary.monthSpent),
+                            subtitle: moneySummary.safeToSpend !== 0
+                                ? `Safe: ${formatCurrency(moneySummary.safeToSpend)}`
+                                : (moneySummary.monthBudget > 0 ? `${moneySummary.budgetPct}% of ${formatCurrency(moneySummary.monthBudget)}` : "Tap to open Money"),
+                            badge: moneySummary.monthBudget > 0 ? (moneySummary.isOverBudget ? "Over" : `${moneySummary.budgetPct}%`) : "Vault",
+                            badgeClass: moneySummary.isOverBudget || moneySummary.budgetPct > 90
+                                ? "bg-rose-500/20 text-rose-600 dark:text-rose-300"
+                                : "bg-teal-500/20 text-teal-700 dark:text-teal-300",
+                            tint: moneySummary.isOverBudget
+                                ? "linear-gradient(145deg, rgba(244,63,94,0.16), rgba(245,158,11,0.08), transparent 82%)"
+                                : "linear-gradient(145deg, rgba(20,184,166,0.16), rgba(251,191,36,0.08), transparent 82%)",
+                            artHtml: render3DSpendVaultSVG(moneySummary.budgetPct, moneySummary.isOverBudget || moneySummary.budgetPct > 90),
+                            staggerIdx: 3,
+                            animClass: boxAnimClass
+                        })
+                        : render3DHomeMetricCard({
+                            nav: "school-work",
+                            title: "School & Tasks",
+                            value: String(schoolDueCount),
+                            subtitle: "Due this week",
+                            badge: schoolDueCount > 0 ? `${schoolDueCount} due` : "All set",
+                            badgeClass: "bg-blue-500/20 text-blue-600 dark:text-blue-300",
+                            tint: "linear-gradient(145deg, rgba(59,130,246,0.16), rgba(99,102,241,0.08), transparent 82%)",
+                            artHtml: render3DSchoolPrismSVG(Math.min(100, schoolDueCount * 20)),
+                            staggerIdx: 3,
+                            animClass: boxAnimClass
+                        })
                 }
             </section>
 
+            <!-- PRESET SWITCHER & CUSTOMIZE BENTO -->
             <section class="flex flex-wrap items-center justify-between gap-3 ${boxAnimClass}" style="--stagger-i: 4;">
                 <div class="subtab-bar">
                     ${Object.entries(DASHBOARD_PRESETS).map(([presetKey, preset]) => `
@@ -401,7 +737,8 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </button>
             </section>
 
-            ${visibleWidgets.length === 0 ? `
+            <!-- CATEGORY-MATCHED BENTO WIDGET GRID -->
+            ${!renderedWidgetsHtml ? `
                 <div class="surface-card rounded-[30px] p-10 text-center ${boxAnimClass}" style="--stagger-i: 5;">
                     <div class="mb-2 flex justify-center">${renderKawaiiIcon("customize", { size: "xl" })}</div>
                     <h2 class="font-display text-lg font-bold">All dashboard cards are hidden</h2>
@@ -410,36 +747,52 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 </div>
             ` : `
                 <section class="dashboard-widget-grid">
-                    ${visibleWidgets.map((w, idx) => renderWidgetShell(w, todayISO, 5 + idx, boxAnimClass)).join("")}
+                    ${renderedWidgetsHtml}
                 </section>
             `}
         </div>
     `;
 
     bindHeroImageLoader(container);
-    bindDashboardEvents(container, navigate, todayISO);
+    bindDashboardEvents(container, navigate, {
+        todayISO,
+        weekId,
+        dayKey,
+        primaryProfile,
+        waterGoal,
+        babyProfile,
+        activeNap
+    });
 }
 
-function render3DHomeMetricCard({ nav, title, value, subtitle, badge, badgeClass, tint, artHtml, staggerIdx = 0, animClass = "" }) {
+function render3DHomeMetricCard({ nav, title, value, subtitle, badge, badgeClass, tint, artHtml, extraActionHtml = "", staggerIdx = 0, animClass = "" }) {
     return `
-        <button
-            type="button"
+        <div
+            role="button"
+            tabindex="0"
             data-dash-nav="${escapeHtml(nav)}"
-            class="bc-3d-card bento-metric-orb gaze-target ${animClass} p-4 text-left flex items-center gap-3.5 w-full h-full"
+            class="bc-3d-card bento-metric-orb gaze-target ${animClass} p-4 text-left flex items-center gap-3.5 w-full h-full cursor-pointer"
             style="--stagger-i: ${staggerIdx}; --bc-i: ${staggerIdx}; background: ${tint};"
         >
             ${artHtml}
             <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex items-center justify-between gap-1.5">
                     <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text truncate">${escapeHtml(title)}</p>
-                    <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${badgeClass}">${escapeHtml(badge)}</span>
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        ${extraActionHtml}
+                        <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full ${badgeClass}">${escapeHtml(badge)}</span>
+                    </div>
                 </div>
                 <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate">${escapeHtml(value)}</p>
                 <p class="text-[11px] muted-text truncate">${escapeHtml(subtitle)}</p>
             </div>
-        </button>
+        </div>
     `;
 }
+
+// ============================================================================
+// HERO CALENDAR, PIN, WEATHER & SCENE HELPERS
+// ============================================================================
 
 function renderKawaiiCalendarIcon(dayNumber = new Date().getDate()) {
     const uid = ++weatherSvgCounter;
@@ -953,24 +1306,13 @@ async function resolveCityNameFromCoords(lat, lon) {
         if (res.ok) {
             const data = await res.json();
             const addr = data.address || {};
-            const localName = addr.city
-                || addr.town
-                || addr.village
-                || addr.suburb
-                || addr.hamlet
-                || addr.municipality
-                || addr.neighbourhood
-                || addr.county
-                || "";
+            const localName = addr.city || addr.town || addr.village || addr.suburb || addr.hamlet || addr.municipality || addr.neighbourhood || addr.county || "";
             const isoRegion = (addr["ISO3166-2-lvl4"] || "").split("-")[1] || "";
             const region = isoRegion || addr.state || "";
-            if (localName && region && localName !== region) {
-                return `${localName}, ${region}`;
-            }
+            if (localName && region && localName !== region) return `${localName}, ${region}`;
             if (localName) return localName;
         }
-    } catch (_) {
-    }
+    } catch (_) { /* ignore */ }
 
     try {
         const res2 = await fetch(
@@ -980,13 +1322,10 @@ async function resolveCityNameFromCoords(lat, lon) {
             const data2 = await res2.json();
             const localName = data2.locality || data2.city || data2.principalSubdivision || "";
             const regionCode = (data2.principalSubdivisionCode || "").split("-")[1] || "";
-            if (localName && regionCode && localName !== data2.principalSubdivision) {
-                return `${localName}, ${regionCode}`;
-            }
+            if (localName && regionCode && localName !== data2.principalSubdivision) return `${localName}, ${regionCode}`;
             if (localName) return localName;
         }
-    } catch (_) {
-    }
+    } catch (_) { /* ignore */ }
 
     return "Local Area";
 }
@@ -994,13 +1333,9 @@ async function resolveCityNameFromCoords(lat, lon) {
 function updateWeatherDOMInPlace(container, navigate) {
     if (state.activeView !== "home") return;
     const card = container.querySelector("#dash-weather-card");
-    if (card) {
-        card.innerHTML = renderWeatherCardContent();
-    }
+    if (card) card.innerHTML = renderWeatherCardContent();
     const forecastBody = container.querySelector("#dash-weather-forecast-body");
-    if (forecastBody) {
-        forecastBody.innerHTML = renderSevenDayForecastStrip();
-    }
+    if (forecastBody) forecastBody.innerHTML = renderSevenDayForecastStrip();
     bindWeatherCardButtons(container, navigate);
 }
 
@@ -1367,7 +1702,11 @@ function getNormalizedWidgetsConfig() {
     return result;
 }
 
-function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") {
+// ============================================================================
+// WIDGET ROUTER & SHELL
+// ============================================================================
+
+function renderWidgetShell(widgetCfg, ctx) {
     const def = DASHBOARD_WIDGETS.find((d) => d.id === widgetCfg.id);
     if (!def) return "";
     const sizeClass = widgetCfg.size === "wide" ? "widget-wide" : widgetCfg.size === "compact" ? "widget-compact" : "widget-standard";
@@ -1375,14 +1714,53 @@ function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") 
 
     let contentHtml = "";
     let actionLink = { label: "Open →", view: "home" };
+    let customTitle = def.title;
 
     switch (widgetCfg.id) {
+        case "budget":
+            contentHtml = renderMoneyWalletDeckWidget(ctx);
+            actionLink = { label: "Money →", view: "money" };
+            break;
+        case "baby_studio": {
+            if (!ctx.babyProfile) return "";
+            contentHtml = renderBaby3DCarouselWidget(ctx);
+            actionLink = { label: "Baby Studio →", view: "baby-care" };
+            customTitle = `${ctx.babyProfile.name}'s Care Wheel`;
+            break;
+        }
+        case "health_pulse":
+            contentHtml = renderHealthPulseCockpitWidget(ctx);
+            actionLink = { label: "Health Hub →", view: "health" };
+            break;
+        case "kitchen_pulse":
+            contentHtml = renderKitchenPulseShelfWidget();
+            actionLink = { label: "Pantry & Shop →", view: "meals" };
+            break;
+        case "time_projects":
+            contentHtml = renderTimeProjectsMonographWidget(ctx);
+            actionLink = { label: "More Studio →", view: "more" };
+            break;
+        case "home_vehicle":
+            contentHtml = renderHomeVehicleWatchWidget(ctx.todayISO);
+            actionLink = { label: "Home & Chores →", view: "household" };
+            break;
+        case "pet_studio": {
+            const petHtml = renderPetCarePassWidget();
+            if (!petHtml) return "";
+            contentHtml = petHtml;
+            actionLink = { label: "Pet Care →", view: "pet-care" };
+            break;
+        }
+        case "memories_notes":
+            contentHtml = renderMemoriesPolaroidWidget();
+            actionLink = { label: "Notes & Story →", view: "notes" };
+            break;
         case "schedule":
-            contentHtml = renderScheduleWidget(todayISO);
+            contentHtml = renderScheduleWidget(ctx.todayISO);
             actionLink = { label: "My Day →", view: "my-day" };
             break;
         case "tasks":
-            contentHtml = renderTasksWidget(todayISO);
+            contentHtml = renderTasksWidget(ctx.todayISO);
             actionLink = { label: "All Tasks →", view: "my-day" };
             break;
         case "reminders":
@@ -1390,19 +1768,15 @@ function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") 
             actionLink = { label: "Calendar →", view: "calendar" };
             break;
         case "goals":
-            contentHtml = renderGoalsHabitsWidget(todayISO);
+            contentHtml = renderGoalsHabitsWidget(ctx.todayISO);
             actionLink = { label: "Goals →", view: "goals" };
-            break;
-        case "budget":
-            contentHtml = renderBudgetWidget(todayISO);
-            actionLink = { label: "Money →", view: "money" };
             break;
         case "meals":
             contentHtml = renderMealsWidget();
             actionLink = { label: "Meals →", view: "meals" };
             break;
         case "family":
-            contentHtml = renderFamilyWidget(todayISO);
+            contentHtml = renderFamilyWidget(ctx.todayISO);
             actionLink = { label: "People →", view: "people" };
             break;
         case "events":
@@ -1419,27 +1793,815 @@ function renderWidgetShell(widgetCfg, todayISO, staggerIdx = 5, animClass = "") 
 
     return `
         <article
-            class="surface-card gaze-target ${animClass} rounded-[28px] p-5 flex flex-col justify-between ${sizeClass}"
-            style="--stagger-i: ${staggerIdx};"
+            class="surface-card gaze-target ${ctx.animClass} rounded-[28px] p-5 flex flex-col justify-between ${sizeClass}"
+            style="--stagger-i: ${ctx.staggerIdx};"
         >
-            <div>
+            <div class="h-full flex flex-col">
                 <div class="flex items-center justify-between gap-2 mb-4">
-                    <h2 class="font-display font-bold text-base flex items-center gap-2">
-                        <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center">
+                    <h2 class="font-display font-bold text-base flex items-center gap-2 min-w-0">
+                        <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center flex-shrink-0">
                             ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
                         </span>
-                        <span>${escapeHtml(def.title)}</span>
+                        <span class="truncate">${escapeHtml(customTitle)}</span>
                     </h2>
                     ${actionLink.drawer
-                        ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
-                        : `<button type="button" data-dash-nav="${actionLink.view}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
+                        ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline flex-shrink-0">${actionLink.label}</button>`
+                        : `<button type="button" data-dash-nav="${actionLink.view}" class="text-xs font-bold accent-gradient-text hover:underline flex-shrink-0">${actionLink.label}</button>`
                     }
                 </div>
-                ${contentHtml}
+                <div class="flex-1">
+                    ${contentHtml}
+                </div>
             </div>
         </article>
     `;
 }
+
+// ============================================================================
+// SIGNATURE CARD 1: MONEY — APPLE WALLET STACKED CARD DECK
+// ============================================================================
+
+function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
+    if (!canSeeFinance || !moneySummary) {
+        return `<div class="subtle-card p-6 text-center text-xs muted-text">🔒 Household finance overview is restricted for your role.</div>`;
+    }
+
+    const m = moneySummary;
+    const totalSplit = Math.max(1, m.needsPct + m.wantsPct + m.savPct);
+    const barN = Math.round((m.needsPct / totalSplit) * 100);
+    const barW = Math.round((m.wantsPct / totalSplit) * 100);
+    const barS = Math.max(0, 100 - barN - barW);
+
+    const upcomingBills = m.unpaidBillsList.slice(0, 3);
+    const topSavings = m.savingsGoals.slice(0, 2);
+
+    const passes = [
+        {
+            idx: 0,
+            tabLabel: "Safe-to-Spend",
+            themeClass: "wallet-pass-teal",
+            kicker: "NESTKNOT WALLET • CASHFLOW",
+            badge: m.safeToSpend >= 0 ? `${formatCurrency(m.dailySafe)}/day` : "Over Pace",
+            bodyHtml: `
+                <div class="flex items-end justify-between gap-2 mt-1">
+                    <div>
+                        <p class="text-[10.5px] font-bold opacity-80">Safe to Spend (${m.daysLeft}d left)</p>
+                        <p class="font-display text-2xl sm:text-3xl font-extrabold tracking-tight leading-none mt-0.5">${formatCurrency(m.safeToSpend)}</p>
+                    </div>
+                    <div class="text-right text-[11px] font-bold opacity-90">
+                        <p>Spent: ${formatCurrency(m.monthSpent)}</p>
+                        <p class="opacity-80">Today: ${formatCurrency(m.todaySpent)}</p>
+                    </div>
+                </div>
+                <div class="mt-3 space-y-1.5">
+                    <div class="flex justify-between text-[10px] font-extrabold opacity-90">
+                        <span>50/30/20 Health</span>
+                        <span>${m.needsPct}% Needs • ${m.wantsPct}% Wants • ${m.savPct}% Save</span>
+                    </div>
+                    <div class="w-full h-2 rounded-full bg-black/20 overflow-hidden flex">
+                        <div class="h-full bg-sky-300" style="width:${barN}%;"></div>
+                        <div class="h-full bg-amber-300" style="width:${barW}%;"></div>
+                        <div class="h-full bg-emerald-300" style="width:${barS}%;"></div>
+                    </div>
+                </div>
+            `
+        },
+        {
+            idx: 1,
+            tabLabel: "Bills & Subs",
+            themeClass: "wallet-pass-violet",
+            kicker: "RECURRING RADAR • BILLS",
+            badge: `${formatCurrency(m.monthlyRecurringLoad)}/mo`,
+            bodyHtml: `
+                <div class="mt-1 space-y-2">
+                    <div class="flex items-center justify-between text-xs font-bold">
+                        <span class="opacity-85">Upcoming Due (${m.unpaidBillsList.length})</span>
+                        <span>${m.totalDebtBalance > 0 ? `Debt ${formatCurrency(m.totalDebtBalance)}` : "No tracked debt ✨"}</span>
+                    </div>
+                    ${upcomingBills.length === 0 ? `
+                        <p class="text-xs opacity-85 py-3 text-center">All caught up on bills &amp; subscriptions!</p>
+                    ` : `
+                        <div class="space-y-1.5">
+                            ${upcomingBills.map((b) => `
+                                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/14 text-xs">
+                                    <span class="font-bold truncate">${escapeHtml(b.title)}</span>
+                                    <span class="font-extrabold flex-shrink-0">${formatCurrency(b.amount)} <span class="text-[10px] opacity-80">${b.dueDate ? `• ${escapeHtml(formatDateShort(b.dueDate).split(",")[0])}` : ""}</span></span>
+                                </div>
+                            `).join("")}
+                        </div>
+                    `}
+                </div>
+            `
+        },
+        {
+            idx: 2,
+            tabLabel: "Savings Jars",
+            themeClass: "wallet-pass-gold",
+            kicker: "RESERVE VAULT • SAVINGS",
+            badge: m.runwayMonths > 0 ? `🛡️ ${m.runwayMonths} mo runway` : `${m.savingsGoals.length} jar${m.savingsGoals.length === 1 ? "" : "s"}`,
+            bodyHtml: `
+                <div class="mt-1 space-y-2.5">
+                    <div class="flex items-end justify-between gap-2">
+                        <div>
+                            <p class="text-[10.5px] font-bold opacity-85">Total Saved</p>
+                            <p class="font-display text-2xl font-extrabold leading-none mt-0.5">${formatCurrency(m.totalSaved)}</p>
+                        </div>
+                        <span class="text-[10.5px] font-bold opacity-85">${m.savingsGoals.length} active jar${m.savingsGoals.length === 1 ? "" : "s"}</span>
+                    </div>
+                    ${topSavings.length === 0 ? `
+                        <p class="text-xs opacity-85 py-1">Create a Savings Jar or Emergency Fund in Money.</p>
+                    ` : `
+                        <div class="space-y-1.5">
+                            ${topSavings.map((g) => {
+                                const pct = Math.min(100, Math.round(((Number(g.currentAmount) || 0) / Math.max(1, Number(g.targetAmount) || 100)) * 100));
+                                return `
+                                    <div class="space-y-0.5">
+                                        <div class="flex justify-between text-[10.5px] font-bold">
+                                            <span class="truncate pr-2">${g.isEmergency ? "🛡️ " : "✨ "}${escapeHtml(g.title)}</span>
+                                            <span>${pct}%</span>
+                                        </div>
+                                        <div class="w-full h-1.5 rounded-full bg-black/20 overflow-hidden">
+                                            <div class="h-full rounded-full bg-white/90" style="width:${pct}%;"></div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join("")}
+                        </div>
+                    `}
+                </div>
+            `
+        }
+    ];
+
+    const slotPosClass = (passIdx) => {
+        const rel = (passIdx - activeWalletPassIdx + 3) % 3;
+        if (rel === 0) return "is-front";
+        if (rel === 1) return "is-mid";
+        return "is-back";
+    };
+
+    return `
+        <div class="space-y-3" id="dash-money-wallet-root">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="wallet-deck-tabs inline-flex items-center gap-1 p-1 rounded-full subtle-card">
+                    ${passes.map((p) => `
+                        <button
+                            type="button"
+                            data-wallet-pass="${p.idx}"
+                            class="px-2.5 py-1 rounded-full text-[10.5px] font-extrabold transition-all cursor-pointer ${p.idx === activeWalletPassIdx ? "btn-primary" : "muted-text hover:text-current"}"
+                        >${escapeHtml(p.tabLabel)}</button>
+                    `).join("")}
+                </div>
+                <button type="button" id="dash-quick-expense-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">+ Expense</button>
+            </div>
+
+            <div class="wallet-deck-stage">
+                ${passes.map((p) => `
+                    <div
+                        role="button"
+                        tabindex="0"
+                        data-wallet-pass="${p.idx}"
+                        class="wallet-pass-card ${p.themeClass} ${slotPosClass(p.idx)}"
+                        title="Tap to bring ${escapeHtml(p.tabLabel)} to front"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[9.5px] font-extrabold tracking-widest opacity-85 truncate">${escapeHtml(p.kicker)}</span>
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-white/22 backdrop-blur-sm flex-shrink-0">${escapeHtml(p.badge)}</span>
+                        </div>
+                        ${p.bodyHtml}
+                    </div>
+                `).join("")}
+            </div>
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 2: BABY & LITTLE CARE — INTERACTIVE 3D CAROUSEL WHEEL
+// ============================================================================
+
+function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) {
+    const logData = state.healthLogs[`${babyProfile.id}_${weekId}`] || {};
+    const dayFeeds = (logData.babyFeeds || {})[dayKey] || [];
+    const dayDiapers = (logData.diaperLogs || {})[dayKey] || [];
+    const dayNaps = (logData.naps || {})[dayKey] || [];
+    const milkStats = computeBabyFeedsNutrition(dayFeeds);
+    const milkGoalOz = getDailyMilkTargetOz(babyProfile);
+    const milkPct = Math.min(100, Math.round((milkStats.totalOz / Math.max(1, milkGoalOz)) * 100));
+
+    const dayIdx = DAYS_ORDER.indexOf(dayKey);
+    const prevKey = DAYS_ORDER[dayIdx === 0 ? 6 : dayIdx - 1];
+    const sleepPair = (logData.sleep || {})[prevKey] || { sleep: "", wake: "" };
+    const nightHrs = calcSleepHours(sleepPair.sleep, sleepPair.wake);
+    const napMins = dayNaps.reduce((s, n) => s + (Number(n.mins) || 0), 0);
+    const totalSleepHrs = Math.round((nightHrs + napMins / 60) * 10) / 10;
+    const latestNapEnd = dayNaps.slice().reverse().find((n) => n.endTime)?.endTime || "";
+    const lastWake = (logData.lastWakeTime || {})[dayKey] || latestNapEnd || sleepPair.wake || "";
+    const napEst = computeNextNapEstimate(lastWake, babyProfile);
+
+    const wetCount = dayDiapers.filter((d) => d.type === "wet" || d.type === "both").length;
+    const dirtyCount = dayDiapers.filter((d) => d.type === "dirty" || d.type === "both").length;
+
+    const stash = getBreastMilkStashItems().filter((x) => !x._exp.isExpired);
+    const fridgeOz = Math.round(stash.filter((x) => x.storage !== "Freezer").reduce((s, x) => s + x._volOz, 0) * 10) / 10;
+    const freezerOz = Math.round(stash.filter((x) => x.storage === "Freezer").reduce((s, x) => s + x._volOz, 0) * 10) / 10;
+    const totalStashOz = Math.round((fridgeOz + freezerOz) * 10) / 10;
+
+    const slides = [
+        {
+            idx: 0,
+            title: "Milk & Feeds",
+            icon: "🍼",
+            tone: "linear-gradient(145deg, rgba(244,114,182,0.28), rgba(251,191,36,0.22))",
+            bigVal: formatMilkVolume(milkStats.totalOz, "oz"),
+            sub: `${milkStats.feedCount} feed${milkStats.feedCount === 1 ? "" : "s"} • Goal ${formatMilkVolume(milkGoalOz, "oz")}`,
+            pill: `${milkPct}% of goal`,
+            extraHtml: `
+                <div class="w-full h-2 rounded-full bg-black/15 dark:bg-white/15 overflow-hidden mt-2">
+                    <div class="h-full rounded-full" style="width:${milkPct}%; background: linear-gradient(90deg, #f472b6, #fbbf24);"></div>
+                </div>
+            `
+        },
+        {
+            idx: 1,
+            title: "Sleep & SweetSpot",
+            icon: "🌙",
+            tone: "linear-gradient(145deg, rgba(139,92,246,0.28), rgba(56,189,248,0.22))",
+            bigVal: activeNap.running ? fmtMMSS(activeNap.elapsedSec) : (totalSleepHrs > 0 ? `${totalSleepHrs} hrs` : `${napMins} min`),
+            sub: activeNap.running ? "Live Nap Timer Running" : `${dayNaps.length} nap${dayNaps.length === 1 ? "" : "s"} • ${napEst.statusLabel}`,
+            pill: activeNap.running ? "☁️ Live Nap" : (napEst.nextNapHHMM ? `Next ~${formatTime12h(napEst.nextNapHHMM)}` : "SweetSpot"),
+            extraHtml: ""
+        },
+        {
+            idx: 2,
+            title: "Diaper Output",
+            icon: "🧷",
+            tone: "linear-gradient(145deg, rgba(56,189,248,0.28), rgba(16,185,129,0.20))",
+            bigVal: `💧 ${wetCount}  •  💩 ${dirtyCount}`,
+            sub: `${dayDiapers.length} change${dayDiapers.length === 1 ? "" : "s"} logged today`,
+            pill: wetCount >= 6 ? "Hydrated ✓" : `${wetCount}/6 wet`,
+            extraHtml: ""
+        },
+        {
+            idx: 3,
+            title: "Liquid Gold Stash",
+            icon: "✨",
+            tone: "linear-gradient(145deg, rgba(251,191,36,0.30), rgba(99,102,241,0.18))",
+            bigVal: formatMilkVolume(totalStashOz, "oz"),
+            sub: `❄️ Fridge ${fridgeOz} oz • 🧊 Freezer ${freezerOz} oz`,
+            pill: `${stash.length} bag${stash.length === 1 ? "" : "s"}`,
+            extraHtml: ""
+        }
+    ];
+
+    const posClass = (idx) => {
+        const diff = (idx - activeBabyWheelIdx + 4) % 4;
+        if (diff === 0) return "is-center";
+        if (diff === 1) return "is-right";
+        if (diff === 3) return "is-left";
+        return "is-back";
+    };
+
+    return `
+        <div class="space-y-3" id="dash-baby-wheel-root">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    ${renderAnimatedAvatar(babyProfile.avatar, { size: "xs", photoUrl: babyProfile.photoUrl || "", name: babyProfile.name, interactive: false })}
+                    <span class="text-xs font-bold truncate">${escapeHtml(babyProfile.name)}'s Live Care</span>
+                </div>
+                <div class="flex items-center gap-1">
+                    <button type="button" id="dash-baby-wheel-prev" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Previous card">‹</button>
+                    <button type="button" id="dash-baby-wheel-next" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Next card">›</button>
+                </div>
+            </div>
+
+            <div class="baby-wheel-stage" id="dash-baby-wheel-stage">
+                <div class="baby-wheel-track">
+                    ${slides.map((s) => `
+                        <div
+                            role="button"
+                            tabindex="0"
+                            data-baby-wheel-idx="${s.idx}"
+                            class="baby-wheel-card ${posClass(s.idx)}"
+                            style="background: ${s.tone};"
+                        >
+                            <div class="flex items-center justify-between gap-1.5 w-full">
+                                <span class="text-xs font-extrabold flex items-center gap-1.5">
+                                    <span class="text-base">${s.icon}</span>
+                                    <span>${escapeHtml(s.title)}</span>
+                                </span>
+                                <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-white/45 dark:bg-black/30">${escapeHtml(s.pill)}</span>
+                            </div>
+                            <div class="my-auto py-2">
+                                <p class="font-display text-2xl font-extrabold leading-tight">${escapeHtml(s.bigVal)}</p>
+                                <p class="text-[11px] font-semibold secondary-text mt-0.5 truncate">${escapeHtml(s.sub)}</p>
+                                ${s.extraHtml}
+                            </div>
+                        </div>
+                    `).join("")}
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+                <div class="flex items-center gap-1.5">
+                    ${slides.map((s) => `
+                        <button
+                            type="button"
+                            data-baby-wheel-dot="${s.idx}"
+                            aria-label="${escapeHtml(s.title)}"
+                            class="h-1.5 rounded-full transition-all cursor-pointer ${s.idx === activeBabyWheelIdx ? "w-5 bg-pink-500" : "w-1.5 bg-black/20 dark:bg-white/25"}"
+                        ></button>
+                    `).join("")}
+                </div>
+                <button type="button" data-dash-nav="baby-care" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">
+                    + Log Care →
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 3: HEALTH & MEDS PULSE — SPLIT COCKPIT
+// ============================================================================
+
+function renderHealthPulseCockpitWidget({ primaryProfile, primaryStage, weekId, dayKey, canEditHealth }) {
+    const logData = state.healthLogs[`${primaryProfile?.id || "default"}_${weekId}`] || {};
+    const dayLog = (logData.weeklyLog || {})[dayKey] || {};
+    const targets = getNutritionTargetsForProfile(primaryProfile);
+    const water = Number(dayLog.waterIntake) || 0;
+    const waterGoal = Number(logData.waterGoal) || targets.waterGoal || 8;
+    const energy = Number(dayLog.energy) || 3;
+    const moodScore = MOOD_TO_SCORE[dayLog.mood || "🙂"] || 3;
+
+    const idx = DAYS_ORDER.indexOf(dayKey);
+    const prevKey = DAYS_ORDER[idx === 0 ? 6 : idx - 1];
+    const sleepPair = (logData.sleep || {})[prevKey] || { sleep: "", wake: "" };
+    const nightHrs = calcSleepHours(sleepPair.sleep, sleepPair.wake);
+    const napHrs = Math.round((((logData.naps || {})[dayKey] || []).reduce((s, n) => s + (Number(n.mins) || 0), 0) / 60) * 10) / 10;
+    const totalSleepHrs = Math.round((nightHrs + napHrs) * 10) / 10;
+
+    const todayActMins = (logData.activityLogs || [])
+        .filter((l) => l.dayKey === dayKey)
+        .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
+
+    const sleepPart = totalSleepHrs > 0 ? Math.min(30, Math.round((Math.min(totalSleepHrs, primaryStage.sleepGoal.min) / Math.max(1, primaryStage.sleepGoal.min)) * 30)) : 16;
+    const waterPart = Math.min(25, Math.round((Math.min(water, waterGoal) / Math.max(1, waterGoal)) * 25));
+    const energyPart = Math.round(((Math.min(5, Math.max(1, energy)) - 1) / 4) * 20);
+    const moodPart = Math.round(((Math.min(5, Math.max(1, moodScore)) - 1) / 4) * 15);
+    const actPart = Math.min(10, Math.round((Math.min(todayActMins, 30) / 30) * 10));
+    const score = Math.min(100, Math.max(15, sleepPart + waterPart + energyPart + moodPart + actPart));
+    const color = score >= 80 ? "#10b981" : score >= 55 ? "#38bdf8" : "#f59e0b";
+    const statusWord = score >= 80 ? "Glowing" : score >= 55 ? "Balanced" : "Cozy Rest";
+
+    const meds = primaryProfile?.medications || [];
+    const pillboxDay = (logData.pillbox || {})[dayKey] || {};
+
+    return `
+        <div class="health-cockpit-grid">
+            <!-- Left: Vitality Readiness Dial -->
+            <div class="subtle-card p-3.5 flex flex-col justify-between gap-2" style="background: linear-gradient(150deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
+                <div class="flex items-center gap-2.5">
+                    ${render3DReadinessCrystalSVG(score, color)}
+                    <div class="min-w-0">
+                        <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Readiness</p>
+                        <p class="font-display text-base font-extrabold leading-tight">${escapeHtml(statusWord)}</p>
+                        <p class="text-[11px] font-bold" style="color:${color};">${score}/100</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 text-[11px] font-bold">
+                    <div class="px-2 py-1.5 rounded-xl bg-white/45 dark:bg-black/20">
+                        <span class="block text-[9.5px] muted-text">😴 Sleep</span>
+                        <span>${totalSleepHrs > 0 ? `${totalSleepHrs}h` : "--"}</span>
+                    </div>
+                    <div class="px-2 py-1.5 rounded-xl bg-white/45 dark:bg-black/20">
+                        <span class="block text-[9.5px] muted-text">🏃 Active</span>
+                        <span>${todayActMins}m</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Quick Meds OR 4-Time Pillbox -->
+            <div class="subtle-card p-3.5 flex flex-col justify-between gap-2">
+                ${meds.length > 0 ? `
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">💊 Quick Meds (${meds.length})</p>
+                    <div class="space-y-1.5 max-h-36 overflow-y-auto custom-scroll pr-0.5">
+                        ${meds.slice(0, 3).map((m, idx) => `
+                            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/45 dark:bg-black/20">
+                                <div class="min-w-0">
+                                    <p class="text-xs font-bold truncate">${escapeHtml(m.name)}</p>
+                                    <p class="text-[10px] muted-text truncate">${escapeHtml(m.dosage || m.schedule || "Daily")}</p>
+                                </div>
+                                ${canEditHealth ? `
+                                    <button type="button" data-dash-take-med="${idx}" class="btn-primary px-2.5 py-1 rounded-full text-[10px] font-extrabold flex-shrink-0">✓</button>
+                                ` : ""}
+                            </div>
+                        `).join("")}
+                    </div>
+                ` : `
+                    <div class="flex items-center justify-between gap-1">
+                        <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">💊 Daily Pillbox</p>
+                        <span class="text-[10px] font-extrabold text-emerald-500">${PILLBOX_SLOTS.filter((s) => Boolean(pillboxDay[s.id])).length}/4</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        ${PILLBOX_SLOTS.map((slot) => {
+                            const done = Boolean(pillboxDay[slot.id]);
+                            return `
+                                <button
+                                    type="button"
+                                    data-dash-pillbox="${slot.id}"
+                                    class="px-2 py-2 rounded-xl text-left text-[10.5px] font-bold transition-all border ${done ? "bg-emerald-500/20 border-emerald-400/55 text-emerald-700 dark:text-emerald-200" : "bg-white/40 dark:bg-black/20 app-border hover:bg-white/60"}"
+                                    ${canEditHealth ? "" : "disabled"}
+                                >
+                                    <span class="flex items-center justify-between">
+                                        <span>${slot.icon}</span>
+                                        <span>${done ? "✓" : "○"}</span>
+                                    </span>
+                                    <span class="block truncate mt-0.5">${escapeHtml(slot.label)}</span>
+                                </button>
+                            `;
+                        }).join("")}
+                    </div>
+                `}
+            </div>
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 4: KITCHEN PULSE — KAWAII PANTRY SHELF STRIP
+// ============================================================================
+
+function renderKitchenPulseShelfWidget() {
+    const unboughtGroceries = (state.groceries || []).filter((g) => !g.checked);
+    const pantry = state.pantry || [];
+
+    const scoredPantry = pantry.map((item) => {
+        if (item.category === BREAST_MILK_CATEGORY || item.isBreastMilk) {
+            const exp = computeBreastMilkExpiry(item.pumpedAt || item.boughtDate, item.storage || "Fridge", item.milkState || "fresh", item.thawedAt || "");
+            return {
+                item,
+                sortDays: exp.isExpired ? -1 : exp.isUrgent ? 1 : 10,
+                badge: exp.countdownLabel,
+                badgeCls: exp.isExpired ? "freshness-pill freshness-expired" : exp.isUrgent ? "freshness-pill freshness-soon" : "freshness-pill freshness-fresh",
+                urgent: exp.isExpired || exp.isUrgent
+            };
+        }
+        if (item.noExpiry || !item.expiryDate) {
+            return {
+                item,
+                sortDays: 999,
+                badge: item.noExpiry ? "∞ No expiry" : (item.storage || "Pantry"),
+                badgeCls: "bought-pill",
+                urgent: false
+            };
+        }
+        const d = getDaysFromToday(item.expiryDate);
+        if (d !== null && d < 0) {
+            return { item, sortDays: d, badge: `Expired ${Math.abs(d)}d`, badgeCls: "freshness-pill freshness-expired", urgent: true };
+        }
+        if (d === 0) {
+            return { item, sortDays: 0, badge: "Expires Today", badgeCls: "freshness-pill freshness-expired", urgent: true };
+        }
+        if (d !== null && d <= 5) {
+            return { item, sortDays: d, badge: `${d}d left`, badgeCls: "freshness-pill freshness-soon", urgent: true };
+        }
+        return { item, sortDays: d ?? 999, badge: d !== null ? `${d}d left` : "Fresh", badgeCls: "freshness-pill freshness-fresh", urgent: false };
+    }).sort((a, b) => a.sortDays - b.sortDays);
+
+    const expiringCount = scoredPantry.filter((x) => x.urgent).length;
+    const shelfItems = scoredPantry.slice(0, 8);
+
+    return `
+        <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-full font-extrabold ${expiringCount > 0 ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"}">
+                        ${expiringCount > 0 ? `⏳ ${expiringCount} Expiring Soon` : `✨ ${pantry.length} Fresh Items`}
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-full subtle-card font-bold">
+                        🛒 ${unboughtGroceries.length} To Buy
+                    </span>
+                </div>
+            </div>
+
+            ${shelfItems.length === 0 ? `
+                <div class="subtle-card p-5 text-center text-xs muted-text">
+                    Add food items in Meals → Food Inventory to see your Kawaii Pantry Shelf here.
+                </div>
+            ` : `
+                <div class="kitchen-shelf-strip">
+                    ${shelfItems.map(({ item, badge, badgeCls }) => `
+                        <button type="button" data-dash-nav="meals" class="kitchen-shelf-item subtle-card p-2.5 text-center flex flex-col items-center gap-1.5 cursor-pointer">
+                            ${renderProductIcon(item.productIcon || item.name, { category: item.category, size: "md" })}
+                            <p class="text-[11px] font-extrabold truncate w-full">${escapeHtml(item.name)}</p>
+                            <span class="${badgeCls} !text-[9.5px] !py-0.2 !px-2">${escapeHtml(badge)}</span>
+                        </button>
+                    `).join("")}
+                </div>
+            `}
+
+            ${unboughtGroceries.length > 0 ? `
+                <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t app-border">
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Next Up:</span>
+                    ${unboughtGroceries.slice(0, 4).map((g) => `
+                        <span class="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full subtle-card text-[10.5px] font-bold">
+                            ${renderProductIcon(g.productIcon || g.name, { category: g.category, size: "xs" })}
+                            <span class="truncate max-w-[95px]">${escapeHtml(g.name)}</span>
+                        </span>
+                    `).join("")}
+                </div>
+            ` : ""}
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 5: TIME & PROJECTS STUDIO — MONOGRAPH MINI-GRID
+// ============================================================================
+
+function renderTimeProjectsMonographWidget({ weekId }) {
+    const extras = state.extras || [];
+
+    const monday = new Date(weekId + "T00:00:00");
+    const weekDates = [];
+    for (let i = 0; i < 7; i++) {
+        const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        weekDates.push(getTodayISO(dt));
+    }
+
+    const timeEntries = extras.filter((e) =>
+        e.recordType === "time" || e.moduleType === "time" || e.kind === "time" || e.type === "time"
+    );
+
+    const hoursByDay = weekDates.map((iso) => {
+        const hrs = timeEntries
+            .filter((t) => (t.date || "").slice(0, 10) === iso)
+            .reduce((sum, t) => {
+                if (Number(t.hours) > 0) return sum + Number(t.hours);
+                if (Number(t.durationMins) > 0) return sum + Number(t.durationMins) / 60;
+                if (Number(t.minutes) > 0) return sum + Number(t.minutes) / 60;
+                return sum;
+            }, 0);
+        return Math.round(hrs * 10) / 10;
+    });
+
+    const totalWeekHrs = Math.round(hoursByDay.reduce((s, h) => s + h, 0) * 10) / 10;
+    const maxDayHrs = Math.max(4, ...hoursByDay);
+    const todayISO = getTodayISO();
+
+    const activeProjects = [
+        ...extras.filter((e) => e.recordType === "project" || e.moduleType === "project"),
+        ...(state.homeItems || []).filter((h) => h.recordType === "project")
+    ]
+        .filter((p) => !p.completed && (Number(p.progress) || 0) < 100)
+        .slice(0, 3);
+
+    return `
+        <div class="space-y-3.5">
+            <div class="subtle-card p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">⏱️ Week Hours (Mon–Sun)</span>
+                    <span class="font-display text-sm font-extrabold text-indigo-600 dark:text-indigo-300">${totalWeekHrs}h logged</span>
+                </div>
+                <div class="mono-bars-wrap">
+                    ${weekDates.map((iso, i) => {
+                        const h = hoursByDay[i];
+                        const pct = h > 0 ? Math.max(14, Math.min(100, Math.round((h / maxDayHrs) * 100))) : 8;
+                        const isToday = iso === todayISO;
+                        return `
+                            <div class="mono-bar-col">
+                                <span class="text-[9px] font-extrabold ${isToday ? "text-indigo-500" : "muted-text"}">${h > 0 ? `${h}h` : ""}</span>
+                                <div class="mono-bar-track">
+                                    <div class="mono-bar-fill ${isToday ? "is-today" : ""}" style="height:${pct}%;"></div>
+                                </div>
+                                <span class="text-[9.5px] font-extrabold ${isToday ? "text-indigo-500" : "muted-text"}">${DAY_SHORT_LABELS[i]}</span>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            </div>
+
+            ${activeProjects.length > 0 ? `
+                <div class="space-y-2">
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🛠️ Active Projects (${activeProjects.length})</p>
+                    ${activeProjects.map((p) => {
+                        const prog = Math.min(100, Math.max(0, Number(p.progress) || 0));
+                        return `
+                            <div class="space-y-1">
+                                <div class="flex justify-between text-xs font-bold">
+                                    <span class="truncate pr-2">${escapeHtml(p.title || p.name || "Project")}</span>
+                                    <span class="muted-text">${prog}%</span>
+                                </div>
+                                <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                    <div class="h-full rounded-full" style="width:${prog}%; background: linear-gradient(90deg, #6366f1, #38bdf8);"></div>
+                                </div>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            ` : `
+                <p class="text-[11px] muted-text text-center">Track work hours &amp; personal projects inside <strong>More Modules</strong>.</p>
+            `}
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 6: HOME & VEHICLE WATCH — DUAL-COLUMN STATUS BOARD
+// ============================================================================
+
+function renderHomeVehicleWatchWidget(todayISO) {
+    const chores = (state.homeItems || [])
+        .filter((h) => h.recordType === "chore" && !h.completed)
+        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
+        .slice(0, 4);
+
+    const vehicleReminders = (state.reminders || [])
+        .filter((r) => !r.completed && (r.type === "vehicle" || r.type === "home_maint"))
+        .map((r) => ({
+            title: r.title || "Maintenance",
+            date: r.date || "",
+            daysLeft: getDaysFromToday(r.date),
+            icon: r.type === "vehicle" ? "🚗" : "🔧"
+        }));
+
+    const homeMaint = (state.homeItems || [])
+        .filter((h) => h.recordType === "maintenance" && !h.completed)
+        .map((h) => ({
+            title: h.title || h.name || "Home Maintenance",
+            date: h.nextDue || h.dueDate || "",
+            daysLeft: getDaysFromToday(h.nextDue || h.dueDate),
+            icon: "🔧"
+        }));
+
+    const vehicleExtras = (state.extras || [])
+        .filter((e) => e.recordType === "vehicle" || e.moduleType === "vehicle")
+        .map((v) => ({
+            title: v.nextService || v.service || v.title || v.name || "Vehicle Check",
+            date: v.nextServiceDate || v.dueDate || v.registrationDue || "",
+            daysLeft: getDaysFromToday(v.nextServiceDate || v.dueDate || v.registrationDue),
+            icon: "🚗"
+        }));
+
+    const maintList = [...vehicleExtras, ...vehicleReminders, ...homeMaint]
+        .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999))
+        .slice(0, 4);
+
+    return `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Left Column: Pending Chores -->
+            <div class="subtle-card p-3.5 space-y-2">
+                <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider muted-text">
+                    <span>🪴 Chores</span>
+                    <span>${chores.length} open</span>
+                </div>
+                ${chores.length === 0 ? `
+                    <p class="text-xs muted-text py-3 text-center">All chores spotless! ✨</p>
+                ` : `
+                    <div class="space-y-1.5">
+                        ${chores.map((c) => {
+                            const isLate = c.dueDate && c.dueDate < todayISO;
+                            return `
+                                <label class="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-white/45 dark:bg-black/20 cursor-pointer text-xs">
+                                    <input type="checkbox" class="app-checkbox dash-chore-toggle !w-4 !h-4 flex-shrink-0" data-chore-id="${escapeHtml(c.id)}">
+                                    <span class="font-bold truncate flex-1">${escapeHtml(c.title || c.name)}</span>
+                                    ${isLate ? `<span class="text-[9.5px] font-extrabold text-rose-500">Due</span>` : ""}
+                                </label>
+                            `;
+                        }).join("")}
+                    </div>
+                `}
+            </div>
+
+            <!-- Right Column: Vehicle & Home Maintenance -->
+            <div class="subtle-card p-3.5 space-y-2">
+                <div class="flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider muted-text">
+                    <span>🚗 Vehicles &amp; Upkeep</span>
+                    <span>${maintList.length}</span>
+                </div>
+                ${maintList.length === 0 ? `
+                    <p class="text-xs muted-text py-3 text-center">No vehicle or home service due soon.</p>
+                ` : `
+                    <div class="space-y-1.5">
+                        ${maintList.map((m) => {
+                            const urgent = m.daysLeft !== null && m.daysLeft <= 14;
+                            const tag = m.daysLeft === null
+                                ? "Tracked"
+                                : m.daysLeft < 0
+                                    ? `${Math.abs(m.daysLeft)}d late`
+                                    : m.daysLeft === 0
+                                        ? "Today"
+                                        : `${m.daysLeft}d`;
+                            return `
+                                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/45 dark:bg-black/20 text-xs">
+                                    <span class="font-bold truncate">${m.icon} ${escapeHtml(m.title)}</span>
+                                    <span class="text-[10px] font-extrabold px-2 py-0.2 rounded-full flex-shrink-0 ${urgent ? "bg-rose-500/20 text-rose-500" : "app-pill"}">${escapeHtml(tag)}</span>
+                                </div>
+                            `;
+                        }).join("")}
+                    </div>
+                `}
+            </div>
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 7: PET CARE PASS — PLAYFUL PAW PASS
+// ============================================================================
+
+function renderPetCarePassWidget() {
+    const petProfiles = getPetProfilesForDash();
+    const petExtras = (state.extras || []).filter((e) => e.recordType === "pet" || e.moduleType === "pet");
+    if (petProfiles.length === 0 && petExtras.length === 0) return "";
+
+    const pet = petProfiles[0] || null;
+    const petTasks = (state.tasks || [])
+        .filter((t) => !t.completed && (t.category === "Pet" || (pet && t.profileId === pet.id)))
+        .slice(0, 3);
+
+    return `
+        <div class="space-y-3">
+            <div class="subtle-card p-3.5 flex items-center gap-3" style="background: linear-gradient(145deg, rgba(251,146,60,0.16), rgba(244,114,182,0.10));">
+                ${pet
+                    ? renderAnimatedAvatar(pet.avatar || "chibi-puppy", { size: "md", photoUrl: pet.photoUrl || "", name: pet.name })
+                    : renderProductIcon("pet", { size: "md" })
+                }
+                <div class="min-w-0 flex-1">
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-300">🐾 Paw Pass</p>
+                    <p class="font-display text-base font-extrabold truncate">${escapeHtml(pet ? pet.name : `${petExtras.length} Pet Record${petExtras.length === 1 ? "" : "s"}`)}</p>
+                    <p class="text-[11px] muted-text truncate">
+                        ${petProfiles.length > 1 ? `+${petProfiles.length - 1} more pet${petProfiles.length > 2 ? "s" : ""}` : (pet?.notes || "Happy & cared for today")}
+                    </p>
+                </div>
+            </div>
+
+            ${petTasks.length > 0 ? `
+                <div class="space-y-1.5">
+                    ${petTasks.map((t) => `
+                        <div class="subtle-card px-3 py-2 flex items-center gap-2 text-xs">
+                            <input type="checkbox" class="app-checkbox dash-task-toggle !w-4 !h-4" data-task-id="${escapeHtml(t.id)}">
+                            <span class="font-bold truncate flex-1">${escapeHtml(t.title || t.text)}</span>
+                            ${t.time ? `<span class="text-[10px] muted-text">${escapeHtml(formatTime12h(t.time))}</span>` : ""}
+                        </div>
+                    `).join("")}
+                </div>
+            ` : `
+                <p class="text-xs muted-text text-center py-1">No pending pet tasks right now — tap <strong>Pet Care →</strong> to log walks, meals, or vet visits.</p>
+            `}
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 8: MEMORIES & PINNED NOTE — POLAROID SCRAPBOOK STACK
+// ============================================================================
+
+function renderMemoriesPolaroidWidget() {
+    const latestMemory = (state.timeline || [])[0] || null;
+    const visibleNotes = (state.notes || []).filter((n) => n.recordType !== "vault" && !n.isVault);
+    const pinnedNote = visibleNotes.find((n) => n.pinned) || visibleNotes[0] || null;
+    const noteColorClass = pinnedNote?.color ? `note-color-${pinnedNote.color}` : "note-color-lavender";
+
+    if (!latestMemory && !pinnedNote) {
+        return `<div class="subtle-card p-6 text-center text-xs muted-text">Capture a family memory in Life Timeline or pin a note to see your Polaroid Scrapbook here.</div>`;
+    }
+
+    return `
+        <div class="polaroid-stack-grid">
+            ${latestMemory ? `
+                <button type="button" data-dash-nav="notes" class="polaroid-memory-card text-left cursor-pointer">
+                    <div class="polaroid-photo-frame">
+                        ${latestMemory.photoUrl
+                            ? `<img src="${escapeHtml(latestMemory.photoUrl)}" alt="" class="w-full h-full object-cover">`
+                            : `<div class="w-full h-full flex flex-col items-center justify-center gap-1" style="background: linear-gradient(135deg, rgba(244,114,182,0.24), rgba(139,92,246,0.24), rgba(56,189,248,0.20));">
+                                <span class="text-2xl">${escapeHtml(latestMemory.icon || "✨")}</span>
+                                <span class="text-[9.5px] font-extrabold uppercase tracking-wider opacity-80">${escapeHtml(latestMemory.category || "Memory")}</span>
+                               </div>`
+                        }
+                    </div>
+                    <p class="font-display text-xs font-extrabold truncate mt-2">${escapeHtml(latestMemory.title || "Cozy Memory")}</p>
+                    <p class="text-[10px] muted-text">${latestMemory.date ? escapeHtml(formatDateShort(latestMemory.date)) : "Life Timeline"}</p>
+                </button>
+            ` : ""}
+
+            ${pinnedNote ? `
+                <button type="button" data-dash-nav="notes" class="polaroid-note-card note-card ${noteColorClass} text-left cursor-pointer">
+                    <div class="flex items-center justify-between gap-1 text-[10px] font-extrabold uppercase tracking-wider muted-text">
+                        <span>${pinnedNote.pinned ? "📌 Pinned Note" : "💌 Latest Note"}</span>
+                    </div>
+                    <p class="font-display text-xs font-extrabold mt-1 line-clamp-1">${escapeHtml(pinnedNote.title || "Quick Note")}</p>
+                    <p class="text-[11px] secondary-text mt-1 line-clamp-3 leading-relaxed">${escapeHtml(pinnedNote.content || pinnedNote.body || "")}</p>
+                </button>
+            ` : ""}
+        </div>
+    `;
+}
+
+// ============================================================================
+// CORE DAILY BENTO WIDGETS (KEPT & POLISHED)
+// ============================================================================
 
 function renderScheduleWidget(todayISO) {
     const items = filterByActiveProfile(state.tasks)
@@ -1617,59 +2779,6 @@ function renderGoalsHabitsWidget(todayISO) {
                     `).join("")}
                 </div>
             ` : `<p class="text-xs muted-text text-center">Add personal or family goals in Goals &amp; Habits.</p>`}
-        </div>
-    `;
-}
-
-function renderBudgetWidget(todayISO) {
-    if (!canViewModule("finance")) {
-        return `<div class="subtle-card p-5 text-center text-xs muted-text">🔒 Household finance overview is restricted for your role.</div>`;
-    }
-
-    const monthPrefix = todayISO.slice(0, 7);
-    let todaySpent = 0;
-    let monthSpent = 0;
-    let monthIncome = 0;
-    let monthlyBudgetCap = 0;
-
-    state.finance.forEach((f) => {
-        const amt = Number(f.amount) || 0;
-        if (f.recordType === "expense") {
-            if (f.date === todayISO) todaySpent += amt;
-            if ((f.date || "").startsWith(monthPrefix)) monthSpent += amt;
-        } else if (f.recordType === "income" && (f.date || "").startsWith(monthPrefix)) {
-            monthIncome += amt;
-        } else if (f.recordType === "budget") {
-            monthlyBudgetCap += amt;
-        }
-    });
-
-    const denominator = monthlyBudgetCap > 0 ? monthlyBudgetCap : (monthIncome > 0 ? monthIncome : 0);
-    const pct = denominator > 0 ? Math.min(100, Math.round((monthSpent / denominator) * 100)) : 0;
-    const remaining = denominator > 0 ? denominator - monthSpent : monthIncome - monthSpent;
-
-    return `
-        <div class="space-y-3">
-            <div class="grid grid-cols-2 gap-2.5">
-                <div class="subtle-card p-3">
-                    <p class="text-[11px] muted-text font-semibold">Spent Today</p>
-                    <p class="font-display text-lg font-extrabold mt-0.5">${formatCurrency(todaySpent)}</p>
-                </div>
-                <div class="subtle-card p-3">
-                    <p class="text-[11px] muted-text font-semibold">Month Spent</p>
-                    <p class="font-display text-lg font-extrabold mt-0.5">${formatCurrency(monthSpent)}</p>
-                </div>
-            </div>
-            <div>
-                <div class="flex justify-between text-xs font-semibold mb-1">
-                    <span class="muted-text">${monthlyBudgetCap > 0 ? "Monthly Budget Used" : "Monthly Cashflow"}</span>
-                    <span class="${remaining < 0 ? "text-rose-500" : "text-emerald-600 dark:text-emerald-400"}">${remaining >= 0 ? `${formatCurrency(remaining)} left` : `${formatCurrency(Math.abs(remaining))} over`}</span>
-                </div>
-                <div class="w-full h-2.5 rounded-full bg-black/15 dark:bg-white/15 overflow-hidden">
-                    <div class="h-full rounded-full ${pct > 90 ? "bg-rose-500" : "bg-teal-500"}" style="width:${pct}%"></div>
-                </div>
-            </div>
-            <button type="button" id="dash-quick-expense-btn" class="btn-secondary w-full py-2 rounded-full text-xs font-bold">+ Log Expense</button>
         </div>
     `;
 }
@@ -1882,6 +2991,10 @@ function renderInboxWidget() {
     `;
 }
 
+// ============================================================================
+// CUSTOMIZE BENTO MODAL & EVENTS
+// ============================================================================
+
 function openCustomizeDashboardModal(container, navigate) {
     let working = JSON.parse(JSON.stringify(getNormalizedWidgetsConfig()));
 
@@ -1980,9 +3093,172 @@ function bindWeatherCardButtons(container, navigate) {
     container.querySelector("#forecast-close-btn")?.addEventListener("click", () => toggleSevenDayForecast(container, false));
 }
 
-function bindDashboardEvents(container, navigate, todayISO) {
+function syncWalletDeckDOM(root) {
+    if (!root) return;
+    root.querySelectorAll(".wallet-pass-card[data-wallet-pass]").forEach((card) => {
+        const idx = Number(card.dataset.walletPass);
+        const rel = (idx - activeWalletPassIdx + 3) % 3;
+        card.classList.toggle("is-front", rel === 0);
+        card.classList.toggle("is-mid", rel === 1);
+        card.classList.toggle("is-back", rel === 2);
+    });
+    root.querySelectorAll(".wallet-deck-tabs [data-wallet-pass]").forEach((btn) => {
+        const active = Number(btn.dataset.walletPass) === activeWalletPassIdx;
+        btn.className = `px-2.5 py-1 rounded-full text-[10.5px] font-extrabold transition-all cursor-pointer ${active ? "btn-primary" : "muted-text hover:text-current"}`;
+    });
+}
+
+function syncBabyWheelDOM(root) {
+    if (!root) return;
+    root.querySelectorAll(".baby-wheel-card[data-baby-wheel-idx]").forEach((card) => {
+        const idx = Number(card.dataset.babyWheelIdx);
+        const diff = (idx - activeBabyWheelIdx + 4) % 4;
+        card.classList.toggle("is-center", diff === 0);
+        card.classList.toggle("is-right", diff === 1);
+        card.classList.toggle("is-left", diff === 3);
+        card.classList.toggle("is-back", diff === 2);
+    });
+    root.querySelectorAll("[data-baby-wheel-dot]").forEach((dot) => {
+        const active = Number(dot.dataset.babyWheelDot) === activeBabyWheelIdx;
+        dot.className = `h-1.5 rounded-full transition-all cursor-pointer ${active ? "w-5 bg-pink-500" : "w-1.5 bg-black/20 dark:bg-white/25"}`;
+    });
+}
+
+function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, primaryProfile, waterGoal, babyProfile, activeNap }) {
+    // Live Nap Timer Ticker on Hero Banner while on Home
+    if (babyProfile && activeNap?.running) {
+        dashNapTickerInterval = setInterval(() => {
+            if (state.activeView !== "home") {
+                stopDashNapTicker();
+                return;
+            }
+            const live = getActiveNapState(babyProfile);
+            const chip = document.getElementById("dash-hero-nap-chip");
+            if (chip && live.running) {
+                chip.textContent = `${babyProfile.name} Napping ${fmtMMSS(live.elapsedSec)}`;
+            }
+        }, 1000);
+    }
+
+    // Quick +1 Water Button on 3D Hydration Card
+    container.querySelector("#dash-quick-water-plus")?.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (!primaryProfile) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const nextVal = await quickIncrementDashboardWater(primaryProfile, weekId, dayKey, waterGoal);
+        createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        showToast(`Hydration +1 (${nextVal}/${waterGoal}) 💧`, "success");
+        renderDashboard(container, navigate, { animate: false });
+    });
+
+    // Apple Wallet Stacked Money Deck Interactions
+    const walletRoot = container.querySelector("#dash-money-wallet-root");
+    walletRoot?.querySelectorAll("[data-wallet-pass]").forEach((el) => {
+        el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const nextIdx = Number(el.dataset.walletPass);
+            if (!Number.isNaN(nextIdx) && nextIdx !== activeWalletPassIdx) {
+                activeWalletPassIdx = nextIdx;
+                syncWalletDeckDOM(walletRoot);
+            }
+        });
+    });
+
+    // Baby & Little Care 3D Carousel Wheel Interactions (Arrows + Click + Touch Swipe)
+    const wheelRoot = container.querySelector("#dash-baby-wheel-root");
+    const stepWheel = (delta) => {
+        activeBabyWheelIdx = (activeBabyWheelIdx + delta + 4) % 4;
+        syncBabyWheelDOM(wheelRoot);
+    };
+    wheelRoot?.querySelector("#dash-baby-wheel-prev")?.addEventListener("click", () => stepWheel(-1));
+    wheelRoot?.querySelector("#dash-baby-wheel-next")?.addEventListener("click", () => stepWheel(1));
+    wheelRoot?.querySelectorAll("[data-baby-wheel-idx]").forEach((card) => {
+        card.addEventListener("click", () => {
+            const idx = Number(card.dataset.babyWheelIdx);
+            if (idx === activeBabyWheelIdx) {
+                navigate("baby-care");
+            } else {
+                activeBabyWheelIdx = idx;
+                syncBabyWheelDOM(wheelRoot);
+            }
+        });
+    });
+    wheelRoot?.querySelectorAll("[data-baby-wheel-dot]").forEach((dot) => {
+        dot.addEventListener("click", () => {
+            activeBabyWheelIdx = Number(dot.dataset.babyWheelDot) || 0;
+            syncBabyWheelDOM(wheelRoot);
+        });
+    });
+    const wheelStage = wheelRoot?.querySelector("#dash-baby-wheel-stage");
+    if (wheelStage) {
+        let sx = 0;
+        let sy = 0;
+        wheelStage.addEventListener("touchstart", (e) => {
+            if (e.touches.length !== 1) return;
+            sx = e.touches[0].clientX;
+            sy = e.touches[0].clientY;
+        }, { passive: true });
+        wheelStage.addEventListener("touchend", (e) => {
+            const pt = e.changedTouches?.[0];
+            if (!pt) return;
+            const dx = pt.clientX - sx;
+            const dy = pt.clientY - sy;
+            if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                stepWheel(dx < 0 ? 1 : -1);
+            }
+        }, { passive: true });
+    }
+
+    // Health Pulse Meds & Pillbox Quick Check-offs
+    container.querySelectorAll("[data-dash-take-med]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const med = primaryProfile?.medications?.[Number(btn.dataset.dashTakeMed)];
+            if (!med || !primaryProfile) return;
+            const rect = btn.getBoundingClientRect();
+            await recordMedicationCompletion(med.name, primaryProfile.id, med.dosage || "");
+            await evaluateCustomRules("medication_taken", { title: med.name, profileId: primaryProfile.id }, showToast);
+            createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            showToast(`Logged ${med.name} dose! 💊`, "success");
+        });
+    });
+
+    container.querySelectorAll("[data-dash-pillbox]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (!primaryProfile) return;
+            const slotId = btn.dataset.dashPillbox;
+            const rect = btn.getBoundingClientRect();
+            const nextVal = await toggleDashboardPillboxSlot(primaryProfile, weekId, dayKey, slotId);
+            if (nextVal) {
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                showToast(`Marked ${slotId} pillbox taken! 💊`, "success");
+            }
+            renderDashboard(container, navigate, { animate: false });
+        });
+    });
+
+    // Home & Vehicle Watch Chore Quick Check-off
+    container.querySelectorAll(".dash-chore-toggle").forEach((cb) => {
+        cb.addEventListener("change", async (e) => {
+            const id = cb.dataset.choreId;
+            if (!id || !state.householdId) return;
+            await updateDoc(householdDocRef(state.householdId, "home", id), {
+                completed: cb.checked,
+                completedAt: cb.checked ? new Date().toISOString() : null
+            });
+            if (cb.checked) {
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 8, rect.top + 8);
+                showToast("Chore completed! ✨", "success");
+            }
+        });
+    });
+
+    // Core Navigation & Controls
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
+            if (e.target.closest("#dash-quick-water-plus")) return;
             e.stopPropagation();
             navigate(btn.dataset.dashNav);
         });
@@ -2036,8 +3312,6 @@ function bindDashboardEvents(container, navigate, todayISO) {
                 : null;
             if (!focusedProfile) return;
             const slotKey = btn.dataset.dashMealEaten;
-            const weekId = getWeekId(new Date());
-            const dayKey = getDayKey(new Date());
             const cur = Boolean(state.healthLogs[`${focusedProfile.id}_${weekId}`]?.mealCheckins?.[dayKey]?.[slotKey]);
             const rect = btn.getBoundingClientRect();
             await toggleDashboardMealEaten(focusedProfile.id, weekId, dayKey, slotKey, !cur);

@@ -73,7 +73,7 @@ const NAV_VISIBILITY_TRIGGER_KEYS = new Set([
 ]);
 
 const VIEW_DEPENDENCIES = {
-    "home":        new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "schoolWork", "finance", "homeItems", "goals", "habits", "inbox", "notifications"]),
+    "home":        new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "pantry", "groceries", "schoolWork", "finance", "homeItems", "notes", "timeline", "goals", "habits", "inbox", "extras", "notifications"]),
     "my-day":      new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "mealPlans", "healthLogs"]),
     "calendar":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork"]),
     "people":      new Set(["all", "listenersReady", "household", "activeProfileId", "profiles"]),
@@ -178,7 +178,6 @@ function initSidebarDragReorder() {
 
     defaultSidebarNavOrder = getCurrentDomNavOrder();
 
-    // Floating "Drag to rearrange" pill (visible only while dragging)
     let banner = document.getElementById("nav-reorder-banner");
     if (!banner) {
         banner = document.createElement("div");
@@ -189,7 +188,6 @@ function initSidebarDragReorder() {
         nav.parentElement?.insertBefore(banner, nav);
     }
 
-    // Apply any locally saved order immediately before Firestore finishes hydrating
     applySidebarNavOrder(state.userPrefs.sidebarNavOrder);
 
     let holdTimer = null;

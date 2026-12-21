@@ -185,6 +185,11 @@
     pointer-events: auto;
 }
 
+.hero-live-nap-pill {
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 6px 18px rgba(124, 58, 237, 0.42);
+}
+
 .hero-foreground {
     position: relative;
     z-index: 20;
@@ -709,6 +714,329 @@
 
 .bento-metric-orb:active {
     transform: scale(0.96);
+}
+
+/* ==========================================================================
+   CATEGORY-MATCHED DASHBOARD SIGNATURE LAYOUTS
+   (Apple Wallet Deck • 3D Baby Carousel • Cockpit • Kitchen Shelf • Monograph • Polaroid)
+   ========================================================================== */
+
+/* Quick +1 Water Button on Top 3D Hydration Card */
+.dash-water-quick-btn {
+    padding: 0.14rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 10px;
+    font-weight: 900;
+    color: #ffffff;
+    background: linear-gradient(135deg, #0ea5e9 0%, #38bdf8 100%);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow: 0 4px 10px rgba(14, 165, 233, 0.35);
+    cursor: pointer;
+    line-height: 1.25;
+    transition: transform 0.28s var(--spring), filter 0.2s ease;
+}
+
+.dash-water-quick-btn:hover {
+    transform: scale(1.12);
+    filter: brightness(1.08);
+}
+
+.dash-water-quick-btn:active {
+    transform: scale(0.9);
+}
+
+/* 1. Apple Wallet Stacked Card Deck (Money) */
+.wallet-deck-stage {
+    position: relative;
+    width: 100%;
+    min-height: 234px;
+    margin-top: 0.25rem;
+    perspective: 1100px;
+}
+
+.wallet-pass-card {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    min-height: 168px;
+    padding: 0.95rem 1.15rem 1.05rem;
+    border-radius: 22px;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.42);
+    box-shadow:
+        0 14px 32px -10px rgba(15, 23, 42, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.54);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    transition:
+        transform 0.44s var(--spring),
+        opacity 0.32s ease,
+        box-shadow 0.32s ease,
+        filter 0.28s ease;
+}
+
+.wallet-pass-card::before {
+    content: '';
+    position: absolute;
+    top: -40%;
+    right: -18%;
+    width: 180px;
+    height: 180px;
+    border-radius: 9999px;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.24), transparent 70%);
+    pointer-events: none;
+}
+
+.wallet-pass-teal {
+    background: linear-gradient(135deg, #0d9488 0%, #0284c7 58%, #2563eb 100%);
+}
+
+.wallet-pass-violet {
+    background: linear-gradient(135deg, #6d28d9 0%, #7c3aed 54%, #db2777 100%);
+}
+
+.wallet-pass-gold {
+    background: linear-gradient(135deg, #059669 0%, #0d9488 52%, #d97706 100%);
+}
+
+.wallet-pass-card.is-back {
+    transform: translateY(0px) scale(0.92);
+    z-index: 1;
+    opacity: 0.86;
+    filter: brightness(0.92);
+}
+
+.wallet-pass-card.is-mid {
+    transform: translateY(30px) scale(0.96);
+    z-index: 2;
+    opacity: 0.95;
+    filter: brightness(0.97);
+}
+
+.wallet-pass-card.is-front {
+    transform: translateY(60px) scale(1);
+    z-index: 3;
+    opacity: 1;
+    box-shadow:
+        0 22px 44px -12px rgba(15, 23, 42, 0.46),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.68);
+}
+
+.wallet-pass-card.is-back:hover {
+    transform: translateY(-6px) scale(0.94);
+    opacity: 0.96;
+}
+
+.wallet-pass-card.is-mid:hover {
+    transform: translateY(23px) scale(0.975);
+    opacity: 1;
+}
+
+/* 2. Interactive 3D Perspective Carousel Wheel (Baby & Little Care) */
+.baby-wheel-stage {
+    position: relative;
+    width: 100%;
+    height: 162px;
+    perspective: 960px;
+    overflow: hidden;
+    touch-action: pan-y;
+}
+
+.baby-wheel-track {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-style: preserve-3d;
+}
+
+.baby-wheel-card {
+    position: absolute;
+    width: min(78%, 272px);
+    height: 144px;
+    padding: 0.9rem 1rem;
+    border-radius: 22px;
+    border: 1.5px solid var(--specular-top);
+    box-shadow:
+        0 16px 34px -12px rgba(15, 23, 42, 0.24),
+        inset 0 1px 0 var(--specular-top);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+    transition:
+        transform 0.52s var(--spring),
+        opacity 0.36s ease,
+        filter 0.32s ease;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.baby-wheel-card.is-center {
+    transform: translate3d(0, 0, 20px) rotateY(0deg) scale(1);
+    z-index: 4;
+    opacity: 1;
+}
+
+.baby-wheel-card.is-left {
+    transform: translate3d(-44%, 0, -90px) rotateY(22deg) scale(0.84);
+    z-index: 2;
+    opacity: 0.62;
+    filter: saturate(0.85);
+}
+
+.baby-wheel-card.is-right {
+    transform: translate3d(44%, 0, -90px) rotateY(-22deg) scale(0.84);
+    z-index: 2;
+    opacity: 0.62;
+    filter: saturate(0.85);
+}
+
+.baby-wheel-card.is-back {
+    transform: translate3d(0, 0, -160px) scale(0.70);
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 3. Health & Meds Split Cockpit */
+.health-cockpit-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+}
+
+@media (min-width: 520px) {
+    .health-cockpit-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* 4. Kitchen Pulse Kawaii Pantry Shelf Strip */
+.kitchen-shelf-strip {
+    display: flex;
+    gap: 0.65rem;
+    overflow-x: auto;
+    padding: 0.2rem 0.1rem 0.45rem;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+}
+
+.kitchen-shelf-item {
+    flex: 0 0 104px;
+    scroll-snap-align: start;
+    transition: transform 0.28s var(--spring), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.kitchen-shelf-item:hover {
+    transform: translateY(-3px) scale(1.03);
+    border-color: var(--specular-top);
+    box-shadow: var(--shadow-sm);
+}
+
+/* 5. Monograph Time & Projects Mini-Bars */
+.mono-bars-wrap {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.45rem;
+    height: 98px;
+    align-items: end;
+    padding-top: 0.25rem;
+}
+
+.mono-bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.22rem;
+    height: 100%;
+}
+
+.mono-bar-track {
+    width: 100%;
+    max-width: 24px;
+    flex: 1;
+    min-height: 46px;
+    border-radius: 9999px;
+    background: rgba(15, 23, 42, 0.08);
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+    padding: 2px;
+}
+
+html[data-mode="dark"] .mono-bar-track {
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.mono-bar-fill {
+    width: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #818cf8 0%, #38bdf8 100%);
+    transition: height 0.55s var(--spring);
+}
+
+.mono-bar-fill.is-today {
+    background: linear-gradient(180deg, #ec4899 0%, #8b5cf6 100%);
+    box-shadow: 0 0 10px rgba(139, 92, 246, 0.45);
+}
+
+/* 6. Polaroid Scrapbook Stack (Memories & Pinned Note) */
+.polaroid-stack-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 0.8rem;
+    align-items: stretch;
+    padding: 0.2rem;
+}
+
+.polaroid-memory-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0.55rem 0.55rem 0.7rem;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.88);
+    border: 1.5px solid rgba(255, 255, 255, 0.94);
+    box-shadow: 0 12px 26px -10px rgba(15, 23, 42, 0.22);
+    transform: rotate(-1.6deg);
+    transition: transform 0.34s var(--spring), box-shadow 0.26s ease;
+}
+
+html[data-mode="dark"] .polaroid-memory-card {
+    background: rgba(30, 36, 54, 0.88);
+    border-color: rgba(255, 255, 255, 0.24);
+}
+
+.polaroid-memory-card:hover {
+    transform: rotate(0deg) translateY(-4px) scale(1.02);
+    box-shadow: var(--shadow-lg);
+}
+
+.polaroid-photo-frame {
+    width: 100%;
+    height: 92px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+}
+
+.polaroid-note-card {
+    transform: rotate(1.3deg);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+.polaroid-note-card:hover {
+    transform: rotate(0deg) translateY(-4px) scale(1.02);
 }
 
 .timeline-slot {
@@ -3087,5 +3415,17 @@ label {
     }
     .vc-skyline-stage > .grid {
         min-width: 470px;
+    }
+    .wallet-deck-stage {
+        min-height: 238px;
+    }
+    .baby-wheel-card {
+        width: 82%;
+    }
+    .baby-wheel-card.is-left {
+        transform: translate3d(-34%, 0, -90px) rotateY(18deg) scale(0.84);
+    }
+    .baby-wheel-card.is-right {
+        transform: translate3d(34%, 0, -90px) rotateY(-18deg) scale(0.84);
     }
 }
