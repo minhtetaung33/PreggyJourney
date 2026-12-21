@@ -111,7 +111,6 @@ let scrapbookPaused = false;
 
 let dashNapTickerInterval = null;
 let dashScrapbookInterval = null;
-let dashDragAbortController = null;
 
 const ALL_LITTLE_CATALOG = [...LITTLE_MENU_CATALOG.baby, ...LITTLE_MENU_CATALOG.toddler];
 const DAYS_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -162,6 +161,45 @@ const PRESET_KW_ICON = {
     household: "household",
     wellness:  "health"
 };
+
+// Expert Metadata for Customize Spatial Bento Grid
+const BENTO_SIZE_OPTIONS = [
+    { id: "compact",  label: "1/3 Narrow",  cols: 4,  short: "4/12", desc: "3 cards per row" },
+    { id: "standard", label: "1/2 Half",    cols: 6,  short: "6/12", desc: "2 cards per row" },
+    { id: "feature",  label: "2/3 Feature", cols: 8,  short: "8/12", desc: "Wide + 1/3 partner" },
+    { id: "wide",     label: "Full Banner", cols: 12, short: "12/12", desc: "Full width row" },
+    { id: "tall",     label: "1/2 Tall",    cols: 6,  short: "6×2",  desc: "Spans 2 rows vertically" }
+];
+
+const BENTO_DENSITY_OPTIONS = [
+    { id: "compact",  label: "Compact",  limit: 3 },
+    { id: "normal",   label: "Balanced", limit: 5 },
+    { id: "detailed", label: "Detailed", limit: 8 }
+];
+
+const WIDGET_EXPERT_META = {
+    budget:         { label: "Money Wallet Deck",              style: "Wallet Deck",    desc: "3 frosted glass passes for Safe-to-Spend, Bills & Savings Jars" },
+    baby_studio:    { label: "Baby & Little Live Care",        style: "3D Carousel",    desc: "Milk oz, Sleep & SweetSpot, Diapers & Liquid Gold stash" },
+    schedule:       { label: "Today's Schedule & Timeline",    style: "Timeline List",  desc: "Chronological daily appointments & tasks with quick check-off" },
+    tasks:          { label: "Priority & Overdue Tasks",       style: "Action Queue",   desc: "Overdue alerts and highest-priority upcoming tasks" },
+    health_pulse:   { label: "Health & Meds Pulse",            style: "Split Cockpit",  desc: "Body Readiness 3D crystal, sleep, active mins & Meds/Pillbox" },
+    kitchen_pulse:  { label: "Kitchen Pulse (Pantry & Shop)",  style: "Kawaii Shelf",   desc: "Expiring food shelf with Kawaii icons, storage & next groceries" },
+    meals:          { label: "Today's Meals & Nutrition",      style: "Meal Grid",      desc: "Breakfast, Lunch, Snack & Dinner slots with 1-tap Eaten" },
+    time_projects:  { label: "Time & Projects Studio",         style: "Monograph Bars", desc: "Mon–Sun weekly hour bars and active project progress" },
+    home_vehicle:   { label: "Home & Vehicle Watch",           style: "Dual Board",     desc: "Household chores check-off + vehicle & home upkeep dates" },
+    pet_studio:     { label: "Pet Care Pass",                  style: "Paw Pass",       desc: "Chibi pet card with upcoming pet tasks and care reminders" },
+    memories_notes: { label: "Memories & Pinned Notes",        style: "Live Scrapbook", desc: "Live rotating 2 Polaroid memories + 2 pinned/recent notes" },
+    goals:          { label: "Daily Goals & Habit Rings",      style: "Progress Ring",  desc: "Habit completion ring with 1-tap toggles and top goals" },
+    family:         { label: "Family Activity & School",       style: "People Hub",     desc: "Household avatars, homework due soon & shared chores" },
+    reminders:      { label: "Reminders & Expirations",        style: "Alert Feed",     desc: "Live rule-based deadlines, renewals & urgent alerts" },
+    events:         { label: "Birthdays & Special Dates",      style: "Countdowns",     desc: "60-day countdown pills for birthdays & anniversaries" },
+    inbox:          { label: "Life Inbox Quick Triage",        style: "Quick Capture",  desc: "Instant thought capture bar and latest inbox items" }
+};
+
+function getItemLimitForDensity(density = "normal") {
+    const found = BENTO_DENSITY_OPTIONS.find((d) => d.id === density);
+    return found ? found.limit : 5;
+}
 
 function calcSleepHours(sleepStr, wakeStr) {
     if (!sleepStr || !wakeStr || !sleepStr.includes(":") || !wakeStr.includes(":")) return 0;
@@ -417,7 +455,7 @@ async function toggleDashboardPillboxSlot(profile, weekId, dayKey, slotId) {
     return nextVal;
 }
 
-function stopDashTimersAndDrag() {
+function stopDashTimers() {
     if (dashNapTickerInterval) {
         clearInterval(dashNapTickerInterval);
         dashNapTickerInterval = null;
@@ -426,16 +464,11 @@ function stopDashTimersAndDrag() {
         clearInterval(dashScrapbookInterval);
         dashScrapbookInterval = null;
     }
-    if (dashDragAbortController) {
-        dashDragAbortController.abort();
-        dashDragAbortController = null;
-    }
-    document.querySelectorAll(".dash-drag-ghost").forEach((el) => el.remove());
 }
 
 export function renderDashboard(container, navigate, { animate = true } = {}) {
     if (!container) return;
-    stopDashTimersAndDrag();
+    stopDashTimers();
 
     const now = new Date();
     const todayISO = getTodayISO(now);
@@ -461,7 +494,12 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     maybeFetchWeather(container, navigate);
 
     const activePreset = state.userPrefs.dashboardPreset || "personal";
-    const widgetsConfig = getNormalizedWidgetsConfig();
+    const layoutAlign = state.userPrefs.dashboardLayoutAlign || "snug";      // "snug" | "equal"
+    const gridDensity = state.userPrefs.dashboardGridDensity || "balanced";  // "cozy" | "balanced" | "compact"
+    const savedPresetMap = state.userPrefs.dashboardPresetLayouts || {};
+    const isActivePresetCustomized = Array.isArray(savedPresetMap[activePreset]) && savedPresetMap[activePreset].length > 0;
+
+    const widgetsConfig = getNormalizedWidgetsConfig(activePreset);
     const visibleWidgets = widgetsConfig.filter((w) => w.visible);
 
     const todayTasksAll = filterByActiveProfile(state.tasks).filter((t) => t.date === todayISO);
@@ -535,6 +573,11 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
         }))
         .filter(Boolean)
         .join("");
+
+    const gridModifierClasses = [
+        layoutAlign === "equal" ? "bento-align-equal" : "bento-align-snug",
+        `bento-density-${gridDensity}`
+    ].join(" ");
 
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
@@ -741,35 +784,31 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 }
             </section>
 
-            <!-- PRESET SWITCHER & CUSTOMIZE BENTO -->
+            <!-- PRESET SWITCHER & EXPERT CUSTOMIZE BENTO -->
             <section class="flex flex-wrap items-center justify-between gap-3 ${boxAnimClass}" style="--stagger-i: 4;">
                 <div class="subtab-bar">
-                    ${Object.entries(DASHBOARD_PRESETS).map(([presetKey, preset]) => `
-                        <button
-                            type="button"
-                            data-preset-key="${presetKey}"
-                            class="subtab-btn inline-flex items-center gap-1.5 ${activePreset === presetKey ? "active font-bold" : ""}"
-                        >
-                            ${renderKawaiiIcon(PRESET_KW_ICON[presetKey] || "sparkles", { size: "xs", animate: false })}
-                            <span>${escapeHtml(preset.label)}</span>
-                        </button>
-                    `).join("")}
+                    ${Object.entries(DASHBOARD_PRESETS).map(([presetKey, preset]) => {
+                        const hasSavedCustom = Array.isArray(savedPresetMap[presetKey]) && savedPresetMap[presetKey].length > 0;
+                        return `
+                            <button
+                                type="button"
+                                data-preset-key="${presetKey}"
+                                class="subtab-btn inline-flex items-center gap-1.5 ${activePreset === presetKey ? "active font-bold" : ""}"
+                                title="${hasSavedCustom ? `${preset.label} (Custom saved layout)` : `${preset.label} preset`}"
+                            >
+                                ${renderKawaiiIcon(PRESET_KW_ICON[presetKey] || "sparkles", { size: "xs", animate: false })}
+                                <span>${escapeHtml(preset.label)}</span>
+                                ${hasSavedCustom ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true"></span>` : ""}
+                            </button>
+                        `;
+                    }).join("")}
                 </div>
 
-                <div class="flex items-center gap-2">
-                    <span class="hidden md:inline text-[11px] font-semibold muted-text">Hold any card to drag &amp; rearrange</span>
-                    <button type="button" id="customize-dashboard-btn" class="btn-secondary gaze-target px-4 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
-                        ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
-                        <span>Customize Bento</span>
-                    </button>
-                </div>
+                <button type="button" id="customize-dashboard-btn" class="btn-secondary gaze-target px-4 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                    ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
+                    <span>Customize Bento${isActivePresetCustomized ? " • Custom" : ""}</span>
+                </button>
             </section>
-
-            <!-- FLOATING DRAG REORDER BANNER (HIDDEN UNTIL LONG-PRESS DRAG) -->
-            <div id="dash-bento-reorder-banner" class="dash-reorder-banner hidden" aria-live="polite">
-                <span>↕</span>
-                <span>Drag card to rearrange • Release to save</span>
-            </div>
 
             <!-- CATEGORY-MATCHED BENTO WIDGET GRID -->
             ${!renderedWidgetsHtml ? `
@@ -780,7 +819,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                     <button type="button" id="empty-customize-btn" class="btn-primary px-5 py-2.5 rounded-full text-sm">Customize Bento</button>
                 </div>
             ` : `
-                <section id="dash-bento-grid" class="dashboard-widget-grid">
+                <section id="dash-bento-grid" class="dashboard-widget-grid ${gridModifierClasses}">
                     ${renderedWidgetsHtml}
                 </section>
             `}
@@ -1718,68 +1757,120 @@ function renderHeroParticles(particleType) {
     }).join("");
 }
 
-function getNormalizedWidgetsConfig() {
-    const saved = Array.isArray(state.userPrefs.dashboardWidgets) ? state.userPrefs.dashboardWidgets : [];
-    const savedMap = new Map(saved.map((w) => [w.id, w]));
+// ============================================================================
+// PER-PRESET BENTO LAYOUT PERSISTENCE (NEVER LOSES CUSTOM LAYOUTS ON SWITCH)
+// ============================================================================
+
+function normalizeWidgetArray(rawList) {
+    const list = Array.isArray(rawList) ? rawList : [];
+    const seen = new Set();
+    const validSizes = new Set(BENTO_SIZE_OPTIONS.map((s) => s.id));
+    const validDensities = new Set(BENTO_DENSITY_OPTIONS.map((d) => d.id));
     const result = [];
 
-    saved.forEach((w) => {
-        if (DASHBOARD_WIDGETS.some((def) => def.id === w.id)) {
-            result.push({ id: w.id, visible: w.visible !== false, size: w.size || "standard" });
-        }
+    list.forEach((w) => {
+        if (!w || !DASHBOARD_WIDGETS.some((def) => def.id === w.id) || seen.has(w.id)) return;
+        seen.add(w.id);
+        const def = DASHBOARD_WIDGETS.find((d) => d.id === w.id);
+        result.push({
+            id: w.id,
+            visible: w.visible !== false,
+            size: validSizes.has(w.size) ? w.size : (def?.defaultSize || "standard"),
+            density: validDensities.has(w.density) ? w.density : "normal"
+        });
     });
+
     DASHBOARD_WIDGETS.forEach((def) => {
-        if (!savedMap.has(def.id)) {
-            result.push({ id: def.id, visible: true, size: def.defaultSize || "standard" });
+        if (!seen.has(def.id)) {
+            result.push({
+                id: def.id,
+                visible: true,
+                size: def.defaultSize || "standard",
+                density: "normal"
+            });
         }
     });
+
     return result;
 }
 
+function getNormalizedWidgetsConfig(presetKey = state.userPrefs.dashboardPreset || "personal") {
+    const presetLayouts = state.userPrefs.dashboardPresetLayouts || {};
+    if (Array.isArray(presetLayouts[presetKey]) && presetLayouts[presetKey].length > 0) {
+        return normalizeWidgetArray(presetLayouts[presetKey]);
+    }
+    if (
+        presetKey === (state.userPrefs.dashboardPreset || "personal")
+        && Array.isArray(state.userPrefs.dashboardWidgets)
+        && state.userPrefs.dashboardWidgets.length > 0
+    ) {
+        return normalizeWidgetArray(state.userPrefs.dashboardWidgets);
+    }
+    const factoryPreset = DASHBOARD_PRESETS[presetKey] || DASHBOARD_PRESETS.personal;
+    return normalizeWidgetArray(factoryPreset.widgets);
+}
+
 // ============================================================================
-// WIDGET ROUTER & SHELL (WITH LONG-PRESS DRAG HANDLE SUPPORT)
+// WIDGET ROUTER & SHELL
 // ============================================================================
 
 function renderWidgetShell(widgetCfg, ctx) {
     const def = DASHBOARD_WIDGETS.find((d) => d.id === widgetCfg.id);
     if (!def) return "";
-    const sizeClass = widgetCfg.size === "wide" ? "widget-wide" : widgetCfg.size === "compact" ? "widget-compact" : "widget-standard";
+
+    const sizeClassMap = {
+        compact:  "widget-compact",
+        standard: "widget-standard",
+        feature:  "widget-feature",
+        wide:     "widget-wide",
+        tall:     "widget-tall"
+    };
+    const sizeClass = sizeClassMap[widgetCfg.size] || "widget-standard";
     const kwIcon = WIDGET_KW_ICON[widgetCfg.id] || "sparkles";
+    const limit = getItemLimitForDensity(widgetCfg.density);
+    const widgetCtx = { ...ctx, limit, density: widgetCfg.density || "normal" };
 
     let contentHtml = "";
     let actionLink = { label: "Open →", view: "home" };
-    let customTitle = def.title;
+    let customTitle = WIDGET_EXPERT_META[widgetCfg.id]?.label || def.title;
+    let customIconHtml = null;
 
     switch (widgetCfg.id) {
         case "budget":
-            contentHtml = renderMoneyWalletDeckWidget(ctx);
+            contentHtml = renderMoneyWalletDeckWidget(widgetCtx);
             actionLink = { label: "Money →", view: "money" };
             break;
         case "baby_studio": {
             if (!ctx.babyProfile) return "";
-            contentHtml = renderBaby3DCarouselWidget(ctx);
+            contentHtml = renderBaby3DCarouselWidget(widgetCtx);
             actionLink = { label: "Baby Studio →", view: "baby-care" };
-            customTitle = `${ctx.babyProfile.name}'s Care Wheel`;
+            customTitle = `${ctx.babyProfile.name}'s Live Care`;
+            customIconHtml = renderAnimatedAvatar(ctx.babyProfile.avatar, {
+                size: "sm",
+                photoUrl: ctx.babyProfile.photoUrl || "",
+                name: ctx.babyProfile.name,
+                interactive: false
+            });
             break;
         }
         case "health_pulse":
-            contentHtml = renderHealthPulseCockpitWidget(ctx);
+            contentHtml = renderHealthPulseCockpitWidget(widgetCtx);
             actionLink = { label: "Health Hub →", view: "health" };
             break;
         case "kitchen_pulse":
-            contentHtml = renderKitchenPulseShelfWidget();
+            contentHtml = renderKitchenPulseShelfWidget(widgetCtx);
             actionLink = { label: "Pantry & Shop →", view: "meals" };
             break;
         case "time_projects":
-            contentHtml = renderTimeProjectsMonographWidget(ctx);
+            contentHtml = renderTimeProjectsMonographWidget(widgetCtx);
             actionLink = { label: "More Studio →", view: "more" };
             break;
         case "home_vehicle":
-            contentHtml = renderHomeVehicleWatchWidget(ctx.todayISO);
+            contentHtml = renderHomeVehicleWatchWidget(ctx.todayISO, limit);
             actionLink = { label: "Home & Chores →", view: "household" };
             break;
         case "pet_studio": {
-            const petHtml = renderPetCarePassWidget();
+            const petHtml = renderPetCarePassWidget(limit);
             if (!petHtml) return "";
             contentHtml = petHtml;
             actionLink = { label: "Pet Care →", view: "pet-care" };
@@ -1790,19 +1881,19 @@ function renderWidgetShell(widgetCfg, ctx) {
             actionLink = { label: "Notes & Story →", view: "notes" };
             break;
         case "schedule":
-            contentHtml = renderScheduleWidget(ctx.todayISO);
+            contentHtml = renderScheduleWidget(ctx.todayISO, limit);
             actionLink = { label: "My Day →", view: "my-day" };
             break;
         case "tasks":
-            contentHtml = renderTasksWidget(ctx.todayISO);
+            contentHtml = renderTasksWidget(ctx.todayISO, limit);
             actionLink = { label: "All Tasks →", view: "my-day" };
             break;
         case "reminders":
-            contentHtml = renderRemindersWidget();
+            contentHtml = renderRemindersWidget(limit);
             actionLink = { label: "Calendar →", view: "calendar" };
             break;
         case "goals":
-            contentHtml = renderGoalsHabitsWidget(ctx.todayISO);
+            contentHtml = renderGoalsHabitsWidget(ctx.todayISO, limit);
             actionLink = { label: "Goals →", view: "goals" };
             break;
         case "meals":
@@ -1810,15 +1901,15 @@ function renderWidgetShell(widgetCfg, ctx) {
             actionLink = { label: "Meals →", view: "meals" };
             break;
         case "family":
-            contentHtml = renderFamilyWidget(ctx.todayISO);
+            contentHtml = renderFamilyWidget(ctx.todayISO, limit);
             actionLink = { label: "People →", view: "people" };
             break;
         case "events":
-            contentHtml = renderEventsWidget();
+            contentHtml = renderEventsWidget(limit);
             actionLink = { label: "Dates →", view: "calendar" };
             break;
         case "inbox":
-            contentHtml = renderInboxWidget();
+            contentHtml = renderInboxWidget(limit);
             actionLink = { label: "Open Inbox →", drawer: "inbox" };
             break;
         default:
@@ -1832,22 +1923,20 @@ function renderWidgetShell(widgetCfg, ctx) {
             style="--stagger-i: ${ctx.staggerIdx};"
         >
             <div class="h-full flex flex-col">
-                <div class="dash-widget-header flex items-center justify-between gap-2 mb-4">
+                <div class="flex items-center justify-between gap-2 mb-4">
                     <h2 class="font-display font-bold text-base flex items-center gap-2 min-w-0">
-                        <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center flex-shrink-0">
-                            ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
-                        </span>
+                        ${customIconHtml
+                            ? customIconHtml
+                            : `<span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center flex-shrink-0">${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}</span>`
+                        }
                         <span class="truncate">${escapeHtml(customTitle)}</span>
                     </h2>
-                    <div class="flex items-center gap-2 flex-shrink-0">
-                        <span class="dash-drag-grip text-[11px] muted-text opacity-50 select-none" title="Press &amp; hold to drag card">⋮⋮</span>
-                        ${actionLink.drawer
-                            ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
-                            : `<button type="button" data-dash-nav="${actionLink.view}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
-                        }
-                    </div>
+                    ${actionLink.drawer
+                        ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline flex-shrink-0">${actionLink.label}</button>`
+                        : `<button type="button" data-dash-nav="${actionLink.view}" class="text-xs font-bold accent-gradient-text hover:underline flex-shrink-0">${actionLink.label}</button>`
+                    }
                 </div>
-                <div class="flex-1">
+                <div class="flex-1 flex flex-col">
                     ${contentHtml}
                 </div>
             </div>
@@ -1882,7 +1971,6 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
             kickerIcon: "money",
             badge: m.safeToSpend >= 0 ? `${formatCurrency(m.dailySafe)}/day` : "Over Pace",
             badgeTone: m.safeToSpend < 0 ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "bg-teal-500/20 text-teal-700 dark:text-teal-300",
-            artHtml: render3DSafeSpendVaultSVG(m.safeToSpendPct, m.safeToSpend < 0),
             bodyHtml: `
                 <div class="flex items-center gap-3 mt-1.5">
                     <div class="wallet-pass-art flex-shrink-0">
@@ -2001,7 +2089,7 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
     };
 
     return `
-        <div class="space-y-3" id="dash-money-wallet-root">
+        <div class="space-y-3 flex-1 flex flex-col justify-between" id="dash-money-wallet-root">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="wallet-deck-tabs inline-flex items-center gap-1 p-1 rounded-full subtle-card">
                     ${passes.map((p) => `
@@ -2040,7 +2128,7 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
 }
 
 // ============================================================================
-// SIGNATURE CARD 2: BABY & LITTLE CARE — HIGH-CONTRAST 3D CAROUSEL WHEEL
+// SIGNATURE CARD 2: BABY & LITTLE CARE — SINGLE "LIVE CARE" 3D CAROUSEL
 // ============================================================================
 
 function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) {
@@ -2130,18 +2218,7 @@ function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) 
     };
 
     return `
-        <div class="space-y-3" id="dash-baby-wheel-root">
-            <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                    ${renderAnimatedAvatar(babyProfile.avatar, { size: "xs", photoUrl: babyProfile.photoUrl || "", name: babyProfile.name, interactive: false })}
-                    <span class="text-xs font-bold truncate">${escapeHtml(babyProfile.name)}'s Live Care</span>
-                </div>
-                <div class="flex items-center gap-1">
-                    <button type="button" id="dash-baby-wheel-prev" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Previous card">‹</button>
-                    <button type="button" id="dash-baby-wheel-next" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Next card">›</button>
-                </div>
-            </div>
-
+        <div class="space-y-3 flex-1 flex flex-col justify-between" id="dash-baby-wheel-root">
             <div class="baby-wheel-stage" id="dash-baby-wheel-stage">
                 <div class="baby-wheel-track">
                     ${slides.map((s) => `
@@ -2169,15 +2246,21 @@ function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) 
             </div>
 
             <div class="flex items-center justify-between gap-2 pt-0.5">
-                <div class="flex items-center gap-1.5">
-                    ${slides.map((s) => `
-                        <button
-                            type="button"
-                            data-baby-wheel-dot="${s.idx}"
-                            aria-label="${escapeHtml(s.title)}"
-                            class="h-1.5 rounded-full transition-all cursor-pointer ${s.idx === activeBabyWheelIdx ? "w-5 bg-pink-500" : "w-1.5 bg-black/20 dark:bg-white/25"}"
-                        ></button>
-                    `).join("")}
+                <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1">
+                        <button type="button" id="dash-baby-wheel-prev" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Previous">‹</button>
+                        <button type="button" id="dash-baby-wheel-next" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center" title="Next">›</button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        ${slides.map((s) => `
+                            <button
+                                type="button"
+                                data-baby-wheel-dot="${s.idx}"
+                                aria-label="${escapeHtml(s.title)}"
+                                class="h-1.5 rounded-full transition-all cursor-pointer ${s.idx === activeBabyWheelIdx ? "w-5 bg-pink-500" : "w-1.5 bg-black/20 dark:bg-white/25"}"
+                            ></button>
+                        `).join("")}
+                    </div>
                 </div>
                 <button type="button" data-dash-nav="baby-care" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">
                     + Log Care →
@@ -2224,7 +2307,7 @@ function renderHealthPulseCockpitWidget({ primaryProfile, primaryStage, weekId, 
     const pillboxDay = (logData.pillbox || {})[dayKey] || {};
 
     return `
-        <div class="health-cockpit-grid">
+        <div class="health-cockpit-grid flex-1">
             <div class="subtle-card p-3.5 flex flex-col justify-between gap-2" style="background: linear-gradient(150deg, rgba(16,185,129,0.12), rgba(56,189,248,0.08));">
                 <div class="flex items-center gap-2.5">
                     ${render3DReadinessCrystalSVG(score, color)}
@@ -2293,12 +2376,16 @@ function renderHealthPulseCockpitWidget({ primaryProfile, primaryStage, weekId, 
 }
 
 // ============================================================================
-// SIGNATURE CARD 4: KITCHEN PULSE — KAWAII PANTRY SHELF STRIP
+// SIGNATURE CARD 4: KITCHEN PULSE — BALANCED KAWAII PANTRY SHELF + GROCERIES
 // ============================================================================
 
-function renderKitchenPulseShelfWidget() {
+function renderKitchenPulseShelfWidget({ limit = 5 } = {}) {
     const unboughtGroceries = (state.groceries || []).filter((g) => !g.checked);
     const pantry = state.pantry || [];
+
+    const fridgeCount = pantry.filter((i) => (i.storage || "").toLowerCase() === "fridge").length;
+    const freezerCount = pantry.filter((i) => (i.storage || "").toLowerCase() === "freezer").length;
+    const pantryRoomCount = pantry.length - fridgeCount - freezerCount;
 
     const scoredPantry = pantry.map((item) => {
         if (item.category === BREAST_MILK_CATEGORY || item.isBreastMilk) {
@@ -2334,48 +2421,70 @@ function renderKitchenPulseShelfWidget() {
     }).sort((a, b) => a.sortDays - b.sortDays);
 
     const expiringCount = scoredPantry.filter((x) => x.urgent).length;
-    const shelfItems = scoredPantry.slice(0, 8);
+    const shelfItems = scoredPantry.slice(0, Math.max(6, limit + 3));
+    const shownGroceries = unboughtGroceries.slice(0, Math.max(4, limit));
 
     return `
-        <div class="space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="px-2.5 py-0.5 rounded-full font-extrabold ${expiringCount > 0 ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"}">
-                        ${expiringCount > 0 ? `⏳ ${expiringCount} Expiring Soon` : `✨ ${pantry.length} Fresh Items`}
-                    </span>
-                    <span class="px-2.5 py-0.5 rounded-full subtle-card font-bold">
-                        🛒 ${unboughtGroceries.length} To Buy
-                    </span>
+        <div class="space-y-3 flex-1 flex flex-col justify-between">
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="px-2.5 py-0.5 rounded-full font-extrabold ${expiringCount > 0 ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"}">
+                            ${expiringCount > 0 ? `⏳ ${expiringCount} Expiring Soon` : `✨ ${pantry.length} Fresh Items`}
+                        </span>
+                        <span class="px-2.5 py-0.5 rounded-full subtle-card font-bold">
+                            🛒 ${unboughtGroceries.length} To Buy
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1 text-[10px] font-bold muted-text">
+                        <span>❄️ ${fridgeCount}</span>
+                        <span>•</span>
+                        <span>🧊 ${freezerCount}</span>
+                        <span>•</span>
+                        <span>🧺 ${Math.max(0, pantryRoomCount)}</span>
+                    </div>
                 </div>
+
+                ${shelfItems.length === 0 ? `
+                    <div class="subtle-card p-5 text-center text-xs muted-text">
+                        Add food items in Meals → Food Inventory to see your Kawaii Pantry Shelf here.
+                    </div>
+                ` : `
+                    <div class="kitchen-shelf-strip">
+                        ${shelfItems.map(({ item, badge, badgeCls }) => `
+                            <button type="button" data-dash-nav="meals" class="kitchen-shelf-item subtle-card p-2.5 text-center flex flex-col items-center gap-1.5 cursor-pointer">
+                                ${renderProductIcon(item.productIcon || item.name, { category: item.category, size: "md" })}
+                                <p class="text-[11px] font-extrabold truncate w-full">${escapeHtml(item.name)}</p>
+                                <span class="${badgeCls} !text-[9.5px] !py-0.2 !px-2">${escapeHtml(badge)}</span>
+                            </button>
+                        `).join("")}
+                    </div>
+                `}
             </div>
 
-            ${shelfItems.length === 0 ? `
-                <div class="subtle-card p-5 text-center text-xs muted-text">
-                    Add food items in Meals → Food Inventory to see your Kawaii Pantry Shelf here.
-                </div>
-            ` : `
-                <div class="kitchen-shelf-strip">
-                    ${shelfItems.map(({ item, badge, badgeCls }) => `
-                        <button type="button" data-dash-nav="meals" class="kitchen-shelf-item subtle-card p-2.5 text-center flex flex-col items-center gap-1.5 cursor-pointer">
-                            ${renderProductIcon(item.productIcon || item.name, { category: item.category, size: "md" })}
-                            <p class="text-[11px] font-extrabold truncate w-full">${escapeHtml(item.name)}</p>
-                            <span class="${badgeCls} !text-[9.5px] !py-0.2 !px-2">${escapeHtml(badge)}</span>
-                        </button>
-                    `).join("")}
-                </div>
-            `}
-
-            ${unboughtGroceries.length > 0 ? `
-                <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t app-border">
-                    <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Next Up:</span>
-                    ${unboughtGroceries.slice(0, 4).map((g) => `
-                        <span class="inline-flex items-center gap-1 pl-1 pr-2 py-0.5 rounded-full subtle-card text-[10.5px] font-bold">
-                            ${renderProductIcon(g.productIcon || g.name, { category: g.category, size: "xs" })}
-                            <span class="truncate max-w-[95px]">${escapeHtml(g.name)}</span>
-                        </span>
-                    `).join("")}
-                </div>
-            ` : ""}
+            <div class="pt-2.5 border-t app-border space-y-2">
+                ${shownGroceries.length > 0 ? `
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text mr-0.5">Next Up:</span>
+                        ${shownGroceries.map((g) => `
+                            <button type="button" data-dash-nav="meals" class="inline-flex items-center gap-1 pl-1 pr-2.5 py-0.5 rounded-full subtle-card hover:brightness-105 text-[10.5px] font-bold cursor-pointer transition-all">
+                                ${renderProductIcon(g.productIcon || g.name, { category: g.category, size: "xs" })}
+                                <span class="truncate max-w-[110px]">${escapeHtml(g.name)}</span>
+                            </button>
+                        `).join("")}
+                        ${unboughtGroceries.length > shownGroceries.length ? `
+                            <button type="button" data-dash-nav="meals" class="text-[10.5px] font-extrabold accent-gradient-text hover:underline px-1">
+                                +${unboughtGroceries.length - shownGroceries.length} more
+                            </button>
+                        ` : ""}
+                    </div>
+                ` : `
+                    <div class="flex items-center justify-between text-[11px] muted-text">
+                        <span>🛒 Shopping list is all caught up!</span>
+                        <button type="button" data-dash-nav="meals" class="font-bold accent-gradient-text hover:underline">+ Add item</button>
+                    </div>
+                `}
+            </div>
         </div>
     `;
 }
@@ -2384,7 +2493,7 @@ function renderKitchenPulseShelfWidget() {
 // SIGNATURE CARD 5: TIME & PROJECTS STUDIO — MONOGRAPH MINI-GRID
 // ============================================================================
 
-function renderTimeProjectsMonographWidget({ weekId }) {
+function renderTimeProjectsMonographWidget({ weekId, limit = 5 }) {
     const extras = state.extras || [];
 
     const monday = new Date(weekId + "T00:00:00");
@@ -2419,7 +2528,7 @@ function renderTimeProjectsMonographWidget({ weekId }) {
         ...(state.homeItems || []).filter((h) => h.recordType === "project")
     ]
         .filter((p) => !p.completed && (Number(p.progress) || 0) < 100)
-        .slice(0, 3);
+        .slice(0, Math.max(2, Math.min(5, limit)));
 
     return `
         <div class="space-y-3.5">
@@ -2475,11 +2584,12 @@ function renderTimeProjectsMonographWidget({ weekId }) {
 // SIGNATURE CARD 6: HOME & VEHICLE WATCH — DUAL-COLUMN STATUS BOARD
 // ============================================================================
 
-function renderHomeVehicleWatchWidget(todayISO) {
+function renderHomeVehicleWatchWidget(todayISO, limit = 5) {
+    const cap = Math.max(3, limit);
     const chores = (state.homeItems || [])
         .filter((h) => h.recordType === "chore" && !h.completed)
         .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
-        .slice(0, 4);
+        .slice(0, cap);
 
     const vehicleReminders = (state.reminders || [])
         .filter((r) => !r.completed && (r.type === "vehicle" || r.type === "home_maint"))
@@ -2510,7 +2620,7 @@ function renderHomeVehicleWatchWidget(todayISO) {
 
     const maintList = [...vehicleExtras, ...vehicleReminders, ...homeMaint]
         .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999))
-        .slice(0, 4);
+        .slice(0, cap);
 
     return `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2573,7 +2683,7 @@ function renderHomeVehicleWatchWidget(todayISO) {
 // SIGNATURE CARD 7: PET CARE PASS — PLAYFUL PAW PASS
 // ============================================================================
 
-function renderPetCarePassWidget() {
+function renderPetCarePassWidget(limit = 3) {
     const petProfiles = getPetProfilesForDash();
     const petExtras = (state.extras || []).filter((e) => e.recordType === "pet" || e.moduleType === "pet");
     if (petProfiles.length === 0 && petExtras.length === 0) return "";
@@ -2581,7 +2691,7 @@ function renderPetCarePassWidget() {
     const pet = petProfiles[0] || null;
     const petTasks = (state.tasks || [])
         .filter((t) => !t.completed && (t.category === "Pet" || (pet && t.profileId === pet.id)))
-        .slice(0, 3);
+        .slice(0, Math.max(2, limit));
 
     return `
         <div class="space-y-3">
@@ -2650,7 +2760,6 @@ function renderScrapbookInnerMarkup({ animateSwap = false } = {}) {
 
     return `
         <div class="space-y-3 ${swapCls}">
-            <!-- Row 1: 2 Live Rotating Polaroid Memories -->
             ${shownMemories.length > 0 ? `
                 <div class="space-y-1.5">
                     <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text px-0.5">
@@ -2686,7 +2795,6 @@ function renderScrapbookInnerMarkup({ animateSwap = false } = {}) {
                 </div>
             ` : ""}
 
-            <!-- Row 2: 2 Live Rotating Pinned / Recent Notes -->
             ${shownNotes.length > 0 ? `
                 <div class="space-y-1.5">
                     <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text px-0.5">
@@ -2753,7 +2861,7 @@ function renderMemoriesPolaroidWidget() {
 // CORE DAILY BENTO WIDGETS
 // ============================================================================
 
-function renderScheduleWidget(todayISO) {
+function renderScheduleWidget(todayISO, limit = 6) {
     const items = filterByActiveProfile(state.tasks)
         .filter((t) => t.date === todayISO)
         .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
@@ -2769,7 +2877,7 @@ function renderScheduleWidget(todayISO) {
 
     return `
         <div class="space-y-2.5 max-h-80 overflow-y-auto custom-scroll pr-1">
-            ${items.slice(0, 6).map((t) => {
+            ${items.slice(0, Math.max(3, limit)).map((t) => {
                 const person = getProfileById(t.profileId);
                 const isAppt = isAppointmentTask(t);
                 return `
@@ -2799,7 +2907,7 @@ function renderScheduleWidget(todayISO) {
     `;
 }
 
-function renderTasksWidget(todayISO) {
+function renderTasksWidget(todayISO, limit = 5) {
     const overdue = getOverdueTasks(state.activeProfileId);
     const upcoming = filterByActiveProfile(state.tasks)
         .filter((t) => !t.completed && (!t.date || t.date >= todayISO))
@@ -2822,7 +2930,7 @@ function renderTasksWidget(todayISO) {
             ${overdue.length > 0 ? `
                 <div class="space-y-2">
                     <p class="text-[11px] font-extrabold uppercase tracking-wider text-rose-500">Overdue (${overdue.length})</p>
-                    ${overdue.slice(0, 3).map((t) => `
+                    ${overdue.slice(0, Math.min(3, limit)).map((t) => `
                         <div class="px-3.5 py-2.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-start gap-2.5">
                             <input type="checkbox" class="app-checkbox dash-task-toggle mt-0.5 flex-shrink-0" data-task-id="${escapeHtml(t.id)}">
                             <div class="flex-1 min-w-0">
@@ -2838,7 +2946,7 @@ function renderTasksWidget(todayISO) {
             ${upcoming.length > 0 ? `
                 <div class="space-y-2">
                     <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Up Next (${upcoming.length})</p>
-                    ${upcoming.slice(0, 4).map((t) => `
+                    ${upcoming.slice(0, Math.max(3, limit)).map((t) => `
                         <div class="subtle-card px-3.5 py-2.5 flex items-start gap-2.5">
                             <input type="checkbox" class="app-checkbox dash-task-toggle mt-0.5 flex-shrink-0" data-task-id="${escapeHtml(t.id)}">
                             <div class="flex-1 min-w-0">
@@ -2857,8 +2965,8 @@ function renderTasksWidget(todayISO) {
     `;
 }
 
-function renderRemindersWidget() {
-    const alerts = state.notifications.slice(0, 5);
+function renderRemindersWidget(limit = 5) {
+    const alerts = state.notifications.slice(0, Math.max(3, limit));
     if (alerts.length === 0) {
         return `<div class="subtle-card p-5 text-center text-xs muted-text">No urgent deadlines or expiring documents soon.</div>`;
     }
@@ -2877,14 +2985,14 @@ function renderRemindersWidget() {
     `;
 }
 
-function renderGoalsHabitsWidget(todayISO) {
+function renderGoalsHabitsWidget(todayISO, limit = 5) {
     const habits = filterByActiveProfile(state.habits);
     const doneHabits = habits.filter((h) => Array.isArray(h.completedDates) && h.completedDates.includes(todayISO)).length;
     const habitPct = habits.length > 0 ? Math.round((doneHabits / habits.length) * 100) : 0;
     const circumference = 2 * Math.PI * 30;
     const offset = circumference - (habitPct / 100) * circumference;
 
-    const topGoals = filterByActiveProfile(state.goals).filter((g) => !g.completed).slice(0, 3);
+    const topGoals = filterByActiveProfile(state.goals).filter((g) => !g.completed).slice(0, Math.max(2, Math.min(5, limit)));
 
     return `
         <div class="space-y-3.5">
@@ -2901,7 +3009,7 @@ function renderGoalsHabitsWidget(todayISO) {
                     <p class="text-xs muted-text">${doneHabits} of ${habits.length} completed today</p>
                     ${habits.length > 0 ? `
                         <div class="flex flex-wrap gap-1.5 mt-2">
-                            ${habits.slice(0, 4).map((h) => {
+                            ${habits.slice(0, Math.max(4, limit)).map((h) => {
                                 const done = (h.completedDates || []).includes(todayISO);
                                 return `
                                     <button type="button" data-habit-toggle="${escapeHtml(h.id)}" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full transition-all ${done ? "btn-primary" : "btn-secondary"}">
@@ -3025,9 +3133,10 @@ function renderMealsWidget() {
     `;
 }
 
-function renderFamilyWidget(todayISO) {
+function renderFamilyWidget(todayISO, limit = 5) {
     const hwSoon = getHomeworkDueSoon(2);
     const choresToday = state.homeItems.filter((h) => h.recordType === "chore" && !h.completed && (!h.dueDate || h.dueDate <= todayISO));
+    const cap = Math.max(2, Math.min(5, limit));
 
     return `
         <div class="space-y-3.5">
@@ -3053,7 +3162,7 @@ function renderFamilyWidget(todayISO) {
                         ${renderKawaiiIcon("school-work", { size: "xs", animate: false })}
                         <span>Homework &amp; Exams Due Soon</span>
                     </p>
-                    ${hwSoon.slice(0, 3).map((item) => {
+                    ${hwSoon.slice(0, cap).map((item) => {
                         const prof = getProfileById(item.profileId);
                         return `
                             <div class="flex items-center justify-between text-xs">
@@ -3071,7 +3180,7 @@ function renderFamilyWidget(todayISO) {
                         ${renderKawaiiIcon("household", { size: "xs", animate: false })}
                         <span>Household Chores (${choresToday.length})</span>
                     </p>
-                    ${choresToday.slice(0, 3).map((c) => {
+                    ${choresToday.slice(0, cap).map((c) => {
                         const assignee = getProfileById(c.assignedTo);
                         return `
                             <div class="subtle-card px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
@@ -3091,14 +3200,14 @@ function renderFamilyWidget(todayISO) {
     `;
 }
 
-function renderEventsWidget() {
+function renderEventsWidget(limit = 5) {
     const events = getUpcomingBirthdaysAndEvents(60);
     if (events.length === 0) {
         return `<div class="subtle-card p-5 text-center text-xs muted-text">Add dates of birth in People or anniversaries in Calendar to see countdowns here.</div>`;
     }
     return `
         <div class="space-y-2">
-            ${events.slice(0, 5).map((ev) => `
+            ${events.slice(0, Math.max(3, limit)).map((ev) => `
                 <div class="subtle-card px-3.5 py-2 flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
                         ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
@@ -3116,7 +3225,8 @@ function renderEventsWidget() {
     `;
 }
 
-function renderInboxWidget() {
+function renderInboxWidget(limit = 4) {
+    const shown = state.inbox.slice(0, Math.max(3, limit));
     return `
         <div class="space-y-3">
             <form id="dash-inbox-form" class="flex gap-2">
@@ -3127,13 +3237,13 @@ function renderInboxWidget() {
                 ? `<p class="text-xs muted-text text-center py-2">Inbox is clear! Capture ideas anytime.</p>`
                 : `
                     <div class="space-y-1.5">
-                        ${state.inbox.slice(0, 3).map((item) => `
+                        ${shown.map((item) => `
                             <div class="subtle-card px-3.5 py-2 text-xs font-semibold truncate flex items-center gap-2">
                                 ${renderKawaiiIcon("inbox", { size: "xs", animate: false })}
                                 <span class="truncate">${escapeHtml(item.title)}</span>
                             </div>
                         `).join("")}
-                        ${state.inbox.length > 3 ? `<p class="text-[11px] muted-text text-right">+${state.inbox.length - 3} more in Life Inbox</p>` : ""}
+                        ${state.inbox.length > shown.length ? `<p class="text-[11px] muted-text text-right">+${state.inbox.length - shown.length} more in Life Inbox</p>` : ""}
                     </div>
                 `
             }
@@ -3142,309 +3252,116 @@ function renderInboxWidget() {
 }
 
 // ============================================================================
-// LONG-PRESS DRAG & DROP REORDERING FOR BENTO DASHBOARD CARDS
-// ============================================================================
-
-function initDashboardBentoDrag(container) {
-    const grid = container.querySelector("#dash-bento-grid");
-    const banner = container.querySelector("#dash-bento-reorder-banner");
-    if (!grid) return;
-
-    dashDragAbortController = new AbortController();
-    const { signal } = dashDragAbortController;
-
-    const HOLD_MS = 380;
-    const CANCEL_MOVE_PX = 10;
-
-    let holdTimer = null;
-    let pressCard = null;
-    let pressPointerId = null;
-    let startX = 0;
-    let startY = 0;
-
-    let isDragging = false;
-    let dragCard = null;
-    let dragGhost = null;
-    let offsetX = 0;
-    let offsetY = 0;
-    let dragStartOrder = [];
-    let latestClientX = 0;
-    let latestClientY = 0;
-    let autoScrollRaf = null;
-    let suppressClickUntil = 0;
-
-    const getDomWidgetOrder = () =>
-        Array.from(grid.querySelectorAll(":scope > .dash-widget-card[data-widget-id]"))
-            .map((el) => el.dataset.widgetId)
-            .filter(Boolean);
-
-    const clearHold = () => {
-        if (holdTimer) {
-            clearTimeout(holdTimer);
-            holdTimer = null;
-        }
-        if (pressCard) pressCard.classList.remove("is-hold-pressing");
-    };
-
-    const stopAutoScroll = () => {
-        if (autoScrollRaf !== null) {
-            cancelAnimationFrame(autoScrollRaf);
-            autoScrollRaf = null;
-        }
-    };
-
-    const updateGhostAndReorder = (clientX, clientY) => {
-        if (!isDragging || !dragCard || !dragGhost) return;
-        latestClientX = clientX;
-        latestClientY = clientY;
-
-        dragGhost.style.left = `${clientX - offsetX}px`;
-        dragGhost.style.top = `${clientY - offsetY}px`;
-
-        const under = document.elementFromPoint(clientX, clientY);
-        const targetCard = under?.closest?.(".dash-widget-card[data-widget-id]");
-        if (!targetCard || targetCard === dragCard || targetCard.parentElement !== grid) return;
-
-        const cards = Array.from(grid.querySelectorAll(":scope > .dash-widget-card[data-widget-id]"));
-        const dragIdx = cards.indexOf(dragCard);
-        const targetIdx = cards.indexOf(targetCard);
-        if (dragIdx < 0 || targetIdx < 0 || dragIdx === targetIdx) return;
-
-        if (dragIdx < targetIdx) {
-            grid.insertBefore(dragCard, targetCard.nextElementSibling);
-        } else {
-            grid.insertBefore(dragCard, targetCard);
-        }
-    };
-
-    const autoScrollLoop = () => {
-        if (!isDragging) {
-            autoScrollRaf = null;
-            return;
-        }
-        const edge = 76;
-        const vh = window.innerHeight;
-        let dy = 0;
-        if (latestClientY < edge) {
-            dy = -Math.ceil((edge - latestClientY) / 5);
-        } else if (latestClientY > vh - edge) {
-            dy = Math.ceil((latestClientY - (vh - edge)) / 5);
-        }
-        if (dy !== 0) {
-            window.scrollBy(0, dy);
-            updateGhostAndReorder(latestClientX, latestClientY);
-        }
-        autoScrollRaf = requestAnimationFrame(autoScrollLoop);
-    };
-
-    const beginDrag = (card, clientX, clientY) => {
-        clearHold();
-        isDragging = true;
-        dragCard = card;
-        dragStartOrder = getDomWidgetOrder();
-        latestClientX = clientX;
-        latestClientY = clientY;
-
-        if (navigator.vibrate) {
-            try { navigator.vibrate(20); } catch (_) { /* ignore */ }
-        }
-
-        const rect = card.getBoundingClientRect();
-        offsetX = Math.max(16, Math.min(rect.width - 16, clientX - rect.left));
-        offsetY = Math.max(16, Math.min(rect.height - 16, clientY - rect.top));
-
-        dragGhost = card.cloneNode(true);
-        dragGhost.removeAttribute("id");
-        dragGhost.classList.remove("is-hold-pressing", "stagger-box", "gaze-target");
-        dragGhost.classList.add("dash-drag-ghost");
-        dragGhost.style.left = `${rect.left}px`;
-        dragGhost.style.top = `${rect.top}px`;
-        dragGhost.style.width = `${rect.width}px`;
-        dragGhost.style.height = `${rect.height}px`;
-        document.body.appendChild(dragGhost);
-
-        card.classList.add("is-drag-placeholder");
-        grid.classList.add("is-reordering-bento");
-        banner?.classList.remove("hidden");
-
-        stopAutoScroll();
-        autoScrollRaf = requestAnimationFrame(autoScrollLoop);
-    };
-
-    const finishDrag = async ({ cancel = false } = {}) => {
-        clearHold();
-        stopAutoScroll();
-        pressCard = null;
-        pressPointerId = null;
-
-        if (!isDragging) return;
-        const droppedCard = dragCard;
-        isDragging = false;
-        dragCard = null;
-        suppressClickUntil = Date.now() + 450;
-
-        if (dragGhost) {
-            dragGhost.remove();
-            dragGhost = null;
-        }
-
-        grid.classList.remove("is-reordering-bento");
-        banner?.classList.add("hidden");
-        droppedCard?.classList.remove("is-drag-placeholder");
-
-        if (cancel) {
-            const byId = new Map(
-                Array.from(grid.querySelectorAll(":scope > .dash-widget-card[data-widget-id]")).map((el) => [el.dataset.widgetId, el])
-            );
-            dragStartOrder.forEach((id) => {
-                const el = byId.get(id);
-                if (el) grid.appendChild(el);
-            });
-            return;
-        }
-
-        const nextDomOrder = getDomWidgetOrder();
-        const changed = nextDomOrder.some((id, idx) => id !== dragStartOrder[idx]);
-
-        if (droppedCard) {
-            droppedCard.classList.remove("just-reordered");
-            void droppedCard.offsetWidth;
-            droppedCard.classList.add("just-reordered");
-            setTimeout(() => droppedCard.classList.remove("just-reordered"), 450);
-        }
-
-        if (changed) {
-            const fullConfig = getNormalizedWidgetsConfig();
-            const byId = new Map(fullConfig.map((w) => [w.id, w]));
-            const nextConfig = [];
-            const seen = new Set();
-
-            nextDomOrder.forEach((id) => {
-                if (byId.has(id) && !seen.has(id)) {
-                    nextConfig.push(byId.get(id));
-                    seen.add(id);
-                }
-            });
-            fullConfig.forEach((w) => {
-                if (!seen.has(w.id)) {
-                    nextConfig.push(w);
-                    seen.add(w.id);
-                }
-            });
-
-            await saveUserPrefs({ dashboardWidgets: nextConfig });
-            showToast("Dashboard order saved!", "success");
-        }
-    };
-
-    grid.addEventListener("click", (e) => {
-        if (Date.now() < suppressClickUntil || isDragging) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-        }
-    }, { capture: true, signal });
-
-    grid.addEventListener("contextmenu", (e) => {
-        if (e.target.closest(".dash-widget-header, .dash-drag-grip")) {
-            e.preventDefault();
-        }
-    }, { signal });
-
-    grid.addEventListener("pointerdown", (e) => {
-        if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-        if (e.target.closest("input, textarea, select, option, a")) return;
-        const card = e.target.closest(".dash-widget-card[data-widget-id]");
-        if (!card || card.parentElement !== grid) return;
-
-        clearHold();
-        pressCard = card;
-        pressPointerId = e.pointerId;
-        startX = e.clientX;
-        startY = e.clientY;
-        card.classList.add("is-hold-pressing");
-
-        holdTimer = setTimeout(() => {
-            if (pressCard === card) {
-                beginDrag(card, startX, startY);
-            }
-        }, HOLD_MS);
-    }, { signal });
-
-    window.addEventListener("pointermove", (e) => {
-        if (isDragging) {
-            updateGhostAndReorder(e.clientX, e.clientY);
-            return;
-        }
-        if (holdTimer && pressCard && e.pointerId === pressPointerId) {
-            if (Math.hypot(e.clientX - startX, e.clientY - startY) > CANCEL_MOVE_PX) {
-                clearHold();
-                pressCard = null;
-                pressPointerId = null;
-            }
-        }
-    }, { passive: true, signal });
-
-    window.addEventListener("touchmove", (e) => {
-        if (!isDragging || !e.touches?.length) return;
-        e.preventDefault();
-        updateGhostAndReorder(e.touches[0].clientX, e.touches[0].clientY);
-    }, { passive: false, signal });
-
-    window.addEventListener("pointerup", () => {
-        if (isDragging) finishDrag({ cancel: false });
-        else { clearHold(); pressCard = null; pressPointerId = null; }
-    }, { signal });
-
-    window.addEventListener("pointercancel", (e) => {
-        if (isDragging && e.pointerType === "touch") return;
-        if (isDragging) finishDrag({ cancel: false });
-        else { clearHold(); pressCard = null; pressPointerId = null; }
-    }, { signal });
-
-    window.addEventListener("touchend", () => {
-        if (isDragging) finishDrag({ cancel: false });
-        else { clearHold(); pressCard = null; pressPointerId = null; }
-    }, { signal });
-
-    window.addEventListener("touchcancel", () => {
-        if (isDragging) finishDrag({ cancel: false });
-        else { clearHold(); pressCard = null; pressPointerId = null; }
-    }, { signal });
-
-    window.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && isDragging) finishDrag({ cancel: true });
-    }, { signal });
-}
-
-// ============================================================================
-// CUSTOMIZE BENTO MODAL & MASTER EVENT BINDINGS
+// EXPERT CUSTOMIZE SPATIAL BENTO GRID STUDIO MODAL
 // ============================================================================
 
 function openCustomizeDashboardModal(container, navigate) {
-    let working = JSON.parse(JSON.stringify(getNormalizedWidgetsConfig()));
+    const activePreset = state.userPrefs.dashboardPreset || "personal";
+    const presetMeta = DASHBOARD_PRESETS[activePreset] || DASHBOARD_PRESETS.personal;
 
-    const renderList = (bodyEl) => {
+    let working = JSON.parse(JSON.stringify(getNormalizedWidgetsConfig(activePreset)));
+    let draftAlign = state.userPrefs.dashboardLayoutAlign || "snug";
+    let draftDensity = state.userPrefs.dashboardGridDensity || "balanced";
+    let wasResetToFactory = false;
+
+    const sizeColsMap = { compact: 4, standard: 6, feature: 8, wide: 12, tall: 6 };
+
+    const renderMiniPreviewHtml = () => {
+        const visible = working.filter((w) => w.visible);
+        if (visible.length === 0) {
+            return `<p class="text-[11px] muted-text text-center py-2">No visible cards selected.</p>`;
+        }
+        return `
+            <div class="grid grid-cols-12 gap-1.5">
+                ${visible.map((w) => {
+                    const cols = sizeColsMap[w.size] || 6;
+                    const meta = WIDGET_EXPERT_META[w.id] || {};
+                    const spanCls = cols === 12 ? "col-span-12" : cols === 8 ? "col-span-8" : cols === 4 ? "col-span-4" : "col-span-6";
+                    const tallCls = w.size === "tall" ? "row-span-2 min-h-[44px]" : "min-h-[22px]";
+                    return `
+                        <div class="${spanCls} ${tallCls} rounded-lg bg-white/55 dark:bg-white/10 border app-border px-2 py-1 flex items-center justify-between gap-1 text-[9.5px] font-bold">
+                            <span class="truncate">${escapeHtml((meta.label || w.id).split(" ")[0])}</span>
+                            <span class="opacity-60 flex-shrink-0">${w.size === "tall" ? "6×2" : `${cols}/12`}</span>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+        `;
+    };
+
+    const renderStudioBody = (bodyEl) => {
+        const visibleCount = working.filter((w) => w.visible).length;
+        const previewEl = bodyEl.querySelector("#bento-live-mini-preview");
+        const countEl = bodyEl.querySelector("#bento-visible-count");
         const listEl = bodyEl.querySelector("#custom-widgets-list");
+
+        if (previewEl) previewEl.innerHTML = renderMiniPreviewHtml();
+        if (countEl) countEl.textContent = `${visibleCount} of ${working.length} visible`;
+
+        bodyEl.querySelectorAll("[data-draft-align]").forEach((btn) => {
+            const active = btn.dataset.draftAlign === draftAlign;
+            btn.className = `flex-1 py-2 px-3 rounded-2xl text-left border transition-all cursor-pointer ${active ? "app-pill border-violet-400/70 ring-1 ring-violet-400/40" : "subtle-card hover:bg-white/25"}`;
+        });
+
+        bodyEl.querySelectorAll("[data-draft-density]").forEach((btn) => {
+            const active = btn.dataset.draftDensity === draftDensity;
+            btn.className = `flex-1 py-1.5 px-2.5 rounded-full text-xs font-extrabold transition-all cursor-pointer ${active ? "btn-primary" : "btn-secondary"}`;
+        });
+
         if (!listEl) return;
         listEl.innerHTML = working.map((w, idx) => {
             const def = DASHBOARD_WIDGETS.find((d) => d.id === w.id);
+            const meta = WIDGET_EXPERT_META[w.id] || { label: def?.title || w.id, style: "Card", desc: "" };
             const kwIcon = WIDGET_KW_ICON[w.id] || "sparkles";
+
             return `
-                <div class="subtle-card p-3 flex items-center justify-between gap-2" data-w-idx="${idx}">
-                    <label class="flex items-center gap-2.5 cursor-pointer min-w-0 flex-1">
-                        <input type="checkbox" class="app-checkbox w-vis-cb" ${w.visible ? "checked" : ""}>
-                        ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
-                        <span class="text-xs sm:text-sm font-bold truncate">${escapeHtml(def?.title || w.id)}</span>
-                    </label>
-                    <div class="flex items-center gap-1.5 flex-shrink-0">
-                        <select class="w-size-sel app-input px-2.5 py-1 rounded-full text-[11px] font-semibold">
-                            <option value="compact" ${w.size === "compact" ? "selected" : ""}>Compact</option>
-                            <option value="standard" ${w.size === "standard" ? "selected" : ""}>Standard</option>
-                            <option value="wide" ${w.size === "wide" ? "selected" : ""}>Wide</option>
-                        </select>
-                        <button type="button" class="w-up-btn icon-btn w-7 h-7 rounded-full text-xs" ${idx === 0 ? "disabled" : ""} title="Move Up">↑</button>
-                        <button type="button" class="w-down-btn icon-btn w-7 h-7 rounded-full text-xs" ${idx === working.length - 1 ? "disabled" : ""} title="Move Down">↓</button>
+                <div class="subtle-card p-3.5 space-y-2.5 ${w.visible ? "" : "opacity-60"}" data-w-idx="${idx}">
+                    <div class="flex items-start justify-between gap-2">
+                        <label class="flex items-start gap-2.5 cursor-pointer min-w-0 flex-1">
+                            <input type="checkbox" class="app-checkbox w-vis-cb mt-0.5 flex-shrink-0" ${w.visible ? "checked" : ""}>
+                            <span class="w-8 h-8 rounded-full bg-white/50 dark:bg-white/10 inline-flex items-center justify-center flex-shrink-0">
+                                ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-xs sm:text-sm font-extrabold truncate">${escapeHtml(meta.label)}</span>
+                                    <span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full app-pill">${escapeHtml(meta.style)}</span>
+                                </div>
+                                ${meta.desc ? `<p class="text-[10.5px] muted-text leading-snug mt-0.5">${escapeHtml(meta.desc)}</p>` : ""}
+                            </div>
+                        </label>
+
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            <button type="button" class="w-top-btn icon-btn w-7 h-7 rounded-full text-[11px] font-bold" ${idx === 0 ? "disabled" : ""} title="Move to Top">⤒</button>
+                            <button type="button" class="w-up-btn icon-btn w-7 h-7 rounded-full text-xs font-bold" ${idx === 0 ? "disabled" : ""} title="Move Up">↑</button>
+                            <button type="button" class="w-down-btn icon-btn w-7 h-7 rounded-full text-xs font-bold" ${idx === working.length - 1 ? "disabled" : ""} title="Move Down">↓</button>
+                        </div>
                     </div>
+
+                    ${w.visible ? `
+                        <div class="pt-2 border-t app-border flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text mr-1">Width:</span>
+                                ${BENTO_SIZE_OPTIONS.map((opt) => `
+                                    <button
+                                        type="button"
+                                        data-w-size="${opt.id}"
+                                        title="${escapeHtml(opt.desc)}"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-extrabold transition-all cursor-pointer ${w.size === opt.id ? "btn-primary" : "btn-secondary"}"
+                                    >${escapeHtml(opt.label)}</button>
+                                `).join("")}
+                            </div>
+
+                            <div class="flex items-center gap-1">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text mr-0.5">Items:</span>
+                                <select class="w-density-sel app-input px-2 py-0.5 rounded-full text-[10.5px] font-bold">
+                                    ${BENTO_DENSITY_OPTIONS.map((d) => `
+                                        <option value="${d.id}" ${(w.density || "normal") === d.id ? "selected" : ""}>${escapeHtml(d.label)} (${d.limit})</option>
+                                    `).join("")}
+                                </select>
+                            </div>
+                        </div>
+                    ` : ""}
                 </div>
             `;
         }).join("");
@@ -3453,47 +3370,161 @@ function openCustomizeDashboardModal(container, navigate) {
             const idx = Number(row.dataset.wIdx);
             row.querySelector(".w-vis-cb")?.addEventListener("change", (e) => {
                 working[idx].visible = e.target.checked;
+                wasResetToFactory = false;
+                renderStudioBody(bodyEl);
             });
-            row.querySelector(".w-size-sel")?.addEventListener("change", (e) => {
-                working[idx].size = e.target.value;
+            row.querySelectorAll("[data-w-size]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    working[idx].size = btn.dataset.wSize;
+                    wasResetToFactory = false;
+                    renderStudioBody(bodyEl);
+                });
+            });
+            row.querySelector(".w-density-sel")?.addEventListener("change", (e) => {
+                working[idx].density = e.target.value;
+                wasResetToFactory = false;
+            });
+            row.querySelector(".w-top-btn")?.addEventListener("click", () => {
+                if (idx === 0) return;
+                const [picked] = working.splice(idx, 1);
+                working.unshift(picked);
+                wasResetToFactory = false;
+                renderStudioBody(bodyEl);
             });
             row.querySelector(".w-up-btn")?.addEventListener("click", () => {
                 if (idx === 0) return;
                 [working[idx - 1], working[idx]] = [working[idx], working[idx - 1]];
-                renderList(bodyEl);
+                wasResetToFactory = false;
+                renderStudioBody(bodyEl);
             });
             row.querySelector(".w-down-btn")?.addEventListener("click", () => {
                 if (idx >= working.length - 1) return;
                 [working[idx + 1], working[idx]] = [working[idx], working[idx + 1]];
-                renderList(bodyEl);
+                wasResetToFactory = false;
+                renderStudioBody(bodyEl);
             });
         });
     };
 
-    openModal("Customize Spatial Bento Grid", `
+    openModal(`Spatial Bento Studio • ${presetMeta.label}`, `
         <div class="space-y-4">
-            <p class="text-xs muted-text">Show or hide bento cards, adjust card spans, or reorder your layout.</p>
-            <div id="custom-widgets-list" class="space-y-2 max-h-[55vh] overflow-y-auto custom-scroll pr-1"></div>
-            <div class="flex gap-2.5 pt-2">
-                <button type="button" id="reset-widgets-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Reset Preset</button>
-                <button type="button" id="save-widgets-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Layout</button>
+            <div class="subtle-card p-3.5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-extrabold">
+                        Editing <strong>${escapeHtml(presetMeta.label)}</strong> Layout
+                        <span class="muted-text font-semibold">• Saved independently per preset</span>
+                    </span>
+                    <span id="bento-visible-count" class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full app-pill"></span>
+                </div>
+
+                <!-- Card Alignment & Spacing Controls -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button type="button" data-draft-align="snug">
+                        <p class="text-xs font-extrabold">✨ Snug Fit (Recommended)</p>
+                        <p class="text-[10px] muted-text mt-0.5">Cards hug their content — zero awkward bottom voids</p>
+                    </button>
+                    <button type="button" data-draft-align="equal">
+                        <p class="text-xs font-extrabold">📐 Equal Row Height</p>
+                        <p class="text-[10px] muted-text mt-0.5">Side-by-side cards stretch to match each row height</p>
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t app-border">
+                    <div class="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Spacing:</span>
+                        <button type="button" data-draft-density="cozy">Cozy</button>
+                        <button type="button" data-draft-density="balanced">Balanced</button>
+                        <button type="button" data-draft-density="compact">Compact</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1">
+                        <button type="button" id="bento-bulk-all" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">Show All</button>
+                        <button type="button" id="bento-bulk-essential" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">Essentials</button>
+                        <button type="button" id="bento-bulk-balance" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">Auto-Pair</button>
+                    </div>
+                </div>
+
+                <!-- Live 12-Column Row Blueprint Preview -->
+                <details class="pt-1 border-t app-border">
+                    <summary class="text-[11px] font-bold muted-text cursor-pointer select-none">🗺️ Live 12-Column Grid Blueprint Preview ▾</summary>
+                    <div id="bento-live-mini-preview" class="pt-2.5"></div>
+                </details>
+            </div>
+
+            <div id="custom-widgets-list" class="space-y-2.5 max-h-[46vh] overflow-y-auto custom-scroll pr-1"></div>
+
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="reset-widgets-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Reset ${escapeHtml(presetMeta.label)}</button>
+                <button type="button" id="save-widgets-btn" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save ${escapeHtml(presetMeta.label)} Layout</button>
             </div>
         </div>
     `, {
-        maxWidth: "max-w-xl",
+        maxWidth: "max-w-2xl",
         onMount: (bodyEl) => {
-            renderList(bodyEl);
+            renderStudioBody(bodyEl);
+
+            bodyEl.querySelectorAll("[data-draft-align]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    draftAlign = btn.dataset.draftAlign === "equal" ? "equal" : "snug";
+                    renderStudioBody(bodyEl);
+                });
+            });
+
+            bodyEl.querySelectorAll("[data-draft-density]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    draftDensity = btn.dataset.draftDensity || "balanced";
+                    renderStudioBody(bodyEl);
+                });
+            });
+
+            bodyEl.querySelector("#bento-bulk-all")?.addEventListener("click", () => {
+                working.forEach((w) => { w.visible = true; });
+                wasResetToFactory = false;
+                renderStudioBody(bodyEl);
+            });
+
+            bodyEl.querySelector("#bento-bulk-essential")?.addEventListener("click", () => {
+                const essentialIds = new Set(["schedule", "budget", "baby_studio", "kitchen_pulse", "health_pulse", "tasks"]);
+                working.forEach((w) => { w.visible = essentialIds.has(w.id); });
+                wasResetToFactory = false;
+                renderStudioBody(bodyEl);
+            });
+
+            bodyEl.querySelector("#bento-bulk-balance")?.addEventListener("click", () => {
+                const visible = working.filter((w) => w.visible);
+                visible.forEach((w) => { w.size = "standard"; });
+                if (visible.length % 2 === 1) {
+                    visible[visible.length - 1].size = "wide";
+                }
+                wasResetToFactory = false;
+                renderStudioBody(bodyEl);
+            });
 
             bodyEl.querySelector("#reset-widgets-btn")?.addEventListener("click", () => {
-                const preset = DASHBOARD_PRESETS[state.userPrefs.dashboardPreset] || DASHBOARD_PRESETS.personal;
-                working = JSON.parse(JSON.stringify(preset.widgets));
-                renderList(bodyEl);
+                const factory = DASHBOARD_PRESETS[activePreset] || DASHBOARD_PRESETS.personal;
+                working = normalizeWidgetArray(factory.widgets);
+                draftAlign = "snug";
+                draftDensity = "balanced";
+                wasResetToFactory = true;
+                renderStudioBody(bodyEl);
+                showToast(`Loaded default ${presetMeta.label} layout — click Save to apply.`, "info");
             });
 
             bodyEl.querySelector("#save-widgets-btn")?.addEventListener("click", async () => {
-                await saveUserPrefs({ dashboardWidgets: working });
+                const nextPresetLayouts = { ...(state.userPrefs.dashboardPresetLayouts || {}) };
+                if (wasResetToFactory) {
+                    delete nextPresetLayouts[activePreset];
+                } else {
+                    nextPresetLayouts[activePreset] = working;
+                }
+
+                await saveUserPrefs({
+                    dashboardWidgets: working,
+                    dashboardPresetLayouts: nextPresetLayouts,
+                    dashboardLayoutAlign: draftAlign,
+                    dashboardGridDensity: draftDensity
+                });
                 closeModal();
-                showToast("Spatial Bento layout saved!", "success");
+                showToast(`Saved "${presetMeta.label}" Spatial Bento layout!`, "success");
                 renderDashboard(container, navigate, { animate: false });
             });
         }
@@ -3550,14 +3581,11 @@ function syncBabyWheelDOM(root) {
 }
 
 function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, primaryProfile, waterGoal, babyProfile, activeNap }) {
-    // 1. Long-Press Drag & Drop Reorder for All Dashboard Bento Cards
-    initDashboardBentoDrag(container);
-
-    // 2. Live Nap Timer Ticker on Hero Banner while on Home
+    // 1. Live Nap Timer Ticker on Hero Banner while on Home
     if (babyProfile && activeNap?.running) {
         dashNapTickerInterval = setInterval(() => {
             if (state.activeView !== "home") {
-                stopDashTimersAndDrag();
+                stopDashTimers();
                 return;
             }
             const live = getActiveNapState(babyProfile);
@@ -3568,7 +3596,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         }, 1000);
     }
 
-    // 3. Live Rotating 2+2 Memories & Pinned Notes Scrapbook
+    // 2. Live Rotating 2+2 Memories & Pinned Notes Scrapbook
     const scrapbookRoot = container.querySelector("#dash-scrapbook-root");
     const scrapbookStage = container.querySelector("#dash-scrapbook-stage");
     const refreshScrapbookStage = (animateSwap = true) => {
@@ -3608,7 +3636,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         if (memories.length > 2 || notes.length > 2) {
             dashScrapbookInterval = setInterval(() => {
                 if (state.activeView !== "home") {
-                    stopDashTimersAndDrag();
+                    stopDashTimers();
                     return;
                 }
                 if (document.hidden || scrapbookPaused) return;
@@ -3617,7 +3645,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         }
     }
 
-    // 4. Quick +1 Water Button on 3D Hydration Card
+    // 3. Quick +1 Water Button on 3D Hydration Card
     container.querySelector("#dash-quick-water-plus")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!primaryProfile) return;
@@ -3628,7 +3656,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         renderDashboard(container, navigate, { animate: false });
     });
 
-    // 5. Apple Wallet Stacked Money Deck Interactions
+    // 4. Apple Wallet Stacked Money Deck Interactions
     const walletRoot = container.querySelector("#dash-money-wallet-root");
     walletRoot?.querySelectorAll("[data-wallet-pass]").forEach((el) => {
         el.addEventListener("click", (e) => {
@@ -3641,7 +3669,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         });
     });
 
-    // 6. Baby & Little Care 3D Carousel Wheel Interactions
+    // 5. Baby & Little Care 3D Carousel Wheel Interactions
     const wheelRoot = container.querySelector("#dash-baby-wheel-root");
     const stepWheel = (delta) => {
         activeBabyWheelIdx = (activeBabyWheelIdx + delta + 4) % 4;
@@ -3686,7 +3714,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         }, { passive: true });
     }
 
-    // 7. Health Pulse Meds & Pillbox Quick Check-offs
+    // 6. Health Pulse Meds & Pillbox Quick Check-offs
     container.querySelectorAll("[data-dash-take-med]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
@@ -3715,7 +3743,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         });
     });
 
-    // 8. Home & Vehicle Watch Chore Quick Check-off
+    // 7. Home & Vehicle Watch Chore Quick Check-off
     container.querySelectorAll(".dash-chore-toggle").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const id = cb.dataset.choreId;
@@ -3732,7 +3760,7 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
         });
     });
 
-    // 9. Core Navigation & Controls
+    // 8. Core Navigation & Preset Switcher (Preserves Custom Saved Layouts Per Preset!)
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             if (e.target.closest("#dash-quick-water-plus")) return;
@@ -3761,11 +3789,23 @@ function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, pr
             const key = btn.dataset.presetKey;
             const preset = DASHBOARD_PRESETS[key];
             if (!preset) return;
+
+            const savedLayouts = state.userPrefs.dashboardPresetLayouts || {};
+            const hasSavedCustom = Array.isArray(savedLayouts[key]) && savedLayouts[key].length > 0;
+            const nextWidgets = hasSavedCustom
+                ? normalizeWidgetArray(savedLayouts[key])
+                : normalizeWidgetArray(preset.widgets);
+
             await saveUserPrefs({
                 dashboardPreset: key,
-                dashboardWidgets: JSON.parse(JSON.stringify(preset.widgets))
+                dashboardWidgets: nextWidgets
             });
-            showToast(`Switched to ${preset.label} Bento`, "info");
+            showToast(
+                hasSavedCustom
+                    ? `Switched to your saved ${preset.label} Bento`
+                    : `Switched to ${preset.label} Bento`,
+                "info"
+            );
         });
     });
 

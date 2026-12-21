@@ -674,26 +674,66 @@
     50%      { transform: translateY(-6px) rotate(4deg); }
 }
 
+/* ==========================================================================
+   EXPERT SPATIAL BENTO GRID (5 CARD SPANS • SNUG FIT / EQUAL • DENSITY)
+   ========================================================================== */
+
 .dashboard-widget-grid {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 1.2rem;
+    grid-auto-flow: dense;
+    gap: 1.15rem;
+    align-items: start;
+}
+
+.dashboard-widget-grid.bento-align-snug {
+    align-items: start;
+}
+
+.dashboard-widget-grid.bento-align-equal {
+    align-items: stretch;
+}
+
+.dashboard-widget-grid.bento-density-cozy {
+    gap: 1.5rem;
+}
+
+.dashboard-widget-grid.bento-density-balanced {
+    gap: 1.15rem;
+}
+
+.dashboard-widget-grid.bento-density-compact {
+    gap: 0.85rem;
+}
+
+.dashboard-widget-grid.bento-density-compact .dash-widget-card {
+    padding: 1rem 1.05rem;
 }
 
 .widget-compact  { grid-column: span 12 / span 12; }
 .widget-standard { grid-column: span 12 / span 12; }
+.widget-feature  { grid-column: span 12 / span 12; }
 .widget-wide     { grid-column: span 12 / span 12; }
+.widget-tall     { grid-column: span 12 / span 12; }
 
 @media (min-width: 768px) {
     .widget-compact  { grid-column: span 6 / span 6; }
     .widget-standard { grid-column: span 6 / span 6; }
+    .widget-feature  { grid-column: span 12 / span 12; }
     .widget-wide     { grid-column: span 12 / span 12; }
+    .widget-tall     { grid-column: span 6 / span 6; }
 }
 
 @media (min-width: 1200px) {
     .widget-compact  { grid-column: span 4 / span 4; }
     .widget-standard { grid-column: span 6 / span 6; }
+    .widget-feature  { grid-column: span 8 / span 8; }
     .widget-wide     { grid-column: span 12 / span 12; }
+    .widget-tall     { grid-column: span 6 / span 6; grid-row: span 2 / span 2; }
+}
+
+.dash-widget-card {
+    position: relative;
 }
 
 .bento-metric-orb {
@@ -714,107 +754,6 @@
 
 .bento-metric-orb:active {
     transform: scale(0.96);
-}
-
-/* ==========================================================================
-   LONG-PRESS DRAG & DROP REORDER FOR DASHBOARD BENTO CARDS
-   ========================================================================== */
-
-.dash-widget-card {
-    position: relative;
-}
-
-.dash-widget-header {
-    cursor: grab;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
-}
-
-.dash-drag-grip {
-    letter-spacing: -1px;
-    cursor: grab;
-    transition: opacity 0.2s ease, transform 0.25s var(--spring);
-}
-
-.dash-widget-card:hover .dash-drag-grip {
-    opacity: 0.95;
-    transform: scale(1.12);
-}
-
-.dash-widget-card.is-hold-pressing {
-    transform: scale(0.98) !important;
-    border-color: var(--accent-ring) !important;
-    box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md) !important;
-}
-
-#dash-bento-grid.is-reordering-bento {
-    -webkit-user-select: none;
-    user-select: none;
-    cursor: grabbing;
-}
-
-#dash-bento-grid.is-reordering-bento .dash-widget-card:not(.is-drag-placeholder) {
-    animation: dashCardWiggle 0.38s ease-in-out infinite alternate !important;
-}
-
-.dash-widget-card.is-drag-placeholder {
-    opacity: 0.30 !important;
-    border: 2px dashed var(--accent) !important;
-    background: var(--accent-soft) !important;
-    box-shadow: none !important;
-    transform: scale(0.97) !important;
-}
-
-.dash-widget-card.just-reordered {
-    animation: navItemDropPop 0.44s var(--spring) !important;
-}
-
-.dash-drag-ghost {
-    position: fixed !important;
-    z-index: 260 !important;
-    pointer-events: none !important;
-    margin: 0 !important;
-    background: var(--glass-popover-bg) !important;
-    border: 1.5px solid var(--specular-top) !important;
-    box-shadow:
-        0 26px 64px rgba(15, 23, 42, 0.36),
-        0 0 0 3px var(--accent-ring),
-        inset 0 1px 0 var(--specular-top) !important;
-    transform: scale(1.025) rotate(-0.7deg) !important;
-    opacity: 0.96 !important;
-    overflow: hidden !important;
-}
-
-.dash-reorder-banner {
-    position: sticky;
-    top: 4.5rem;
-    z-index: 32;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    width: fit-content;
-    margin: 0 auto;
-    padding: 0.45rem 1.05rem;
-    border-radius: 9999px;
-    font-size: 0.74rem;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    color: #ffffff;
-    background: var(--accent-gradient);
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    box-shadow: 0 10px 28px var(--accent-ring);
-    animation: toastPop 0.24s var(--spring) forwards;
-}
-
-.dash-reorder-banner.hidden {
-    display: none !important;
-}
-
-@keyframes dashCardWiggle {
-    0%   { transform: rotate(-0.35deg); }
-    100% { transform: rotate(0.35deg); }
 }
 
 /* ==========================================================================
