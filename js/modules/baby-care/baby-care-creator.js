@@ -42,6 +42,8 @@ import {
 import {
     BREAST_MILK_CATEGORY,
     DIAPER_TYPES,
+    DIAPER_TEXTURES,
+    DIAPER_COLORS,
     POTTY_OUTCOMES,
     EXTRA_FOOD_DIARY_TYPES,
     ozToMl,
@@ -840,7 +842,7 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
                 <div>
                     <label class="block text-xs font-semibold muted-text mb-1">Type</label>
                     <select name="type" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
-                        ${DIAPER_TYPES.map((d) => `<option value="${d.id}" ${cur.type === d.id ? "selected" : ""}>${d.icon} ${d.label}</option>`).join("")}
+                        ${DIAPER_TYPES.map((d) => `<option value="${escapeHtml(d.id)}" ${cur.type === d.id ? "selected" : ""}>${d.icon} ${escapeHtml(d.label)}</option>`).join("")}
                     </select>
                 </div>
                 ${renderDateTimePickerRow({
@@ -854,14 +856,14 @@ function openEditCareEntryModal(profile, dayKey, logData, kind, entryIdx, onRefr
                         <label class="block text-xs font-semibold muted-text mb-1">Texture</label>
                         <select name="texture" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                             <option value="">None</option>
-                            ${DIAPER_TEXTURES.map((tx) => `<option value="${tx}" ${cur.texture === tx ? "selected" : ""}>${tx}</option>`).join("")}
+                            ${DIAPER_TEXTURES.map((tx) => `<option value="${escapeHtml(tx)}" ${cur.texture === tx ? "selected" : ""}>${escapeHtml(tx)}</option>`).join("")}
                         </select>
                     </div>
                     <div>
                         <label class="block text-xs font-semibold muted-text mb-1">Color</label>
                         <select name="color" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                             <option value="">None</option>
-                            ${DIAPER_COLORS.map((cl) => `<option value="${cl}" ${cur.color === cl ? "selected" : ""}>${cl}</option>`).join("")}
+                            ${DIAPER_COLORS.map((cl) => `<option value="${escapeHtml(cl)}" ${cur.color === cl ? "selected" : ""}>${escapeHtml(cl)}</option>`).join("")}
                         </select>
                     </div>
                 </div>
