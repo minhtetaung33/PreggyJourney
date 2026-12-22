@@ -13,6 +13,7 @@ import { FINANCE_CATEGORIES } from "../data-catalog.js";
 
 import {
     state,
+    saveUserPrefs,
     getProfileById,
     getTodayISO,
     formatDateShort,
@@ -94,6 +95,137 @@ export function cleanupMoneyCharts() {
         cashflowChartInstance = null;
     }
 }
+
+// ============================================================================
+// CUSTOM FINANCE CATEGORY HELPERS (AUTO-SAVE & SYNC)
+// ============================================================================
+
+function getSavedCustomFinanceCategories() {
+    const standardLower = new Set(FINANCE_CATEGORIES.map((c) => c.toLowerCase()));
+    const map = new Map();
+
+    const addCat = (raw) => {
+        const clean = String(raw || "").trim();
+        if (!clean) return;
+        const lower = clean.toLowerCase();
+        if (!standardLower.has(lower) && !map.has(lower)) {
+            map.set(lower, clean);
+        }
+    };
+
+    const prefCats = Array.isArray(state.userPrefs?.customFinanceCategories)
+        ? state.userPrefs.customFinanceCategories
+        : [];
+    prefCats.forEach(addCat);
+
+    (state.finance || []).forEach((item) => {
+        addCat(item.category);
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+}
+
+async function persistCustomFinanceCategory(catName) {
+    const clean = String(catName || "").trim();
+    if (!clean) return false;
+    const lower = clean.toLowerCase();
+
+    const isStandard = FINANCE_CATEGORIES.some((c) => c.toLowerCase() === lower);
+    if (isStandard) return false;
+
+    const existing = Array.isArray(state.userPrefs?.customFinanceCategories)
+        ? state.userPrefs.customFinanceCategories
+        : [];
+    const alreadySaved = existing.some((c) => String(c || "").trim().toLowerCase() === lower);
+    if (alreadySaved) return false;
+
+    const next = [...existing, clean].sort((a, b) => a.localeCompare(b));
+    await saveUserPrefs({ customFinanceCategories: next });
+    return true;
+}
+
+function resolveFinanceCategoryInput(selectedVal, customVal) {
+    const sel = String(selectedVal || "").trim();
+    if (sel !== "Other") return sel || "Other";
+
+    const typed = String(customVal || "").trim();
+    if (!typed) return "Other";
+
+    const lower = typed.toLowerCase();
+    const stdMatch = FINANCE_CATEGORIES.find((c) => c.toLowerCase() === lower);
+    if (stdMatch) return stdMatch;
+
+    const customMatch = getSavedCustomFinanceCategories().find((c) => c.toLowerCase() === lower);
+    if (customMatch) return customMatch;
+
+    return typed;
+}
+
+function renderFinanceCategoryOptions(selectedCat = "", { excludeIncome = false, includeAll = false, allowCustomOther = true } = {}) {
+    const baseStandard = FINANCE_CATEGORIES.filter((c) => {
+        if (excludeIncome && c === "Income / Salary") return false;
+        if (c === "Other") return false;
+        return true;
+    });
+
+    const customCats = getSavedCustomFinanceCategories();
+    const sel = String(selectedCat || "").trim();
+    const selLower = sel.toLowerCase();
+
+    const allKnownLower = new Set([
+        ...baseStandard.map((c) => c.toLowerCase()),
+        ...customCats.map((c) => c.toLowerCase()),
+        "other",
+        "all"
+    ]);
+    if (sel && !allKnownLower.has(selLower)) {
+        customCats.push(sel);
+        customCats.sort((a, b) => a.localeCompare(b));
+    }
+
+    let html = "";
+    if (includeAll) {
+        html += `<option value="all" ${sel === "all" ? "selected" : ""}>All Categories</option>`;
+    }
+
+    html += baseStandard
+        .map((c) => `<option value="${escapeHtml(c)}" ${sel === c ? "selected" : ""}>${escapeHtml(c)}</option>`)
+        .join("");
+
+    if (customCats.length > 0) {
+        html += `<optgroup label="Saved Custom Categories">
+            ${customCats.map((c) => `<option value="${escapeHtml(c)}" ${sel === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+        </optgroup>`;
+    }
+
+    const otherLabel = allowCustomOther ? "Other (Type Custom...)" : "Other";
+    html += `<option value="Other" ${sel === "Other" ? "selected" : ""}>${otherLabel}</option>`;
+    return html;
+}
+
+function bindOtherCategoryInput(bodyEl, selectSelector, wrapSelector, inputSelector) {
+    const sel = bodyEl.querySelector(selectSelector);
+    const wrap = bodyEl.querySelector(wrapSelector);
+    const inp = bodyEl.querySelector(inputSelector);
+    if (!sel || !wrap || !inp) return;
+
+    const sync = (shouldFocus = false) => {
+        const isOther = sel.value === "Other";
+        wrap.classList.toggle("hidden", !isOther);
+        if (isOther && shouldFocus) {
+            setTimeout(() => inp.focus(), 20);
+        } else if (!isOther) {
+            inp.value = "";
+        }
+    };
+
+    sel.addEventListener("change", () => sync(true));
+    sync(false);
+}
+
+// ============================================================================
+// STORAGE & DATE HELPERS
+// ============================================================================
 
 function getFinanceColRef(scope) {
     if (scope === "personal") {
@@ -925,8 +1057,7 @@ function renderTransactionsTab(periodExpenses, periodIncomes) {
                         <option value="income" ${txTypeFilter === "income" ? "selected" : ""}>Income</option>
                     </select>
                     <select id="tx-cat-filter" class="app-input px-3.5 py-1.5 rounded-full text-xs font-semibold">
-                        <option value="all" ${txCategoryFilter === "all" ? "selected" : ""}>All Categories</option>
-                        ${FINANCE_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${txCategoryFilter === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+                        ${renderFinanceCategoryOptions(txCategoryFilter, { includeAll: true, allowCustomOther: false })}
                     </select>
                 </div>
                 <div class="flex gap-2">
@@ -1389,12 +1520,16 @@ function openTransactionModal(recordType, canEditHousehold, existing = null, pre
                 <input type="date" name="date" value="${escapeHtml(t.date || getTodayISO())}" required class="app-input px-3 py-2 rounded-2xl text-sm">
             </div>
             <div class="grid grid-cols-2 gap-3">
-                <select name="category" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${FINANCE_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${t.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+                <select name="category" id="money-tx-cat-select" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${renderFinanceCategoryOptions(t.category || "Other", { allowCustomOther: true })}
                 </select>
                 <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
                     ${renderProfileSelectOptions(t.profileId || "all", true)}
                 </select>
+            </div>
+            <div id="money-tx-custom-cat-wrap" class="hidden">
+                <label class="block text-xs font-semibold muted-text mb-1">Custom Category Name (Auto-Saves to Expense &amp; Income)</label>
+                <input name="customCategory" id="money-tx-custom-cat-input" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="${isInc ? 'e.g., Side Hustle, Bonus, Gift (leave blank for Other)' : 'e.g., Baby Gear, Coffee, Home Decor (leave blank for Other)'}">
             </div>
             ${renderScopeField(canEditHousehold, existing)}
             <div class="flex gap-2.5 pt-1">
@@ -1405,25 +1540,39 @@ function openTransactionModal(recordType, canEditHousehold, existing = null, pre
         `,
         {
             onMount: (bodyEl) => {
+                bindOtherCategoryInput(
+                    bodyEl,
+                    "#money-tx-cat-select",
+                    "#money-tx-custom-cat-wrap",
+                    "#money-tx-custom-cat-input"
+                );
                 bodyEl.querySelector("#money-modal-cancel")?.addEventListener("click", closeModal);
                 bodyEl.querySelector("#money-tx-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const fd = new FormData(e.target);
                     const finalType = isEdit ? (fd.get("recordType") || activeType) : activeType;
                     const amount = parseFloat(fd.get("amount")) || 0;
+                    const category = resolveFinanceCategoryInput(fd.get("category"), fd.get("customCategory"));
+                    const savedNewCategory = await persistCustomFinanceCategory(category);
+
                     const payload = {
                         recordType: finalType,
                         title: fd.get("title").trim(),
                         amount,
                         date: fd.get("date") || getTodayISO(),
-                        category: fd.get("category") || "Other",
+                        category,
                         profileId: fd.get("profileId") || "all",
                         updatedAt: serverTimestamp()
                     };
 
                     if (isEdit) {
                         await updateDoc(getFinanceDocRefForItem(existing), payload);
-                        showToast("Transaction updated!", "success");
+                        showToast(
+                            savedNewCategory
+                                ? `Updated & saved "${category}" to categories!`
+                                : "Transaction updated!",
+                            "success"
+                        );
                     } else {
                         const scope = fd.get("scope") || "personal";
                         await addDoc(getFinanceColRef(scope), {
@@ -1441,7 +1590,12 @@ function openTransactionModal(recordType, canEditHousehold, existing = null, pre
                                 profileId: payload.profileId
                             }, showToast);
                         }
-                        showToast(`${finalType === "income" ? "Income" : "Expense"} recorded!`, "success");
+                        showToast(
+                            savedNewCategory
+                                ? `${finalType === "income" ? "Income" : "Expense"} recorded & saved "${category}" category!`
+                                : `${finalType === "income" ? "Income" : "Expense"} recorded!`,
+                            "success"
+                        );
                     }
                     closeModal();
                 });
@@ -1461,9 +1615,13 @@ function openBudgetModal(canEditHousehold, existing = null) {
 
     openModal(isEdit ? "Edit Budget Envelope" : "Create Budget Envelope", `
         <form id="money-budget-form" class="space-y-3.5">
-            <select name="category" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold">
-                ${FINANCE_CATEGORIES.filter((c) => c !== "Income / Salary").map((c) => `<option value="${escapeHtml(c)}" ${(b.category || b.title) === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+            <select name="category" id="money-budget-cat-select" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold">
+                ${renderFinanceCategoryOptions(b.category || b.title || "Groceries", { excludeIncome: true, allowCustomOther: true })}
             </select>
+            <div id="money-budget-custom-cat-wrap" class="hidden">
+                <label class="block text-xs font-semibold muted-text mb-1">Custom Category Name (Auto-Saves)</label>
+                <input name="customCategory" id="money-budget-custom-cat-input" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="e.g., Baby Gear, Coffee, Date Night (leave blank for Other)">
+            </div>
             <div class="grid grid-cols-2 gap-3">
                 <input type="number" step="1" min="1" name="amount" required value="${escapeHtml(String(b.amount ?? ""))}" class="app-input px-3 py-2 rounded-2xl text-sm" placeholder="Limit ($)">
                 <select name="period" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
@@ -1482,11 +1640,19 @@ function openBudgetModal(canEditHousehold, existing = null) {
         </form>
     `, {
         onMount: (bodyEl) => {
+            bindOtherCategoryInput(
+                bodyEl,
+                "#money-budget-cat-select",
+                "#money-budget-custom-cat-wrap",
+                "#money-budget-custom-cat-input"
+            );
             bodyEl.querySelector("#budget-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#money-budget-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                const category = fd.get("category");
+                const category = resolveFinanceCategoryInput(fd.get("category"), fd.get("customCategory"));
+                await persistCustomFinanceCategory(category);
+
                 const payload = {
                     recordType: "budget",
                     title: category,
@@ -1550,15 +1716,20 @@ function openObligationModal(recordType, canEditHousehold, existing = null) {
                 </select>
                 ${activeType === "debt"
                     ? `<input type="number" step="0.01" min="0" name="balance" required value="${escapeHtml(String(o.balance ?? ""))}" class="app-input px-3 py-2 rounded-2xl text-sm" placeholder="Total Balance ($)">`
-                    : `<select name="category" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${FINANCE_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${o.category === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}</select>`
+                    : `<select name="category" id="money-ob-cat-select" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${renderFinanceCategoryOptions(o.category || "Utilities & Internet", { allowCustomOther: true })}</select>`
                 }
             </div>
-            ${activeType === "debt" ? `
+            ${activeType !== "debt" ? `
+                <div id="money-ob-custom-cat-wrap" class="hidden">
+                    <label class="block text-xs font-semibold muted-text mb-1">Custom Category Name (Auto-Saves)</label>
+                    <input name="customCategory" id="money-ob-custom-cat-input" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="e.g., HOA, Cloud Apps, Gym (leave blank for Other)">
+                </div>
+            ` : `
                 <div>
                     <label class="block text-xs font-semibold muted-text mb-1">Interest Rate / APR % (Used in Snowball vs. Avalanche Simulator)</label>
                     <input type="number" step="0.01" min="0" max="99" name="apr" value="${escapeHtml(String(o.apr ?? ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., 6.5 or 19.99">
                 </div>
-            ` : ""}
+            `}
             ${renderScopeField(canEditHousehold, existing)}
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="ob-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
@@ -1567,10 +1738,26 @@ function openObligationModal(recordType, canEditHousehold, existing = null) {
         </form>
     `, {
         onMount: (bodyEl) => {
+            if (activeType !== "debt") {
+                bindOtherCategoryInput(
+                    bodyEl,
+                    "#money-ob-cat-select",
+                    "#money-ob-custom-cat-wrap",
+                    "#money-ob-custom-cat-input"
+                );
+            }
             bodyEl.querySelector("#ob-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#money-ob-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
+                const category = activeType === "debt"
+                    ? "Debt Payment"
+                    : resolveFinanceCategoryInput(
+                        fd.get("category") || (activeType === "subscription" ? "Subscriptions" : "Utilities & Internet"),
+                        fd.get("customCategory")
+                    );
+                await persistCustomFinanceCategory(category);
+
                 const payload = {
                     recordType: activeType,
                     title: fd.get("title").trim(),
@@ -1579,7 +1766,7 @@ function openObligationModal(recordType, canEditHousehold, existing = null) {
                     apr: activeType === "debt" ? Math.max(0, parseFloat(fd.get("apr")) || 0) : 0,
                     dueDate: fd.get("dueDate"),
                     recurring: fd.get("recurring") || "monthly",
-                    category: fd.get("category") || (activeType === "debt" ? "Debt Payment" : activeType === "subscription" ? "Subscriptions" : "Utilities & Internet"),
+                    category,
                     updatedAt: serverTimestamp()
                 };
                 if (isEdit) {

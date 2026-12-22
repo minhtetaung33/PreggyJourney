@@ -104,6 +104,95 @@ const NESTVACA_QUIPS = [
 ];
 
 // ============================================================================
+// CUSTOM FINANCE CATEGORY HELPERS (SHARED WITH MONEY MODULE)
+// ============================================================================
+
+function getSavedCustomFinanceCategories() {
+    const standardLower = new Set(FINANCE_CATEGORIES.map((c) => c.toLowerCase()));
+    const map = new Map();
+
+    const addCat = (raw) => {
+        const clean = String(raw || "").trim();
+        if (!clean) return;
+        const lower = clean.toLowerCase();
+        if (!standardLower.has(lower) && !map.has(lower)) {
+            map.set(lower, clean);
+        }
+    };
+
+    const prefCats = Array.isArray(state.userPrefs?.customFinanceCategories)
+        ? state.userPrefs.customFinanceCategories
+        : [];
+    prefCats.forEach(addCat);
+
+    (state.finance || []).forEach((item) => {
+        addCat(item.category);
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+}
+
+async function persistCustomFinanceCategory(catName) {
+    const clean = String(catName || "").trim();
+    if (!clean) return false;
+    const lower = clean.toLowerCase();
+
+    const isStandard = FINANCE_CATEGORIES.some((c) => c.toLowerCase() === lower);
+    if (isStandard) return false;
+
+    const existing = Array.isArray(state.userPrefs?.customFinanceCategories)
+        ? state.userPrefs.customFinanceCategories
+        : [];
+    const alreadySaved = existing.some((c) => String(c || "").trim().toLowerCase() === lower);
+    if (alreadySaved) return false;
+
+    const next = [...existing, clean].sort((a, b) => a.localeCompare(b));
+    await saveUserPrefs({ customFinanceCategories: next });
+    return true;
+}
+
+function resolveFinanceCategoryInput(selectedVal, customVal) {
+    const sel = String(selectedVal || "").trim();
+    if (sel !== "Other") return sel || "Other";
+
+    const typed = String(customVal || "").trim();
+    if (!typed) return "Other";
+
+    const lower = typed.toLowerCase();
+    const stdMatch = FINANCE_CATEGORIES.find((c) => c.toLowerCase() === lower);
+    if (stdMatch) return stdMatch;
+
+    const customMatch = getSavedCustomFinanceCategories().find((c) => c.toLowerCase() === lower);
+    if (customMatch) return customMatch;
+
+    return typed;
+}
+
+function renderQuickFinanceCategoryOptions(selectedCat = "", { excludeIncome = false } = {}) {
+    const baseStandard = FINANCE_CATEGORIES.filter((c) => {
+        if (excludeIncome && c === "Income / Salary") return false;
+        if (c === "Other") return false;
+        return true;
+    });
+
+    const customCats = getSavedCustomFinanceCategories();
+    const sel = String(selectedCat || "").trim();
+
+    let html = baseStandard
+        .map((c) => `<option value="${escapeHtml(c)}" ${sel === c ? "selected" : ""}>${escapeHtml(c)}</option>`)
+        .join("");
+
+    if (customCats.length > 0) {
+        html += `<optgroup label="Saved Custom Categories">
+            ${customCats.map((c) => `<option value="${escapeHtml(c)}" ${sel === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+        </optgroup>`;
+    }
+
+    html += `<option value="Other" ${sel === "Other" ? "selected" : ""}>Other (Type Custom...)</option>`;
+    return html;
+}
+
+// ============================================================================
 // 1. INITIALIZATION & GLOBAL EVENT BINDINGS
 // ============================================================================
 
@@ -1225,7 +1314,7 @@ export function createSparkleAnimation(x, y) {
 }
 
 // ============================================================================
-// 9. UNIVERSAL QUICK ADD MODAL (KAWAII PILLS + APPOINTMENTS + PRODUCT ICONS)
+// 9. UNIVERSAL QUICK ADD MODAL (KAWAII PILLS + APPOINTMENTS + CUSTOM FINANCE)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
@@ -1234,6 +1323,7 @@ const QUICK_ADD_TYPES = [
     { id: "reminder",    label: "Reminder",    kwIcon: "bell" },
     { id: "inbox",       label: "Life Inbox",  kwIcon: "inbox" },
     { id: "expense",     label: "Expense",     kwIcon: "money" },
+    { id: "income",      label: "Income",      kwIcon: "sparkles" },
     { id: "grocery",     label: "Shopping",    kwIcon: "meals" },
     { id: "homework",    label: "Homework",    kwIcon: "school-work" },
     { id: "note",        label: "Note / Doc",  kwIcon: "notes" },
@@ -1326,16 +1416,20 @@ export function openQuickAddModal(initialType = "task") {
             `;
         }
 
-        if (type === "expense") {
+        if (type === "expense" || type === "income") {
+            const isInc = type === "income";
+            const defaultCat = isInc
+                ? "Income / Salary"
+                : (FINANCE_CATEGORIES.find((c) => c !== "Income / Salary") || "Housing & Rent");
             return `
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Description</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Weekly Groceries">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${isInc ? "e.g., Paycheck, Freelance Project, Allowance" : "e.g., Weekly Groceries"}">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Amount ($)</label>
-                        <input type="number" step="0.01" min="0.01" name="amount" required class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="45.00">
+                        <input type="number" step="0.01" min="0.01" name="amount" required class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="${isInc ? "500.00" : "45.00"}">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Date</label>
@@ -1345,8 +1439,8 @@ export function openQuickAddModal(initialType = "task") {
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
-                        <select name="category" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                            ${FINANCE_CATEGORIES.filter((c) => c !== "Income / Salary").map((c) => `<option value="${c}">${c}</option>`).join("")}
+                        <select name="category" id="qa-fin-cat-select" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                            ${renderQuickFinanceCategoryOptions(defaultCat, { excludeIncome: !isInc })}
                         </select>
                     </div>
                     <div>
@@ -1356,6 +1450,10 @@ export function openQuickAddModal(initialType = "task") {
                             <option value="personal">Strictly Private (Only Me)</option>
                         </select>
                     </div>
+                </div>
+                <div id="qa-fin-custom-cat-wrap" class="hidden">
+                    <label class="block text-xs font-semibold mb-1 muted-text">Custom Category Name (Auto-Saves to Expense &amp; Income)</label>
+                    <input name="customCategory" id="qa-fin-custom-cat-input" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="${isInc ? "e.g., Side Hustle, Bonus, Gift (leave blank for Other)" : "e.g., Baby Gear, Coffee, Home Decor (leave blank for Other)"}">
                 </div>
             `;
         }
@@ -1474,6 +1572,24 @@ export function openQuickAddModal(initialType = "task") {
             const isApptCat = catSel.value === "Appointment";
             apptWrap?.classList.toggle("hidden", !isApptCat);
         });
+
+        const finCatSel = fieldsEl.querySelector("#qa-fin-cat-select");
+        const finCustomWrap = fieldsEl.querySelector("#qa-fin-custom-cat-wrap");
+        const finCustomInp = fieldsEl.querySelector("#qa-fin-custom-cat-input");
+        if (finCatSel && finCustomWrap && finCustomInp) {
+            const syncFinOther = (shouldFocus = false) => {
+                const isOther = finCatSel.value === "Other";
+                finCustomWrap.classList.toggle("hidden", !isOther);
+                if (isOther && shouldFocus) {
+                    setTimeout(() => finCustomInp.focus(), 20);
+                } else if (!isOther) {
+                    finCustomInp.value = "";
+                }
+            };
+            finCatSel.addEventListener("change", () => syncFinOther(true));
+            syncFinOther(false);
+        }
+
         if (fieldsEl.querySelector(".product-icon-picker-wrap")) {
             bindProductIconPicker(fieldsEl, {
                 nameInputSelector: 'input[name="title"]',
@@ -1524,6 +1640,7 @@ export function openQuickAddModal(initialType = "task") {
                 if (!state.householdId) return;
                 const fd = new FormData(e.target);
                 const data = Object.fromEntries(fd.entries());
+                let toastMessage = "Added successfully!";
 
                 try {
                     if (selectedType === "task" || selectedType === "appointment") {
@@ -1560,28 +1677,37 @@ export function openQuickAddModal(initialType = "task") {
                             createdBy: state.userId,
                             createdAt: serverTimestamp()
                         });
-                    } else if (selectedType === "expense") {
+                    } else if (selectedType === "expense" || selectedType === "income") {
                         const amount = parseFloat(data.amount) || 0;
                         const isPersonal = data.scope === "personal";
+                        const finalCategory = resolveFinanceCategoryInput(data.category, data.customCategory);
+                        const savedNewCategory = await persistCustomFinanceCategory(finalCategory);
+
                         const targetCol = isPersonal
                             ? privateCol(state.userId, "finance")
                             : householdCol(state.householdId, "finance");
                         await addDoc(targetCol, {
-                            recordType: "expense",
+                            recordType: selectedType,
                             title: data.title.trim(),
                             amount,
-                            category: data.category || "Other",
+                            category: finalCategory,
                             date: data.date || today,
                             scope: isPersonal ? "personal" : "household",
+                            profileId: state.activeProfileId || "all",
                             ownerUid: state.userId,
                             createdBy: state.userId,
                             createdAt: serverTimestamp()
                         });
-                        await evaluateCustomRules("expense_added", {
-                            title: data.title.trim(),
-                            amount,
-                            category: data.category
-                        }, showToast);
+                        if (selectedType === "expense") {
+                            await evaluateCustomRules("expense_added", {
+                                title: data.title.trim(),
+                                amount,
+                                category: finalCategory
+                            }, showToast);
+                        }
+                        if (savedNewCategory) {
+                            toastMessage = `${selectedType === "income" ? "Income" : "Expense"} saved & added "${finalCategory}" category!`;
+                        }
                     } else if (selectedType === "grocery") {
                         const itemName = data.title.trim();
                         const cat = data.category || "Pantry";
@@ -1647,7 +1773,7 @@ export function openQuickAddModal(initialType = "task") {
                     }
 
                     closeModal();
-                    showToast("Added successfully!", "success");
+                    showToast(toastMessage, "success");
                 } catch (err) {
                     console.error("Quick Add save error:", err);
                     showToast("Could not save item. Check permissions and try again.", "error");
