@@ -238,6 +238,11 @@ let pantrySort = "expiry";
 let recipeSearch = "";
 let pendingMobileSnapToSlots = false;
 
+// Returns only recipes explicitly added in the Recipes tab (excludes Meal Planner auto-saved ideas)
+function getManualRecipes() {
+    return (state.recipes || []).filter((r) => !r.autoSavedFromPlanner);
+}
+
 function snapMealPlannerToLeftOnMobile(root = document) {
     if (typeof window === "undefined" || window.innerWidth >= 1024) return;
     const scroller = root?.querySelector?.("#meal-planner-grid-scroll")
@@ -756,7 +761,7 @@ export function renderMeals(container, navigate) {
         const d = diffDaysFromToday(item.expiryDate);
         return d !== null && d <= 5;
     }).length;
-    const recipeCount = state.recipes.length;
+    const recipeCount = getManualRecipes().length;
 
     container.innerHTML = `
         <div class="space-y-6 view-enter">
@@ -1999,7 +2004,8 @@ function renderPantryTab() {
 
 function renderRecipesListMarkup() {
     const q = recipeSearch.trim().toLowerCase();
-    const list = state.recipes.filter((r) => {
+    const manualRecipes = getManualRecipes();
+    const list = manualRecipes.filter((r) => {
         if (!q) return true;
         return (r.title || "").toLowerCase().includes(q)
             || (r.ingredients || "").toLowerCase().includes(q)
@@ -2013,7 +2019,7 @@ function renderRecipesListMarkup() {
                 <p class="font-display font-bold text-base">${q ? `No recipes match "${escapeHtml(recipeSearch)}"` : "No saved recipes yet"}</p>
                 <p class="text-xs muted-text mt-1 mb-4">Save family favorites with auto-calculated nutrition, edit them anytime, or send their ingredients straight to Groceries.</p>
                 <div class="flex flex-wrap justify-center gap-2">
-                    ${state.recipes.length === 0 ? `<button type="button" id="recipe-empty-starters-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Load 3 Starter Recipes</button>` : ""}
+                    ${manualRecipes.length === 0 ? `<button type="button" id="recipe-empty-starters-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">Load 3 Starter Recipes</button>` : ""}
                     <button type="button" id="recipe-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Add Recipe</button>
                 </div>
             </div>
@@ -2085,12 +2091,13 @@ function renderRecipesListMarkup() {
 }
 
 function renderRecipesTab() {
+    const manualRecipes = getManualRecipes();
     return `
         <div class="space-y-4">
             <div class="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
                 <input type="search" id="recipe-search-input" value="${escapeHtml(recipeSearch)}" class="app-input px-4 py-2 rounded-full text-xs sm:text-sm w-full sm:w-64" placeholder="Search recipes or ingredients...">
                 <div class="flex flex-wrap gap-2">
-                    ${state.recipes.length === 0 ? `
+                    ${manualRecipes.length === 0 ? `
                         <button type="button" id="recipe-load-starters-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
                             ${renderKawaiiIcon("sparkles", { size: "xs", animate: false })}
                             <span>Load Starter Recipes</span>
@@ -2226,7 +2233,12 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
     const buildCandidateCards = () => {
         const q = pickerQuery.trim().toLowerCase();
 
-        const recipeItems = state.recipes
+        // Keep manually created Recipes first, followed by planner-saved meal ideas
+        const orderedRecipes = [...(state.recipes || [])].sort(
+            (a, b) => Number(Boolean(a.autoSavedFromPlanner)) - Number(Boolean(b.autoSavedFromPlanner))
+        );
+
+        const recipeItems = orderedRecipes
             .filter((r) => {
                 if (!r.title) return false;
                 if (!showAllCategories && r.mealType && normalizeMealSlotKey(r.mealType) !== slotMeta.catalogCat) return false;
@@ -2275,7 +2287,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
         });
 
         if (combined.length === 0) {
-            return `<p class="text-xs muted-text text-center py-4">No suggestions match "${escapeHtml(pickerQuery)}" — type any custom meal above and we'll save it to Ideas &amp; Saved Recipes automatically!</p>`;
+            return `<p class="text-xs muted-text text-center py-4">No suggestions match "${escapeHtml(pickerQuery)}" — type any custom meal above and we'll save it to Ideas &amp; Saved Recipes for quick reuse!</p>`;
         }
 
         return combined.map((item) => {
@@ -2370,7 +2382,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
 
             <div>
                 <label class="block text-xs font-extrabold mb-1 muted-text">
-                    ${focusedProfile ? `✨ Option 2: Add ${escapeHtml(focusedProfile.name)}'s Own Meal` : `Family Table ${escapeHtml(slotMeta.label)}`} (New meals auto-save to Ideas &amp; Saved Recipes)
+                    ${focusedProfile ? `✨ Option 2: Add ${escapeHtml(focusedProfile.name)}'s Own Meal` : `Family Table ${escapeHtml(slotMeta.label)}`} (New meals save to Ideas below)
                 </label>
                 <input name="mealName" id="slot-meal-input" value="${escapeHtml(currentVal)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${focusedStage?.isLittle ? "e.g., Mini Banana Pancakes & Mashed Berries" : "e.g., Grilled Salmon, Rice & Spinach"}">
                 <div id="slot-safety-live">${focusedProfile ? renderFoodSafetyBadgesHtml(currentVal, focusedProfile) : ""}</div>
@@ -2670,7 +2682,7 @@ function openMealSlotEditorModal(slotKey, dayKey, onRefresh = null) {
                 showToast(
                     val
                         ? (autoSavedNewIdea
-                            ? `Saved "${val}" & added to Ideas & Saved Recipes!`
+                            ? `Saved "${val}" & added to Planner Ideas!`
                             : (focusedProfile ? `Saved "${val}" for ${focusedProfile.name}!` : `Saved "${val}" to Family Table!`))
                         : "Meal slot cleared",
                     "success"
@@ -3111,6 +3123,7 @@ function openRecipeModal(existingRecipe = null) {
                     ingredients,
                     instructions: String(fd.get("instructions") || "").trim(),
                     productIcon: String(fd.get("productIcon") || guessProductIcon(title, "soup")),
+                    autoSavedFromPlanner: false,
                     updatedAt: serverTimestamp()
                 };
 
@@ -3118,6 +3131,14 @@ function openRecipeModal(existingRecipe = null) {
                     await updateDoc(householdDocRef(state.householdId, "recipes", existingRecipe.id), payload);
                     showToast(`Updated recipe "${title}"!`, "success");
                 } else {
+                    const lowerTitle = title.toLowerCase();
+                    const duplicateAuto = (state.recipes || []).find(
+                        (r) => r.autoSavedFromPlanner && String(r.title || "").trim().toLowerCase() === lowerTitle
+                    );
+                    if (duplicateAuto) {
+                        await deleteDoc(householdDocRef(state.householdId, "recipes", duplicateAuto.id));
+                    }
+
                     await addDoc(householdCol(state.householdId, "recipes"), {
                         ...payload,
                         createdBy: state.userId,
@@ -3303,6 +3324,7 @@ async function handleLoadStarterRecipes() {
             ingredients: ingredientsText,
             instructions: r.instructions || "",
             productIcon: guessProductIcon(r.title, r.category),
+            autoSavedFromPlanner: false,
             createdBy: state.userId,
             createdAt: serverTimestamp()
         });
