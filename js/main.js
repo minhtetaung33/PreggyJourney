@@ -11,7 +11,7 @@ import { computeAllNotifications } from "./rules-engine.js";
 import { initUICore, showToast } from "./ui-core.js";
 import { shouldShowNavView } from "./life-stage.js";
 
-import { renderDashboard } from "./modules/dashboard.js";
+import { renderDashboard } from "./modules/dashboard/dashboard.js";
 import { renderPeople } from "./modules/people.js";
 import { renderMyDay, renderCalendar } from "./modules/planner.js";
 import { renderHealth, cleanupHealthTimers } from "./modules/health.js";
@@ -283,6 +283,10 @@ function initSidebarDragReorder() {
     };
 
     const beginDrag = (item, clientY) => {
+        if (state.userPrefs.layoutLocked) {
+            clearHoldTimer();
+            return;
+        }
         clearHoldTimer();
         isDragging = true;
         dragItem = item;
@@ -371,12 +375,13 @@ function initSidebarDragReorder() {
     }, true);
 
     nav.addEventListener("contextmenu", (e) => {
-        if (e.target.closest(".nav-item[data-view]")) {
+        if (!state.userPrefs.layoutLocked && e.target.closest(".nav-item[data-view]")) {
             e.preventDefault();
         }
     });
 
     nav.addEventListener("pointerdown", (e) => {
+        if (state.userPrefs.layoutLocked) return;
         if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
         const item = e.target.closest(".nav-item[data-view]");
         if (!item || !nav.contains(item)) return;
@@ -389,7 +394,7 @@ function initSidebarDragReorder() {
         item.classList.add("is-hold-pressing");
 
         holdTimer = setTimeout(() => {
-            if (pressItem === item) {
+            if (pressItem === item && !state.userPrefs.layoutLocked) {
                 beginDrag(item, pressStartY);
             }
         }, LONG_PRESS_MS);

@@ -55,6 +55,9 @@ import {
 // Active Chart.js instances so they cleanly destroy on re-render / view switch
 const activeChartInstances = [];
 
+// Charts & Insights visual mode ("iso" = 3D Isometric Studio | "classic" = Chart.js)
+let chartsVisualMode = "iso";
+
 export function destroyBabyCharts() {
     while (activeChartInstances.length > 0) {
         const ch = activeChartInstances.pop();
@@ -94,7 +97,7 @@ export function renderDateTimePickerRow({
 }
 
 // ============================================================================
-// 4 ANIMATED 3D / ISOMETRIC HERO CHART CARDS
+// 4 ANIMATED 3D / ISOMETRIC HERO CHART CARDS (CARE STUDIO)
 // ============================================================================
 
 function renderMilkBottle3DCard({ milkStats, dailyMilkGoalOz, milkPct, lastFeed, dayKey }) {
@@ -947,7 +950,6 @@ export function renderExpertCareTimeline(ctx) {
 
     return `
         <section class="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
-            <!-- Header + Day Switcher Strip -->
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
                 <div class="flex items-center gap-3">
                     <div class="w-11 h-11 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
@@ -961,7 +963,6 @@ export function renderExpertCareTimeline(ctx) {
                     </div>
                 </div>
 
-                <!-- Day-of-Week Selector Pills -->
                 <div class="flex flex-wrap items-center gap-1 p-1 rounded-full subtle-card">
                     ${WEEK_DAYS.map((d) => `
                         <button
@@ -973,7 +974,6 @@ export function renderExpertCareTimeline(ctx) {
                 </div>
             </div>
 
-            <!-- Compact Daily Story Summary Pills -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div class="subtle-card px-3.5 py-2.5 flex items-center gap-2.5">
                     <span class="text-lg">🍼</span>
@@ -1005,7 +1005,6 @@ export function renderExpertCareTimeline(ctx) {
                 </div>
             </div>
 
-            <!-- Sort & Filter Controls -->
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t app-border">
                 <div class="flex flex-wrap items-center gap-1.5">
                     ${[
@@ -1029,7 +1028,6 @@ export function renderExpertCareTimeline(ctx) {
                 </div>
             </div>
 
-            <!-- 24-Hour Visual Care Rhythm Bar -->
             <div class="bc-rhythm-stage space-y-1.5">
                 <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text">
                     <span>✨ 24-Hour Care Rhythm Flow</span>
@@ -1125,7 +1123,7 @@ export function renderExpertCareTimeline(ctx) {
 }
 
 // ============================================================================
-// TAB 3: CHARTS & INSIGHTS (WEEKLY / MONTHLY / 3-MONTH SPECIALIST ANALYTICS)
+// TAB 3: 3D ISOMETRIC CHARTS & INSIGHTS (WEEKLY / MONTHLY / 3-MONTH)
 // ============================================================================
 
 function getDailyMetricsForDate(profile, dt) {
@@ -1186,7 +1184,6 @@ function buildBabyChartDataset(profile, period = "week", offset = 0) {
     const fmtRangeOpts = { month: "short", day: "numeric" };
     const rangeLabel = `${startDate.toLocaleDateString(undefined, fmtRangeOpts)} – ${endDate.toLocaleDateString(undefined, fmtRangeOpts)}`;
 
-    // Build chart x-axis buckets (daily for week/month; 12 weekly averages for 3 months)
     const buckets = [];
     if (period === "quarter") {
         for (let w = 0; w < 12; w++) {
@@ -1196,6 +1193,7 @@ function buildBabyChartDataset(profile, period = "week", offset = 0) {
             const firstDt = slice[0].dt;
             buckets.push({
                 label: firstDt.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+                shortLabel: `W${w + 1}`,
                 nightHrs: activeSlice.length ? Math.round((slice.reduce((s, r) => s + r.nightHrs, 0) / denom) * 10) / 10 : 0,
                 napHrs: activeSlice.length ? Math.round((slice.reduce((s, r) => s + r.napHrs, 0) / denom) * 10) / 10 : 0,
                 milkOz: activeSlice.length ? Math.round((slice.reduce((s, r) => s + r.milkOz, 0) / denom) * 10) / 10 : 0,
@@ -1209,8 +1207,12 @@ function buildBabyChartDataset(profile, period = "week", offset = 0) {
             const label = period === "week"
                 ? r.dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric" })
                 : r.dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+            const shortLabel = period === "week"
+                ? r.dt.toLocaleDateString(undefined, { weekday: "short" })
+                : String(r.dt.getDate());
             buckets.push({
                 label,
+                shortLabel,
                 nightHrs: r.nightHrs,
                 napHrs: r.napHrs,
                 milkOz: r.milkOz,
@@ -1221,7 +1223,6 @@ function buildBabyChartDataset(profile, period = "week", offset = 0) {
         });
     }
 
-    // Aggregate KPI metrics across days that actually have logs (so empty days don't skew pediatric averages)
     const sleepDays = dailyRecords.filter((r) => r.totalSleepHrs > 0);
     const feedDays = dailyRecords.filter((r) => r.feedCount > 0 || r.milkOz > 0);
     const diaperDays = dailyRecords.filter((r) => r.totalDiapers > 0);
@@ -1268,6 +1269,443 @@ function buildBabyChartDataset(profile, period = "week", offset = 0) {
     };
 }
 
+// --- 3D Isometric KPI Mascot Illustrations ---
+
+function renderIsoSleepMoonArt(pct = 65) {
+    const uid = ++babyStore.chartUidSeq;
+    const towerH = Math.max(12, Math.min(34, Math.round((pct / 100) * 34)));
+    const topY = 66 - towerH;
+    return `
+        <svg viewBox="0 0 80 86" class="w-16 h-16 flex-shrink-0 overflow-visible bc-iso-float">
+            <defs>
+                <linearGradient id="bcIsoSlpTop_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#e9d5ff"/>
+                    <stop offset="100%" stop-color="#c084fc"/>
+                </linearGradient>
+                <radialGradient id="bcIsoMoon_${uid}" cx="30%" cy="30%" r="72%">
+                    <stop offset="0%" stop-color="#fef9c3"/>
+                    <stop offset="60%" stop-color="#fde047"/>
+                    <stop offset="100%" stop-color="#f59e0b"/>
+                </radialGradient>
+            </defs>
+            <polygon points="40,56 72,69 40,82 8,69" fill="rgba(139,92,246,0.20)" stroke="rgba(255,255,255,0.75)" stroke-width="1.3"/>
+            <g class="bc-iso-prism-rise">
+                <polygon points="40,${topY - 7} 56,${topY} 40,${topY + 7} 24,${topY}" fill="url(#bcIsoSlpTop_${uid})" stroke="#ffffff" stroke-width="1.2"/>
+                <polygon points="24,${topY} 40,${topY + 7} 40,73 24,66" fill="#818cf8"/>
+                <polygon points="56,${topY} 40,${topY + 7} 40,73 56,66" fill="#4f46e5"/>
+            </g>
+            <g class="kw-moon-rock" transform="translate(8, -6) scale(0.54)">
+                <path d="M58 22 C41 21 26 35 26 52 C26 68 40 80 57 77 C66 75 73 70 77 63 C66 67 54 62 50 51 C46 40 50 29 58 22 Z" fill="url(#bcIsoMoon_${uid})" stroke="#ffffff" stroke-width="2"/>
+            </g>
+            <path class="kw-star" d="M64 16 L65.8 11 L67.6 16 L72.5 17.8 L67.6 19.6 L65.8 24.5 L64 19.6 L59 17.8 Z" fill="#fef08a"/>
+            <circle class="kw-star" style="animation-delay:-1s;" cx="14" cy="24" r="2.2" fill="#f9a8d4"/>
+        </svg>
+    `;
+}
+
+function renderIsoMilkCubeArt(pct = 70) {
+    const uid = ++babyStore.chartUidSeq;
+    const fillH = Math.round((Math.min(100, Math.max(12, pct)) / 100) * 44);
+    const fillY = 74 - fillH;
+    return `
+        <svg viewBox="0 0 80 86" class="w-16 h-16 flex-shrink-0 overflow-visible bc-bottle-float">
+            <defs>
+                <clipPath id="bcKpiMilk_${uid}">
+                    <rect x="21" y="24" width="38" height="50" rx="13"/>
+                </clipPath>
+                <linearGradient id="bcKpiMilkG_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#fffbeb"/>
+                    <stop offset="55%" stop-color="#fde68a"/>
+                    <stop offset="100%" stop-color="#f59e0b"/>
+                </linearGradient>
+            </defs>
+            <polygon points="40,60 72,72 40,84 8,72" fill="rgba(244,114,182,0.18)" stroke="rgba(255,255,255,0.72)" stroke-width="1.2"/>
+            <ellipse cx="40" cy="11" rx="6.5" ry="7.5" fill="#fde047" stroke="#ffffff" stroke-width="1.8"/>
+            <rect x="25" y="17" width="30" height="8.5" rx="4" fill="#ec4899" stroke="#ffffff" stroke-width="1.8"/>
+            <rect x="20" y="23" width="40" height="52" rx="14" fill="rgba(255,255,255,0.58)" stroke="#ffffff" stroke-width="2.2"/>
+            <g clip-path="url(#bcKpiMilk_${uid})">
+                <g class="bc-milk-wave-group">
+                    <path d="M-16 ${fillY} Q0 ${fillY - 3.5} 16 ${fillY} T48 ${fillY} T80 ${fillY} T112 ${fillY} L112 78 L-16 78 Z" fill="url(#bcKpiMilkG_${uid})"/>
+                </g>
+            </g>
+            <g class="kw-eyes">
+                <circle cx="34" cy="49" r="2.4" fill="#1e1b4b"/>
+                <circle cx="46" cy="49" r="2.4" fill="#1e1b4b"/>
+                <circle cx="34.8" cy="48.2" r="0.8" fill="#ffffff"/>
+                <circle cx="46.8" cy="48.2" r="0.8" fill="#ffffff"/>
+            </g>
+            <path d="M37 53 Q40 56 43 53" fill="none" stroke="#1e1b4b" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="kw-star" d="M67 16 L68.6 11.5 L70.2 16 L74.5 17.6 L70.2 19.2 L68.6 23.5 L67 19.2 L62.5 17.6 Z" fill="#fef08a"/>
+        </svg>
+    `;
+}
+
+function renderIsoDiaperPrismArt(wetAvg = 5, dirtyAvg = 2) {
+    const maxV = Math.max(6, wetAvg, dirtyAvg);
+    const hW = Math.max(10, Math.round((wetAvg / maxV) * 38));
+    const hD = Math.max(8, Math.round((dirtyAvg / maxV) * 38));
+    const tower = (cx, baseY, h, t, l, r) => {
+        const w = 11;
+        const d = 6;
+        const ty = baseY - h;
+        return `
+            <g class="bc-iso-prism-rise">
+                <polygon points="${cx},${ty - d} ${cx + w},${ty} ${cx},${ty + d} ${cx - w},${ty}" fill="${t}" stroke="#ffffff" stroke-width="1"/>
+                <polygon points="${cx - w},${ty} ${cx},${ty + d} ${cx},${baseY + d} ${cx - w},${baseY}" fill="${l}"/>
+                <polygon points="${cx + w},${ty} ${cx},${ty + d} ${cx},${baseY + d} ${cx + w},${baseY}" fill="${r}"/>
+            </g>
+        `;
+    };
+    return `
+        <svg viewBox="0 0 80 86" class="w-16 h-16 flex-shrink-0 overflow-visible bc-iso-float" style="animation-delay:-0.8s;">
+            <polygon points="40,56 72,69 40,82 8,69" fill="rgba(56,189,248,0.20)" stroke="rgba(255,255,255,0.75)" stroke-width="1.3"/>
+            ${tower(28, 68, hW, "#bae6fd", "#38bdf8", "#0284c7")}
+            ${tower(52, 68, hD, "#fde68a", "#fbbf24", "#d97706")}
+            <path d="M28 10 C28 10 21 19 21 23 C21 26.8 24.1 30 28 30 C31.9 30 35 26.8 35 23 C35 19 28 10 28 10 Z" fill="#38bdf8" stroke="#ffffff" stroke-width="1.8"/>
+            <path class="kw-star" d="M62 15 L63.6 10.5 L65.2 15 L69.5 16.6 L65.2 18.2 L63.6 22.5 L62 18.2 L57.5 16.6 Z" fill="#fef08a"/>
+        </svg>
+    `;
+}
+
+function renderIsoNapCloudArt() {
+    const uid = ++babyStore.chartUidSeq;
+    return `
+        <svg viewBox="0 0 84 86" class="w-16 h-16 flex-shrink-0 overflow-visible bc-iso-float" style="animation-delay:-1.4s;">
+            <defs>
+                <linearGradient id="bcNapCld_${uid}" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#ffffff"/>
+                    <stop offset="100%" stop-color="#e0e7ff"/>
+                </linearGradient>
+            </defs>
+            <polygon points="42,58 74,71 42,83 10,71" fill="rgba(251,191,36,0.20)" stroke="rgba(255,255,255,0.76)" stroke-width="1.3"/>
+            <g class="kw-cloud-bob">
+                <path d="M22 61 C14 61 10 55 12 48 C13 42 19 39 24 40 C27 31 36 27 45 29 C53 30 59 35 61 41 C68 40 74 45 74 52 C74 58 69 61 62 61 Z" fill="url(#bcNapCld_${uid})" stroke="#ffffff" stroke-width="2"/>
+                <path d="M31 49 Q34.5 52 38 49 M47 49 Q50.5 52 54 49" fill="none" stroke="#312e81" stroke-width="2" stroke-linecap="round"/>
+                <ellipse cx="28" cy="52.5" rx="3.4" ry="2" fill="#f9a8d4" opacity="0.72"/>
+                <ellipse cx="57" cy="52.5" rx="3.4" ry="2" fill="#f9a8d4" opacity="0.72"/>
+                <path d="M40 53 Q42.5 55.5 45 53" fill="none" stroke="#312e81" stroke-width="1.8" stroke-linecap="round"/>
+            </g>
+            <path class="kw-star" d="M62 15 L64.5 8 L67 15 L74 17.5 L67 20 L64.5 27 L62 20 L55 17.5 Z" fill="#fde047"/>
+            <text x="16" y="24" font-size="10" font-weight="900" fill="#a855f7" class="kw-zzz" font-family="Plus Jakarta Sans, sans-serif">z</text>
+            <text x="24" y="16" font-size="8" font-weight="900" fill="#818cf8" class="kw-zzz" style="animation-delay:-1s;" font-family="Plus Jakarta Sans, sans-serif">z</text>
+        </svg>
+    `;
+}
+
+// --- 3D Isometric Stacked Prism SVG Generator ---
+
+function renderIsoStackedTowerSvg({ segments = [], maxPx = 94, badgeText = "", badgeColor = "#ec4899", showStar = false, delayIdx = 0 }) {
+    const cx = 28;
+    const baseY = 114;
+    const halfW = 14;
+    const depth = 7;
+
+    let cursorY = baseY;
+    const prismsHtml = segments
+        .filter((s) => s.h > 0)
+        .map((seg, sIdx) => {
+            const topY = cursorY - seg.h;
+            const bY = cursorY;
+            cursorY = topY;
+            return `
+                <g class="bc-iso-prism-rise" style="animation-delay:${Math.min(480, delayIdx * 36 + sIdx * 65)}ms;">
+                    <polygon points="${cx - halfW},${topY} ${cx},${topY + depth} ${cx},${bY + depth} ${cx - halfW},${bY}" fill="${seg.left}"/>
+                    <polygon points="${cx + halfW},${topY} ${cx},${topY + depth} ${cx},${bY + depth} ${cx + halfW},${bY}" fill="${seg.right}"/>
+                    <polygon points="${cx},${topY - depth} ${cx + halfW},${topY} ${cx},${topY + depth} ${cx - halfW},${topY}" fill="${seg.top}" stroke="rgba(255,255,255,0.82)" stroke-width="1"/>
+                    <line x1="${cx - halfW + 2.5}" y1="${topY + 2}" x2="${cx - halfW + 2.5}" y2="${bY - 1}" stroke="rgba(255,255,255,0.34)" stroke-width="1.6" stroke-linecap="round"/>
+                </g>
+            `;
+        })
+        .join("");
+
+    const hasAny = cursorY < baseY;
+    const capY = hasAny ? cursorY - depth - 9 : baseY - 12;
+
+    return `
+        <svg viewBox="0 0 56 130" class="w-12 sm:w-14 h-32 overflow-visible block mx-auto">
+            <polygon points="${cx},${baseY - 6} ${cx + 21},${baseY + 4} ${cx},${baseY + 14} ${cx - 21},${baseY + 4}" fill="rgba(255,255,255,0.34)" stroke="rgba(255,255,255,0.68)" stroke-width="1.1"/>
+            ${hasAny
+                ? prismsHtml
+                : `<polygon points="${cx},${baseY - 2} ${cx + 12},${baseY + 3.5} ${cx},${baseY + 9} ${cx - 12},${baseY + 3.5}" fill="rgba(148,163,184,0.28)" stroke="rgba(255,255,255,0.45)" stroke-width="0.9"/>`
+            }
+            ${showStar ? `
+                <path class="kw-star" d="M${cx} ${Math.max(7, capY - 7)} L${cx + 2} ${Math.max(2, capY - 12)} L${cx + 4} ${Math.max(7, capY - 7)} L${cx + 9} ${Math.max(9, capY - 5)} L${cx + 4} ${Math.max(11, capY - 3)} L${cx + 2} ${Math.max(16, capY + 2)} L${cx} ${Math.max(11, capY - 3)} L${cx - 5} ${Math.max(9, capY - 5)} Z" fill="#fde047"/>
+            ` : ""}
+            ${badgeText ? `
+                <g class="bc-iso-badge-pop" transform="translate(${cx}, ${Math.max(11, capY)})">
+                    <rect x="-15" y="-8.5" width="30" height="16" rx="8" fill="${badgeColor}" stroke="#ffffff" stroke-width="1.4"/>
+                    <text x="0" y="3" text-anchor="middle" font-size="8.5" font-weight="900" fill="#ffffff" font-family="Plus Jakarta Sans, sans-serif">${escapeHtml(badgeText)}</text>
+                </g>
+            ` : ""}
+        </svg>
+    `;
+}
+
+function renderIsoChartsStageHtml(ds, { unit, sleepGoal, period }) {
+    const buckets = ds.buckets || [];
+    const lastActiveIdx = (() => {
+        for (let i = buckets.length - 1; i >= 0; i--) {
+            if (buckets[i].nightHrs > 0 || buckets[i].napHrs > 0 || buckets[i].milkOz > 0 || buckets[i].wet > 0 || buckets[i].dirty > 0) {
+                return i;
+            }
+        }
+        return Math.max(0, buckets.length - 1);
+    })();
+
+    const maxSleep = Math.max(sleepGoal.max || 14, ...buckets.map((b) => b.nightHrs + b.napHrs), 1);
+    const maxMilkOz = Math.max(8, ...buckets.map((b) => b.milkOz), 1);
+    const maxDiapers = Math.max(8, ...buckets.map((b) => b.wet + b.dirty), 1);
+
+    const activeB = buckets[lastActiveIdx] || buckets[0] || { label: "—", nightHrs: 0, napHrs: 0, milkOz: 0, feedCount: 0, wet: 0, dirty: 0 };
+    const totalSleepActive = Math.round((activeB.nightHrs + activeB.napHrs) * 10) / 10;
+
+    return `
+        <div class="space-y-5">
+
+            <!-- 3D ISOMETRIC CHART 1: SLEEP & DAYTIME NAPS SKYLINE -->
+            <section class="surface-card rounded-3xl p-5 space-y-3.5" style="background: linear-gradient(150deg, rgba(99,102,241,0.12), rgba(168,85,247,0.09), transparent 82%);">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-display font-extrabold text-base sm:text-lg flex items-center gap-2">
+                            <span>🌙</span>
+                            <span>3D Sleep &amp; Nap Skyline</span>
+                        </h3>
+                        <p class="text-[11px] muted-text">Stacked isometric Night + Nap towers${period === "quarter" ? " (daily avg/wk)" : ""} • ⭐ marks days hitting ${sleepGoal.min}h+ goal</p>
+                    </div>
+                    <div class="flex items-center gap-2 text-[10.5px] font-bold">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500"></span>Night</span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card"><span class="w-2.5 h-2.5 rounded-sm bg-fuchsia-400"></span>Naps</span>
+                    </div>
+                </div>
+
+                <div id="bc-iso-sleep-inspector" class="bc-iso-inspector subtle-card px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-extrabold">✨ ${escapeHtml(activeB.label)}</span>
+                    <div class="flex flex-wrap items-center gap-2 font-bold">
+                        <span class="text-indigo-600 dark:text-indigo-300">🌌 Night ${activeB.nightHrs}h</span>
+                        <span class="text-fuchsia-600 dark:text-fuchsia-300">☁️ Naps ${activeB.napHrs}h</span>
+                        <span class="px-2 py-0.5 rounded-full app-pill">Total ${totalSleepActive}h</span>
+                    </div>
+                </div>
+
+                <div class="bc-iso-stage bc-iso-stage-sleep">
+                    <div class="bc-iso-scroll">
+                        ${buckets.map((b, i) => {
+                            const total = Math.round((b.nightHrs + b.napHrs) * 10) / 10;
+                            const hNight = b.nightHrs > 0 ? Math.max(10, Math.round((b.nightHrs / maxSleep) * 86)) : 0;
+                            const hNap = b.napHrs > 0 ? Math.max(9, Math.round((b.napHrs / maxSleep) * 86)) : 0;
+                            const hitGoal = total >= (sleepGoal.min || 11);
+                            return `
+                                <button
+                                    type="button"
+                                    data-iso-group="sleep"
+                                    data-iso-idx="${i}"
+                                    data-iso-label="${escapeHtml(b.label)}"
+                                    data-iso-detail="${escapeHtml(`🌌 Night ${b.nightHrs}h|☁️ Naps ${b.napHrs}h|Total ${total}h`)}"
+                                    class="bc-iso-col ${i === lastActiveIdx ? "is-selected" : ""}"
+                                    title="${escapeHtml(`${b.label}: ${b.nightHrs}h night + ${b.napHrs}h naps = ${total}h`)}"
+                                >
+                                    <span class="text-[10px] font-extrabold ${total > 0 ? "text-indigo-600 dark:text-indigo-300" : "muted-text"}">${total > 0 ? `${total}h` : "—"}</span>
+                                    ${renderIsoStackedTowerSvg({
+                                        segments: [
+                                            { h: hNight, top: "#a5b4fc", left: "#6366f1", right: "#4338ca" },
+                                            { h: hNap,   top: "#f5d0fe", left: "#d946ef", right: "#a21caf" }
+                                        ],
+                                        showStar: hitGoal,
+                                        delayIdx: i
+                                    })}
+                                    <span class="text-[10px] font-extrabold truncate max-w-[54px]">${escapeHtml(b.shortLabel)}</span>
+                                </button>
+                            `;
+                        }).join("")}
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3D ISOMETRIC CHARTS 2 & 3 SIDE-BY-SIDE ON DESKTOP -->
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+
+                <!-- 3D ISOMETRIC CHART 2: MILK VOLUME & FEEDS PAVILION -->
+                <section class="surface-card rounded-3xl p-5 space-y-3.5" style="background: linear-gradient(150deg, rgba(251,191,36,0.12), rgba(244,114,182,0.09), transparent 82%);">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-display font-extrabold text-base flex items-center gap-2">
+                                <span>🍼</span>
+                                <span>3D Milk &amp; Feeds Pavilion</span>
+                            </h3>
+                            <p class="text-[11px] muted-text">Golden milk towers (${unit}) with floating pink feed-count badges</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] font-bold">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card"><span class="w-2 h-2 rounded-sm bg-amber-400"></span>${unit}</span>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card"><span class="w-2 h-2 rounded-full bg-pink-500"></span>Feeds</span>
+                        </div>
+                    </div>
+
+                    <div id="bc-iso-feed-inspector" class="bc-iso-inspector subtle-card px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-extrabold">✨ ${escapeHtml(activeB.label)}</span>
+                        <div class="flex items-center gap-2 font-bold">
+                            <span class="text-amber-600 dark:text-amber-300">🍼 ${escapeHtml(formatMilkVolume(activeB.milkOz, unit))}</span>
+                            <span class="px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-600 dark:text-pink-300">${activeB.feedCount} feed${activeB.feedCount === 1 ? "" : "s"}</span>
+                        </div>
+                    </div>
+
+                    <div class="bc-iso-stage bc-iso-stage-milk">
+                        <div class="bc-iso-scroll">
+                            ${buckets.map((b, i) => {
+                                const hMilk = b.milkOz > 0 ? Math.max(12, Math.round((b.milkOz / maxMilkOz) * 84)) : 0;
+                                const dispVol = unit === "mL" ? `${ozToMl(b.milkOz)}` : `${b.milkOz}`;
+                                return `
+                                    <button
+                                        type="button"
+                                        data-iso-group="feed"
+                                        data-iso-idx="${i}"
+                                        data-iso-label="${escapeHtml(b.label)}"
+                                        data-iso-detail="${escapeHtml(`🍼 ${formatMilkVolume(b.milkOz, unit)}|${b.feedCount} feed${b.feedCount === 1 ? "" : "s"}`)}"
+                                        class="bc-iso-col ${i === lastActiveIdx ? "is-selected" : ""}"
+                                        title="${escapeHtml(`${b.label}: ${formatMilkVolume(b.milkOz, unit)} across ${b.feedCount} feeds`)}"
+                                    >
+                                        <span class="text-[10px] font-extrabold ${b.milkOz > 0 ? "text-amber-600 dark:text-amber-300" : "muted-text"}">${b.milkOz > 0 ? dispVol : "—"}</span>
+                                        ${renderIsoStackedTowerSvg({
+                                            segments: [
+                                                { h: hMilk, top: "#fef08a", left: "#fbbf24", right: "#d97706" }
+                                            ],
+                                            badgeText: b.feedCount > 0 ? `${b.feedCount}×` : "",
+                                            badgeColor: "#ec4899",
+                                            delayIdx: i
+                                        })}
+                                        <span class="text-[10px] font-extrabold truncate max-w-[54px]">${escapeHtml(b.shortLabel)}</span>
+                                    </button>
+                                `;
+                            }).join("")}
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3D ISOMETRIC CHART 3: DIAPER OUTPUT BLOCKS -->
+                <section class="surface-card rounded-3xl p-5 space-y-3.5" style="background: linear-gradient(150deg, rgba(56,189,248,0.12), rgba(16,185,129,0.09), transparent 82%);">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-display font-extrabold text-base flex items-center gap-2">
+                                <span>🧷</span>
+                                <span>3D Diaper Balance Blocks</span>
+                            </h3>
+                            <p class="text-[11px] muted-text">Stacked Wet 💧 &amp; Dirty 💩 isometric cubes • ⭐ marks 6+ wet</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[10px] font-bold">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card"><span class="w-2 h-2 rounded-sm bg-sky-400"></span>Wet</span>
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card"><span class="w-2 h-2 rounded-sm bg-amber-500"></span>Dirty</span>
+                        </div>
+                    </div>
+
+                    <div id="bc-iso-diaper-inspector" class="bc-iso-inspector subtle-card px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-extrabold">✨ ${escapeHtml(activeB.label)}</span>
+                        <div class="flex items-center gap-2 font-bold">
+                            <span class="text-sky-600 dark:text-sky-300">💧 ${activeB.wet} Wet</span>
+                            <span class="text-amber-600 dark:text-amber-300">💩 ${activeB.dirty} Dirty</span>
+                        </div>
+                    </div>
+
+                    <div class="bc-iso-stage bc-iso-stage-diaper">
+                        <div class="bc-iso-scroll">
+                            ${buckets.map((b, i) => {
+                                const tot = Math.round((b.wet + b.dirty) * 10) / 10;
+                                const hWet = b.wet > 0 ? Math.max(10, Math.round((b.wet / maxDiapers) * 84)) : 0;
+                                const hDirty = b.dirty > 0 ? Math.max(9, Math.round((b.dirty / maxDiapers) * 84)) : 0;
+                                return `
+                                    <button
+                                        type="button"
+                                        data-iso-group="diaper"
+                                        data-iso-idx="${i}"
+                                        data-iso-label="${escapeHtml(b.label)}"
+                                        data-iso-detail="${escapeHtml(`💧 ${b.wet} Wet|💩 ${b.dirty} Dirty`)}"
+                                        class="bc-iso-col ${i === lastActiveIdx ? "is-selected" : ""}"
+                                        title="${escapeHtml(`${b.label}: ${b.wet} wet, ${b.dirty} dirty`)}"
+                                    >
+                                        <span class="text-[10px] font-extrabold ${tot > 0 ? "text-sky-600 dark:text-sky-300" : "muted-text"}">${tot > 0 ? tot : "—"}</span>
+                                        ${renderIsoStackedTowerSvg({
+                                            segments: [
+                                                { h: hWet,   top: "#bae6fd", left: "#38bdf8", right: "#0284c7" },
+                                                { h: hDirty, top: "#fde68a", left: "#f59e0b", right: "#b45309" }
+                                            ],
+                                            showStar: b.wet >= 6,
+                                            delayIdx: i
+                                        })}
+                                        <span class="text-[10px] font-extrabold truncate max-w-[54px]">${escapeHtml(b.shortLabel)}</span>
+                                    </button>
+                                `;
+                            }).join("")}
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    `;
+}
+
+function renderClassicChartsStageHtml({ unit, sleepGoal, period }) {
+    return `
+        <div class="space-y-5">
+            <section class="surface-card rounded-3xl p-5 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-display font-extrabold text-base flex items-center gap-2">
+                            <span>🌙</span>
+                            <span>Sleep &amp; Daytime Naps (Hours)</span>
+                        </h3>
+                        <p class="text-[11px] muted-text">Stacked night sleep + daytime naps${period === "quarter" ? " (daily avg per week)" : ""} with ${sleepGoal.min}h goal guide</p>
+                    </div>
+                    <div class="flex items-center gap-2 text-[10.5px] font-bold">
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>Night</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span>Naps</span>
+                    </div>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="bc-chart-sleep"></canvas>
+                </div>
+            </section>
+
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                <section class="surface-card rounded-3xl p-5 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-display font-extrabold text-base flex items-center gap-2">
+                                <span>🍼</span>
+                                <span>Milk Volume (${unit}) &amp; Feeds</span>
+                            </h3>
+                            <p class="text-[11px] muted-text">Daily milk intake bars with feed count trend line</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-[10.5px] font-bold">
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>${unit}</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-pink-500"></span>Feeds</span>
+                        </div>
+                    </div>
+                    <div class="relative h-60 w-full">
+                        <canvas id="bc-chart-feeding"></canvas>
+                    </div>
+                </section>
+
+                <section class="surface-card rounded-3xl p-5 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-display font-extrabold text-base flex items-center gap-2">
+                                <span>🧷</span>
+                                <span>Diaper Output Balance</span>
+                            </h3>
+                            <p class="text-[11px] muted-text">Stacked Wet 💧 &amp; Dirty 💩 diapers to spot patterns</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-[10.5px] font-bold">
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>Wet</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Dirty</span>
+                        </div>
+                    </div>
+                    <div class="relative h-60 w-full">
+                        <canvas id="bc-chart-diapers"></canvas>
+                    </div>
+                </section>
+            </div>
+        </div>
+    `;
+}
+
 export function renderBabyChartsTab(ctx) {
     const { profile, stage } = ctx;
     const period = babyStore.chartPeriod || "week";
@@ -1282,6 +1720,9 @@ export function renderBabyChartsTab(ctx) {
         : period === "month"
             ? "30-day daily patterns & averages"
             : "7-day daily rhythm & averages";
+
+    const sleepPct = sleepGoal.max > 0 ? Math.min(100, Math.round((ds.avgSleepHrs / sleepGoal.max) * 100)) : 50;
+    const milkPct = dailyMilkGoalOz > 0 ? Math.min(100, Math.round((ds.avgMilkOz / dailyMilkGoalOz) * 100)) : 50;
 
     const insights = [];
     if (ds.avgSleepHrs > 0) {
@@ -1315,15 +1756,15 @@ export function renderBabyChartsTab(ctx) {
     return `
         <div class="space-y-5">
 
-            <!-- Period Switcher & Range Navigator -->
-            <section class="surface-card rounded-3xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5" style="background: linear-gradient(135deg, rgba(139,92,246,0.12), rgba(244,114,182,0.10), rgba(56,189,248,0.10));">
+            <!-- Period Switcher, Visual Style Toggle & Range Navigator -->
+            <section class="surface-card rounded-3xl p-4 sm:p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5" style="background: linear-gradient(135deg, rgba(139,92,246,0.14), rgba(244,114,182,0.12), rgba(56,189,248,0.12));">
                 <div class="flex items-center gap-3">
                     <div class="w-11 h-11 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
                         ${renderKawaiiIcon("sparkles", { size: "md" })}
                     </div>
                     <div>
                         <h2 class="font-display font-extrabold text-lg sm:text-xl tracking-tight">
-                            ${escapeHtml(profile.name)}'s Growth &amp; Rhythm Charts
+                            ${escapeHtml(profile.name)}'s 3D Growth &amp; Rhythm Insights
                         </h2>
                         <p class="text-xs muted-text">${escapeHtml(periodSubtitle)} • ${ds.loggedDaysCount} of ${ds.spanDays} days logged</p>
                     </div>
@@ -1331,9 +1772,14 @@ export function renderBabyChartsTab(ctx) {
 
                 <div class="flex flex-wrap items-center gap-2">
                     <div class="subtab-bar">
-                        <button type="button" data-bc-chart-period="week" class="subtab-btn !py-1.5 !px-3.5 !text-xs ${period === "week" ? "active font-bold" : ""}">Weekly (7d)</button>
-                        <button type="button" data-bc-chart-period="month" class="subtab-btn !py-1.5 !px-3.5 !text-xs ${period === "month" ? "active font-bold" : ""}">Monthly (30d)</button>
-                        <button type="button" data-bc-chart-period="quarter" class="subtab-btn !py-1.5 !px-3.5 !text-xs ${period === "quarter" ? "active font-bold" : ""}">3 Months</button>
+                        <button type="button" data-bc-chart-period="week" class="subtab-btn !py-1.5 !px-3 !text-xs ${period === "week" ? "active font-bold" : ""}">Weekly (7d)</button>
+                        <button type="button" data-bc-chart-period="month" class="subtab-btn !py-1.5 !px-3 !text-xs ${period === "month" ? "active font-bold" : ""}">Monthly (30d)</button>
+                        <button type="button" data-bc-chart-period="quarter" class="subtab-btn !py-1.5 !px-3 !text-xs ${period === "quarter" ? "active font-bold" : ""}">3 Months</button>
+                    </div>
+
+                    <div class="subtle-card p-0.5 rounded-full inline-flex items-center gap-0.5 text-[11px] font-extrabold">
+                        <button type="button" data-bc-chart-mode="iso" class="px-3 py-1 rounded-full transition-all cursor-pointer ${chartsVisualMode === "iso" ? "btn-primary" : "muted-text"}">🏙️ 3D Isometric</button>
+                        <button type="button" data-bc-chart-mode="classic" class="px-3 py-1 rounded-full transition-all cursor-pointer ${chartsVisualMode === "classic" ? "btn-primary" : "muted-text"}">📊 Classic</button>
                     </div>
 
                     <div class="flex items-center gap-1 subtle-card p-1 rounded-full">
@@ -1344,49 +1790,61 @@ export function renderBabyChartsTab(ctx) {
                 </div>
             </section>
 
-            <!-- 4 Pediatric Specialist KPI Summary Cards -->
-            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-                <article class="surface-card rounded-3xl p-4 space-y-1.5" style="background: linear-gradient(145deg, rgba(139,92,246,0.14), transparent 78%);">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">🌙 Avg Sleep / Day</span>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-violet-500/18 text-violet-600 dark:text-violet-300">Goal ${sleepGoal.min}–${sleepGoal.max}h</span>
+            <!-- 4 Animated 3D Isometric KPI Cards -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
+                <article class="bc-iso-kpi-card bc-3d-card bento-metric-orb p-4 flex items-center gap-3 h-full" style="--bc-i: 0; background: linear-gradient(145deg, rgba(139,92,246,0.18), rgba(99,102,241,0.08), transparent 80%);">
+                    ${renderIsoSleepMoonArt(sleepPct)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">🌙 Avg Sleep</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-600 dark:text-violet-300 flex-shrink-0">${sleepGoal.min}–${sleepGoal.max}h</span>
+                        </div>
+                        <p class="font-display text-xl font-extrabold leading-tight">${ds.avgSleepHrs > 0 ? `${ds.avgSleepHrs} hrs` : "—"}</p>
+                        <p class="text-[10.5px] muted-text truncate">~${ds.avgNapHrs}h daytime naps/d</p>
                     </div>
-                    <p class="font-display text-2xl font-extrabold">${ds.avgSleepHrs > 0 ? `${ds.avgSleepHrs} hrs` : "—"}</p>
-                    <p class="text-[11px] muted-text">Includes ~${ds.avgNapHrs}h daytime naps/day</p>
                 </article>
 
-                <article class="surface-card rounded-3xl p-4 space-y-1.5" style="background: linear-gradient(145deg, rgba(244,114,182,0.14), transparent 78%);">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">🍼 Avg Milk / Day</span>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-pink-500/18 text-pink-600 dark:text-pink-300">${ds.avgFeedsPerDay} feeds/d</span>
+                <article class="bc-iso-kpi-card bc-3d-card bento-metric-orb p-4 flex items-center gap-3 h-full" style="--bc-i: 1; background: linear-gradient(145deg, rgba(244,114,182,0.18), rgba(251,191,36,0.10), transparent 80%);">
+                    ${renderIsoMilkCubeArt(milkPct)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">🍼 Avg Milk</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-pink-500/20 text-pink-600 dark:text-pink-300 flex-shrink-0">${ds.avgFeedsPerDay}/d</span>
+                        </div>
+                        <p class="font-display text-xl font-extrabold leading-tight truncate">${ds.avgMilkOz > 0 ? escapeHtml(formatMilkVolume(ds.avgMilkOz, unit)) : "—"}</p>
+                        <p class="text-[10.5px] muted-text truncate">Goal: ${escapeHtml(formatMilkVolume(dailyMilkGoalOz, unit))}</p>
                     </div>
-                    <p class="font-display text-2xl font-extrabold">${ds.avgMilkOz > 0 ? escapeHtml(formatMilkVolume(ds.avgMilkOz, unit)) : "—"}</p>
-                    <p class="text-[11px] muted-text">Daily target: ${escapeHtml(formatMilkVolume(dailyMilkGoalOz, unit))}</p>
                 </article>
 
-                <article class="surface-card rounded-3xl p-4 space-y-1.5" style="background: linear-gradient(145deg, rgba(56,189,248,0.14), transparent 78%);">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">🧷 Avg Diapers / Day</span>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${ds.avgWetPerDay >= 6 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/18 text-sky-600 dark:text-sky-300"}">${ds.avgWetPerDay >= 6 ? "Hydrated ✓" : "Wet / Dirty"}</span>
+                <article class="bc-iso-kpi-card bc-3d-card bento-metric-orb p-4 flex items-center gap-3 h-full" style="--bc-i: 2; background: linear-gradient(145deg, rgba(56,189,248,0.18), rgba(16,185,129,0.10), transparent 80%);">
+                    ${renderIsoDiaperPrismArt(ds.avgWetPerDay, ds.avgDirtyPerDay)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">🧷 Diapers</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${ds.avgWetPerDay >= 6 ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-sky-500/20 text-sky-600 dark:text-sky-300"}">${ds.avgWetPerDay >= 6 ? "Hydrated ✓" : "Daily Avg"}</span>
+                        </div>
+                        <p class="font-display text-xl font-extrabold leading-tight">
+                            <span class="text-sky-500">💧 ${ds.avgWetPerDay}</span>
+                            <span class="text-amber-500 ml-1.5">💩 ${ds.avgDirtyPerDay}</span>
+                        </p>
+                        <p class="text-[10.5px] muted-text truncate">Per logged day</p>
                     </div>
-                    <p class="font-display text-2xl font-extrabold">
-                        <span class="text-sky-500">💧 ${ds.avgWetPerDay}</span>
-                        <span class="text-amber-500 ml-2">💩 ${ds.avgDirtyPerDay}</span>
-                    </p>
-                    <p class="text-[11px] muted-text">Per logged day average</p>
                 </article>
 
-                <article class="surface-card rounded-3xl p-4 space-y-1.5" style="background: linear-gradient(145deg, rgba(251,191,36,0.14), transparent 78%);">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">☁️ Nap Quality</span>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">${ds.totalNaps} naps</span>
+                <article class="bc-iso-kpi-card bc-3d-card bento-metric-orb p-4 flex items-center gap-3 h-full" style="--bc-i: 3; background: linear-gradient(145deg, rgba(251,191,36,0.18), rgba(168,85,247,0.08), transparent 80%);">
+                    ${renderIsoNapCloudArt()}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text truncate">☁️ Nap Quality</span>
+                            <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300 flex-shrink-0">${ds.totalNaps} naps</span>
+                        </div>
+                        <p class="font-display text-xl font-extrabold leading-tight">${ds.longestNapMins > 0 ? `${ds.longestNapMins}m` : "—"} <span class="text-[11px] font-bold muted-text">best</span></p>
+                        <p class="text-[10.5px] muted-text truncate">${ds.avgNapMins > 0 ? `Avg stretch: ${ds.avgNapMins} min` : "Log naps to track"}</p>
                     </div>
-                    <p class="font-display text-2xl font-extrabold">${ds.longestNapMins > 0 ? `${ds.longestNapMins}m` : "—"} <span class="text-xs font-bold muted-text">longest</span></p>
-                    <p class="text-[11px] muted-text">${ds.avgNapMins > 0 ? `Avg nap length: ${ds.avgNapMins} min` : "Log naps to track stretches"}</p>
                 </article>
             </section>
 
-            <!-- Playful Specialist Summary Badges -->
+            <!-- Playful Specialist Highlights -->
             ${insights.length > 0 ? `
                 <section class="surface-card rounded-3xl p-4 flex flex-wrap items-center gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider muted-text mr-1">✨ Care Highlights:</span>
@@ -1399,92 +1857,63 @@ export function renderBabyChartsTab(ctx) {
                 </section>
             ` : ""}
 
-            <!-- 3 Interactive Glassmorphic Charts -->
+            <!-- 3D Isometric OR Classic Chart.js Workspace -->
             ${ds.loggedDaysCount === 0 ? `
                 <section class="surface-card rounded-3xl p-10 text-center space-y-3">
                     <div class="flex justify-center">${renderKawaiiIcon("baby-care", { size: "xl" })}</div>
                     <h3 class="font-display font-extrabold text-lg">No care logs in ${escapeHtml(ds.rangeLabel)} yet</h3>
-                    <p class="text-xs muted-text max-w-md mx-auto">Log feeds, naps, night sleep, or diapers in <strong>Care Studio</strong> and your playful Sleep, Milk, and Diaper trend charts will populate automatically.</p>
+                    <p class="text-xs muted-text max-w-md mx-auto">Log feeds, naps, night sleep, or diapers in <strong>Care Studio</strong> and your animated 3D Isometric Sleep, Milk, and Diaper skylines will rise automatically.</p>
                     <button type="button" data-bc-subtab="studio" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">🍼 Go to Care Studio</button>
                 </section>
             ` : `
-                <div class="space-y-5">
-                    <!-- Chart 1: Sleep & Nap Hours (Full Width) -->
-                    <section class="surface-card rounded-3xl p-5 space-y-3">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <h3 class="font-display font-extrabold text-base flex items-center gap-2">
-                                    <span>🌙</span>
-                                    <span>Sleep &amp; Daytime Naps (Hours)</span>
-                                </h3>
-                                <p class="text-[11px] muted-text">Stacked night sleep + daytime naps${period === "quarter" ? " (daily avg per week)" : ""} with ${sleepGoal.min}h goal guide</p>
-                            </div>
-                            <div class="flex items-center gap-2 text-[10.5px] font-bold">
-                                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>Night</span>
-                                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-violet-400"></span>Naps</span>
-                            </div>
-                        </div>
-                        <div class="relative h-64 w-full">
-                            <canvas id="bc-chart-sleep"></canvas>
-                        </div>
-                    </section>
-
-                    <!-- Chart 2 & Chart 3 Side-by-Side on Desktop -->
-                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
-                        <section class="surface-card rounded-3xl p-5 space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <h3 class="font-display font-extrabold text-base flex items-center gap-2">
-                                        <span>🍼</span>
-                                        <span>Milk Volume (${unit}) &amp; Feeds</span>
-                                    </h3>
-                                    <p class="text-[11px] muted-text">Daily milk intake bars with feed count trend line</p>
-                                </div>
-                                <div class="flex items-center gap-2 text-[10.5px] font-bold">
-                                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>${unit}</span>
-                                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-pink-500"></span>Feeds</span>
-                                </div>
-                            </div>
-                            <div class="relative h-60 w-full">
-                                <canvas id="bc-chart-feeding"></canvas>
-                            </div>
-                        </section>
-
-                        <section class="surface-card rounded-3xl p-5 space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <h3 class="font-display font-extrabold text-base flex items-center gap-2">
-                                        <span>🧷</span>
-                                        <span>Diaper Output Balance</span>
-                                    </h3>
-                                    <p class="text-[11px] muted-text">Stacked Wet 💧 &amp; Dirty 💩 diapers to spot patterns</p>
-                                </div>
-                                <div class="flex items-center gap-2 text-[10.5px] font-bold">
-                                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>Wet</span>
-                                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>Dirty</span>
-                                </div>
-                            </div>
-                            <div class="relative h-60 w-full">
-                                <canvas id="bc-chart-diapers"></canvas>
-                            </div>
-                        </section>
-                    </div>
+                <div id="bc-charts-visual-mount">
+                    ${chartsVisualMode === "classic"
+                        ? renderClassicChartsStageHtml({ unit, sleepGoal, period })
+                        : renderIsoChartsStageHtml(ds, { unit, sleepGoal, period })
+                    }
                 </div>
             `}
         </div>
     `;
 }
 
-export function mountBabyCharts(container, ctx) {
-    destroyBabyCharts();
-    if (!container || typeof window === "undefined" || !window.Chart) return;
+function bindIsoTowerInspectors(mount) {
+    if (!mount) return;
+    mount.querySelectorAll("[data-iso-group]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const group = btn.dataset.isoGroup;
+            const label = btn.dataset.isoLabel || "";
+            const parts = String(btn.dataset.isoDetail || "").split("|").filter(Boolean);
 
-    const { profile, stage } = ctx;
-    const period = babyStore.chartPeriod || "week";
-    const offset = Number(babyStore.chartOffset) || 0;
-    const unit = babyStore.volumeUnit;
-    const sleepGoal = stage.sleepGoal || { min: 11, max: 14 };
-    const ds = buildBabyChartDataset(profile, period, offset);
+            mount.querySelectorAll(`[data-iso-group="${group}"]`).forEach((b) => {
+                b.classList.toggle("is-selected", b === btn);
+            });
+
+            const inspector = mount.querySelector(`#bc-iso-${group}-inspector`);
+            if (inspector) {
+                inspector.innerHTML = `
+                    <span class="font-extrabold">✨ ${escapeHtml(label)}</span>
+                    <div class="flex flex-wrap items-center gap-2 font-bold">
+                        ${parts.map((p, i) => `
+                            <span class="${i === parts.length - 1 ? "px-2 py-0.5 rounded-full app-pill" : ""}">${escapeHtml(p)}</span>
+                        `).join("")}
+                    </div>
+                `;
+            }
+        });
+    });
+
+    // Smoothly scroll 30-day monthly skylines to the right (most recent days) on load
+    mount.querySelectorAll(".bc-iso-stage").forEach((st) => {
+        if (st.scrollWidth > st.clientWidth + 16) {
+            st.scrollLeft = st.scrollWidth;
+        }
+    });
+}
+
+function mountClassicChartJs(mount, ds, { unit, sleepGoal, period }) {
+    destroyBabyCharts();
+    if (!mount || typeof window === "undefined" || !window.Chart) return;
     if (ds.loggedDaysCount === 0) return;
 
     const isDark = document.documentElement.getAttribute("data-mode") === "dark";
@@ -1514,10 +1943,9 @@ export function mountBabyCharts(container, ctx) {
         }
     };
 
-    // 1. Sleep & Daytime Naps Chart
-    const sleepCanvas = container.querySelector("#bc-chart-sleep");
+    const sleepCanvas = mount.querySelector("#bc-chart-sleep");
     if (sleepCanvas) {
-        const sleepChart = new window.Chart(sleepCanvas.getContext("2d"), {
+        activeChartInstances.push(new window.Chart(sleepCanvas.getContext("2d"), {
             type: "bar",
             data: {
                 labels,
@@ -1568,15 +1996,13 @@ export function mountBabyCharts(container, ctx) {
                     }
                 }
             }
-        });
-        activeChartInstances.push(sleepChart);
+        }));
     }
 
-    // 2. Feeding Volume & Feed Count Chart
-    const feedCanvas = container.querySelector("#bc-chart-feeding");
+    const feedCanvas = mount.querySelector("#bc-chart-feeding");
     if (feedCanvas) {
         const milkSeries = ds.buckets.map((b) => (unit === "mL" ? ozToMl(b.milkOz) : b.milkOz));
-        const feedChart = new window.Chart(feedCanvas.getContext("2d"), {
+        activeChartInstances.push(new window.Chart(feedCanvas.getContext("2d"), {
             type: "bar",
             data: {
                 labels,
@@ -1627,14 +2053,12 @@ export function mountBabyCharts(container, ctx) {
                     }
                 }
             }
-        });
-        activeChartInstances.push(feedChart);
+        }));
     }
 
-    // 3. Diaper Output Chart (Wet vs. Dirty)
-    const diaperCanvas = container.querySelector("#bc-chart-diapers");
+    const diaperCanvas = mount.querySelector("#bc-chart-diapers");
     if (diaperCanvas) {
-        const diaperChart = new window.Chart(diaperCanvas.getContext("2d"), {
+        activeChartInstances.push(new window.Chart(diaperCanvas.getContext("2d"), {
             type: "bar",
             data: {
                 labels,
@@ -1674,7 +2098,53 @@ export function mountBabyCharts(container, ctx) {
                     }
                 }
             }
+        }));
+    }
+}
+
+export function mountBabyCharts(container, ctx) {
+    destroyBabyCharts();
+    if (!container) return;
+
+    const { profile, stage } = ctx;
+    const period = babyStore.chartPeriod || "week";
+    const offset = Number(babyStore.chartOffset) || 0;
+    const unit = babyStore.volumeUnit;
+    const sleepGoal = stage.sleepGoal || { min: 11, max: 14 };
+    const ds = buildBabyChartDataset(profile, period, offset);
+    const mount = container.querySelector("#bc-charts-visual-mount");
+
+    const syncModeStage = () => {
+        if (!mount || ds.loggedDaysCount === 0) return;
+        destroyBabyCharts();
+        if (chartsVisualMode === "classic") {
+            mount.innerHTML = renderClassicChartsStageHtml({ unit, sleepGoal, period });
+            mountClassicChartJs(mount, ds, { unit, sleepGoal, period });
+        } else {
+            mount.innerHTML = renderIsoChartsStageHtml(ds, { unit, sleepGoal, period });
+            bindIsoTowerInspectors(mount);
+        }
+    };
+
+    // Bind 3D Isometric / Classic Charts mode switcher
+    container.querySelectorAll("[data-bc-chart-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const nextMode = btn.dataset.bcChartMode === "classic" ? "classic" : "iso";
+            if (chartsVisualMode === nextMode) return;
+            chartsVisualMode = nextMode;
+            container.querySelectorAll("[data-bc-chart-mode]").forEach((b) => {
+                const isAct = b.dataset.bcChartMode === chartsVisualMode;
+                b.className = `px-3 py-1 rounded-full transition-all cursor-pointer ${isAct ? "btn-primary" : "muted-text"}`;
+            });
+            syncModeStage();
         });
-        activeChartInstances.push(diaperChart);
+    });
+
+    if (mount && ds.loggedDaysCount > 0) {
+        if (chartsVisualMode === "classic") {
+            mountClassicChartJs(mount, ds, { unit, sleepGoal, period });
+        } else {
+            bindIsoTowerInspectors(mount);
+        }
     }
 }

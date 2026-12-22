@@ -22,6 +22,7 @@ const DEFAULT_PREFS = {
     customBgUrl: "",             // Optional real-world room photo URL
     sidebarCollapsed: false,
     sidebarNavOrder: [],         // Custom dragged order of left sidebar nav views
+    layoutLocked: false,         // Locks drag-and-drop rearranging for both Dashboard & Left Bar
     hiddenNavModules: [],
     hiddenExtraModules: [],
     dashboardPreset: "personal",
@@ -177,7 +178,7 @@ function syncAutoProfileFocus() {
 }
 
 /**
- * Applies visionOS mode, accent theme, live environment, glass clarity, and
+ * Applies visionOS mode, accent theme, live environment, glass clarity, lock state, and
  * optional custom room background to the document root immediately.
  */
 export function applyAppearancePrefs(prefs = state.userPrefs) {
@@ -188,11 +189,13 @@ export function applyAppearancePrefs(prefs = state.userPrefs) {
     const glassIntensity = prefs.glassIntensity || "balanced";
     const customBgUrl = (prefs.customBgUrl || "").trim();
     const sidebarNavOrder = Array.isArray(prefs.sidebarNavOrder) ? prefs.sidebarNavOrder : [];
+    const layoutLocked = Boolean(prefs.layoutLocked);
 
     html.setAttribute("data-mode", mode);
     html.setAttribute("data-theme", theme);
     html.setAttribute("data-env", environment);
     html.setAttribute("data-glass", glassIntensity);
+    html.classList.toggle("layout-locked", layoutLocked);
 
     if (environment === "custom" && customBgUrl) {
         const safeUrl = customBgUrl.replace(/["\\]/g, "\\$&");
@@ -209,7 +212,8 @@ export function applyAppearancePrefs(prefs = state.userPrefs) {
             glassIntensity,
             customBgUrl,
             sidebarCollapsed: !!prefs.sidebarCollapsed,
-            sidebarNavOrder
+            sidebarNavOrder,
+            layoutLocked
         }));
     } catch (_) {
         // Ignore storage quota or private browsing restrictions
@@ -217,7 +221,7 @@ export function applyAppearancePrefs(prefs = state.userPrefs) {
 }
 
 /**
- * Restores saved spatial environment, glass clarity, and mode immediately on page boot.
+ * Restores saved spatial environment, glass clarity, lock state, and mode immediately on page boot.
  */
 export function hydrateLocalAppearance() {
     try {

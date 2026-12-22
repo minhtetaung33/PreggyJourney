@@ -675,8 +675,39 @@
 }
 
 /* ==========================================================================
-   SPATIAL BENTO GRID • 4 WIDTHS • DENSITY MODES • GLASS TINTS • EXPERT CUSTOMIZER
+   SPATIAL BENTO GRID • LOCK LAYOUT • 4 WIDTHS • DENSITY • GLASS TINTS
    ========================================================================== */
+
+.layout-lock-btn {
+    cursor: pointer;
+    transition: transform 0.3s var(--spring), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.layout-lock-btn.is-locked {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(249, 115, 22, 0.20));
+    border: 1.5px solid rgba(245, 158, 11, 0.65);
+    color: #92400e;
+    box-shadow: 0 6px 18px rgba(245, 158, 11, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+html[data-mode="dark"] .layout-lock-btn.is-locked {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(234, 88, 12, 0.22));
+    border-color: rgba(251, 191, 36, 0.55);
+    color: #fde68a;
+}
+
+.layout-lock-btn:hover {
+    transform: translateY(-1.5px) scale(1.03);
+}
+
+.layout-lock-btn:active {
+    transform: scale(0.93);
+}
+
+html.layout-locked .dash-widget-header,
+html.layout-locked .dash-drag-grip {
+    cursor: default !important;
+}
 
 .dashboard-widget-grid {
     display: grid;
@@ -976,7 +1007,7 @@ html[data-mode="dark"] .bento-blueprint-grid {
 
 /* ==========================================================================
    CATEGORY-MATCHED DASHBOARD SIGNATURE LAYOUTS
-   (Frosted Glass Wallet Deck • Crisp 3D Baby Carousel • Cockpit • Shelf • Monograph • Live 2+2 Scrapbook)
+   (Wallet Deck • 3D Baby Carousel • Cockpit • Kitchen Glide • Monograph • Pets • Scrapbook)
    ========================================================================== */
 
 /* Quick +1 Water Button on Top 3D Hydration Card */
@@ -1074,7 +1105,6 @@ html[data-mode="dark"] .wallet-pass-card::before {
     height: 56px !important;
 }
 
-/* Soft Frosted Pastel Glass Tints (Light Mode) */
 .wallet-pass-teal {
     background:
         linear-gradient(145deg, rgba(20, 184, 166, 0.20) 0%, rgba(56, 189, 248, 0.16) 55%, rgba(255, 255, 255, 0.65) 100%),
@@ -1093,7 +1123,6 @@ html[data-mode="dark"] .wallet-pass-card::before {
         rgba(246, 254, 250, 0.90);
 }
 
-/* Luminous Smoked Glass Tints (Dark Mode) */
 html[data-mode="dark"] .wallet-pass-teal {
     background:
         linear-gradient(145deg, rgba(20, 184, 166, 0.26) 0%, rgba(14, 165, 233, 0.18) 60%, rgba(15, 23, 42, 0.65) 100%),
@@ -1149,7 +1178,7 @@ html[data-mode="dark"] .wallet-pass-card.is-front {
     opacity: 1;
 }
 
-/* 2. Interactive 3D Perspective Carousel Wheel (Baby & Little Live Care — Crisp, Non-See-Through Frosted Glass) */
+/* 2. Interactive 3D Perspective Carousel Wheel (Baby & Little Live Care — High-Opacity Frosted Glass) */
 .baby-wheel-stage {
     position: relative;
     width: 100%;
@@ -1200,7 +1229,6 @@ html[data-mode="dark"] .baby-wheel-card {
         inset 0 1px 0 rgba(255, 255, 255, 0.30);
 }
 
-/* High-Opacity Frosted Pastel Glass Surfaces (Light Mode — Zero Bleed-Through) */
 .baby-wheel-tone-pink {
     background: linear-gradient(145deg, rgba(255, 238, 246, 0.96) 0%, rgba(255, 248, 228, 0.96) 100%);
 }
@@ -1214,7 +1242,6 @@ html[data-mode="dark"] .baby-wheel-card {
     background: linear-gradient(145deg, rgba(255, 249, 226, 0.96) 0%, rgba(238, 241, 255, 0.96) 100%);
 }
 
-/* High-Opacity Frosted Glass Surfaces (Dark Mode) */
 html[data-mode="dark"] .baby-wheel-tone-pink {
     background: linear-gradient(145deg, rgba(58, 28, 48, 0.96) 0%, rgba(54, 40, 26, 0.96) 100%);
 }
@@ -1268,19 +1295,58 @@ html[data-mode="dark"] .baby-wheel-tone-gold {
     }
 }
 
-/* 4. Kitchen Pulse Kawaii Pantry Shelf Strip */
-.kitchen-shelf-strip {
-    display: flex;
-    gap: 0.65rem;
+/* 4. Kitchen Pulse — Right-to-Left Auto-Glide Pantry Shelf & 1-Line Next Up */
+.kitchen-marquee-viewport,
+.kitchen-nextup-viewport {
+    position: relative;
     overflow-x: auto;
-    padding: 0.2rem 0.1rem 0.45rem;
-    scroll-snap-type: x proximity;
+    overflow-y: hidden;
+    scroll-behavior: auto;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    cursor: grab;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000000 4%, #000000 96%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000000 4%, #000000 96%, transparent 100%);
+}
+
+.kitchen-marquee-viewport {
+    padding: 0.25rem 0.15rem 0.45rem;
+}
+
+.kitchen-nextup-viewport {
+    padding: 0.15rem 0.1rem;
+}
+
+.kitchen-marquee-viewport.is-sliding,
+.kitchen-nextup-viewport.is-sliding {
+    cursor: grabbing;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.kitchen-marquee-track {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 10px;
+    width: max-content;
+}
+
+.kitchen-marquee-set {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.kitchen-nextup-viewport .kitchen-marquee-track,
+.kitchen-nextup-viewport .kitchen-marquee-set {
+    align-items: center;
+    gap: 8px;
 }
 
 .kitchen-shelf-item {
+    width: 104px;
     flex: 0 0 104px;
-    scroll-snap-align: start;
     transition: transform 0.28s var(--spring), border-color 0.2s ease, box-shadow 0.22s ease;
 }
 
@@ -1338,7 +1404,22 @@ html[data-mode="dark"] .mono-bar-track {
     box-shadow: 0 0 10px rgba(139, 92, 246, 0.45);
 }
 
-/* 6. Live Rotating 2+2 Polaroid Scrapbook Stack (Memories & Pinned Notes) */
+/* 6. Multi-Pet Care Pass List */
+.pet-pass-row {
+    transition: transform 0.28s var(--spring), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.pet-pass-row:hover {
+    transform: translateY(-2px) scale(1.01);
+    border-color: var(--specular-top);
+    box-shadow: var(--shadow-sm);
+}
+
+.pet-pass-row:active {
+    transform: scale(0.97);
+}
+
+/* 7. Live Rotating 2+2 Polaroid Scrapbook Stack (Memories & Pinned Notes) */
 .polaroid-memory-card {
     display: flex;
     flex-direction: column;
@@ -2357,7 +2438,7 @@ html[data-mode="dark"] .vc-skyline-day-col:hover {
 }
 
 /* ==========================================================================
-   BABY & LITTLE CARE STUDIO • 3D / ISOMETRIC CHARTS • EXPERT STORY TIMELINE
+   BABY & LITTLE CARE STUDIO • 3D ISOMETRIC CHARTS & INSIGHTS • STORY TIMELINE
    ========================================================================== */
 
 @keyframes bcBottleFloat {
@@ -2379,6 +2460,16 @@ html[data-mode="dark"] .vc-skyline-day-col:hover {
 @keyframes bcIsoRise {
     0%   { transform: translateY(10px) scaleY(0.45); opacity: 0; }
     100% { transform: translateY(0) scaleY(1); opacity: 1; }
+}
+
+@keyframes bcIsoPrismRise {
+    0%   { opacity: 0; transform: translateY(14px) scaleY(0.35); }
+    100% { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+
+@keyframes bcIsoBadgeFade {
+    0%   { opacity: 0; filter: drop-shadow(0 0 0 rgba(236, 72, 153, 0)); }
+    100% { opacity: 1; filter: drop-shadow(0 4px 8px rgba(236, 72, 153, 0.38)); }
 }
 
 @keyframes bcSweetSpotPulse {
@@ -2428,6 +2519,11 @@ html[data-mode="dark"] .vc-skyline-day-col:hover {
     filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.16));
 }
 
+.bc-iso-float {
+    animation: vcFloatSoft 4s ease-in-out infinite;
+    filter: drop-shadow(0 10px 14px rgba(15, 23, 42, 0.16));
+}
+
 .bc-milk-wave-group {
     animation: bcLiquidSlosh 2.8s ease-in-out infinite alternate;
     will-change: transform;
@@ -2440,6 +2536,88 @@ html[data-mode="dark"] .vc-skyline-day-col:hover {
 .bc-iso-bar {
     transform-origin: center 74px;
     animation: bcIsoRise 0.72s var(--spring) both;
+}
+
+.bc-iso-prism-rise {
+    transform-origin: 28px 114px;
+    animation: bcIsoPrismRise 0.68s var(--spring) both;
+}
+
+.bc-iso-badge-pop {
+    animation: bcIsoBadgeFade 0.52s var(--smooth) 0.18s both;
+}
+
+.bc-iso-stage {
+    position: relative;
+    border-radius: 22px;
+    padding: 0.85rem 0.65rem 0.65rem;
+    border: 1px solid var(--specular-edge);
+    box-shadow: inset 0 1px 0 var(--specular-top), inset 0 -10px 24px rgba(15, 23, 42, 0.04);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.bc-iso-stage-sleep {
+    background: linear-gradient(165deg, rgba(99, 102, 241, 0.14) 0%, rgba(192, 132, 252, 0.12) 55%, rgba(56, 189, 248, 0.10) 100%);
+}
+
+.bc-iso-stage-milk {
+    background: linear-gradient(165deg, rgba(251, 191, 36, 0.15) 0%, rgba(244, 114, 182, 0.12) 55%, rgba(254, 243, 199, 0.12) 100%);
+}
+
+.bc-iso-stage-diaper {
+    background: linear-gradient(165deg, rgba(56, 189, 248, 0.15) 0%, rgba(16, 185, 129, 0.10) 55%, rgba(251, 191, 36, 0.10) 100%);
+}
+
+.bc-iso-scroll {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.3rem;
+    min-width: 100%;
+    width: max-content;
+}
+
+.bc-iso-col {
+    flex: 1 0 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.15rem;
+    padding: 0.42rem 0.2rem;
+    border-radius: 18px;
+    border: 1.5px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    transition: transform 0.3s var(--spring), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+.bc-iso-col:hover {
+    transform: translateY(-4px);
+    background: rgba(255, 255, 255, 0.26);
+    border-color: var(--specular-edge);
+}
+
+html[data-mode="dark"] .bc-iso-col:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.bc-iso-col.is-selected {
+    background: rgba(255, 255, 255, 0.42);
+    border-color: var(--specular-top);
+    box-shadow: 0 10px 24px -10px rgba(139, 92, 246, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    transform: translateY(-3px);
+}
+
+html[data-mode="dark"] .bc-iso-col.is-selected {
+    background: rgba(139, 92, 246, 0.22);
+    border-color: rgba(196, 181, 253, 0.65);
+}
+
+.bc-iso-inspector {
+    border-radius: 16px;
+    transition: background-color 0.2s ease;
 }
 
 .bc-sweetspot-pulse {
@@ -3667,11 +3845,17 @@ label {
     .hero-capsule-pop,
     .health-snap-card,
     .bc-3d-card,
-    .bc-story-card {
+    .bc-story-card,
+    .bc-iso-prism-rise {
         animation: none !important;
         opacity: 1 !important;
         transform: none !important;
         will-change: auto !important;
+    }
+
+    .bc-iso-badge-pop {
+        animation: none !important;
+        opacity: 1 !important;
     }
 
     .day-flow-block::after,
