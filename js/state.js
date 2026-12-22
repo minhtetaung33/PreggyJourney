@@ -26,6 +26,11 @@ const DEFAULT_PREFS = {
     hiddenExtraModules: [],
     dashboardPreset: "personal",
     dashboardWidgets: JSON.parse(JSON.stringify(DASHBOARD_PRESETS.personal.widgets)),
+    dashboardPresetLayouts: {},  // Per-preset saved layouts: { personal: [...], family: [...], ... }
+    dashboardGridSettings: {
+        density: "balanced",     // 'cozy' | 'balanced' | 'compact'
+        showTopMetrics: true     // Toggle the top 4 animated 3D metric orbs
+    },
     weatherCity: "",
     weatherLat: null,
     weatherLon: null
@@ -36,7 +41,11 @@ export const state = {
     user: null,
     userId: null,
     isAnonymous: false,
-    userPrefs: { ...DEFAULT_PREFS },
+    userPrefs: {
+        ...DEFAULT_PREFS,
+        dashboardPresetLayouts: {},
+        dashboardGridSettings: { ...DEFAULT_PREFS.dashboardGridSettings }
+    },
 
     householdId: null,
     household: null,
@@ -147,7 +156,6 @@ function syncAutoProfileFocus() {
     const linked = getLinkedProfileForUser(state.userId);
     if (!linked) return;
 
-    // Child / Teen accounts with an assigned profile stay locked on their own workspace
     if (isChildRole()) {
         autoSelectedProfileId = linked.id;
         if (state.activeProfileId !== linked.id) {
@@ -157,8 +165,6 @@ function syncAutoProfileFocus() {
         return;
     }
 
-    // Non-owner invited members auto-open their assigned Family Member profile once
-    // (they can still switch to All Household afterward without being forced back)
     if (
         state.currentRole !== "owner"
         && autoSelectedProfileId !== linked.id
@@ -230,7 +236,19 @@ export function hydrateLocalAppearance() {
  * Saves partial user preference updates to Firestore (users/{uid}) and local state.
  */
 export async function saveUserPrefs(partialPrefs) {
-    state.userPrefs = { ...state.userPrefs, ...partialPrefs };
+    state.userPrefs = {
+        ...state.userPrefs,
+        ...partialPrefs,
+        dashboardPresetLayouts: {
+            ...(state.userPrefs.dashboardPresetLayouts || {}),
+            ...(partialPrefs.dashboardPresetLayouts || {})
+        },
+        dashboardGridSettings: {
+            ...DEFAULT_PREFS.dashboardGridSettings,
+            ...(state.userPrefs.dashboardGridSettings || {}),
+            ...(partialPrefs.dashboardGridSettings || {})
+        }
+    };
     applyAppearancePrefs(state.userPrefs);
     emitStateChange("userPrefs");
 
@@ -307,16 +325,10 @@ export function isChildRole() {
     return getCurrentRole() === "child";
 }
 
-/**
- * Only Owner & Parent have full profile management (add, edit any, delete any).
- */
 export function canManageProfiles() {
     return isAdmin();
 }
 
-/**
- * Checks whether a profile card belongs to the currently signed-in account.
- */
 export function isOwnProfile(profile) {
     if (!profile || !state.userId) return false;
     if (profile.linkedUid && profile.linkedUid === state.userId) return true;
@@ -327,17 +339,11 @@ export function isOwnProfile(profile) {
     return false;
 }
 
-/**
- * Owner & Parent can edit any profile; all other roles can only edit their own.
- */
 export function canEditProfile(profile) {
     if (!profile) return false;
     return isAdmin() || isOwnProfile(profile);
 }
 
-/**
- * Only Owner & Parent can delete household profiles.
- */
 export function canDeleteProfile(profile) {
     if (!profile) return false;
     return isAdmin();
@@ -450,11 +456,28 @@ export function startHouseholdListeners(uid, householdId) {
         if (docSnap.exists()) {
             const data = docSnap.data();
             if (data.prefs) {
-                state.userPrefs = { ...DEFAULT_PREFS, ...data.prefs };
-                if (!Array.isArray(state.userPrefs.dashboardWidgets) || state.userPrefs.dashboardWidgets.length === 0) {
-                    const preset = DASHBOARD_PRESETS[state.userPrefs.dashboardPreset] || DASHBOARD_PRESETS.personal;
+                const incoming = data.prefs;
+                const activePresetKey = incoming.dashboardPreset || DEFAULT_PREFS.dashboardPreset;
+                const mergedPresetLayouts = { ...(incoming.dashboardPresetLayouts || {}) };
+
+                state.userPrefs = {
+                    ...DEFAULT_PREFS,
+                    ...incoming,
+                    dashboardPresetLayouts: mergedPresetLayouts,
+                    dashboardGridSettings: {
+                        ...DEFAULT_PREFS.dashboardGridSettings,
+                        ...(incoming.dashboardGridSettings || {})
+                    }
+                };
+
+                // Prefer the saved layout for the active preset if present
+                if (Array.isArray(mergedPresetLayouts[activePresetKey]) && mergedPresetLayouts[activePresetKey].length > 0) {
+                    state.userPrefs.dashboardWidgets = JSON.parse(JSON.stringify(mergedPresetLayouts[activePresetKey]));
+                } else if (!Array.isArray(state.userPrefs.dashboardWidgets) || state.userPrefs.dashboardWidgets.length === 0) {
+                    const preset = DASHBOARD_PRESETS[activePresetKey] || DASHBOARD_PRESETS.personal;
                     state.userPrefs.dashboardWidgets = JSON.parse(JSON.stringify(preset.widgets));
                 }
+
                 applyAppearancePrefs(state.userPrefs);
                 emitStateChange("userPrefs");
             }

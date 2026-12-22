@@ -675,65 +675,182 @@
 }
 
 /* ==========================================================================
-   EXPERT SPATIAL BENTO GRID (5 CARD SPANS • SNUG FIT / EQUAL • DENSITY)
+   SPATIAL BENTO GRID • 4 WIDTHS • DENSITY MODES • GLASS TINTS • EXPERT CUSTOMIZER
    ========================================================================== */
 
 .dashboard-widget-grid {
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
-    grid-auto-flow: dense;
-    gap: 1.15rem;
-    align-items: start;
-}
-
-.dashboard-widget-grid.bento-align-snug {
-    align-items: start;
-}
-
-.dashboard-widget-grid.bento-align-equal {
-    align-items: stretch;
+    gap: 1.2rem;
 }
 
 .dashboard-widget-grid.bento-density-cozy {
-    gap: 1.5rem;
+    gap: 1.55rem;
 }
 
-.dashboard-widget-grid.bento-density-balanced {
-    gap: 1.15rem;
+.dashboard-widget-grid.bento-density-cozy > .dash-widget-card {
+    padding: 1.5rem;
 }
 
 .dashboard-widget-grid.bento-density-compact {
     gap: 0.85rem;
 }
 
-.dashboard-widget-grid.bento-density-compact .dash-widget-card {
-    padding: 1rem 1.05rem;
+.dashboard-widget-grid.bento-density-compact > .dash-widget-card {
+    padding: 1rem;
+    border-radius: 22px;
+}
+
+.dashboard-widget-grid.bento-density-compact .dash-widget-header {
+    margin-bottom: 0.7rem;
 }
 
 .widget-compact  { grid-column: span 12 / span 12; }
 .widget-standard { grid-column: span 12 / span 12; }
-.widget-feature  { grid-column: span 12 / span 12; }
+.widget-featured { grid-column: span 12 / span 12; }
 .widget-wide     { grid-column: span 12 / span 12; }
-.widget-tall     { grid-column: span 12 / span 12; }
 
 @media (min-width: 768px) {
     .widget-compact  { grid-column: span 6 / span 6; }
     .widget-standard { grid-column: span 6 / span 6; }
-    .widget-feature  { grid-column: span 12 / span 12; }
+    .widget-featured { grid-column: span 12 / span 12; }
     .widget-wide     { grid-column: span 12 / span 12; }
-    .widget-tall     { grid-column: span 6 / span 6; }
 }
 
 @media (min-width: 1200px) {
     .widget-compact  { grid-column: span 4 / span 4; }
     .widget-standard { grid-column: span 6 / span 6; }
-    .widget-feature  { grid-column: span 8 / span 8; }
+    .widget-featured { grid-column: span 8 / span 8; }
     .widget-wide     { grid-column: span 12 / span 12; }
-    .widget-tall     { grid-column: span 6 / span 6; grid-row: span 2 / span 2; }
 }
 
-.dash-widget-card {
-    position: relative;
+/* Per-Card Glass Accent Tints (Light & Dark Mode) */
+.dash-widget-card.widget-tint-lavender {
+    background: linear-gradient(150deg, rgba(167, 139, 250, 0.22) 0%, rgba(244, 114, 182, 0.12) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(196, 181, 253, 0.65);
+}
+.dash-widget-card.widget-tint-sky {
+    background: linear-gradient(150deg, rgba(56, 189, 248, 0.22) 0%, rgba(99, 102, 241, 0.11) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(125, 211, 252, 0.65);
+}
+.dash-widget-card.widget-tint-emerald {
+    background: linear-gradient(150deg, rgba(52, 211, 153, 0.20) 0%, rgba(20, 184, 166, 0.12) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(110, 231, 183, 0.62);
+}
+.dash-widget-card.widget-tint-rose {
+    background: linear-gradient(150deg, rgba(251, 113, 133, 0.20) 0%, rgba(244, 114, 182, 0.13) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(253, 164, 175, 0.65);
+}
+.dash-widget-card.widget-tint-amber {
+    background: linear-gradient(150deg, rgba(251, 191, 36, 0.22) 0%, rgba(251, 146, 60, 0.12) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(253, 224, 71, 0.62);
+}
+
+html[data-mode="dark"] .dash-widget-card.widget-tint-lavender {
+    background: linear-gradient(150deg, rgba(139, 92, 246, 0.24) 0%, rgba(236, 72, 153, 0.12) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(167, 139, 250, 0.42);
+}
+html[data-mode="dark"] .dash-widget-card.widget-tint-sky {
+    background: linear-gradient(150deg, rgba(14, 165, 233, 0.24) 0%, rgba(99, 102, 241, 0.14) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(56, 189, 248, 0.42);
+}
+html[data-mode="dark"] .dash-widget-card.widget-tint-emerald {
+    background: linear-gradient(150deg, rgba(16, 185, 129, 0.24) 0%, rgba(20, 184, 166, 0.13) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(52, 211, 153, 0.40);
+}
+html[data-mode="dark"] .dash-widget-card.widget-tint-rose {
+    background: linear-gradient(150deg, rgba(244, 63, 94, 0.22) 0%, rgba(236, 72, 153, 0.14) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(251, 113, 133, 0.42);
+}
+html[data-mode="dark"] .dash-widget-card.widget-tint-amber {
+    background: linear-gradient(150deg, rgba(245, 158, 11, 0.22) 0%, rgba(249, 115, 22, 0.13) 55%, var(--glass-card-bg) 100%);
+    border-color: rgba(251, 191, 36, 0.40);
+}
+
+/* Expert Customizer Live 12-Col Blueprint, Size Pills & Tint Dots */
+.bento-blueprint-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0.35rem;
+    padding: 0.45rem;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.06);
+    border: 1px dashed var(--border-strong);
+}
+
+html[data-mode="dark"] .bento-blueprint-grid {
+    background: rgba(0, 0, 0, 0.24);
+}
+
+.bento-bp-chip {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    padding: 0.28rem 0.48rem;
+    border-radius: 10px;
+    font-size: 10px;
+    background: var(--glass-card-bg);
+    border: 1px solid var(--specular-edge);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+}
+
+.bento-bp-tint-lavender { background: rgba(167, 139, 250, 0.28); border-color: rgba(167, 139, 250, 0.65); }
+.bento-bp-tint-sky      { background: rgba(56, 189, 248, 0.26);  border-color: rgba(56, 189, 248, 0.62); }
+.bento-bp-tint-emerald  { background: rgba(52, 211, 153, 0.26);  border-color: rgba(52, 211, 153, 0.62); }
+.bento-bp-tint-rose     { background: rgba(251, 113, 133, 0.26); border-color: rgba(251, 113, 133, 0.62); }
+.bento-bp-tint-amber    { background: rgba(251, 191, 36, 0.28);  border-color: rgba(251, 191, 36, 0.65); }
+
+.bento-size-pill {
+    padding: 0.2rem 0.56rem;
+    border-radius: 9999px;
+    font-size: 10.5px;
+    font-weight: 800;
+    background: var(--glass-subtle-bg);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: transform 0.24s var(--spring), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.bento-size-pill:hover {
+    background: var(--glass-card-bg);
+    border-color: var(--specular-top);
+    color: var(--text-primary);
+}
+
+.bento-size-pill.active {
+    background: var(--accent-gradient);
+    border-color: rgba(255, 255, 255, 0.68);
+    color: #ffffff;
+    box-shadow: 0 4px 12px var(--accent-ring);
+}
+
+.bento-size-pill:active {
+    transform: scale(0.92);
+}
+
+.bento-tint-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.26s var(--spring), box-shadow 0.2s ease;
+}
+
+.bento-tint-dot:hover {
+    transform: scale(1.18);
+}
+
+.bento-tint-dot.active {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 2px var(--bg-surface-solid), 0 0 0 4px var(--accent);
 }
 
 .bento-metric-orb {
@@ -754,6 +871,107 @@
 
 .bento-metric-orb:active {
     transform: scale(0.96);
+}
+
+/* ==========================================================================
+   LONG-PRESS DRAG & DROP REORDER FOR DASHBOARD BENTO CARDS
+   ========================================================================== */
+
+.dash-widget-card {
+    position: relative;
+}
+
+.dash-widget-header {
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.dash-drag-grip {
+    letter-spacing: -1px;
+    cursor: grab;
+    transition: opacity 0.2s ease, transform 0.25s var(--spring);
+}
+
+.dash-widget-card:hover .dash-drag-grip {
+    opacity: 0.95;
+    transform: scale(1.12);
+}
+
+.dash-widget-card.is-hold-pressing {
+    transform: scale(0.98) !important;
+    border-color: var(--accent-ring) !important;
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-md) !important;
+}
+
+#dash-bento-grid.is-reordering-bento {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: grabbing;
+}
+
+#dash-bento-grid.is-reordering-bento .dash-widget-card:not(.is-drag-placeholder) {
+    animation: dashCardWiggle 0.38s ease-in-out infinite alternate !important;
+}
+
+.dash-widget-card.is-drag-placeholder {
+    opacity: 0.30 !important;
+    border: 2px dashed var(--accent) !important;
+    background: var(--accent-soft) !important;
+    box-shadow: none !important;
+    transform: scale(0.97) !important;
+}
+
+.dash-widget-card.just-reordered {
+    animation: navItemDropPop 0.44s var(--spring) !important;
+}
+
+.dash-drag-ghost {
+    position: fixed !important;
+    z-index: 260 !important;
+    pointer-events: none !important;
+    margin: 0 !important;
+    background: var(--glass-popover-bg) !important;
+    border: 1.5px solid var(--specular-top) !important;
+    box-shadow:
+        0 26px 64px rgba(15, 23, 42, 0.36),
+        0 0 0 3px var(--accent-ring),
+        inset 0 1px 0 var(--specular-top) !important;
+    transform: scale(1.025) rotate(-0.7deg) !important;
+    opacity: 0.96 !important;
+    overflow: hidden !important;
+}
+
+.dash-reorder-banner {
+    position: sticky;
+    top: 4.5rem;
+    z-index: 32;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.45rem 1.05rem;
+    border-radius: 9999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    background: var(--accent-gradient);
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 10px 28px var(--accent-ring);
+    animation: toastPop 0.24s var(--spring) forwards;
+}
+
+.dash-reorder-banner.hidden {
+    display: none !important;
+}
+
+@keyframes dashCardWiggle {
+    0%   { transform: rotate(-0.35deg); }
+    100% { transform: rotate(0.35deg); }
 }
 
 /* ==========================================================================
@@ -931,7 +1149,7 @@ html[data-mode="dark"] .wallet-pass-card.is-front {
     opacity: 1;
 }
 
-/* 2. Interactive 3D Perspective Carousel Wheel (Baby & Little Care — Crisp, Non-See-Through Frosted Glass) */
+/* 2. Interactive 3D Perspective Carousel Wheel (Baby & Little Live Care — Crisp, Non-See-Through Frosted Glass) */
 .baby-wheel-stage {
     position: relative;
     width: 100%;

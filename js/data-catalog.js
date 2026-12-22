@@ -1287,22 +1287,22 @@ export const BABY_MILESTONES_TEMPLATE = [
 ];
 
 export const DASHBOARD_WIDGETS = [
-    { id: "budget",         title: "Money Wallet Deck",                  icon: "💳", defaultSize: "standard" },
-    { id: "baby_studio",    title: "Baby & Little Care 3D Carousel",     icon: "🍼", defaultSize: "standard" },
-    { id: "schedule",       title: "Today's Schedule & Timeline",        icon: "🌤️", defaultSize: "standard" },
-    { id: "tasks",          title: "Priority & Overdue Tasks",           icon: "🌸", defaultSize: "standard" },
-    { id: "health_pulse",   title: "Health & Meds Pulse",                icon: "💖", defaultSize: "standard" },
-    { id: "kitchen_pulse",  title: "Kitchen Pulse (Pantry & Groceries)", icon: "🥑", defaultSize: "standard" },
-    { id: "meals",          title: "Today's Meals & Nutrition",          icon: "🍓", defaultSize: "standard" },
-    { id: "time_projects",  title: "Time & Projects Studio",             icon: "⏱️", defaultSize: "standard" },
-    { id: "home_vehicle",   title: "Home & Vehicle Watch",               icon: "🚗", defaultSize: "standard" },
-    { id: "pet_studio",     title: "Pet Care Pass",                      icon: "🐾", defaultSize: "compact" },
-    { id: "memories_notes", title: "Memories & Pinned Note",             icon: "📸", defaultSize: "compact" },
-    { id: "goals",          title: "Daily Goals & Habit Rings",          icon: "🌟", defaultSize: "compact" },
-    { id: "family",         title: "Family Activity & School",           icon: "🧸", defaultSize: "standard" },
-    { id: "reminders",      title: "Reminders & Expirations",            icon: "🔔", defaultSize: "compact" },
-    { id: "events",         title: "Birthdays & Special Dates",          icon: "🎂", defaultSize: "compact" },
-    { id: "inbox",          title: "Life Inbox Quick Triage",            icon: "💌", defaultSize: "compact" }
+    { id: "budget",         title: "Money Wallet Deck",                  icon: "💳", defaultSize: "standard", styleTag: "Wallet Deck",   desc: "3 frosted glass passes: Safe-to-Spend, Bills & Savings Jars." },
+    { id: "baby_studio",    title: "Baby & Little Live Care",            icon: "🍼", defaultSize: "standard", styleTag: "3D Carousel",   desc: "Interactive 3D slides for Milk, SweetSpot Naps, Diapers & Stash." },
+    { id: "schedule",       title: "Today's Schedule & Timeline",        icon: "🌤️", defaultSize: "standard", styleTag: "Timeline",      desc: "Today's timed activities, appointments & wrap-up shortcuts." },
+    { id: "tasks",          title: "Priority & Overdue Tasks",           icon: "🌸", defaultSize: "standard", styleTag: "Checklist",     desc: "Overdue alerts and upcoming high-priority tasks to check off." },
+    { id: "health_pulse",   title: "Health & Meds Pulse",                icon: "💖", defaultSize: "standard", styleTag: "Split Cockpit", desc: "Body Readiness dial, sleep, active mins & 1-tap Meds/Pillbox." },
+    { id: "kitchen_pulse",  title: "Kitchen Pulse (Pantry & Groceries)", icon: "🥑", defaultSize: "standard", styleTag: "Kawaii Shelf",  desc: "Expiring Food Inventory icons & next-up Grocery items." },
+    { id: "meals",          title: "Today's Meals & Nutrition",          icon: "🍓", defaultSize: "standard", styleTag: "Meal Grid",     desc: "Breakfast, Lunch, Snack & Dinner with 1-tap Mark as Eaten." },
+    { id: "time_projects",  title: "Time & Projects Studio",             icon: "⏱️", defaultSize: "standard", styleTag: "Monograph",     desc: "Mon–Sun weekly hour bars & active project progress bars." },
+    { id: "home_vehicle",   title: "Home & Vehicle Watch",               icon: "🚗", defaultSize: "standard", styleTag: "Status Board",  desc: "1-tap Household Chores beside Vehicle & Home maintenance." },
+    { id: "pet_studio",     title: "Pet Care Pass",                      icon: "🐾", defaultSize: "compact",  styleTag: "Paw Pass",      desc: "Chibi pet avatar with daily care tasks & vet reminders." },
+    { id: "memories_notes", title: "Memories & Pinned Note",             icon: "📸", defaultSize: "compact",  styleTag: "Live Polaroid", desc: "Live rotating 2 Life Memories + 2 Pinned Notes scrapbook." },
+    { id: "goals",          title: "Daily Goals & Habit Rings",          icon: "🌟", defaultSize: "compact",  styleTag: "Ring Tracker",  desc: "Habit completion ring with quick toggles & goal bars." },
+    { id: "family",         title: "Family Activity & School",           icon: "🧸", defaultSize: "standard", styleTag: "Family Hub",    desc: "Family avatars, homework due soon & shared chores." },
+    { id: "reminders",      title: "Reminders & Expirations",            icon: "🔔", defaultSize: "compact",  styleTag: "Alert Feed",    desc: "Upcoming renewals, deadlines & smart rule alerts." },
+    { id: "events",         title: "Birthdays & Special Dates",          icon: "🎂", defaultSize: "compact",  styleTag: "Countdowns",    desc: "Countdown pills for upcoming family birthdays & anniversaries." },
+    { id: "inbox",          title: "Life Inbox Quick Triage",            icon: "💌", defaultSize: "compact",  styleTag: "Quick Capture", desc: "Instant thought & task capture synced to Life Inbox." }
 ];
 
 export const DASHBOARD_PRESETS = {
