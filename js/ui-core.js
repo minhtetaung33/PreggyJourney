@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
-// Pinned Pure-Orb Rail • Click-to-Expand Family Roles • Offline Sync Monitor
+// Pinned Pure-Orb Rail • Saved Custom Backdrops • Offline Sync Monitor
 // ============================================================================
 
 import {
@@ -190,6 +190,42 @@ function renderQuickFinanceCategoryOptions(selectedCat = "", { excludeIncome = f
 
     html += `<option value="Other" ${sel === "Other" ? "selected" : ""}>Other (Type Custom...)</option>`;
     return html;
+}
+
+// ============================================================================
+// SAVED CUSTOM BACKDROP URL HELPERS
+// ============================================================================
+
+function getSavedCustomBackdrops() {
+    const seen = new Set();
+    const list = [];
+
+    const pushUrl = (raw) => {
+        const val = typeof raw === "string" ? raw.trim() : String(raw?.url || "").trim();
+        if (!val || seen.has(val)) return;
+        seen.add(val);
+        list.push(val);
+    };
+
+    const stored = Array.isArray(state.userPrefs?.savedCustomBgs)
+        ? state.userPrefs.savedCustomBgs
+        : [];
+    stored.forEach(pushUrl);
+
+    const activeCustom = String(state.userPrefs?.customBgUrl || "").trim();
+    if (activeCustom) pushUrl(activeCustom);
+
+    return list;
+}
+
+function getBackdropDisplayLabel(url, idx) {
+    try {
+        const parsed = new URL(url);
+        const host = parsed.hostname.replace(/^www\./, "");
+        return `Photo ${idx + 1} • ${host}`;
+    } catch (_) {
+        return `Saved Photo ${idx + 1}`;
+    }
 }
 
 // ============================================================================
@@ -661,7 +697,8 @@ function setWindowMinimized(minimized) {
 }
 
 async function cycleSpatialEnvironment() {
-    const hasCustomPhoto = Boolean((state.userPrefs.customBgUrl || "").trim());
+    const savedBgs = getSavedCustomBackdrops();
+    const hasCustomPhoto = savedBgs.length > 0;
     const cycleList = SPATIAL_ENVIRONMENTS.filter((e) => e.id !== "custom" || hasCustomPhoto);
     if (cycleList.length === 0) return;
 
@@ -669,10 +706,15 @@ async function cycleSpatialEnvironment() {
     const curIdx = cycleList.findIndex((e) => e.id === currentId);
     const nextEnv = cycleList[(curIdx + 1) % cycleList.length];
 
-    await saveUserPrefs({
+    const patch = {
         environment: nextEnv.id,
         mode: nextEnv.suggestedMode || state.userPrefs.mode
-    });
+    };
+    if (nextEnv.id === "custom" && !(state.userPrefs.customBgUrl || "").trim() && savedBgs[0]) {
+        patch.customBgUrl = savedBgs[0];
+    }
+
+    await saveUserPrefs(patch);
     showToast(`Backdrop: ${nextEnv.name}`, "info");
 }
 
@@ -2076,7 +2118,7 @@ function renderNotificationsBody() {
 }
 
 // ============================================================================
-// 12. ENVIRONMENTS, SPATIAL GLASS CLARITY & ACCENT THEMES MODAL
+// 12. ENVIRONMENTS, SAVED CUSTOM BACKDROPS, GLASS CLARITY & ACCENT THEMES
 // ============================================================================
 
 export function openAppearanceModal() {
@@ -2084,7 +2126,8 @@ export function openAppearanceModal() {
     const currentTheme = state.userPrefs.theme || "lavender";
     const currentEnv = state.userPrefs.environment || "living-room";
     const currentGlass = state.userPrefs.glassIntensity || "balanced";
-    const customUrl = state.userPrefs.customBgUrl || "";
+    const customUrl = String(state.userPrefs.customBgUrl || "").trim();
+    const savedCustomBgs = getSavedCustomBackdrops();
 
     openModal("Spatial Environments & Glass", `
         <div class="space-y-6">
@@ -2095,31 +2138,76 @@ export function openAppearanceModal() {
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                     ${SPATIAL_ENVIRONMENTS.map((env) => {
                         const active = currentEnv === env.id;
+                        const customPreviewImg = env.id === "custom" ? (customUrl || savedCustomBgs[0] || "") : "";
+                        const previewSrc = env.preview || customPreviewImg;
                         return `
                             <button
                                 type="button"
                                 data-env-pick="${env.id}"
                                 class="group relative rounded-2xl overflow-hidden text-left border transition-all h-24 p-2.5 flex flex-col justify-end ${active ? "ring-2 ring-white border-white scale-[1.02]" : "border-white/25 hover:scale-[1.02]"}"
-                                style="${env.preview ? `background-image: linear-gradient(to top, rgba(10,14,26,0.78), rgba(10,14,26,0.15)), url('${env.preview}'); background-size: cover; background-position: center;` : "background: var(--glass-subtle-bg);"}"
+                                style="${previewSrc ? "background: #0f172a;" : "background: var(--glass-subtle-bg);"}"
                             >
-                                <span class="text-xs font-extrabold ${env.preview ? "text-white" : ""} mt-1 leading-tight">${escapeHtml(env.name)}</span>
-                                <span class="text-[10px] ${env.preview ? "text-white/75" : "muted-text"} truncate">${escapeHtml(env.desc)}</span>
+                                ${previewSrc ? `
+                                    <img src="${escapeHtml(previewSrc)}" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover pointer-events-none">
+                                    <span class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/25 to-transparent pointer-events-none"></span>
+                                ` : ""}
+                                <span class="relative z-10 text-xs font-extrabold ${previewSrc ? "text-white" : ""} mt-1 leading-tight">${escapeHtml(env.name)}</span>
+                                <span class="relative z-10 text-[10px] ${previewSrc ? "text-white/75" : "muted-text"} truncate">${escapeHtml(env.desc)}</span>
                             </button>
                         `;
                     }).join("")}
                 </div>
 
-                <!-- Optional Custom Real-World Room Photo URL -->
-                <form id="custom-env-form" class="mt-3 flex gap-2 ${currentEnv === "custom" ? "" : "opacity-85"}">
+                <!-- Add & Auto-Save Custom Room / Nature Photo URL -->
+                <form id="custom-env-form" class="mt-3 flex gap-2">
                     <input
                         type="url"
                         id="custom-env-url-input"
-                        value="${escapeHtml(customUrl)}"
+                        value=""
                         class="app-input flex-1 px-3.5 py-2 rounded-full text-xs"
-                        placeholder="Paste your own room / panorama photo URL (https://...)"
+                        placeholder="Paste a room / panorama photo URL (https://...) to apply &amp; save"
                     >
-                    <button type="submit" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold">Apply Photo</button>
+                    <button type="submit" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold flex-shrink-0">Apply &amp; Save</button>
                 </form>
+
+                ${savedCustomBgs.length > 0 ? `
+                    <div class="mt-3.5 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Saved Custom Backdrops (${savedCustomBgs.length})</p>
+                            <span class="text-[10px] muted-text">Tap to switch • ✕ to remove</span>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            ${savedCustomBgs.map((bgUrl, idx) => {
+                                const isActiveBg = currentEnv === "custom" && customUrl === bgUrl;
+                                const shortLabel = getBackdropDisplayLabel(bgUrl, idx);
+                                return `
+                                    <div
+                                        role="button"
+                                        tabindex="0"
+                                        data-saved-bg-idx="${idx}"
+                                        class="group relative rounded-2xl overflow-hidden text-left border transition-all h-20 p-2 flex flex-col justify-end cursor-pointer ${isActiveBg ? "ring-2 ring-white border-white scale-[1.02]" : "border-white/25 hover:scale-[1.02]"}"
+                                        style="background: #0f172a;"
+                                        title="${escapeHtml(bgUrl)}"
+                                    >
+                                        <img src="${escapeHtml(bgUrl)}" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover pointer-events-none">
+                                        <span class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-slate-950/15 pointer-events-none"></span>
+                                        <button
+                                            type="button"
+                                            data-remove-saved-bg="${idx}"
+                                            class="absolute top-1.5 right-1.5 z-20 w-5 h-5 rounded-full bg-black/65 hover:bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center transition-colors"
+                                            title="Remove saved backdrop"
+                                            aria-label="Remove saved backdrop"
+                                        >✕</button>
+                                        ${isActiveBg ? `
+                                            <span class="absolute top-1.5 left-1.5 z-20 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500 text-white shadow-sm">Active</span>
+                                        ` : ""}
+                                        <span class="relative z-10 text-[10.5px] font-bold text-white truncate pr-1">${escapeHtml(shortLabel)}</span>
+                                    </div>
+                                `;
+                            }).join("")}
+                        </div>
+                    </div>
+                ` : ""}
             </div>
 
             <!-- 2. Spatial Glass Material Tone -->
@@ -2172,9 +2260,18 @@ export function openAppearanceModal() {
                 btn.addEventListener("click", async () => {
                     const envId = btn.dataset.envPick;
                     const envMeta = SPATIAL_ENVIRONMENTS.find((e) => e.id === envId);
-                    if (envId === "custom" && !(state.userPrefs.customBgUrl || "").trim()) {
-                        bodyEl.querySelector("#custom-env-url-input")?.focus();
-                        showToast("Paste an image URL below and click Apply Photo.", "info");
+                    if (envId === "custom") {
+                        const fallbackUrl = customUrl || savedCustomBgs[0] || "";
+                        if (!fallbackUrl) {
+                            bodyEl.querySelector("#custom-env-url-input")?.focus();
+                            showToast("Paste an image URL below and click Apply & Save.", "info");
+                            return;
+                        }
+                        await saveUserPrefs({
+                            environment: "custom",
+                            customBgUrl: fallbackUrl
+                        });
+                        openAppearanceModal();
                         return;
                     }
                     await saveUserPrefs({
@@ -2187,11 +2284,83 @@ export function openAppearanceModal() {
 
             bodyEl.querySelector("#custom-env-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                const url = bodyEl.querySelector("#custom-env-url-input")?.value.trim();
+                const inp = bodyEl.querySelector("#custom-env-url-input");
+                const url = String(inp?.value || "").trim();
                 if (!url) return;
-                await saveUserPrefs({ environment: "custom", customBgUrl: url });
-                showToast("Custom room backdrop applied!", "success");
+                if (!/^https?:\/\/|^data:image\//i.test(url)) {
+                    showToast("Please enter a valid image URL starting with https://", "warning");
+                    inp?.focus();
+                    return;
+                }
+                const existing = getSavedCustomBackdrops();
+                const isNew = !existing.includes(url);
+                const nextSaved = [url, ...existing.filter((u) => u !== url)];
+
+                await saveUserPrefs({
+                    environment: "custom",
+                    customBgUrl: url,
+                    savedCustomBgs: nextSaved
+                });
+                showToast(
+                    isNew ? "Custom backdrop applied & saved!" : "Switched to your saved backdrop!",
+                    "success"
+                );
                 openAppearanceModal();
+            });
+
+            bodyEl.querySelectorAll("[data-saved-bg-idx]").forEach((card) => {
+                const pickSavedBg = async () => {
+                    const idx = Number(card.dataset.savedBgIdx);
+                    const pickedUrl = savedCustomBgs[idx];
+                    if (!pickedUrl) return;
+                    await saveUserPrefs({
+                        environment: "custom",
+                        customBgUrl: pickedUrl,
+                        savedCustomBgs
+                    });
+                    showToast("Switched to saved backdrop!", "success");
+                    openAppearanceModal();
+                };
+
+                card.addEventListener("click", (e) => {
+                    if (e.target.closest("[data-remove-saved-bg]")) return;
+                    pickSavedBg();
+                });
+
+                card.addEventListener("keydown", (e) => {
+                    if (e.target !== card) return;
+                    if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        pickSavedBg();
+                    }
+                });
+            });
+
+            bodyEl.querySelectorAll("[data-remove-saved-bg]").forEach((delBtn) => {
+                delBtn.addEventListener("click", async (e) => {
+                    e.stopPropagation();
+                    const idx = Number(delBtn.dataset.removeSavedBg);
+                    const removedUrl = savedCustomBgs[idx];
+                    if (!removedUrl) return;
+
+                    const nextSaved = savedCustomBgs.filter((_, i) => i !== idx);
+                    const patch = { savedCustomBgs: nextSaved };
+
+                    if (customUrl === removedUrl) {
+                        if (nextSaved.length > 0) {
+                            patch.customBgUrl = nextSaved[0];
+                        } else {
+                            patch.customBgUrl = "";
+                            if (currentEnv === "custom") {
+                                patch.environment = "living-room";
+                            }
+                        }
+                    }
+
+                    await saveUserPrefs(patch);
+                    showToast("Removed saved backdrop.", "info");
+                    openAppearanceModal();
+                });
             });
 
             bodyEl.querySelectorAll("[data-mode-pick]").forEach((btn) => {

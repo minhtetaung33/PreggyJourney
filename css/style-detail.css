@@ -4083,9 +4083,13 @@ label {
         animation-delay: calc(65ms + min(var(--snap-i, var(--bc-i, var(--card-i, 0))), 5) * 85ms);
     }
 
-    /* Keep infinite ambient loops OFF on phones so text rendering never drops */
+    /* Keep Hero Banner falling leaves / petals / sparkles alive on phones, capped at 8 for GPU safety */
+    .hero-particles .hero-particle:nth-child(n+9) {
+        display: none !important;
+    }
+
+    /* Keep heavy infinite ambient loops OFF on phones so text rendering never drops */
     .daily-hero.hero-art-ready .hero-custom-art,
-    .hero-particle,
     .clock-playful-time,
     .kw-weather-stage,
     .kw-mini-cal,
