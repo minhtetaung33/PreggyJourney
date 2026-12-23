@@ -1287,12 +1287,12 @@ html[data-mode="dark"] .topbar-select option {
 }
 
 .stagger-box {
-    animation: boxCascadeArrive 0.48s var(--arrive) both;
-    animation-delay: calc(40ms + min(var(--stagger-i, 0), 8) * 55ms);
+    animation: boxCascadeArrive 0.78s var(--arrive) both;
+    animation-delay: calc(80ms + min(var(--stagger-i, 0), 8) * 105ms);
 }
 
 @keyframes boxCascadeArrive {
-    0%   { opacity: 0; transform: translateY(18px) scale(0.985); }
+    0%   { opacity: 0; transform: translateY(24px) scale(0.975); }
     100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
