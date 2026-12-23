@@ -303,11 +303,14 @@ body.loaded #page-load-overlay {
 .spatial-stage {
     display: flex;
     width: 100%;
+    max-width: 100%;
     padding: 0;
 }
 
 .spatial-window-wrapper {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
 }
 
 @media (min-width: 1024px) {
@@ -538,34 +541,52 @@ body.loaded #page-load-overlay {
 }
 
 @media (max-width: 1023px) {
-    .spatial-orb-rail {
-        padding-top: env(safe-area-inset-top, 0px);
+    /* Remove full-page inset overlay on mobile/tablet so it never blocks topbar or consumes GPU tiles */
+    .spatial-window::after {
+        display: none !important;
     }
 
-    /* Pin NestKnot Top Bar on Mobile Scroll (Clears iPhone Notch / Dynamic Island) */
+    .spatial-orb-rail {
+        padding-top: env(safe-area-inset-top, 0px);
+        background: rgba(248, 250, 252, 0.98) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    html[data-mode="dark"] .spatial-orb-rail {
+        background: rgba(15, 23, 42, 0.98) !important;
+    }
+
+    /* Pin Solid Opaque NestKnot Top Bar on Mobile/Tablet Scroll (Zero Bleed-Through) */
     #app-topbar {
         position: fixed !important;
         top: 0 !important;
         left: 0 !important;
         right: 0 !important;
-        z-index: 35 !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        z-index: 45 !important;
         height: auto !important;
         min-height: calc(4rem + env(safe-area-inset-top, 0px)) !important;
         padding-top: env(safe-area-inset-top, 0px) !important;
-        padding-left: max(0.75rem, env(safe-area-inset-left, 0px)) !important;
-        padding-right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
-        background: var(--glass-popover-bg) !important;
-        backdrop-filter: blur(26px) saturate(195%) !important;
-        -webkit-backdrop-filter: blur(26px) saturate(195%) !important;
-        box-shadow: 0 8px 26px rgba(15, 23, 42, 0.14);
+        padding-left: max(0.6rem, env(safe-area-inset-left, 0px)) !important;
+        padding-right: max(0.6rem, env(safe-area-inset-right, 0px)) !important;
+        background: rgba(248, 250, 252, 0.98) !important;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.10);
     }
 
     html[data-mode="dark"] #app-topbar {
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+        background: rgba(15, 23, 42, 0.98) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
     }
 
     #main-view-container {
         padding-top: calc(4.75rem + env(safe-area-inset-top, 0px)) !important;
+        padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
 
@@ -812,11 +833,15 @@ body.loaded #page-load-overlay {
 }
 
 .spatial-mobile-dock {
-    background: var(--glass-popover-bg);
-    backdrop-filter: blur(30px) saturate(200%);
-    -webkit-backdrop-filter: blur(30px) saturate(200%);
-    border: 1px solid var(--specular-edge);
-    box-shadow: var(--shadow-lg), inset 0 1px 0 var(--specular-top);
+    background: rgba(248, 250, 252, 0.98);
+    border: 1px solid rgba(15, 23, 42, 0.10);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+}
+
+html[data-mode="dark"] .spatial-mobile-dock {
+    background: rgba(15, 23, 42, 0.98);
+    border-color: rgba(255, 255, 255, 0.18);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.50);
 }
 
 .mobile-nav-item {
@@ -1262,14 +1287,13 @@ html[data-mode="dark"] .topbar-select option {
 }
 
 .stagger-box {
-    animation: boxCascadeArrive 0.68s var(--arrive) both;
-    animation-delay: calc(200ms + var(--stagger-i, 0) * 110ms);
-    will-change: transform, opacity;
+    animation: boxCascadeArrive 0.48s var(--arrive) both;
+    animation-delay: calc(40ms + min(var(--stagger-i, 0), 8) * 55ms);
 }
 
 @keyframes boxCascadeArrive {
-    0%   { opacity: 0; transform: translate3d(0, 32px, 0) scale(0.93); }
-    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    0%   { opacity: 0; transform: translateY(18px) scale(0.985); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .view-enter {
@@ -1625,18 +1649,108 @@ html[data-mode="dark"] .app-suite-orb--nestvaca,
     }
 }
 
+/* ==========================================================================
+   MOBILE GPU STABILITY & TOPBAR FIT (SITE-WIDE)
+   ========================================================================== */
+
+@media screen and (max-width: 768px) {
+    .env-photo-layer {
+        inset: 0;
+        transform: none !important;
+        filter: none !important;
+        will-change: auto !important;
+    }
+
+    .env-caustics-layer {
+        display: none !important;
+        animation: none !important;
+    }
+
+    .surface-card,
+    .spatial-modal-glass,
+    .spatial-popover,
+    .app-pill,
+    .spatial-pill,
+    .toast-item,
+    .modal-backdrop,
+    .loader-badge {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    .spatial-modal-glass,
+    .spatial-popover,
+    .toast-item {
+        background: rgba(248, 250, 252, 0.98) !important;
+    }
+
+    html[data-mode="dark"] .spatial-modal-glass,
+    html[data-mode="dark"] .spatial-popover,
+    html[data-mode="dark"] .toast-item {
+        background: rgba(15, 23, 42, 0.98) !important;
+    }
+
+    .gaze-target::before {
+        display: none !important;
+        content: none !important;
+    }
+
+    .app-suite-logo-img {
+        filter: none !important;
+    }
+
+    #app-topbar {
+        gap: 0.3rem !important;
+    }
+
+    #app-topbar > div {
+        min-width: 0;
+        gap: 0.3rem !important;
+    }
+
+    #app-topbar .topbar-brand-btn {
+        padding: 0.12rem 0.35rem 0.12rem 0.12rem !important;
+        gap: 0.35rem !important;
+    }
+}
+
 @media (max-width: 640px) {
     .subtab-bar {
         border-radius: 22px;
+        max-width: 100%;
     }
     #user-menu-dropdown {
         width: min(18rem, calc(100vw - 1.5rem));
     }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 480px) {
+    #app-topbar .icon-btn,
+    #app-topbar #quick-add-fab {
+        width: 2.15rem !important;
+        height: 2.15rem !important;
+        min-width: 2.15rem !important;
+    }
+    #app-topbar #nestknot-brand-logo,
+    #app-topbar #nestknot-brand-logo svg {
+        width: 2.25rem !important;
+        height: 2.25rem !important;
+    }
+    #app-topbar #user-menu-btn {
+        padding: 0.12rem !important;
+        gap: 0 !important;
+    }
+    #app-topbar #user-name {
+        display: none !important;
+    }
     .topbar-brand-btn .nk-wordmark {
-        font-size: 0.92rem;
+        font-size: 0.9rem;
+    }
+}
+
+@media (max-width: 420px) {
+    #app-topbar .nk-wordmark {
+        display: none !important;
     }
 }
 

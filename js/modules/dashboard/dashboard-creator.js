@@ -82,6 +82,8 @@ import {
 let dashNapTickerInterval = null;
 let dashScrapbookInterval = null;
 let dashKitchenMarqueeRaf = null;
+let dashKitchenVisibilityObserver = null;
+let dashKitchenResizeObserver = null;
 let dashDragAbortController = null;
 
 // ============================================================================
@@ -100,6 +102,14 @@ export function stopDashTimersAndDrag() {
     if (dashKitchenMarqueeRaf !== null) {
         cancelAnimationFrame(dashKitchenMarqueeRaf);
         dashKitchenMarqueeRaf = null;
+    }
+    if (dashKitchenVisibilityObserver) {
+        dashKitchenVisibilityObserver.disconnect();
+        dashKitchenVisibilityObserver = null;
+    }
+    if (dashKitchenResizeObserver) {
+        dashKitchenResizeObserver.disconnect();
+        dashKitchenResizeObserver = null;
     }
     if (dashDragAbortController) {
         dashDragAbortController.abort();
@@ -529,7 +539,7 @@ function bindWeatherCardButtons(container, navigate) {
 }
 
 // ============================================================================
-// KITCHEN PULSE RIGHT-TO-LEFT LIVE GLIDE + MANUAL SWIPE / DRAG ENGINE
+// KITCHEN PULSE RIGHT-TO-LEFT LIVE GLIDE (MOBILE GPU-SAFE & OFFSCREEN PAUSE)
 // ============================================================================
 
 function initKitchenPulseMarquee(container) {
@@ -539,10 +549,13 @@ function initKitchenPulseMarquee(container) {
     const viewports = Array.from(root.querySelectorAll("[data-kitchen-marquee]"));
     if (viewports.length === 0) return;
 
+    let isKitchenInView = true;
+
     const tracks = viewports.map((vp) => {
         const setA = vp.querySelector('[data-marquee-set="a"]');
         const setB = vp.querySelector('[data-marquee-set="b"]');
         const speed = Math.max(0.2, parseFloat(vp.dataset.marqueeSpeed) || 0.48);
+        const startScroll = vp.scrollLeft || 0;
 
         const meta = {
             vp,
@@ -552,7 +565,10 @@ function initKitchenPulseMarquee(container) {
             hovered: false,
             dragging: false,
             manualPauseUntil: 0,
-            pos: vp.scrollLeft || 0,
+            pos: startScroll,
+            lastWrittenPx: Math.round(startScroll),
+            loopWidth: 0,
+            maxScroll: 0,
             dragStartX: 0,
             dragStartScroll: 0,
             movedDuringDrag: false
@@ -569,11 +585,13 @@ function initKitchenPulseMarquee(container) {
         vp.addEventListener("touchend", () => {
             meta.dragging = false;
             meta.pos = vp.scrollLeft;
+            meta.lastWrittenPx = Math.round(meta.pos);
             meta.manualPauseUntil = Date.now() + 2200;
         }, { passive: true });
 
         vp.addEventListener("wheel", () => {
             meta.pos = vp.scrollLeft;
+            meta.lastWrittenPx = Math.round(meta.pos);
             meta.manualPauseUntil = Date.now() + 2000;
         }, { passive: true });
 
@@ -593,8 +611,10 @@ function initKitchenPulseMarquee(container) {
             if (Math.abs(dx) > 5) {
                 meta.movedDuringDrag = true;
             }
-            vp.scrollLeft = meta.dragStartScroll - dx;
-            meta.pos = vp.scrollLeft;
+            const nextLeft = Math.round(meta.dragStartScroll - dx);
+            vp.scrollLeft = nextLeft;
+            meta.pos = nextLeft;
+            meta.lastWrittenPx = nextLeft;
         });
 
         const endMouseDrag = () => {
@@ -602,6 +622,7 @@ function initKitchenPulseMarquee(container) {
             meta.dragging = false;
             vp.classList.remove("is-sliding");
             meta.pos = vp.scrollLeft;
+            meta.lastWrittenPx = Math.round(meta.pos);
             meta.manualPauseUntil = Date.now() + 1800;
             if (meta.movedDuringDrag) {
                 setTimeout(() => { meta.movedDuringDrag = false; }, 120);
@@ -622,6 +643,33 @@ function initKitchenPulseMarquee(container) {
         return meta;
     });
 
+    // Measure track geometry once outside the rAF loop to avoid per-frame layout thrashing
+    const measureTracks = () => {
+        for (const t of tracks) {
+            t.loopWidth = t.setA ? t.setA.offsetWidth : 0;
+            t.maxScroll = Math.max(0, t.vp.scrollWidth - t.vp.clientWidth);
+        }
+    };
+    measureTracks();
+
+    if (typeof ResizeObserver !== "undefined") {
+        dashKitchenResizeObserver = new ResizeObserver(() => measureTracks());
+        dashKitchenResizeObserver.observe(root);
+        tracks.forEach((t) => dashKitchenResizeObserver.observe(t.vp));
+    }
+
+    if (typeof IntersectionObserver !== "undefined") {
+        dashKitchenVisibilityObserver = new IntersectionObserver((entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            isKitchenInView = entry.isIntersecting;
+            if (isKitchenInView) {
+                measureTracks();
+            }
+        }, { threshold: 0.05 });
+        dashKitchenVisibilityObserver.observe(root);
+    }
+
     const toggleBtn = root.querySelector("#dash-kitchen-marquee-toggle");
     toggleBtn?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -632,34 +680,44 @@ function initKitchenPulseMarquee(container) {
         `;
     });
 
-    let lastTs = performance.now();
+    let lastStepTs = performance.now();
     const tick = (now) => {
         if (state.activeView !== "home" || !document.body.contains(root)) {
             dashKitchenMarqueeRaf = null;
             return;
         }
-        const dt = Math.min(48, Math.max(8, now - lastTs));
-        lastTs = now;
 
-        if (!document.hidden && !dashStore.kitchenMarqueePaused) {
-            const nowMs = Date.now();
-            for (const t of tracks) {
-                if (t.hovered || t.dragging || nowMs < t.manualPauseUntil) continue;
-                const loopWidth = t.setA ? t.setA.offsetWidth : 0;
-                const maxScroll = t.vp.scrollWidth - t.vp.clientWidth;
-                if (maxScroll <= 6) continue;
+        const isMobile = window.innerWidth <= 768;
+        const minFrameMs = isMobile ? 32 : 16; // ~30fps on phones to protect GPU tile cache
+        const elapsed = now - lastStepTs;
 
-                // Moving items right-to-left means increasing scrollLeft
-                t.pos += t.speed * (dt / 16.67);
-                if (t.hasLoop && loopWidth > 0) {
-                    const gapOffset = 10;
-                    if (t.pos >= loopWidth + gapOffset) {
-                        t.pos -= (loopWidth + gapOffset);
+        if (elapsed >= minFrameMs) {
+            const dt = Math.min(64, elapsed);
+            lastStepTs = now;
+
+            if (isKitchenInView && !document.hidden && !dashStore.kitchenMarqueePaused) {
+                const nowMs = Date.now();
+                for (const t of tracks) {
+                    if (t.hovered || t.dragging || nowMs < t.manualPauseUntil) continue;
+                    if (t.maxScroll <= 6) continue;
+
+                    // Moving items right-to-left means increasing scrollLeft
+                    t.pos += t.speed * (dt / 16.67);
+                    if (t.hasLoop && t.loopWidth > 0) {
+                        const gapOffset = t.vp.classList.contains("kitchen-nextup-viewport") ? 8 : 10;
+                        if (t.pos >= t.loopWidth + gapOffset) {
+                            t.pos -= (t.loopWidth + gapOffset);
+                        }
+                    } else if (t.pos >= t.maxScroll) {
+                        t.pos = 0;
                     }
-                } else if (t.pos >= maxScroll) {
-                    t.pos = 0;
+
+                    const intPx = Math.floor(t.pos);
+                    if (intPx !== t.lastWrittenPx) {
+                        t.vp.scrollLeft = intPx;
+                        t.lastWrittenPx = intPx;
+                    }
                 }
-                t.vp.scrollLeft = t.pos;
             }
         }
 
@@ -1268,7 +1326,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
     // 2. Long-Press Drag & Drop Reorder for Dashboard Bento Cards (blocked when locked)
     initDashboardBentoDrag(container);
 
-    // 3. Kitchen Pulse Right-to-Left Auto-Glide + Manual Slide
+    // 3. Kitchen Pulse Right-to-Left Auto-Glide + Manual Slide (GPU-safe)
     initKitchenPulseMarquee(container);
 
     // 4. Live Nap Timer Ticker on Hero Banner while on Home

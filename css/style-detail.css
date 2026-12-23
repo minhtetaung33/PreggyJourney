@@ -1305,8 +1305,14 @@ html[data-mode="dark"] .baby-wheel-tone-gold {
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x;
     cursor: grab;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000000 4%, #000000 96%, transparent 100%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000000 4%, #000000 96%, transparent 100%);
+}
+
+@media (min-width: 769px) {
+    .kitchen-marquee-viewport,
+    .kitchen-nextup-viewport {
+        -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000000 4%, #000000 96%, transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0%, #000000 4%, #000000 96%, transparent 100%);
+    }
 }
 
 .kitchen-marquee-viewport {
@@ -3718,7 +3724,7 @@ html[data-mode="dark"] .tracker-dest-pill {
 }
 
 /* ==========================================================================
-   GLOBAL STABILITY & BLANK GLASS BOX PREVENTION (DESKTOP + MOBILE)
+   GLOBAL STABILITY & LIGHTWEIGHT ARRIVAL ANIMATIONS (DESKTOP + MOBILE)
    ========================================================================== */
 
 html,
@@ -3742,20 +3748,8 @@ label {
     z-index: 1;
 }
 
-.no-view-anim .stagger-box,
-.no-view-anim .hero-animate-in,
-.no-view-anim .hero-tile-pop,
-.no-view-anim .hero-capsule-pop,
-.no-view-anim .health-snap-card,
-.no-view-anim .bc-3d-card,
-.no-view-anim .bc-story-card {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-}
-
 /* Outer #spatial-main-window already blurs the backdrop on desktop; removing
-   the redundant 2nd blur on inner cards prevents blank-card paint drops */
+   the redundant 2nd blur & permanent will-change on inner cards keeps paint crisp */
 #spatial-main-window .surface-card,
 #spatial-main-window .bento-metric-orb,
 #spatial-main-window .subtle-card,
@@ -3768,17 +3762,73 @@ label {
     will-change: auto !important;
 }
 
-#spatial-main-window .stagger-box,
-#spatial-main-window .health-snap-card,
-#spatial-main-window .bc-3d-card,
-#spatial-main-window .bc-story-card {
+/* Lightweight, cohesive entrance animations (Desktop & Mobile base) */
+@keyframes liteCardGlide {
+    0%   { opacity: 0; transform: translateY(14px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes liteCapsuleGlide {
+    0%   { opacity: 0; transform: translateX(14px); }
+    100% { opacity: 1; transform: translateX(0); }
+}
+
+#main-view-container:not(.no-view-anim) .daily-hero.hero-animate-in {
+    animation: liteCardGlide 0.46s var(--arrive) both;
+    will-change: auto !important;
+}
+
+#main-view-container:not(.no-view-anim) .hero-tile-pop {
+    animation: heroTileArrive 0.48s var(--spring) both;
+    animation-delay: calc(90ms + min(var(--tile-i, 0), 5) * 65ms);
+    will-change: auto !important;
+}
+
+#main-view-container:not(.no-view-anim) .hero-capsule-pop {
+    animation: liteCapsuleGlide 0.50s var(--arrive) 0.12s both;
+    will-change: auto !important;
+}
+
+#main-view-container:not(.no-view-anim) .stagger-box {
+    animation: boxCascadeArrive 0.48s var(--arrive) both;
+    animation-delay: calc(50ms + min(var(--stagger-i, 0), 8) * 55ms);
+    will-change: auto !important;
+}
+
+#main-view-container:not(.no-view-anim) .health-snap-card {
+    animation: liteCardGlide 0.44s var(--arrive) both;
+    animation-delay: calc(40ms + min(var(--snap-i, 0), 6) * 55ms);
+    will-change: auto !important;
+}
+
+#main-view-container:not(.no-view-anim) .bc-3d-card {
+    animation: liteCardGlide 0.44s var(--arrive) both;
+    animation-delay: calc(40ms + min(var(--bc-i, 0), 6) * 55ms);
+    will-change: auto !important;
+}
+
+#main-view-container:not(.no-view-anim) .bc-story-card {
+    animation: liteCardGlide 0.38s var(--arrive) both;
+    animation-delay: calc(30ms + min(var(--card-i, 0), 6) * 40ms);
+    will-change: auto !important;
+}
+
+/* Once entrance finishes, lock cards steady so live updates never flicker */
+.no-view-anim .stagger-box,
+.no-view-anim .hero-animate-in,
+.no-view-anim .hero-tile-pop,
+.no-view-anim .hero-capsule-pop,
+.no-view-anim .health-snap-card,
+.no-view-anim .bc-3d-card,
+.no-view-anim .bc-story-card {
     animation: none !important;
     opacity: 1 !important;
+    transform: none !important;
     will-change: auto !important;
 }
 
 /* ==========================================================================
-   MOBILE: SAMSUNG / ANDROID DARK-GRAY BOX FIX, iOS AUTO-ZOOM & SAFE AREAS
+   SITE-WIDE MOBILE SHIELD: LIGHTWEIGHT ARRIVAL + NO BLANK TEXT / OVERFLOW
    ========================================================================== */
 
 @media screen and (max-width: 768px) {
@@ -3799,18 +3849,96 @@ label {
         max-width: 100%;
     }
 
-    /* Blur the fixed background photo once instead of blurring a tall scrolling page */
+    /* Keep every page, card, tab bar & calendar cell inside the phone width */
+    #main-app,
+    #spatial-main-window,
+    #main-view-container,
+    #main-view-container > div,
+    .surface-card,
+    .subtle-card,
+    .module-banner,
+    .calendar-cell {
+        max-width: 100% !important;
+        min-width: 0 !important;
+        box-sizing: border-box;
+    }
+
+    .subtab-bar {
+        max-width: 100% !important;
+        flex-wrap: wrap !important;
+    }
+
+    .calendar-cell {
+        overflow: hidden;
+    }
+
+    #main-view-container img,
+    #main-view-container svg,
+    #main-view-container canvas {
+        max-width: 100%;
+    }
+
+    /* Keep fixed backdrop lightweight so mobile GPUs don't drop card text */
     #env-photo-layer {
-        filter: blur(10px) saturate(125%);
-        transform: scale(1.05);
+        filter: none !important;
+        transform: none !important;
+        will-change: auto !important;
     }
 
     #env-caustics-layer {
         animation: none !important;
+        display: none !important;
     }
 
-    /* Turn off backdrop-filter, overflow:clip & isolation on the tall scrolling window
-       so Android Chrome never runs out of GPU tile memory or paints dark-gray boxes */
+    /* Solid frosted bars, drawers, dock & popups so cards never bleed through */
+    #app-topbar,
+    #mobile-bottom-nav,
+    #app-sidebar,
+    #side-drawer,
+    #user-menu-dropdown,
+    #universal-search-results,
+    .spatial-modal-glass {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(248, 250, 252, 0.98) !important;
+    }
+
+    html[data-mode="dark"] #app-topbar,
+    html[data-mode="dark"] #mobile-bottom-nav,
+    html[data-mode="dark"] #app-sidebar,
+    html[data-mode="dark"] #side-drawer,
+    html[data-mode="dark"] #user-menu-dropdown,
+    html[data-mode="dark"] #universal-search-results,
+    html[data-mode="dark"] .spatial-modal-glass {
+        background: rgba(15, 23, 42, 0.98) !important;
+    }
+
+    #app-topbar {
+        width: 100% !important;
+        max-width: 100vw !important;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+        gap: 0.35rem !important;
+        padding-left: max(0.5rem, env(safe-area-inset-left, 0px)) !important;
+        padding-right: max(0.5rem, env(safe-area-inset-right, 0px)) !important;
+        box-sizing: border-box !important;
+    }
+
+    html[data-mode="dark"] #app-topbar {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+    }
+
+    #app-topbar > div {
+        min-width: 0;
+        gap: 0.35rem !important;
+    }
+
+    #app-topbar .topbar-brand-btn {
+        padding: 0.15rem 0.35rem 0.15rem 0.15rem !important;
+        gap: 0.35rem !important;
+        min-width: 0;
+    }
+
+    /* Remove nested blur & isolation on the scrolling container */
     #spatial-main-window,
     #spatial-main-window.spatial-window,
     .spatial-window {
@@ -3820,56 +3948,151 @@ label {
         isolation: auto !important;
         transform: none !important;
         will-change: auto !important;
-        background: rgba(248, 250, 252, 0.82) !important;
+        background: rgba(248, 250, 252, 0.90) !important;
     }
 
     html[data-mode="dark"] #spatial-main-window,
     html[data-mode="dark"] #spatial-main-window.spatial-window,
     html[data-mode="dark"] .spatial-window {
-        background: rgba(15, 23, 42, 0.84) !important;
+        background: rgba(15, 23, 42, 0.92) !important;
     }
 
-    /* Remove nested backdrop-filter from topbar & every scrolling card/element on mobile */
-    #app-topbar,
     #main-view-container,
     #main-view-container * {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-    }
-
-    /* Disable 3D tilt, heavy entrance animations & infinite timeline shimmer/beam loops on phones */
-    .daily-hero,
-    .daily-hero.hero-animate-in,
-    .stagger-box,
-    .hero-tile-pop,
-    .hero-capsule-pop,
-    .health-snap-card,
-    .bc-3d-card,
-    .bc-story-card,
-    .bc-iso-prism-rise {
-        animation: none !important;
-        opacity: 1 !important;
-        transform: none !important;
         will-change: auto !important;
     }
 
-    .bc-iso-badge-pop {
-        animation: none !important;
-        opacity: 1 !important;
-    }
-
+    /* Turn off desktop hover-glow pseudo layers, shimmer sweeps & alpha masks on touchscreens */
+    .gaze-target::before,
+    .hero-sheen-sweep::after,
     .day-flow-block::after,
     .event-graphic-fill::after,
-    .timeline-finish-pill::after {
+    .timeline-finish-pill::after,
+    .health-snap-card::after,
+    .bc-3d-card::after,
+    .pet-studio-card::after {
         display: none !important;
+        content: none !important;
         animation: none !important;
     }
 
+    .kitchen-marquee-viewport,
+    .kitchen-nextup-viewport,
+    .grocery-name-viewport,
+    .grocery-name-viewport.is-overflowing,
+    .grocery-name-viewport.is-gliding {
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
+    }
+
+    /* Flatten 3D perspective & strip expensive drop-shadow filters on mobile */
+    .daily-hero {
+        transform: none;
+    }
+
+    .hero-stage-perspective,
+    .wallet-deck-stage,
+    .baby-wheel-stage {
+        perspective: none !important;
+    }
+
+    .baby-wheel-track {
+        transform-style: flat !important;
+    }
+
+    .baby-wheel-card.is-center { transform: scale(1) !important; }
+    .baby-wheel-card.is-left   { transform: translateX(-34%) scale(0.84) !important; }
+    .baby-wheel-card.is-right  { transform: translateX(34%) scale(0.84) !important; }
+    .baby-wheel-card.is-back   { transform: scale(0.75) !important; }
+
+    .kw-weather-stage,
+    .kw-mini-cal,
+    .kw-mini-pin,
+    .vc-float-soft,
+    .vc-crystal-float,
+    .vc-heart-beat,
+    .bc-bottle-float,
+    .bc-iso-float,
+    .health-ring-glow {
+        filter: none !important;
+    }
+
+    /* Lightweight one-shot entrance on Mobile (fast, 2D only, capped stagger so nothing stays hidden) */
+    #main-view-container:not(.no-view-anim) .daily-hero.hero-animate-in {
+        animation: liteCardGlide 0.34s var(--arrive) both;
+    }
+
+    #main-view-container:not(.no-view-anim) .hero-tile-pop {
+        animation: liteCardGlide 0.32s var(--arrive) both;
+        animation-delay: calc(50ms + min(var(--tile-i, 0), 4) * 45ms);
+    }
+
+    #main-view-container:not(.no-view-anim) .hero-capsule-pop {
+        animation: liteCapsuleGlide 0.36s var(--arrive) 0.08s both;
+    }
+
+    #main-view-container:not(.no-view-anim) .stagger-box {
+        animation: liteCardGlide 0.34s var(--arrive) both;
+        animation-delay: calc(35ms + min(var(--stagger-i, 0), 5) * 40ms);
+    }
+
+    #main-view-container:not(.no-view-anim) .health-snap-card,
+    #main-view-container:not(.no-view-anim) .bc-3d-card,
+    #main-view-container:not(.no-view-anim) .bc-story-card {
+        animation: liteCardGlide 0.32s var(--arrive) both;
+        animation-delay: calc(30ms + min(var(--snap-i, var(--bc-i, var(--card-i, 0))), 5) * 35ms);
+    }
+
+    /* Keep infinite ambient loops OFF on phones so text rendering never drops */
+    .daily-hero.hero-art-ready .hero-custom-art,
+    .hero-particle,
+    .clock-playful-time,
+    .kw-weather-stage,
+    .kw-mini-cal,
+    .kw-pin-body,
+    .kw-pin-ripple,
+    .kw-sun-rays,
+    .kw-moon-rock,
+    .kw-cloud-bob,
+    .kw-eyes,
+    .kw-star,
+    .kw-zzz,
+    .kw-rain-drop,
+    .kw-snow-flake,
+    .kw-lightning,
+    .weather-fx-streak,
+    .weather-fx-orb,
+    .weather-float-icon,
+    .health-pulse-dot,
+    .bc-bottle-float,
+    .bc-iso-float,
+    .bc-milk-wave-group,
+    .bc-milk-bubble,
+    .bc-iso-bar,
+    .bc-iso-prism-rise,
+    .bc-iso-badge-pop,
+    .bc-sweetspot-pulse,
+    .bc-orbit-orb,
+    .vc-float-soft,
+    .vc-crystal-float,
+    .vc-steam,
+    .vc-heart-beat,
+    .vc-iso-tower,
+    .vc-skyline-mood-orb,
+    .med-ekg-path,
+    .med-bp-cur-pin,
     .timeline-span-beam,
     .day-flow-now-needle::before,
     .event-live-pill,
     .timeline-finish-dot {
         animation: none !important;
+        opacity: 1 !important;
+    }
+
+    .bc-iso-prism-rise {
+        transform: none !important;
     }
 
     /* Keep header, sign-in card & dock clear of phone notches and bottom gesture bars */
@@ -3885,6 +4108,32 @@ label {
 
     #mobile-bottom-nav {
         bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* Keep all topbar buttons cleanly inside narrow phone screens (no right-edge cutoff) */
+@media screen and (max-width: 480px) {
+    #app-topbar .nk-wordmark {
+        font-size: 0.92rem !important;
+    }
+    #app-topbar .icon-btn,
+    #app-topbar #quick-add-fab {
+        width: 2.15rem !important;
+        height: 2.15rem !important;
+        min-width: 2.15rem !important;
+    }
+    #app-topbar #user-menu-btn {
+        padding: 0.15rem !important;
+        gap: 0 !important;
+    }
+    #app-topbar #user-name {
+        display: none !important;
+    }
+}
+
+@media screen and (max-width: 390px) {
+    #app-topbar .nk-wordmark {
+        display: none !important;
     }
 }
 
@@ -3980,11 +4229,5 @@ label {
     }
     .baby-wheel-card {
         width: 82%;
-    }
-    .baby-wheel-card.is-left {
-        transform: translate3d(-36%, 0, -90px) rotateY(18deg) scale(0.84);
-    }
-    .baby-wheel-card.is-right {
-        transform: translate3d(36%, 0, -90px) rotateY(-18deg) scale(0.84);
     }
 }

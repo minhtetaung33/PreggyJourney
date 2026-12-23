@@ -657,3 +657,54 @@ html[data-mode="dark"] .freshness-expired {
     animation: sparkleBurst 0.85s ease-out forwards;
     pointer-events: none;
 }
+
+/* ==========================================================================
+   MOBILE GPU PROTECTION: STRIP HEAVY SVG DROP-SHADOWS & INFINITE LOOPS
+   ========================================================================== */
+
+@media screen and (max-width: 768px) {
+    .nk-mascot,
+    .nk-wordmark,
+    .kw-ui-icon,
+    .kw-delete-buddy {
+        filter: none !important;
+    }
+
+    .nk-aura {
+        display: none !important;
+        filter: none !important;
+        animation: none !important;
+    }
+
+    .luma-speech-pill {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(248, 250, 252, 0.96) !important;
+    }
+
+    html[data-mode="dark"] .luma-speech-pill {
+        background: rgba(15, 23, 42, 0.96) !important;
+    }
+
+    /* Pause infinite ambient SVG animations on phones to keep GPU tile memory free */
+    .nk-nest-sway,
+    .nk-char-left,
+    .nk-char-right,
+    .nk-char-baby,
+    .nk-wing-left,
+    .nk-wing-right,
+    .nk-eyes,
+    .nk-heart-main,
+    .nk-heart-float-1,
+    .nk-heart-float-2,
+    .nk-sparkle,
+    .cute-avatar-svg .av-bob,
+    .cute-avatar-svg .av-ears,
+    .cute-avatar-svg .av-eyes,
+    .cute-avatar-svg .av-acc,
+    .cute-avatar-svg .av-sparkle,
+    .kw-del-body,
+    .kw-del-sweat {
+        animation: none !important;
+    }
+}
