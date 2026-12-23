@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
-// Spatial Dive-In Transitions • Pinned Pure-Orb Rail • Offline Sync Monitor
+// Pinned Pure-Orb Rail • Click-to-Expand Family Roles • Offline Sync Monitor
 // ============================================================================
 
 import {
@@ -77,14 +77,9 @@ let currentDrawerMode = null; // 'inbox' | 'notifications' | null
 let mascotQuipIndex = 0;
 let nestvacaQuipIndex = 0;
 let spatialPointerInitialized = false;
-let spatialDiveInitialized = false;
 let networkMonitorInitialized = false;
 let isWindowMinimized = false;
 let activeConfirmResolve = null;
-
-// Last tapped point for Spatial Dive-In ("go inside the card / modal")
-let lastDiveClickX = null;
-let lastDiveClickY = null;
 
 // --- Dual Company App Suite State (NestKnot + NestVaca) ---
 let activeAppSuite = "nestknot"; // 'nestknot' | 'nestvaca'
@@ -215,7 +210,6 @@ export function initUICore(onNavigate) {
     setupModalsAndDrawer();
     setupConfirmDeleteModal();
     setupSpatialInteractions();
-    setupSpatialDiveTransitions();
     setupNetworkStatusMonitor();
     setupNestKnotMascot();
     startLiveClock();
@@ -469,112 +463,8 @@ function setupNetworkStatusMonitor() {
 }
 
 // ============================================================================
-// 2. SPATIAL DIVE-IN ("GO INSIDE CARD / CATEGORY"), GAZE GLOW & MASCOT
+// 2. GAZE GLOW, CLICK-SAFE 3D FLOATING HERO TILT, PARALLAX & NESTKNOT MASCOT
 // ============================================================================
-
-function setDiveOriginFromPoint(clientX, clientY) {
-    const mount = document.getElementById("main-view-container");
-    let xPct = 50;
-    let yPct = 24;
-
-    if (mount) {
-        const rect = mount.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-            const relX = ((clientX - rect.left) / rect.width) * 100;
-            const visibleH = Math.max(240, Math.min(rect.height, window.innerHeight));
-            const relY = ((clientY - Math.max(0, rect.top)) / visibleH) * 100;
-            xPct = Math.max(12, Math.min(88, Math.round(relX)));
-            yPct = Math.max(8, Math.min(72, Math.round(relY)));
-        }
-    } else if (window.innerWidth > 0 && window.innerHeight > 0) {
-        xPct = Math.max(12, Math.min(88, Math.round((clientX / window.innerWidth) * 100)));
-        yPct = Math.max(8, Math.min(72, Math.round((clientY / window.innerHeight) * 100)));
-    }
-
-    document.documentElement.style.setProperty("--dive-x", `${xPct}%`);
-    document.documentElement.style.setProperty("--dive-y", `${yPct}%`);
-}
-
-function triggerSubtabDiveAnimation() {
-    const mount = document.getElementById("main-view-container");
-    if (!mount) return;
-
-    const target =
-        mount.querySelector("#meals-subtab-body")
-        || (() => {
-            const bar = mount.querySelector(".subtab-bar");
-            if (!bar) return null;
-            if (bar.nextElementSibling) return bar.nextElementSibling;
-            if (bar.parentElement && bar.parentElement.nextElementSibling) {
-                return bar.parentElement.nextElementSibling;
-            }
-            return null;
-        })();
-
-    if (!target) return;
-    target.classList.remove("nk-subtab-dive");
-    void target.offsetWidth;
-    target.classList.add("nk-subtab-dive");
-    setTimeout(() => target.classList.remove("nk-subtab-dive"), 650);
-}
-
-function setupSpatialDiveTransitions() {
-    if (spatialDiveInitialized) return;
-    spatialDiveInitialized = true;
-
-    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
-    // Capture phase runs BEFORE navigation or modal handlers so the zoom origin is ready immediately
-    document.addEventListener("click", (e) => {
-        if (!e.target || typeof e.target.closest !== "function") return;
-        if (e.target.closest("input, select, textarea, option")) return;
-        if (document.getElementById("dash-bento-grid")?.classList.contains("is-reordering-bento")) return;
-        if (document.getElementById("app-sidebar")?.classList.contains("is-reordering-nav")) return;
-
-        const hasPointerCoords = Number.isFinite(e.clientX) && (e.clientX > 0 || e.clientY > 0);
-        const anyBtn = e.target.closest("button, [role='button'], a");
-        if (anyBtn && hasPointerCoords) {
-            lastDiveClickX = e.clientX;
-            lastDiveClickY = e.clientY;
-        }
-
-        const cardOrNav = e.target.closest(
-            "[data-dash-nav], [data-view], .subtab-btn, .hero-dock-tile, .bento-metric-orb, " +
-            ".health-snap-card, .bc-3d-card, .pet-studio-card, .meal-slot-card, .calendar-cell, " +
-            ".wallet-pass-card, .baby-wheel-card, .note-card, .surface-card.interactive-card, .dash-widget-card"
-        );
-        if (!cardOrNav) return;
-
-        const rect = cardOrNav.getBoundingClientRect();
-        const cx = hasPointerCoords ? e.clientX : (rect.left + rect.width / 2);
-        const cy = hasPointerCoords ? e.clientY : (rect.top + rect.height / 2);
-
-        lastDiveClickX = cx;
-        lastDiveClickY = cy;
-        setDiveOriginFromPoint(cx, cy);
-
-        if (prefersReducedMotion) return;
-
-        // Subtle tactile press-in glow on cards & tiles when diving into them
-        const tapTarget = e.target.closest(
-            ".bento-metric-orb, .hero-dock-tile, .health-snap-card, .bc-3d-card, " +
-            ".pet-studio-card, .meal-slot-card, .calendar-cell, .note-card, .surface-card.interactive-card"
-        );
-        if (tapTarget && !tapTarget.classList.contains("is-drag-placeholder")) {
-            tapTarget.classList.remove("nk-dive-tapped");
-            void tapTarget.offsetWidth;
-            tapTarget.classList.add("nk-dive-tapped");
-            setTimeout(() => tapTarget.classList.remove("nk-dive-tapped"), 340);
-        }
-
-        // Smoothly dive into category subtabs (Meals, Money, Baby Care, Health, etc.)
-        if (e.target.closest(".subtab-btn")) {
-            requestAnimationFrame(() => {
-                requestAnimationFrame(triggerSubtabDiveAnimation);
-            });
-        }
-    }, true);
-}
 
 function setupSpatialInteractions() {
     if (spatialPointerInitialized) return;
@@ -612,9 +502,6 @@ function setupSpatialInteractions() {
     document.addEventListener("pointerleave", () => clearHeroTilt());
 
     document.addEventListener("pointermove", (e) => {
-        // Skip desktop hover tilt & gaze spotlight work during touch scrolling on phones
-        if (e.pointerType === "touch") return;
-
         lastClientX = e.clientX;
         lastClientY = e.clientY;
         lastTargetEl = e.target;
@@ -1344,16 +1231,6 @@ export function openModal(title, bodyHtml, { maxWidth = "max-w-lg", onMount = nu
     if (!modal || !panel || !titleEl || !bodyEl) return;
 
     panel.className = `modal-panel spatial-modal-glass rounded-[30px] w-full ${maxWidth} max-h-[88vh] flex flex-col overflow-hidden`;
-
-    // Bloom softly outward from the card or button that opened this modal
-    if (lastDiveClickX !== null && lastDiveClickY !== null && window.innerWidth > 0 && window.innerHeight > 0) {
-        const ox = Math.max(25, Math.min(75, Math.round((lastDiveClickX / window.innerWidth) * 100)));
-        const oy = Math.max(20, Math.min(80, Math.round((lastDiveClickY / window.innerHeight) * 100)));
-        panel.style.transformOrigin = `${ox}% ${oy}%`;
-    } else {
-        panel.style.transformOrigin = "center center";
-    }
-
     titleEl.textContent = title;
     bodyEl.innerHTML = bodyHtml;
     hydrateKawaiiIcons(bodyEl);
@@ -1370,7 +1247,7 @@ export function closeModal() {
     const modal = document.getElementById("dynamic-modal");
     if (!modal || modal.classList.contains("hidden")) return;
     modal.classList.remove("active");
-    setTimeout(() => modal.classList.add("hidden"), 300);
+    setTimeout(() => modal.classList.add("hidden"), 250);
 }
 
 export function openDrawer(title, bodyHtml, { actionsHtml = "", mode = null, onMount = null } = {}) {

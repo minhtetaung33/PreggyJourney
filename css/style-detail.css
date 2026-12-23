@@ -3,13 +3,12 @@
 }
 
 .daily-hero.hero-animate-in {
-    animation: heroBoxArrive 0.88s var(--smooth) backwards;
+    animation: heroBoxArrive 0.78s var(--arrive) both;
     will-change: transform, opacity;
 }
 
 @keyframes heroBoxArrive {
-    0%   { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.92); }
-    70%  { opacity: 1; transform: translate3d(0, -3px, 0) scale(1.014); }
+    0%   { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.95); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
@@ -41,25 +40,23 @@
 }
 
 .hero-tile-pop {
-    animation: heroTileArrive 0.86s var(--spring) backwards;
-    animation-delay: calc(160ms + var(--tile-i, 0) * 105ms);
+    animation: heroTileArrive 0.62s var(--spring) both;
+    animation-delay: calc(180ms + var(--tile-i, 0) * 90ms);
     will-change: transform, opacity;
 }
 
 @keyframes heroTileArrive {
-    0%   { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.84); }
-    70%  { opacity: 1; transform: translate3d(0, -4px, 0) scale(1.04); }
+    0%   { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.84); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 .hero-capsule-pop {
-    animation: heroCapsuleArrive 0.92s var(--smooth) 0.24s backwards;
+    animation: heroCapsuleArrive 0.78s var(--arrive) 0.24s both;
     will-change: transform, opacity;
 }
 
 @keyframes heroCapsuleArrive {
     0%   { opacity: 0; transform: translate3d(28px, 12px, 0) scale(0.92); }
-    72%  { opacity: 1; transform: translate3d(-3px, -2px, 0) scale(1.016); }
     100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
@@ -2127,7 +2124,7 @@ html[data-mode="dark"] .appt-logged-badge {
     position: relative;
     overflow: hidden;
     cursor: pointer;
-    animation: healthCardFloatIn 0.52s var(--arrive) backwards;
+    animation: healthCardFloatIn 0.52s var(--arrive) both;
     animation-delay: calc(var(--snap-i, 0) * 75ms);
     transition: transform 0.32s var(--spring), box-shadow 0.28s ease, border-color 0.22s ease;
 }
@@ -2505,7 +2502,7 @@ html[data-mode="dark"] .vc-skyline-day-col:hover {
 .bc-3d-card {
     position: relative;
     overflow: hidden;
-    animation: healthCardFloatIn 0.56s var(--arrive) backwards;
+    animation: healthCardFloatIn 0.56s var(--arrive) both;
     animation-delay: calc(var(--bc-i, 0) * 80ms);
 }
 
@@ -2711,7 +2708,7 @@ html[data-mode="dark"] .bc-rhythm-bar {
 .bc-story-card {
     position: relative;
     overflow: visible;
-    animation: bcStoryCardIn 0.44s var(--arrive) backwards;
+    animation: bcStoryCardIn 0.44s var(--arrive) both;
     animation-delay: calc(var(--card-i, 0) * 45ms);
     transition: transform 0.28s var(--spring), box-shadow 0.22s ease, border-color 0.2s ease;
 }
@@ -3765,67 +3762,67 @@ label {
     will-change: auto !important;
 }
 
-/* Combined Glide Up + Soft Bloom + Kawaii Bounce keyframes */
+/* Slow, plush one-shot combo: Glide Up + Soft Bloom + Subtle Kawaii Cushion */
 @keyframes kawaiiBloomGlide {
     0%   { opacity: 0; transform: translateY(26px) scale(0.92); }
-    70%  { opacity: 1; transform: translateY(-4px) scale(1.018); }
+    68%  { opacity: 1; transform: translateY(-3px) scale(1.018); }
     100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes kawaiiCapsuleBloom {
-    0%   { opacity: 0; transform: translateX(26px) scale(0.93); }
-    72%  { opacity: 1; transform: translateX(-3px) scale(1.016); }
+    0%   { opacity: 0; transform: translateX(24px) scale(0.93); }
+    68%  { opacity: 1; transform: translateX(-2px) scale(1.015); }
     100% { opacity: 1; transform: translateX(0) scale(1); }
 }
 
 @keyframes kawaiiBloomGlideMobile {
-    0%   { opacity: 0; transform: translateY(20px) scale(0.93); }
-    72%  { opacity: 1; transform: translateY(-3px) scale(1.015); }
+    0%   { opacity: 0; transform: translateY(20px) scale(0.94); }
+    68%  { opacity: 1; transform: translateY(-2px) scale(1.014); }
     100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes kawaiiCapsuleBloomMobile {
-    0%   { opacity: 0; transform: translateX(20px) scale(0.94); }
-    72%  { opacity: 1; transform: translateX(-2px) scale(1.012); }
+    0%   { opacity: 0; transform: translateX(18px) scale(0.95); }
+    68%  { opacity: 1; transform: translateX(-1.5px) scale(1.012); }
     100% { opacity: 1; transform: translateX(0) scale(1); }
 }
 
 #main-view-container:not(.no-view-anim) .daily-hero.hero-animate-in {
-    animation: kawaiiBloomGlide 0.88s var(--smooth) backwards;
+    animation: kawaiiBloomGlide 0.88s var(--smooth) both;
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .hero-tile-pop {
-    animation: heroTileArrive 0.86s var(--spring) backwards;
-    animation-delay: calc(160ms + min(var(--tile-i, 0), 5) * 105ms);
+    animation: kawaiiBloomGlide 0.84s var(--smooth) both;
+    animation-delay: calc(150ms + min(var(--tile-i, 0), 5) * 105ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .hero-capsule-pop {
-    animation: kawaiiCapsuleBloom 0.92s var(--smooth) 0.24s backwards;
+    animation: kawaiiCapsuleBloom 0.90s var(--smooth) 0.22s both;
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .stagger-box {
-    animation: boxCascadeArrive 0.96s var(--smooth) backwards;
-    animation-delay: calc(100ms + min(var(--stagger-i, 0), 6) * 115ms);
+    animation: boxCascadeArrive 0.92s var(--smooth) both;
+    animation-delay: calc(80ms + min(var(--stagger-i, 0), 6) * 115ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .health-snap-card {
-    animation: kawaiiBloomGlide 0.88s var(--smooth) backwards;
-    animation-delay: calc(90ms + min(var(--snap-i, 0), 5) * 105ms);
+    animation: kawaiiBloomGlide 0.86s var(--smooth) both;
+    animation-delay: calc(80ms + min(var(--snap-i, 0), 6) * 105ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .bc-3d-card {
-    animation: kawaiiBloomGlide 0.88s var(--smooth) backwards;
-    animation-delay: calc(90ms + min(var(--bc-i, 0), 5) * 105ms);
+    animation: kawaiiBloomGlide 0.86s var(--smooth) both;
+    animation-delay: calc(80ms + min(var(--bc-i, 0), 6) * 105ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .bc-story-card {
-    animation: kawaiiBloomGlide 0.78s var(--smooth) backwards;
+    animation: kawaiiBloomGlide 0.74s var(--smooth) both;
     animation-delay: calc(70ms + min(var(--card-i, 0), 6) * 85ms);
     will-change: auto !important;
 }
@@ -3845,7 +3842,7 @@ label {
 }
 
 /* ==========================================================================
-   SITE-WIDE MOBILE SHIELD: SLOWER KAWAII BOUNCE + NO BLANK TEXT / OVERFLOW
+   SITE-WIDE MOBILE SHIELD: PLUSH ARRIVAL + GLASS FROST DEPTH + NO BLANK TEXT
    ========================================================================== */
 
 @media screen and (max-width: 768px) {
@@ -3955,7 +3952,7 @@ label {
         min-width: 0;
     }
 
-    /* Remove nested blur & isolation on the scrolling container */
+    /* Remove nested blur & isolation on the scrolling container while honoring Clear / Balanced / Frosted */
     #spatial-main-window,
     #spatial-main-window.spatial-window,
     .spatial-window {
@@ -3965,13 +3962,37 @@ label {
         isolation: auto !important;
         transform: none !important;
         will-change: auto !important;
-        background: rgba(248, 250, 252, 0.90) !important;
+        background: rgba(248, 250, 252, 0.84) !important;
+    }
+
+    html[data-glass="clear"] #spatial-main-window,
+    html[data-glass="clear"] #spatial-main-window.spatial-window,
+    html[data-glass="clear"] .spatial-window {
+        background: rgba(248, 250, 252, 0.50) !important;
+    }
+
+    html[data-glass="frosted"] #spatial-main-window,
+    html[data-glass="frosted"] #spatial-main-window.spatial-window,
+    html[data-glass="frosted"] .spatial-window {
+        background: rgba(252, 253, 255, 0.96) !important;
     }
 
     html[data-mode="dark"] #spatial-main-window,
     html[data-mode="dark"] #spatial-main-window.spatial-window,
     html[data-mode="dark"] .spatial-window {
-        background: rgba(15, 23, 42, 0.92) !important;
+        background: rgba(15, 23, 42, 0.86) !important;
+    }
+
+    html[data-mode="dark"][data-glass="clear"] #spatial-main-window,
+    html[data-mode="dark"][data-glass="clear"] #spatial-main-window.spatial-window,
+    html[data-mode="dark"][data-glass="clear"] .spatial-window {
+        background: rgba(15, 23, 42, 0.54) !important;
+    }
+
+    html[data-mode="dark"][data-glass="frosted"] #spatial-main-window,
+    html[data-mode="dark"][data-glass="frosted"] #spatial-main-window.spatial-window,
+    html[data-mode="dark"][data-glass="frosted"] .spatial-window {
+        background: rgba(15, 23, 42, 0.96) !important;
     }
 
     #main-view-container,
@@ -4036,30 +4057,30 @@ label {
         filter: none !important;
     }
 
-    /* Slower Glide Up + Soft Bloom + Kawaii Bounce on Mobile (2D only, releases GPU on finish) */
+    /* Plush Glide Up + Soft Bloom + Kawaii Bounce on Mobile (2D only, capped wave) */
     #main-view-container:not(.no-view-anim) .daily-hero.hero-animate-in {
-        animation: kawaiiBloomGlideMobile 0.76s var(--smooth) backwards;
+        animation: kawaiiBloomGlideMobile 0.74s var(--smooth) both;
     }
 
     #main-view-container:not(.no-view-anim) .hero-tile-pop {
-        animation: kawaiiBloomGlideMobile 0.76s var(--smooth) backwards;
+        animation: kawaiiBloomGlideMobile 0.72s var(--smooth) both;
         animation-delay: calc(110ms + min(var(--tile-i, 0), 4) * 90ms);
     }
 
     #main-view-container:not(.no-view-anim) .hero-capsule-pop {
-        animation: kawaiiCapsuleBloomMobile 0.82s var(--smooth) 0.18s backwards;
+        animation: kawaiiCapsuleBloomMobile 0.78s var(--smooth) 0.18s both;
     }
 
     #main-view-container:not(.no-view-anim) .stagger-box {
-        animation: kawaiiBloomGlideMobile 0.80s var(--smooth) backwards;
-        animation-delay: calc(80ms + min(var(--stagger-i, 0), 5) * 95ms);
+        animation: kawaiiBloomGlideMobile 0.78s var(--smooth) both;
+        animation-delay: calc(70ms + min(var(--stagger-i, 0), 5) * 95ms);
     }
 
     #main-view-container:not(.no-view-anim) .health-snap-card,
     #main-view-container:not(.no-view-anim) .bc-3d-card,
     #main-view-container:not(.no-view-anim) .bc-story-card {
-        animation: kawaiiBloomGlideMobile 0.76s var(--smooth) backwards;
-        animation-delay: calc(70ms + min(var(--snap-i, var(--bc-i, var(--card-i, 0))), 5) * 85ms);
+        animation: kawaiiBloomGlideMobile 0.72s var(--smooth) both;
+        animation-delay: calc(65ms + min(var(--snap-i, var(--bc-i, var(--card-i, 0))), 5) * 85ms);
     }
 
     /* Keep infinite ambient loops OFF on phones so text rendering never drops */
