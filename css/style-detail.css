@@ -3724,7 +3724,7 @@ html[data-mode="dark"] .tracker-dest-pill {
 }
 
 /* ==========================================================================
-   GLOBAL STABILITY & LIGHTWEIGHT ARRIVAL ANIMATIONS (DESKTOP + MOBILE)
+   GLOBAL STABILITY & GENTLE LIGHTWEIGHT ARRIVAL ANIMATIONS (DESKTOP + MOBILE)
    ========================================================================== */
 
 html,
@@ -3762,54 +3762,64 @@ label {
     will-change: auto !important;
 }
 
-/* Lightweight, cohesive entrance animations (Desktop & Mobile base) */
+/* Gentle, cohesive one-shot entrance animations (Desktop & Mobile) */
 @keyframes liteCardGlide {
-    0%   { opacity: 0; transform: translateY(14px); }
+    0%   { opacity: 0; transform: translateY(22px); }
     100% { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes liteCapsuleGlide {
-    0%   { opacity: 0; transform: translateX(14px); }
+    0%   { opacity: 0; transform: translateX(22px); }
+    100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes liteCardGlideMobile {
+    0%   { opacity: 0; transform: translateY(18px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes liteCapsuleGlideMobile {
+    0%   { opacity: 0; transform: translateX(18px); }
     100% { opacity: 1; transform: translateX(0); }
 }
 
 #main-view-container:not(.no-view-anim) .daily-hero.hero-animate-in {
-    animation: liteCardGlide 0.46s var(--arrive) both;
+    animation: liteCardGlide 0.74s var(--arrive) both;
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .hero-tile-pop {
-    animation: heroTileArrive 0.48s var(--spring) both;
-    animation-delay: calc(90ms + min(var(--tile-i, 0), 5) * 65ms);
+    animation: heroTileArrive 0.72s var(--spring) both;
+    animation-delay: calc(140ms + min(var(--tile-i, 0), 5) * 95ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .hero-capsule-pop {
-    animation: liteCapsuleGlide 0.50s var(--arrive) 0.12s both;
+    animation: liteCapsuleGlide 0.78s var(--arrive) 0.22s both;
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .stagger-box {
-    animation: boxCascadeArrive 0.48s var(--arrive) both;
-    animation-delay: calc(50ms + min(var(--stagger-i, 0), 8) * 55ms);
+    animation: boxCascadeArrive 0.78s var(--arrive) both;
+    animation-delay: calc(80ms + min(var(--stagger-i, 0), 8) * 105ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .health-snap-card {
-    animation: liteCardGlide 0.44s var(--arrive) both;
-    animation-delay: calc(40ms + min(var(--snap-i, 0), 6) * 55ms);
+    animation: liteCardGlide 0.72s var(--arrive) both;
+    animation-delay: calc(70ms + min(var(--snap-i, 0), 6) * 95ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .bc-3d-card {
-    animation: liteCardGlide 0.44s var(--arrive) both;
-    animation-delay: calc(40ms + min(var(--bc-i, 0), 6) * 55ms);
+    animation: liteCardGlide 0.72s var(--arrive) both;
+    animation-delay: calc(70ms + min(var(--bc-i, 0), 6) * 95ms);
     will-change: auto !important;
 }
 
 #main-view-container:not(.no-view-anim) .bc-story-card {
-    animation: liteCardGlide 0.38s var(--arrive) both;
-    animation-delay: calc(30ms + min(var(--card-i, 0), 6) * 40ms);
+    animation: liteCardGlide 0.62s var(--arrive) both;
+    animation-delay: calc(60ms + min(var(--card-i, 0), 6) * 75ms);
     will-change: auto !important;
 }
 
@@ -3828,7 +3838,7 @@ label {
 }
 
 /* ==========================================================================
-   SITE-WIDE MOBILE SHIELD: LIGHTWEIGHT ARRIVAL + NO BLANK TEXT / OVERFLOW
+   SITE-WIDE MOBILE SHIELD: GENTLE ARRIVAL + NO BLANK TEXT / OVERFLOW
    ========================================================================== */
 
 @media screen and (max-width: 768px) {
@@ -4019,30 +4029,30 @@ label {
         filter: none !important;
     }
 
-    /* Lightweight one-shot entrance on Mobile (fast, 2D only, capped stagger so nothing stays hidden) */
+    /* Gentle & Smooth one-shot entrance on Mobile (2D only, capped stagger, finishes cleanly) */
     #main-view-container:not(.no-view-anim) .daily-hero.hero-animate-in {
-        animation: liteCardGlide 0.34s var(--arrive) both;
+        animation: liteCardGlideMobile 0.60s var(--arrive) both;
     }
 
     #main-view-container:not(.no-view-anim) .hero-tile-pop {
-        animation: liteCardGlide 0.32s var(--arrive) both;
-        animation-delay: calc(50ms + min(var(--tile-i, 0), 4) * 45ms);
+        animation: liteCardGlideMobile 0.58s var(--arrive) both;
+        animation-delay: calc(100ms + min(var(--tile-i, 0), 4) * 80ms);
     }
 
     #main-view-container:not(.no-view-anim) .hero-capsule-pop {
-        animation: liteCapsuleGlide 0.36s var(--arrive) 0.08s both;
+        animation: liteCapsuleGlideMobile 0.64s var(--arrive) 0.16s both;
     }
 
     #main-view-container:not(.no-view-anim) .stagger-box {
-        animation: liteCardGlide 0.34s var(--arrive) both;
-        animation-delay: calc(35ms + min(var(--stagger-i, 0), 5) * 40ms);
+        animation: liteCardGlideMobile 0.62s var(--arrive) both;
+        animation-delay: calc(70ms + min(var(--stagger-i, 0), 5) * 85ms);
     }
 
     #main-view-container:not(.no-view-anim) .health-snap-card,
     #main-view-container:not(.no-view-anim) .bc-3d-card,
     #main-view-container:not(.no-view-anim) .bc-story-card {
-        animation: liteCardGlide 0.32s var(--arrive) both;
-        animation-delay: calc(30ms + min(var(--snap-i, var(--bc-i, var(--card-i, 0))), 5) * 35ms);
+        animation: liteCardGlideMobile 0.58s var(--arrive) both;
+        animation-delay: calc(60ms + min(var(--snap-i, var(--bc-i, var(--card-i, 0))), 5) * 75ms);
     }
 
     /* Keep infinite ambient loops OFF on phones so text rendering never drops */
