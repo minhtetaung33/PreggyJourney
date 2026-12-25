@@ -1,7 +1,8 @@
 // ============================================================================
 // NestKnot — More Life Modules & Rule-Based Automations
 // Exports: renderMoreModules, cleanupMoreTimers
-// Kawaii Icons • Chibi Avatars • Vehicle Start/Due Dates • Monograph-Style Time Tracker
+// Kawaii Icons • Chibi Avatars • Clickable Map Locations • Exact Deep-Links
+// Vehicle Start/Due Dates • Monograph-Style Time Tracker
 // ============================================================================
 
 import {
@@ -18,6 +19,9 @@ import {
     saveUserPrefs,
     filterByActiveProfile,
     getProfileById,
+    consumePendingDeepLink,
+    highlightTargetElement,
+    renderLocationLinkHtml,
     getTodayISO,
     formatDateShort,
     formatCurrency,
@@ -116,6 +120,13 @@ export function cleanupMoreTimers() {
     }
 }
 
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
+
 function fmtHHMMSS(sec) {
     const s = Math.max(0, Math.floor(sec));
     const h = Math.floor(s / 3600);
@@ -201,7 +212,7 @@ function ensureDefaultManualTimes() {
     if (!ttManualStartTime || !ttManualEndTime) {
         const now = new Date();
         const roundedNowMins = Math.floor((now.getHours() * 60 + now.getMinutes()) / 5) * 5;
-        const endMins = roundedNowMins >= 60 ? roundedNowMins : 600; // fallback 10:00 if right after midnight
+        const endMins = roundedNowMins >= 60 ? roundedNowMins : 600;
         const startMins = Math.max(0, endMins - 60);
         ttManualStartTime = minsToHHMM(startMins);
         ttManualEndTime = minsToHHMM(endMins);
@@ -210,7 +221,7 @@ function ensureDefaultManualTimes() {
 
 function getWeekDaysForOffset(weekOffset = 0) {
     const today = new Date();
-    const dayOfWeek = today.getDay(); // 0=Sun..6=Sat
+    const dayOfWeek = today.getDay();
     const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
     const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() + diffToMonday + (weekOffset * 7));
     const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -370,8 +381,26 @@ function getItemsForModule(moduleId) {
 export function renderMoreModules(container, navigate) {
     if (!container) return;
 
+    // Handle exact deep-link jumps from Notifications & Universal Search
+    const deepLink = consumePendingDeepLink("more");
+    let forcedSubtab = "";
+    if (deepLink) {
+        const matchedMod = EXTRA_MODULES.find((m) => m.id === deepLink.subtab);
+        if (matchedMod) {
+            activeExtraId = matchedMod.id;
+            forcedSubtab = matchedMod.id;
+        }
+        moduleSearchTerm = "";
+        if (activeExtraId === "time_tracker") {
+            ttSelectedDayISO = "";
+            ttFilterRange = "all";
+            ttFilterCat = "all";
+            ttHistorySearch = "";
+        }
+    }
+
     const visibleModules = getVisibleExtraModules();
-    if (visibleModules.length > 0 && !visibleModules.some((m) => m.id === activeExtraId)) {
+    if (!forcedSubtab && visibleModules.length > 0 && !visibleModules.some((m) => m.id === activeExtraId)) {
         activeExtraId = visibleModules[0].id;
     }
 
@@ -435,7 +464,7 @@ export function renderMoreModules(container, navigate) {
 
             <!-- ACTIVE MODULE WORKSPACE -->
             <section id="more-active-workspace">
-                ${visibleModules.length === 0 ? `
+                ${visibleModules.length === 0 && !forcedSubtab ? `
                     <div class="surface-card rounded-3xl p-10 text-center space-y-3">
                         <div class="flex justify-center">${renderKawaiiIcon("more", { size: "xl" })}</div>
                         <h2 class="font-display font-bold text-lg">All optional modules are currently hidden</h2>
@@ -447,6 +476,16 @@ export function renderMoreModules(container, navigate) {
     `;
 
     bindMoreEvents(container, navigate, activeMod);
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = container.querySelector(`[data-extra-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 // ============================================================================
@@ -513,7 +552,7 @@ function renderWishlistModule(mod) {
                         const prodIcon = w.productIcon || guessProductIcon(w.title, w.category);
 
                         return `
-                            <article class="subtle-card p-4 flex flex-col justify-between gap-3 ${done ? "opacity-60" : ""}">
+                            <article data-extra-card="${escapeHtml(w.id)}" class="subtle-card p-4 flex flex-col justify-between gap-3 ${done ? "opacity-60" : ""}">
                                 <div class="flex items-start gap-3">
                                     ${renderProductIcon(prodIcon, { category: w.category, size: "md" })}
                                     <div class="flex-1 min-w-0">
@@ -614,7 +653,6 @@ function renderTimeTrackerModule(mod) {
     const activeCatMeta = getTimeCatMeta(ttCategory);
     const calcManual = calcTimeRangeDuration(ttManualStartTime, ttManualEndTime);
 
-    // Monograph Weekly Bar Calculations (Mon - Sun)
     const weekDays = getWeekDaysForOffset(ttWeekOffset);
     const weekStartISO = weekDays[0].iso;
     const weekEndISO = weekDays[6].iso;
@@ -639,7 +677,7 @@ function renderTimeTrackerModule(mod) {
         };
     });
 
-    const maxDayMins = Math.max(120, ...dayBuckets.map((b) => b.mins)); // Scale bar cleanly (min 2h ceiling)
+    const maxDayMins = Math.max(120, ...dayBuckets.map((b) => b.mins));
     const weekTotalMins = weekLogs.reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
     const weekBillableMins = weekLogs.filter((l) => l.billable !== false).reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
     const weekBillablePct = weekTotalMins > 0 ? Math.round((weekBillableMins / weekTotalMins) * 100) : 0;
@@ -648,7 +686,6 @@ function renderTimeTrackerModule(mod) {
     const totalAllMins = allLogs.reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
     const streakDays = computeTimeStreak(allLogs);
 
-    // Filtered ledger entries
     const q = ttHistorySearch.trim().toLowerCase();
     const visibleLogs = allLogs.filter((l) => {
         const d = l.dueDate || todayISO;
@@ -667,7 +704,6 @@ function renderTimeTrackerModule(mod) {
         return true;
     });
 
-    // Category Allocation Bar (Monograph Phase Bar)
     const breakdownSource = visibleLogs.length > 0 ? visibleLogs : weekLogs;
     const breakdownTotal = breakdownSource.reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
     const catTotalsMap = new Map();
@@ -684,7 +720,6 @@ function renderTimeTrackerModule(mod) {
         }))
         .sort((a, b) => b.mins - a.mins);
 
-    // Group visible logs by date
     const groupedByDate = [];
     const groupIndex = new Map();
     visibleLogs.forEach((l) => {
@@ -1128,7 +1163,7 @@ function renderTimeTrackerModule(mod) {
                                         const hasRange = Boolean(l.startTime && l.endTime);
                                         const isBillable = l.billable !== false;
                                         return `
-                                            <div class="tt-ledger-row subtle-card px-3.5 py-3 flex items-center justify-between gap-3 relative overflow-hidden" style="border-left: 3.5px solid ${meta.color};">
+                                            <div data-extra-card="${escapeHtml(l.id)}" class="tt-ledger-row subtle-card px-3.5 py-3 flex items-center justify-between gap-3 relative overflow-hidden" style="border-left: 3.5px solid ${meta.color};">
                                                 <div class="min-w-0 flex-1 space-y-1">
                                                     <div class="flex flex-wrap items-center gap-1.5">
                                                         <p class="font-bold text-sm truncate">${escapeHtml(l.title)}</p>
@@ -1222,7 +1257,7 @@ function renderAutomationsModule(mod) {
                             const act = CUSTOM_RULE_ACTIONS.find((a) => a.id === r.action);
                             const isOn = r.enabled !== false;
                             return `
-                                <article class="subtle-card p-4 space-y-2.5 ${isOn ? "" : "opacity-55"}">
+                                <article data-extra-card="${escapeHtml(r.id)}" class="subtle-card p-4 space-y-2.5 ${isOn ? "" : "opacity-55"}">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
                                             <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${isOn ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "subtle-card"}">${isOn ? "Active" : "Paused"}</span>
@@ -1351,7 +1386,7 @@ function renderExtraCard(modId, item) {
     const hasCheck = ["bucket_list", "gift", "event", "vehicle", "travel"].includes(modId);
 
     return `
-        <article class="subtle-card p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-60" : ""}">
+        <article data-extra-card="${escapeHtml(item.id)}" class="subtle-card p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-60" : ""}">
             <div class="space-y-1.5">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-start gap-2 min-w-0 flex-1">
@@ -1377,7 +1412,7 @@ function renderExtraCard(modId, item) {
                 </div>
 
                 <div class="text-xs muted-text space-y-1 pt-1">
-                    ${item.location ? `<p>Location: <span class="secondary-text font-medium">${escapeHtml(item.location)}</span></p>` : ""}
+                    ${item.location ? `<p class="flex items-start gap-1 flex-wrap"><span class="flex-shrink-0">Location:</span> ${renderLocationLinkHtml(item.location)}</p>` : ""}
                     ${item.recipient ? `<p>For: <strong class="secondary-text">${escapeHtml(item.recipient)}</strong></p>` : ""}
                     ${item.vehicleName ? `<p>Vehicle: <strong class="secondary-text">${escapeHtml(item.vehicleName)}</strong>${item.mileage ? ` • ${escapeHtml(item.mileage)} mi` : ""}</p>` : ""}
                     ${item.phone ? `<p>Phone: <a href="tel:${escapeHtml(item.phone)}" class="hover:underline font-semibold">${escapeHtml(item.phone)}</a></p>` : ""}
@@ -1683,7 +1718,7 @@ function openExtraEntryModal(mod, existing = null) {
                 <input name="category" value="${escapeHtml(ex.category || "Family Activity")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Type (Party, Outing)">
                 <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || today)}" class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
-            <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Location / Venue">
+            <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Location / Venue or Address">
             <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Guest list, tickets, or items to bring...">${escapeHtml(ex.notes || "")}</textarea>
         `;
     } else if (mod.id === "gift") {
@@ -1766,7 +1801,7 @@ function openExtraEntryModal(mod, existing = null) {
                 <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || today)}" class="app-input px-3 py-2 rounded-2xl text-xs">
                 <input type="number" step="0.5" min="0.5" name="hours" required value="${escapeHtml(String(ex.hours || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Hours Logged (e.g., 3.5)">
             </div>
-            <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Location">
+            <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Location / Address">
             <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(ex.profileId || "all", true)}</select>
             <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Impact notes or supervisor contact...">${escapeHtml(ex.notes || "")}</textarea>
         `;
@@ -1791,7 +1826,6 @@ function openExtraEntryModal(mod, existing = null) {
                 });
             }
 
-            // Live Start/End Time auto-calculation inside Edit Time Session modal
             if (mod.id === "time_tracker") {
                 const startEl = bodyEl.querySelector("#tt-edit-start");
                 const endEl = bodyEl.querySelector("#tt-edit-end");
@@ -2035,7 +2069,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         });
     });
 
-    // Weekly Navigation (Prev / Current Week / Next)
     container.querySelector("#tt-week-prev")?.addEventListener("click", () => {
         ttWeekOffset--;
         ttSelectedDayISO = "";
@@ -2053,7 +2086,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         renderMoreModules(container, navigate);
     });
 
-    // Clickable Day Columns on Weekly Bar Chart
     container.querySelectorAll("[data-tt-day-col]").forEach((btn) => {
         btn.addEventListener("click", () => {
             const pickedISO = btn.dataset.ttDayCol;
@@ -2069,7 +2101,6 @@ function bindMoreEvents(container, navigate, activeMod) {
         renderMoreModules(container, navigate);
     });
 
-    // Manual Date, Start Time, End Time & Quick Span Presets
     const manualDateInp = container.querySelector("#tt-manual-date");
     const manualStartInp = container.querySelector("#tt-manual-start");
     const manualEndInp = container.querySelector("#tt-manual-end");
@@ -2106,7 +2137,7 @@ function bindMoreEvents(container, navigate, activeMod) {
             const spanMins = parseInt(btn.dataset.ttQuickSpan, 10);
             if (!spanMins || spanMins <= 0) return;
             const baseStart = parseTimeToMins(ttManualStartTime);
-            const startMins = baseStart !== null ? baseStart : 540; // fallback 09:00
+            const startMins = baseStart !== null ? baseStart : 540;
             ttManualStartTime = minsToHHMM(startMins);
             ttManualEndTime = minsToHHMM(startMins + spanMins);
             if (manualStartInp) manualStartInp.value = ttManualStartTime;
@@ -2262,7 +2293,6 @@ function bindMoreEvents(container, navigate, activeMod) {
             anchorEl: submitBtn
         });
 
-        // Advance next entry's start time cleanly to the previous entry's end time
         ttManualStartTime = endTime;
         ttManualEndTime = minsToHHMM((parseTimeToMins(endTime) ?? 540) + 60);
         ttManualNotes = "";

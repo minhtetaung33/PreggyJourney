@@ -20,6 +20,8 @@ const DEFAULT_PREFS = {
     environment: "living-room",  // 'living-room' | 'evening-loft' | 'yosemite-dawn' | 'coastal-mist' | 'aurora-night' | 'custom'
     glassIntensity: "balanced",  // 'clear' | 'balanced' | 'frosted'
     customBgUrl: "",             // Optional real-world room photo URL
+    savedCustomBgs: [],          // Auto-saved custom backdrop photo URLs
+    customFinanceCategories: [], // Saved custom Expense / Income categories
     sidebarCollapsed: false,
     sidebarNavOrder: [],         // Custom dragged order of left sidebar nav views
     layoutLocked: false,         // Locks drag-and-drop rearranging for both Dashboard & Left Bar
@@ -54,6 +56,7 @@ export const state = {
 
     activeView: "home",
     activeProfileId: "all", // 'all' or profile.id
+    pendingDeepLink: null,  // { view, subtab, itemId, date, kind, ts } for exact alert/search jumps
 
     // Household + Merged Private Live Data
     profiles: [],
@@ -114,6 +117,51 @@ export function emitStateChange(changedKey = "all") {
             console.error(`State subscriber error on "${changedKey}":`, err);
         }
     });
+}
+
+// ============================================================================
+// DEEP-LINKING (NOTIFICATIONS & SEARCH -> EXACT SUBTAB / ITEM HIGHLIGHT)
+// ============================================================================
+
+export function setPendingDeepLink(link) {
+    if (!link || !link.view) {
+        state.pendingDeepLink = null;
+        return;
+    }
+    state.pendingDeepLink = {
+        view: String(link.view),
+        subtab: link.subtab ? String(link.subtab) : "",
+        itemId: link.itemId ? String(link.itemId) : "",
+        date: link.date ? String(link.date) : "",
+        kind: link.kind ? String(link.kind) : "",
+        ts: Date.now()
+    };
+}
+
+export function consumePendingDeepLink(viewId) {
+    const cur = state.pendingDeepLink;
+    if (!cur || cur.view !== viewId) return null;
+    if (Date.now() - (cur.ts || 0) > 10000) {
+        state.pendingDeepLink = null;
+        return null;
+    }
+    state.pendingDeepLink = null;
+    return cur;
+}
+
+export function highlightTargetElement(el, durationMs = 2400) {
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    try {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (_) {
+        el.scrollIntoView();
+    }
+    el.classList.remove("timeline-card-highlight");
+    void el.offsetWidth;
+    el.classList.add("timeline-card-highlight");
+    setTimeout(() => {
+        el.classList.remove("timeline-card-highlight");
+    }, durationMs);
 }
 
 // ============================================================================
@@ -668,6 +716,7 @@ export function stopAllListeners() {
     state.householdId = null;
     state.household = null;
     state.activeProfileId = "all";
+    state.pendingDeepLink = null;
     state.profiles = [];
     state.tasks = [];
     state.reminders = [];
@@ -693,8 +742,33 @@ export function stopAllListeners() {
 }
 
 // ============================================================================
-// SHARED FORMATTING, DATE & SAFETY UTILITIES
+// SHARED FORMATTING, DATE, MAP LOCATION LINK & SAFETY UTILITIES
 // ============================================================================
+
+export function buildLocationMapUrl(rawLocation) {
+    const clean = String(rawLocation || "").trim();
+    if (!clean) return "";
+    if (/^https?:\/\//i.test(clean)) return clean;
+    if (/^(www\.|maps\.|goo\.gl\/|maps\.app\.goo\.gl\/|zoom\.us\/|meet\.google\.com\/|teams\.microsoft\.com\/)/i.test(clean)) {
+        return `https://${clean}`;
+    }
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(clean)}`;
+}
+
+export function renderLocationLinkHtml(rawLocation, { className = "", stopPropagation = true } = {}) {
+    const clean = String(rawLocation || "").trim();
+    if (!clean) return "";
+    const href = buildLocationMapUrl(clean);
+    const isDirectWebLink = /^https?:\/\//i.test(clean)
+        || /^(www\.|zoom\.us\/|meet\.google\.com\/|teams\.microsoft\.com\/)/i.test(clean);
+    const isMapLink = !isDirectWebLink
+        || /google\.com\/maps|maps\.app\.goo\.gl|maps\.apple\.com|waze\.com/i.test(href);
+    const icon = isMapLink ? "📍" : "🔗";
+    const title = isMapLink ? `Open "${clean}" in Google Maps` : `Open link: ${clean}`;
+    const stopAttr = stopPropagation ? ` onclick="event.stopPropagation()"` : "";
+
+    return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer"${stopAttr} title="${escapeHtml(title)}" class="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 hover:underline font-semibold break-words ${className}"><span>${icon}</span><span class="break-words">${escapeHtml(clean)}</span><span class="text-[10px] opacity-75 flex-shrink-0">↗</span></a>`;
+}
 
 export function getTodayISO(baseDate = new Date()) {
     const d = new Date(baseDate);

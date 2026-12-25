@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
-// Pinned Pure-Orb Rail • Saved Custom Backdrops • Offline Sync Monitor
+// Pinned Pure-Orb Rail • Saved Custom Backdrops • Exact Deep-Link Navigation
 // ============================================================================
 
 import {
@@ -32,6 +32,7 @@ import {
     subscribeState,
     setActiveView,
     setActiveProfile,
+    setPendingDeepLink,
     saveUserPrefs,
     isAdmin,
     canSwitchWorkspace,
@@ -1026,7 +1027,7 @@ function syncAppearanceIcon() {
 }
 
 // ============================================================================
-// 6. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL)
+// 6. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL + DEEP LINKS)
 // ============================================================================
 
 function setupUniversalSearch() {
@@ -1072,6 +1073,13 @@ function setupUniversalSearch() {
             renderResultsInto(resultsBox, val, (item) => {
                 resultsBox.classList.add("hidden");
                 input.value = "";
+                setPendingDeepLink({
+                    view: item.view,
+                    subtab: item.subtab || "",
+                    itemId: item.itemId || "",
+                    date: item.date || "",
+                    kind: item.kind || ""
+                });
                 goToView(item.view);
             });
             resultsBox.classList.remove("hidden");
@@ -1131,6 +1139,13 @@ function openMobileSearchModal(renderResultsInto) {
             inp?.addEventListener("input", () => {
                 renderResultsInto(list, inp.value, (item) => {
                     closeModal();
+                    setPendingDeepLink({
+                        view: item.view,
+                        subtab: item.subtab || "",
+                        itemId: item.itemId || "",
+                        date: item.date || "",
+                        kind: item.kind || ""
+                    });
                     goToView(item.view);
                 });
             });
@@ -1584,7 +1599,7 @@ export function openQuickAddModal(initialType = "task") {
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Location</label>
-                        <input name="location" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="Park / Home">
+                        <input name="location" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="Park / Address">
                     </div>
                 </div>
                 ${profileSelect}
@@ -2030,7 +2045,7 @@ function renderLifeInboxBody() {
 }
 
 // ============================================================================
-// 11. NOTIFICATION CENTER DRAWER
+// 11. NOTIFICATION CENTER DRAWER (EXACT ITEM DEEP-LINK NAVIGATION)
 // ============================================================================
 
 function syncNotificationBadge() {
@@ -2104,15 +2119,27 @@ function renderNotificationsBody() {
 
     bodyEl.querySelectorAll("[data-alert-id]").forEach((card) => {
         card.addEventListener("click", (e) => {
+            const alertId = card.dataset.alertId;
             if (e.target.closest(".dismiss-single-alert")) {
-                state.dismissedNotificationIds.add(card.dataset.alertId);
-                state.notifications = state.notifications.filter((n) => n.id !== card.dataset.alertId);
+                state.dismissedNotificationIds.add(alertId);
+                state.notifications = state.notifications.filter((n) => n.id !== alertId);
                 syncNotificationBadge();
                 renderNotificationsBody();
                 return;
             }
+            const alertObj = state.notifications.find((n) => n.id === alertId);
+            const targetView = alertObj?.targetView || card.dataset.alertView || "home";
+            if (alertObj) {
+                setPendingDeepLink({
+                    view: targetView,
+                    subtab: alertObj.targetSubtab || "",
+                    itemId: alertObj.targetItemId || "",
+                    date: alertObj.targetDate || "",
+                    kind: alertObj.targetKind || ""
+                });
+            }
             closeDrawer();
-            goToView(card.dataset.alertView || "home");
+            goToView(targetView);
         });
     });
 }

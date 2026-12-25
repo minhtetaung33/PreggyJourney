@@ -1,5 +1,5 @@
 // ============================================================================
-// LumaLife — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
+// NestKnot — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
 // Zero AI: 100% predictable rules, lookup tables, and user-defined triggers.
 // ============================================================================
 
@@ -103,7 +103,7 @@ export const CUSTOM_RULE_ACTIONS = [
 ];
 
 // ============================================================================
-// 2. CENTRALIZED NOTIFICATION & ALERT ENGINE
+// 2. CENTRALIZED NOTIFICATION & ALERT ENGINE (WITH EXACT DEEP-LINK TARGETS)
 // ============================================================================
 
 const REMINDER_LEAD_MAP = REMINDER_TYPES.reduce((acc, r) => {
@@ -138,6 +138,7 @@ export function computeAllNotifications() {
             severity = "soon";
         }
 
+        const goMyDay = daysLeft <= 0;
         alerts.push({
             id: `task_${task.id}`,
             title: task.title || task.text || "Scheduled Task",
@@ -146,7 +147,11 @@ export function computeAllNotifications() {
             category: task.category || "Task",
             severity,
             daysLeft,
-            targetView: daysLeft <= 0 ? "my-day" : "calendar",
+            targetView: goMyDay ? "my-day" : "calendar",
+            targetSubtab: goMyDay ? "" : "month",
+            targetItemId: task.id,
+            targetDate: task.date,
+            targetKind: "task",
             profileId: task.profileId || "all"
         });
     });
@@ -181,6 +186,10 @@ export function computeAllNotifications() {
             severity,
             daysLeft,
             targetView: "calendar",
+            targetSubtab: "reminders",
+            targetItemId: rem.id,
+            targetDate: effectiveDate,
+            targetKind: "reminder",
             profileId: rem.profileId || "all"
         });
     });
@@ -201,6 +210,10 @@ export function computeAllNotifications() {
             severity: daysLeft <= 2 ? "urgent" : "soon",
             daysLeft,
             targetView: "people",
+            targetSubtab: "",
+            targetItemId: prof.id,
+            targetDate: nextBday,
+            targetKind: "profile",
             profileId: prof.id
         });
     });
@@ -227,31 +240,38 @@ export function computeAllNotifications() {
             severity: daysLeft <= 1 ? "urgent" : "soon",
             daysLeft,
             targetView: "school-work",
+            targetSubtab: item.kind || "",
+            targetItemId: item.id,
+            targetDate: item.dueDate,
+            targetKind: "school",
             profileId: item.profileId || "all"
         });
     });
 
-    // --- E. Pantry Food Expiration & Low Stock ---
+    // --- E. Pantry Food Expiration (Skips "No Expiry Needed" Items) ---
     state.pantry.forEach((item) => {
-        if (item.expiryDate) {
-            const daysLeft = getDaysFromToday(item.expiryDate);
-            if (daysLeft !== null && daysLeft <= 7) {
-                alerts.push({
-                    id: `pantry_exp_${item.id}`,
-                    title: `${item.name} (${item.category || "Pantry"})`,
-                    message: daysLeft < 0
-                        ? `Expired ${Math.abs(daysLeft)} day(s) ago`
-                        : daysLeft === 0
-                            ? "Expires TODAY"
-                            : `Expires in ${daysLeft} day(s)`,
-                    icon: "🥦",
-                    category: "Food Expiry",
-                    severity: daysLeft <= 2 ? "urgent" : "soon",
-                    daysLeft,
-                    targetView: "meals",
-                    profileId: "all"
-                });
-            }
+        if (item.noExpiry || !item.expiryDate) return;
+        const daysLeft = getDaysFromToday(item.expiryDate);
+        if (daysLeft !== null && daysLeft <= 7) {
+            alerts.push({
+                id: `pantry_exp_${item.id}`,
+                title: `${item.name} (${item.category || "Pantry"})`,
+                message: daysLeft < 0
+                    ? `Expired ${Math.abs(daysLeft)} day(s) ago`
+                    : daysLeft === 0
+                        ? "Expires TODAY"
+                        : `Expires in ${daysLeft} day(s)`,
+                icon: "🥦",
+                category: "Food Expiry",
+                severity: daysLeft <= 2 ? "urgent" : "soon",
+                daysLeft,
+                targetView: "meals",
+                targetSubtab: "pantry",
+                targetItemId: item.id,
+                targetDate: item.expiryDate,
+                targetKind: "pantry",
+                profileId: "all"
+            });
         }
     });
 
@@ -275,6 +295,10 @@ export function computeAllNotifications() {
             severity: daysLeft <= 2 ? "urgent" : "soon",
             daysLeft,
             targetView: "money",
+            targetSubtab: entry.recordType || "",
+            targetItemId: entry.id,
+            targetDate: entry.dueDate,
+            targetKind: "finance",
             profileId: entry.profileId || "all"
         });
     });
@@ -299,11 +323,15 @@ export function computeAllNotifications() {
             severity: daysLeft <= 1 ? "urgent" : "soon",
             daysLeft,
             targetView: "household",
+            targetSubtab: item.recordType || "",
+            targetItemId: item.id,
+            targetDate,
+            targetKind: "home",
             profileId: item.assignedTo || "all"
         });
     });
 
-    // --- H. Pet Vet / Vehicle Service Dates in Extras ---
+    // --- H. Pet Vet / Vehicle Service Dates / Events in Extras ---
     state.extras.forEach((ext) => {
         if (!ext.dueDate || ext.completed) return;
         if (!["pet_care", "vehicle", "event"].includes(ext.moduleType)) return;
@@ -312,6 +340,7 @@ export function computeAllNotifications() {
         if (ext.dueDate < todayStr && ext.moduleType === "event") return;
 
         const iconMap = { pet_care: "🐾", vehicle: "🚗", event: "🎉" };
+        const isPet = ext.moduleType === "pet_care";
         alerts.push({
             id: `ext_${ext.id}`,
             title: ext.title || "Upcoming Event",
@@ -320,7 +349,11 @@ export function computeAllNotifications() {
             category: ext.moduleType.replace("_", " "),
             severity: daysLeft <= 2 ? "urgent" : "soon",
             daysLeft,
-            targetView: "more",
+            targetView: isPet ? "pet-care" : "more",
+            targetSubtab: ext.moduleType,
+            targetItemId: ext.id,
+            targetDate: ext.dueDate,
+            targetKind: ext.moduleType,
             profileId: ext.profileId || "all"
         });
     });
@@ -478,7 +511,6 @@ export function checkMealAllergiesAndDiet(mealOrRecipe, targetProfileId = "all")
         (profile.dietaryRestrictions || []).forEach((diet) => {
             const norm = diet.trim().toLowerCase();
             if (!norm) return;
-            // If explicitly tagged as compliant, skip keyword conflict check
             if (explicitDietTags.includes(norm)) return;
 
             const conflictWords = DIET_CONFLICT_KEYWORDS[norm] || [];
@@ -685,12 +717,12 @@ async function executeRuleAction(rule, payload, onToast) {
 }
 
 // ============================================================================
-// 7. UNIVERSAL CROSS-MODULE SEARCH ENGINE
+// 7. UNIVERSAL CROSS-MODULE SEARCH ENGINE (WITH EXACT DEEP-LINK TARGETS)
 // ============================================================================
 
 /**
  * Searches across all loaded household + private collections instantaneously.
- * Returns up to 25 ranked results with `{ title, subtitle, icon, view, badge }`.
+ * Returns up to 25 ranked results with `{ title, subtitle, icon, view, subtab, itemId, date, kind, badge }`.
  */
 export function runUniversalSearch(rawQuery) {
     const q = (rawQuery || "").trim().toLowerCase();
@@ -709,16 +741,23 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `${p.relationship} • ${(p.lifeStages || []).join(", ")}`,
             icon: p.avatar || "👤",
             view: "people",
+            subtab: "",
+            itemId: p.id,
+            kind: "profile",
             badge: "Person"
         });
     });
 
     state.tasks.forEach((t) => {
-        pushIfMatch(`${t.title || t.text} ${t.category} ${t.notes || ""}`, {
+        pushIfMatch(`${t.title || t.text} ${t.category} ${t.location || ""} ${t.appointment?.address || ""} ${t.notes || ""}`, {
             title: t.title || t.text,
             subtitle: `${t.category || "Task"} ${t.date ? "• " + t.date : ""}`,
             icon: t.completed ? "✅" : "☀️",
             view: "my-day",
+            subtab: "",
+            itemId: t.id,
+            date: t.date || "",
+            kind: "task",
             badge: "Task"
         });
     });
@@ -729,27 +768,39 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `Date: ${r.date || "Unscheduled"}`,
             icon: "🔔",
             view: "calendar",
+            subtab: "reminders",
+            itemId: r.id,
+            date: r.date || "",
+            kind: "reminder",
             badge: "Reminder"
         });
     });
 
     state.recipes.forEach((r) => {
-        pushIfMatch(`${r.title} ${(r.ingredients || []).join(" ")} ${(r.dietTags || []).join(" ")}`, {
+        if (r.autoSavedFromPlanner) return;
+        const ingText = Array.isArray(r.ingredients) ? r.ingredients.join(" ") : String(r.ingredients || "");
+        pushIfMatch(`${r.title} ${ingText} ${(r.dietTags || []).join(" ")}`, {
             title: r.title,
-            subtitle: `${r.category || "Recipe"} • ${r.prepTime || ""}`,
+            subtitle: `${r.mealType || r.category || "Recipe"} ${r.prepTime ? "• " + r.prepTime : ""}`,
             icon: "🍳",
             view: "meals",
+            subtab: "recipes",
+            itemId: r.id,
+            kind: "recipe",
             badge: "Recipe"
         });
     });
 
     state.pantry.forEach((p) => {
-        pushIfMatch(`${p.name} ${p.category}`, {
+        pushIfMatch(`${p.name} ${p.category} ${p.storage || ""} ${p.notes || ""}`, {
             title: p.name,
-            subtitle: `Pantry • Qty: ${p.quantity || 1} ${p.lowStock ? "• Low Stock" : ""}`,
+            subtitle: `Food Inventory • Qty: ${p.quantity || 1} ${p.storage ? "• " + p.storage : ""}`,
             icon: "🥫",
             view: "meals",
-            badge: "Pantry"
+            subtab: "pantry",
+            itemId: p.id,
+            kind: "pantry",
+            badge: "Food Inventory"
         });
     });
 
@@ -759,6 +810,10 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `${s.subject || s.kind} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
             icon: "🎓",
             view: "school-work",
+            subtab: s.kind || "",
+            itemId: s.id,
+            date: s.dueDate || "",
+            kind: "school",
             badge: "School/Work"
         });
     });
@@ -769,6 +824,10 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `${formatCurrency(f.amount)} • ${f.recordType}`,
             icon: "💰",
             view: "money",
+            subtab: f.recordType || "",
+            itemId: f.id,
+            date: f.dueDate || f.date || "",
+            kind: "finance",
             badge: "Money"
         });
     });
@@ -779,6 +838,9 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `Home • ${h.recordType || "Item"}`,
             icon: "🏡",
             view: "household",
+            subtab: h.recordType || "",
+            itemId: h.id,
+            kind: "home",
             badge: "Home"
         });
     });
@@ -789,6 +851,9 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `${n.isVault ? "🔒 Vault" : n.noteType || "Note"} ${n.isPrivate ? "• Private" : ""}`,
             icon: n.isVault ? "🔐" : "📓",
             view: "notes",
+            subtab: "",
+            itemId: n.id,
+            kind: "note",
             badge: "Note"
         });
     });
@@ -799,6 +864,9 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `Goal • ${g.progress || 0}% complete`,
             icon: "🎯",
             view: "goals",
+            subtab: "",
+            itemId: g.id,
+            kind: "goal",
             badge: "Goal"
         });
     });
@@ -809,16 +877,24 @@ export function runUniversalSearch(rawQuery) {
             subtitle: `Timeline • ${ev.date || ""}`,
             icon: "🕰️",
             view: "notes",
+            subtab: "timeline",
+            itemId: ev.id,
+            date: ev.date || "",
+            kind: "timeline",
             badge: "Timeline"
         });
     });
 
     state.extras.forEach((ex) => {
-        pushIfMatch(`${ex.title} ${ex.notes || ""} ${ex.moduleType || ""}`, {
+        pushIfMatch(`${ex.title} ${ex.location || ""} ${ex.vehicleName || ""} ${ex.notes || ""} ${ex.moduleType || ""}`, {
             title: ex.title,
             subtitle: `More • ${(ex.moduleType || "").replace("_", " ")}`,
             icon: "🧩",
-            view: "more",
+            view: ex.moduleType === "pet_care" ? "pet-care" : "more",
+            subtab: ex.moduleType || "",
+            itemId: ex.id,
+            date: ex.dueDate || "",
+            kind: ex.moduleType || "extra",
             badge: "More"
         });
     });

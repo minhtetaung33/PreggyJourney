@@ -18,6 +18,9 @@ import {
     state,
     filterByActiveProfile,
     getProfileById,
+    consumePendingDeepLink,
+    highlightTargetElement,
+    renderLocationLinkHtml,
     getTodayISO,
     getWeekId,
     getDayKey,
@@ -102,6 +105,13 @@ const PRIORITY_META = {
     medium: { label: "Medium", icon: "✨", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30" },
     low:    { label: "Low",    icon: "🌿", badge: "bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30" }
 };
+
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
 
 async function toggleMyDayMealEaten(profileId, weekId, dayKey, slotKey, nextVal) {
     if (!profileId || !state.householdId || !state.userId) return;
@@ -452,6 +462,20 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 export function renderMyDay(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
+    // Handle exact deep-link jumps from Notifications & Search
+    const deepLink = consumePendingDeepLink("my-day");
+    if (deepLink) {
+        if (deepLink.date && /^\d{4}-\d{2}-\d{2}/.test(deepLink.date)) {
+            myDayDateISO = deepLink.date.slice(0, 10);
+        } else if (deepLink.itemId) {
+            const matched = state.tasks.find((t) => t.id === deepLink.itemId);
+            if (matched?.date) myDayDateISO = matched.date.slice(0, 10);
+        }
+        myDayCategoryFilter = "all";
+        myDayPriorityFilter = "all";
+        myDayShowCompleted = true;
+    }
+
     const todayISO = getTodayISO();
     const isViewingToday = myDayDateISO === todayISO;
     const allFiltered = filterByActiveProfile(state.tasks);
@@ -772,6 +796,18 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     `;
 
     bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile });
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = container.querySelector(`#hourly-timeline [data-task-card="${safeId}"]`)
+                || container.querySelector(`#unscheduled-dropzone [data-task-card="${safeId}"]`)
+                || container.querySelector(`[data-task-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 function renderTimelineEventCard(task, isViewingToday = false) {
@@ -847,7 +883,7 @@ function renderTimelineEventCard(task, isViewingToday = false) {
                             ${person ? renderMiniPersonPill(person) : ""}
                             ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
                         </div>
-                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text">📍 ${escapeHtml(task.location)}</p>` : ""}
+                        ${(!isAppt && task.location) ? `<p class="text-xs">${renderLocationLinkHtml(task.location)}</p>` : ""}
                     </div>
                 </div>
                 <div class="flex items-center gap-1 flex-shrink-0">
@@ -895,7 +931,7 @@ function renderFullTaskCard(task) {
                             ${person ? renderMiniPersonPill(person) : ""}
                             ${task.recurring && task.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(task.recurring)}</span>` : ""}
                         </div>
-                        ${(!isAppt && task.location) ? `<p class="text-xs muted-text">📍 ${escapeHtml(task.location)}</p>` : ""}
+                        ${(!isAppt && task.location) ? `<p class="text-xs">${renderLocationLinkHtml(task.location)}</p>` : ""}
                     </div>
                 </div>
                 <div class="flex items-center gap-1 flex-shrink-0">
@@ -922,7 +958,7 @@ function renderCompactTaskCard(task, isOverdue = false) {
     const timeRange = formatTimeRange12h(task.time, task.endTime);
 
     return `
-        <div class="p-3 rounded-2xl bg-white/70 dark:bg-black/20 border app-border space-y-2">
+        <div data-task-card="${escapeHtml(task.id)}" class="p-3 rounded-2xl bg-white/70 dark:bg-black/20 border app-border space-y-2">
             <div class="flex items-start justify-between gap-2">
                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(task.id)}" ${task.completed ? "checked" : ""}>
@@ -935,6 +971,7 @@ function renderCompactTaskCard(task, isOverdue = false) {
                             <span class="text-[10px] ${isOverdue ? "text-rose-500 font-bold" : "muted-text"}">${escapeHtml(formatDateShort(task.date))}${timeRange ? ` • ${escapeHtml(timeRange)}` : ""}</span>
                             ${person ? renderMiniPersonPill(person) : ""}
                         </div>
+                        ${(!isAppt && task.location) ? `<p class="text-xs">${renderLocationLinkHtml(task.location)}</p>` : ""}
                     </div>
                 </div>
                 <div class="flex items-center gap-1 flex-shrink-0">
@@ -965,7 +1002,7 @@ function renderCalendarDetailCard(ev) {
         const durBadge = formatDurationBadge(getTaskDurationMinutes(raw.time, raw.endTime));
 
         return `
-            <article class="subtle-card p-3.5 space-y-2.5 ${ev.completed ? "opacity-85" : ""}" style="border-left: 4px solid ${ev.completed ? "#10b981" : ev.color};">
+            <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card p-3.5 space-y-2.5 ${ev.completed ? "opacity-85" : ""}" style="border-left: 4px solid ${ev.completed ? "#10b981" : ev.color};">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-start gap-2.5 min-w-0 flex-1">
                         <input type="checkbox" class="app-checkbox mt-0.5 task-complete-cb flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" ${ev.completed ? "checked" : ""}>
@@ -984,11 +1021,7 @@ function renderCalendarDetailCard(ev) {
                                 ${ev.completed ? `<span class="event-done-pill">✓ Completed</span>` : ""}
                             </div>
 
-                            ${(!isAppt && raw.location) ? `
-                                <p class="text-xs muted-text flex items-center gap-1">
-                                    <span>📍</span><span class="break-words">${escapeHtml(raw.location)}</span>
-                                </p>
-                            ` : ""}
+                            ${(!isAppt && raw.location) ? `<p class="text-xs">${renderLocationLinkHtml(raw.location)}</p>` : ""}
                         </div>
                     </div>
 
@@ -1012,7 +1045,7 @@ function renderCalendarDetailCard(ev) {
     if (ev.kind === "reminder") {
         const meta = getReminderMeta(raw.type);
         return `
-            <article class="subtle-card p-3.5 space-y-2 ${ev.completed ? "opacity-70" : ""}" style="border-left: 4px solid ${ev.color};">
+            <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card p-3.5 space-y-2 ${ev.completed ? "opacity-70" : ""}" style="border-left: 4px solid ${ev.color};">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-start gap-2.5 min-w-0 flex-1">
                         <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
@@ -1043,7 +1076,7 @@ function renderCalendarDetailCard(ev) {
 
     const badgeLabel = ev.kind === "birthday" ? "🎂 Family Birthday" : "🎓 School / Work";
     return `
-        <article class="subtle-card p-3.5 space-y-1.5" style="border-left: 4px solid ${ev.color};">
+        <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card p-3.5 space-y-1.5" style="border-left: 4px solid ${ev.color};">
             <div class="flex items-start gap-2.5">
                 <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
                 <div class="min-w-0 flex-1 space-y-1">
@@ -1124,11 +1157,9 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const targetId = btn.dataset.jumpTask;
-            const card = container.querySelector(`[data-task-card="${CSS.escape(targetId)}"]`);
+            const card = container.querySelector(`[data-task-card="${safeCssEscape(targetId)}"]`);
             if (!card) return;
-            card.scrollIntoView({ behavior: "smooth", block: "center" });
-            card.classList.add("timeline-card-highlight");
-            setTimeout(() => card.classList.remove("timeline-card-highlight"), 1400);
+            highlightTargetElement(card, 1400);
         });
     });
 
@@ -1213,6 +1244,21 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
 export function renderCalendar(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
+    // Handle exact deep-link jumps from Notifications & Search
+    const deepLink = consumePendingDeepLink("calendar");
+    if (deepLink) {
+        if (["month", "week", "day", "reminders"].includes(deepLink.subtab)) {
+            calendarMode = deepLink.subtab;
+        }
+        if (deepLink.date && /^\d{4}-\d{2}-\d{2}/.test(deepLink.date)) {
+            calendarSelectedISO = deepLink.date.slice(0, 10);
+            calendarCursorDate = new Date(calendarSelectedISO + "T00:00:00");
+        }
+        if (calendarMode === "reminders") {
+            reminderTypeFilter = "all";
+        }
+    }
+
     const boxAnim = animate ? "stagger-box" : "";
 
     container.innerHTML = `
@@ -1279,6 +1325,18 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
     `;
 
     bindCalendarEvents(container, navigate);
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = container.querySelector(`[data-rem-card="${safeId}"]`)
+                || container.querySelector(`[data-cal-item-id="${safeId}"]`)
+                || container.querySelector(`[data-week-task-id="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 function buildCalendarEventsMap(yearForAnnual) {
@@ -1625,7 +1683,7 @@ function renderRemindersManagerView() {
                         const person = getProfileById(r.profileId);
                         const urgent = !r.completed && r.daysLeft !== null && r.daysLeft <= 7;
                         return `
-                            <div class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${r.completed ? "opacity-55" : ""}">
+                            <div data-rem-card="${escapeHtml(r.id)}" class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${r.completed ? "opacity-55" : ""}">
                                 <div>
                                     <div class="flex items-start justify-between gap-2">
                                         <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${urgent ? "bg-rose-500/15 text-rose-600 dark:text-rose-300" : "app-pill"}">
@@ -2032,7 +2090,7 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
                 </div>
                 <div id="task-generic-location-wrap" class="${startsAsAppt ? "hidden" : ""}">
                     <label class="block text-xs font-semibold mb-1 muted-text">Location / Link</label>
-                    <input name="location" value="${escapeHtml(t.location || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Address, room, or link">
+                    <input name="location" value="${escapeHtml(t.location || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Address, place name, or link">
                 </div>
             </div>
 

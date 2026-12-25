@@ -24,6 +24,8 @@ import {
     getPrimaryProfile,
     getProfileById,
     setActiveProfile,
+    consumePendingDeepLink,
+    highlightTargetElement,
     getTodayISO,
     getWeekId,
     getDayKey,
@@ -749,6 +751,24 @@ function showRestockToast(result) {
 export function renderMeals(container, navigate) {
     if (!container) return;
 
+    // Handle exact deep-link jumps (e.g., clicking a Food Expiry alert or Search result)
+    const deepLink = consumePendingDeepLink("meals");
+    if (deepLink) {
+        if (["planner", "groceries", "pantry", "recipes"].includes(deepLink.subtab)) {
+            activeSubtab = deepLink.subtab;
+        }
+        if (activeSubtab === "pantry") {
+            pantrySearch = "";
+            pantryCategoryFilter = "all";
+            pantryFilter = "all";
+        } else if (activeSubtab === "recipes") {
+            recipeSearch = "";
+        } else if (activeSubtab === "groceries") {
+            grocerySearch = "";
+            groceryCategoryFilter = "all";
+        }
+    }
+
     const allergies = getHouseholdAllergies();
     const groceryCount = state.groceries.filter((g) => !g.checked).length;
     const pantryCount = state.pantry.length;
@@ -828,6 +848,25 @@ export function renderMeals(container, navigate) {
     `;
 
     bindMealsEvents(container, navigate);
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+                ? CSS.escape(deepLink.itemId)
+                : deepLink.itemId.replace(/"/g, '\\"');
+            const selector = activeSubtab === "pantry"
+                ? `[data-pantry-id="${safeId}"]`
+                : activeSubtab === "recipes"
+                    ? `[data-recipe-id="${safeId}"]`
+                    : activeSubtab === "groceries"
+                        ? `[data-grocery-id="${safeId}"]`
+                        : "";
+            const targetEl = selector ? container.querySelector(selector) : null;
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 
     if (pendingMobileSnapToSlots && activeSubtab === "planner") {
         pendingMobileSnapToSlots = false;
