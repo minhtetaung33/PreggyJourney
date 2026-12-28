@@ -102,8 +102,8 @@ const SCHOOL_SCHEDULE_META = {
 };
 
 const COURSE_LEVELS = [
-    { id: "regular", label: "Standard (4.0)",     boost: 0.0 },
-    { id: "honors",  label: "Honors (+0.5)",      boost: 0.5 },
+    { id: "regular", label: "Standard (4.0)",      boost: 0.0 },
+    { id: "honors",  label: "Honors (+0.5)",       boost: 0.5 },
     { id: "ap_ib",   label: "AP / IB / DE (+1.0)", boost: 1.0 }
 ];
 
@@ -125,12 +125,12 @@ const AGE_ACTIVITY_IDEAS = {
         { cat: "Music",   title: "Freeze Dance Letters", mins: "10m", emoji: "🎵", desc: "Dance to happy music and freeze while shouting a letter sound when paused!" }
     ],
     elementary: [
-        { cat: "STEM",    title: "Paper Airplane Distance Lab", mins: "25m", emoji: "✈️", desc: "Fold 3 wing styles, measure flights with a tape, and chart which glides farthest." },
-        { cat: "Reading", title: "Cozy Blanket Fort Read", mins: "20m", emoji: "⛺", desc: "Build a pillow fort and read 1 chapter aloud with funny character voices." },
-        { cat: "Math",    title: "Kitchen Fraction Chef", mins: "20m", emoji: "🧁", desc: "Practice halves, thirds, and quarters while measuring oats, fruit, or water." },
-        { cat: "Creative",title: "Comic Strip Storyboard", mins: "25m", emoji: "🎨", desc: "Draw a 4-panel comic summarizing today's reading or science topic." },
-        { cat: "Outdoor", title: "Backyard Nature Sketch", mins: "20m", emoji: "🦋", desc: "Pick one bug, tree, or cloud and sketch it with 3 fun observation notes." },
-        { cat: "Vocab",   title: "Spelling Rainbow Write", mins: "15m", emoji: "✨", desc: "Write each spelling word 3 times in different colors to boost visual memory." }
+        { cat: "STEM",     title: "Paper Airplane Distance Lab", mins: "25m", emoji: "✈️", desc: "Fold 3 wing styles, measure flights with a tape, and chart which glides farthest." },
+        { cat: "Reading",  title: "Cozy Blanket Fort Read", mins: "20m", emoji: "⛺", desc: "Build a pillow fort and read 1 chapter aloud with funny character voices." },
+        { cat: "Math",     title: "Kitchen Fraction Chef", mins: "20m", emoji: "🧁", desc: "Practice halves, thirds, and quarters while measuring oats, fruit, or water." },
+        { cat: "Creative", title: "Comic Strip Storyboard", mins: "25m", emoji: "🎨", desc: "Draw a 4-panel comic summarizing today's reading or science topic." },
+        { cat: "Outdoor",  title: "Backyard Nature Sketch", mins: "20m", emoji: "🦋", desc: "Pick one bug, tree, or cloud and sketch it with 3 fun observation notes." },
+        { cat: "Vocab",    title: "Spelling Rainbow Write", mins: "15m", emoji: "✨", desc: "Write each spelling word 3 times in different colors to boost visual memory." }
     ],
     secondary: [
         { cat: "Recall",  title: "Feynman Teach-Back", mins: "20m", emoji: "🧠", desc: "Explain a tricky chapter out loud in 3 simple sentences without checking notes." },
@@ -753,6 +753,7 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
 
 function renderAssignmentsAndActivitiesTab(items, levelId) {
     const isPreschool = levelId === "preschool";
+    const isElementary = levelId === "elementary";
     const ideas = AGE_ACTIVITY_IDEAS[levelId] || AGE_ACTIVITY_IDEAS.elementary;
     const ideaCats = ["all", ...Array.from(new Set(ideas.map((i) => i.cat)))];
     const shownIdeas = activityFilterCat === "all" ? ideas : ideas.filter((i) => i.cat === activityFilterCat);
