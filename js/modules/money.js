@@ -15,6 +15,8 @@ import {
     state,
     saveUserPrefs,
     getProfileById,
+    consumePendingDeepLink,
+    highlightTargetElement,
     getTodayISO,
     formatDateShort,
     formatCurrency,
@@ -85,6 +87,13 @@ const SAVINGS_DEBT_CATEGORIES = new Set([
     "Debt Payment"
 ]);
 
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
+
 export function cleanupMoneyCharts() {
     if (categoryChartInstance) {
         categoryChartInstance.destroy();
@@ -94,6 +103,109 @@ export function cleanupMoneyCharts() {
         cashflowChartInstance.destroy();
         cashflowChartInstance = null;
     }
+}
+
+// ============================================================================
+// MOBILE SLIDE-LEFT FULL-TITLE GLIDER (MATCHES GROCERIES)
+// ============================================================================
+
+function bindMoneySlideGliders(rootEl) {
+    if (!rootEl) return;
+
+    const measureAll = () => {
+        rootEl.querySelectorAll(".grocery-swipe-row").forEach((row) => {
+            const viewport = row.querySelector(".grocery-name-viewport");
+            const track = row.querySelector(".grocery-name-track");
+            if (!viewport || !track) return;
+
+            const overflow = Math.ceil(track.scrollWidth - viewport.clientWidth);
+            const hasOverflow = overflow > 4;
+            viewport.classList.toggle("is-overflowing", hasOverflow);
+
+            if (hasOverflow) {
+                const shiftPx = overflow + 14;
+                const durSec = Math.min(7.5, Math.max(1.8, shiftPx / 34));
+                track.style.setProperty("--glide-x", `-${shiftPx}px`);
+                track.style.setProperty("--glide-dur", `${durSec.toFixed(2)}s`);
+            } else {
+                viewport.classList.remove("is-gliding");
+                track.style.removeProperty("--glide-x");
+                track.style.removeProperty("--glide-dur");
+            }
+        });
+    };
+
+    requestAnimationFrame(measureAll);
+    setTimeout(measureAll, 180);
+
+    rootEl.querySelectorAll(".grocery-swipe-row").forEach((row) => {
+        if (row.dataset.gliderBound === "1") return;
+        row.dataset.gliderBound = "1";
+
+        const viewport = row.querySelector(".grocery-name-viewport");
+        const track = row.querySelector(".grocery-name-track");
+        if (!viewport || !track) return;
+
+        let startX = 0;
+        let startY = 0;
+        let tracking = false;
+        let autoResetTimer = null;
+
+        const startSlowGlideLeft = () => {
+            const overflow = Math.ceil(track.scrollWidth - viewport.clientWidth);
+            if (overflow <= 4) return;
+            const shiftPx = overflow + 14;
+            const durSec = Math.min(7.5, Math.max(1.8, shiftPx / 34));
+            track.style.setProperty("--glide-x", `-${shiftPx}px`);
+            track.style.setProperty("--glide-dur", `${durSec.toFixed(2)}s`);
+            viewport.classList.add("is-overflowing", "is-gliding");
+
+            clearTimeout(autoResetTimer);
+            autoResetTimer = setTimeout(() => {
+                viewport.classList.remove("is-gliding");
+            }, Math.round(durSec * 1000) + 2800);
+        };
+
+        const resetGlide = () => {
+            clearTimeout(autoResetTimer);
+            viewport.classList.remove("is-gliding");
+        };
+
+        row.addEventListener("touchstart", (e) => {
+            if (e.target.closest("button, input, label, select")) return;
+            const pt = e.touches?.[0];
+            if (!pt) return;
+            startX = pt.clientX;
+            startY = pt.clientY;
+            tracking = true;
+        }, { passive: true });
+
+        row.addEventListener("touchmove", (e) => {
+            if (!tracking) return;
+            const pt = e.touches?.[0];
+            if (!pt) return;
+            const dx = pt.clientX - startX;
+            const dy = pt.clientY - startY;
+
+            if (Math.abs(dx) > 16 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+                if (dx < -16) startSlowGlideLeft();
+                else if (dx > 16) resetGlide();
+                tracking = false;
+            }
+        }, { passive: true });
+
+        row.addEventListener("touchend", () => {
+            tracking = false;
+        }, { passive: true });
+
+        viewport.addEventListener("click", (e) => {
+            const overflow = Math.ceil(track.scrollWidth - viewport.clientWidth);
+            if (overflow <= 4) return;
+            e.stopPropagation();
+            if (viewport.classList.contains("is-gliding")) resetGlide();
+            else startSlowGlideLeft();
+        });
+    });
 }
 
 // ============================================================================
@@ -484,6 +596,30 @@ export function renderMoney(container, navigate) {
         scopeFilter = "personal";
     }
 
+    // Handle exact deep-link jumps from Notifications & Universal Search
+    const deepLink = consumePendingDeepLink("money");
+    if (deepLink) {
+        const sub = deepLink.subtab || "";
+        if (["bill", "subscription", "debt", "bills"].includes(sub)) {
+            activeMoneyTab = "bills";
+        } else if (["expense", "income", "transactions"].includes(sub)) {
+            activeMoneyTab = "transactions";
+            txTypeFilter = "all";
+            txCategoryFilter = "all";
+            txSearchQuery = "";
+            if (deepLink.date && /^\d{4}-\d{2}/.test(deepLink.date)) {
+                selectedYearMonth = deepLink.date.slice(0, 7);
+            }
+        } else if (sub === "budget" || sub === "budgets") {
+            activeMoneyTab = "budgets";
+        } else if (sub === "savings") {
+            activeMoneyTab = "savings";
+        }
+        if (canSeeHousehold) {
+            scopeFilter = "all";
+        }
+    }
+
     const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
         ? getProfileById(state.activeProfileId)
         : null;
@@ -755,6 +891,16 @@ export function renderMoney(container, navigate) {
     if (activeMoneyTab === "overview") {
         mountMoneyCharts(container, sixMonthSeries, periodExpenses);
     }
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = container.querySelector(`[data-fin-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 // ============================================================================
@@ -986,7 +1132,7 @@ function mountMoneyCharts(container, sixMonthSeries, periodExpenses) {
 }
 
 // ============================================================================
-// TAB 2: INCOME & EXPENSE LEDGER (LIVE SEARCH + EDIT + CUTE DELETE)
+// TAB 2: INCOME & EXPENSE LEDGER (LIVE SEARCH + SLIDE-LEFT GLIDER + CRUD)
 // ============================================================================
 
 function renderTransactionsListMarkup(periodExpenses, periodIncomes) {
@@ -1006,18 +1152,25 @@ function renderTransactionsListMarkup(periodExpenses, periodIncomes) {
 
     return `
         <div class="space-y-2">
+            <div class="sm:hidden flex items-center justify-between text-[10.5px] font-semibold muted-text px-1 pb-0.5">
+                <span>${combined.length} transaction${combined.length === 1 ? "" : "s"}</span>
+                <span>← Slide left or tap long titles</span>
+            </div>
             ${combined.map((t) => {
                 const isInc = t.recordType === "income";
                 const isPriv = t._storage === "private" || t.scope === "personal";
                 const person = getProfileById(t.profileId);
+                const displayTitle = t.title || t.category || (isInc ? "Income" : "Expense");
                 return `
-                    <div class="subtle-card px-4 py-3 flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-3 min-w-0">
+                    <div data-fin-card="${escapeHtml(t.id)}" class="grocery-swipe-row subtle-card px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5 sm:gap-3">
+                        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                             <span class="w-9 h-9 rounded-2xl flex items-center justify-center flex-shrink-0 ${isInc ? "bg-emerald-500/15" : "bg-rose-500/15"}">
                                 ${renderKawaiiIcon(isInc ? "sparkles" : "money", { size: "sm", animate: false })}
                             </span>
-                            <div class="min-w-0">
-                                <p class="text-sm font-bold truncate">${escapeHtml(t.title || t.category)}</p>
+                            <div class="min-w-0 flex-1">
+                                <div class="grocery-name-viewport" title="${escapeHtml(displayTitle)}">
+                                    <span class="grocery-name-track text-sm font-bold">${escapeHtml(displayTitle)}</span>
+                                </div>
                                 <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
                                     <span>${escapeHtml(formatDateShort(t.date))} • ${escapeHtml(t.category || "Other")}</span>
                                     <span>• ${isPriv ? "🔒 Private" : "Shared"}</span>
@@ -1025,8 +1178,8 @@ function renderTransactionsListMarkup(periodExpenses, periodIncomes) {
                                 </div>
                             </div>
                         </div>
-                        <div class="flex items-center gap-2 flex-shrink-0">
-                            <span class="font-display font-extrabold text-sm pr-1 ${isInc ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">
+                        <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+                            <span class="font-display font-extrabold text-sm pr-0.5 sm:pr-1 ${isInc ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}">
                                 ${isInc ? "+" : "-"}${formatCurrency(t.amount)}
                             </span>
                             ${canModifyItem(t) ? `
@@ -1136,7 +1289,7 @@ function renderBudgetsTab(budgets, periodExpenses, elapsedInfo) {
                         const aheadOfPace = elapsedInfo.isCurrentPeriod && !over && pct > elapsedInfo.elapsedPct + 12;
 
                         return `
-                            <article class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 h-full">
+                            <article data-fin-card="${escapeHtml(b.id)}" class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 h-full">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <div class="flex items-center gap-1.5 flex-wrap">
@@ -1223,11 +1376,13 @@ function renderBillsDebtTab(obligations) {
         const annualSub = item.recordType === "subscription" ? normalizeToMonthly(item.amount, item.recurring) * 12 : 0;
 
         return `
-            <div class="subtle-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div data-fin-card="${escapeHtml(item.id)}" class="grocery-swipe-row subtle-card p-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
                     ${renderKawaiiIcon(kwIcon, { size: "sm", animate: false })}
-                    <div class="min-w-0">
-                        <p class="font-bold text-sm truncate">${escapeHtml(item.title)}</p>
+                    <div class="min-w-0 flex-1">
+                        <div class="grocery-name-viewport" title="${escapeHtml(item.title)}">
+                            <span class="grocery-name-track font-bold text-sm">${escapeHtml(item.title)}</span>
+                        </div>
                         <p class="text-xs muted-text mt-0.5">
                             ${formatCurrency(item.amount)}/${escapeHtml(item.recurring || "monthly")}
                             ${annualSub > 0 ? ` • <strong class="text-amber-600 dark:text-amber-300">${formatCurrency(annualSub)}/yr</strong>` : ""}
@@ -1394,7 +1549,7 @@ function renderSavingsTab(savingsGoals, avgMonthlySpend) {
         const monthsCovered = g.isEmergency && avgMonthlySpend > 0 ? Math.round((cur / avgMonthlySpend) * 10) / 10 : null;
 
         return `
-            <article class="surface-card rounded-2xl p-5 flex flex-col justify-between gap-3 h-full ${g.isEmergency ? "border-l-4 border-emerald-500" : ""}">
+            <article data-fin-card="${escapeHtml(g.id)}" class="surface-card rounded-2xl p-5 flex flex-col justify-between gap-3 h-full ${g.isEmergency ? "border-l-4 border-emerald-500" : ""}">
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${g.isEmergency ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "app-pill"}">
@@ -1959,6 +2114,7 @@ function bindMoneyEvents(container, navigate, items, periodExpenses, periodIncom
         if (!txListMount) return;
         txListMount.innerHTML = renderTransactionsListMarkup(periodExpenses, periodIncomes);
         bindTransactionRowButtons(txListMount, items, canEditHousehold);
+        bindMoneySlideGliders(txListMount);
     };
 
     container.querySelector("#tx-search-input")?.addEventListener("input", (e) => {
@@ -1975,6 +2131,7 @@ function bindMoneyEvents(container, navigate, items, periodExpenses, periodIncom
     });
 
     bindTransactionRowButtons(container, items, canEditHousehold);
+    bindMoneySlideGliders(container);
 
     container.querySelector("#debt-extra-slider")?.addEventListener("change", (e) => {
         debtExtraMonthly = Math.max(0, Number(e.target.value) || 0);

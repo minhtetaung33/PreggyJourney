@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Veterinary Specialist Studio (Pet Care Module)
 // Species-Tailored Daily Care • Vaccine & Preventative Shield • Auto-Boosters
-// Weight & Body Condition Score (1–9) • Clinical Meds • Spa & Grooming
+// Clickable Map Locations • Exact Deep-Links • Weight & BCS (1–9) • Grooming
 // ============================================================================
 
 import {
@@ -16,6 +16,9 @@ import {
 import {
     state,
     getProfileById,
+    consumePendingDeepLink,
+    highlightTargetElement,
+    renderLocationLinkHtml,
     getTodayISO,
     formatDateShort,
     formatCurrency,
@@ -255,8 +258,15 @@ let activePetTab = "daily";       // 'daily' | 'vaccines' | 'clinical' | 'groomi
 let selectedPetScope = "auto";    // 'auto' | 'all' | profileId
 
 // ============================================================================
-// DATE & STATUS HELPERS
+// DATE, SELECTOR & STATUS HELPERS
 // ============================================================================
+
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
 
 function addDaysISO(isoDate, days) {
     const base = isoDate && /^\d{4}-\d{2}-\d{2}/.test(isoDate)
@@ -371,6 +381,31 @@ export function renderPetCare(container, navigate, { animate = true } = {}) {
 
     const todayISO = getTodayISO();
     const petProfiles = (state.profiles || []).filter((p) => hasPetCareEnabled(p));
+
+    // Handle exact deep-link jumps from Notifications & Universal Search
+    const deepLink = consumePendingDeepLink("pet-care");
+    const highlightId = deepLink?.itemId || "";
+    if (deepLink?.itemId) {
+        const matched = (state.extras || []).find((e) => e.id === deepLink.itemId && e.moduleType === "pet_care");
+        if (matched) {
+            if (matched.profileId && matched.profileId !== "all" && petProfiles.some((p) => p.id === matched.profileId)) {
+                selectedPetScope = matched.profileId;
+            } else if (matched.profileId === "all" && petProfiles.length > 1) {
+                selectedPetScope = "all";
+            }
+            const cat = matched.category || "";
+            if (["Vet & Vaccine", "Preventative"].includes(cat)) {
+                activePetTab = "vaccines";
+            } else if (["Medication", "Vitals & Weight"].includes(cat)) {
+                activePetTab = "clinical";
+            } else if (["Grooming", "Feeding & Supplies"].includes(cat)) {
+                activePetTab = "grooming";
+            } else if (cat === "Daily Wellness") {
+                activePetTab = "daily";
+            }
+        }
+    }
+
     const focusedPet = resolveFocusedPet(petProfiles);
     const speciesMeta = getSpeciesMeta(focusedPet?.petType);
     const playbook = getSpeciesPlaybook(focusedPet?.petType);
@@ -454,7 +489,7 @@ export function renderPetCare(container, navigate, { animate = true } = {}) {
 
                             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs muted-text">
                                 ${focusedPet?.vetClinic ? `
-                                    <span>🏥 Vet: <strong class="secondary-text">${escapeHtml(focusedPet.vetClinic)}</strong></span>
+                                    <span class="inline-flex items-center gap-1 flex-wrap"><span>🏥 Vet:</span> ${renderLocationLinkHtml(focusedPet.vetClinic)}</span>
                                 ` : `<span>${escapeHtml(playbook.careTip)}</span>`}
                                 ${focusedPet?.vetPhone ? `
                                     <a href="tel:${escapeHtml(focusedPet.vetPhone)}" class="appt-action-link">📞 ${escapeHtml(focusedPet.vetPhone)}</a>
@@ -664,14 +699,25 @@ export function renderPetCare(container, navigate, { animate = true } = {}) {
             <!-- 6. ACTIVE SUB-TAB WORKSPACE -->
             <section id="pet-studio-workspace">
                 ${activePetTab === "daily" ? renderDailyCareTab(focusedPet, speciesMeta, playbook, allPetRecords, todayISO) : ""}
-                ${activePetTab === "vaccines" ? renderVaccinesTab(focusedPet, speciesMeta, vaccineShieldItems) : ""}
-                ${activePetTab === "clinical" ? renderClinicalTab(focusedPet, playbook, weightLogs, prevWeight, medItems, allPetRecords) : ""}
+                ${activePetTab === "vaccines" ? renderVaccinesTab(focusedPet, speciesMeta, vaccineShieldItems, highlightId) : ""}
+                ${activePetTab === "clinical" ? renderClinicalTab(focusedPet, playbook, weightLogs, prevWeight, medItems, allPetRecords, highlightId) : ""}
                 ${activePetTab === "grooming" ? renderGroomingTab(focusedPet, groomingItems) : ""}
             </section>
         </div>
     `;
 
     bindPetCareEvents(container, navigate, focusedPet, petProfiles, speciesMeta, playbook);
+
+    if (highlightId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(highlightId);
+            const targetEl = container.querySelector(`#pet-studio-workspace [data-pet-card="${safeId}"]`)
+                || container.querySelector(`[data-pet-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 // ============================================================================
@@ -736,7 +782,7 @@ function renderDailyCareTab(focusedPet, speciesMeta, playbook, allRecords, today
             </div>
 
             <!-- Right: Veterinary Daily Triage Check-In (Appetite, Energy, Stool) -->
-            <div class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
+            <div ${triageIsToday && latestTriage ? `data-pet-card="${escapeHtml(latestTriage.id)}"` : ""} class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-4">
                 <div class="flex items-center justify-between gap-2">
                     <div>
                         <h2 class="font-display font-bold text-lg">🩺 Daily Vet Triage Check</h2>
@@ -802,7 +848,7 @@ function renderDailyCareTab(focusedPet, speciesMeta, playbook, allRecords, today
                 </form>
 
                 ${latestTriage && !triageIsToday ? `
-                    <div class="subtle-card p-3 text-xs space-y-1">
+                    <div data-pet-card="${escapeHtml(latestTriage.id)}" class="subtle-card p-3 text-xs space-y-1">
                         <p class="text-[10.5px] font-extrabold uppercase muted-text">Last Check-In (${escapeHtml(formatDateShort(latestTriage.startDate))})</p>
                         <p class="font-semibold">${escapeHtml(latestTriage.appetite || "")} • ${escapeHtml(latestTriage.energy || "")} • ${escapeHtml(latestTriage.stool || "")}</p>
                         ${latestTriage.notes ? `<p class="muted-text italic">"${escapeHtml(latestTriage.notes)}"</p>` : ""}
@@ -817,13 +863,18 @@ function renderDailyCareTab(focusedPet, speciesMeta, playbook, allRecords, today
 // SUB-TAB 2: VACCINES & PREVENTATIVE SHIELD (START DATE -> DUE DATE)
 // ============================================================================
 
-function renderVaccinesTab(focusedPet, speciesMeta, items) {
+function renderVaccinesTab(focusedPet, speciesMeta, items, highlightId = "") {
     const sorted = [...items].sort((a, b) =>
         Number(Boolean(a.completed)) - Number(Boolean(b.completed))
         || (a.dueDate || "9999").localeCompare(b.dueDate || "9999")
     );
     const activeList = sorted.filter((i) => !i.completed);
     const historyList = sorted.filter((i) => i.completed);
+    const shownHistory = historyList.slice(0, 12);
+    if (highlightId && !shownHistory.some((x) => x.id === highlightId)) {
+        const extraMatch = historyList.find((x) => x.id === highlightId);
+        if (extraMatch) shownHistory.push(extraMatch);
+    }
 
     return `
         <div class="space-y-5">
@@ -860,7 +911,7 @@ function renderVaccinesTab(focusedPet, speciesMeta, items) {
                 <section class="surface-card rounded-3xl p-5 space-y-3">
                     <h3 class="font-display font-bold text-base">📋 Completed Immunization &amp; Shield History (${historyList.length})</h3>
                     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                        ${historyList.slice(0, 12).map((item) => renderVetRecordCard(item)).join("")}
+                        ${shownHistory.map((item) => renderVetRecordCard(item)).join("")}
                     </div>
                 </section>
             ` : ""}
@@ -872,7 +923,7 @@ function renderVaccinesTab(focusedPet, speciesMeta, items) {
 // SUB-TAB 3: CLINICAL — WEIGHT / BCS (1–9), MEDICATIONS & VET HISTORY
 // ============================================================================
 
-function renderClinicalTab(focusedPet, playbook, weightLogs, prevWeight, medItems, allRecords) {
+function renderClinicalTab(focusedPet, playbook, weightLogs, prevWeight, medItems, allRecords, highlightId = "") {
     const latestWeight = weightLogs[weightLogs.length - 1] || null;
     const unit = latestWeight?.weightUnit || playbook.weightUnit;
     const delta = latestWeight && prevWeight
@@ -889,6 +940,12 @@ function renderClinicalTab(focusedPet, playbook, weightLogs, prevWeight, medItem
         Number(Boolean(a.completed)) - Number(Boolean(b.completed))
         || (a.dueDate || "9999").localeCompare(b.dueDate || "9999")
     );
+
+    const shownWeightPills = weightLogs.slice(-5).reverse();
+    if (highlightId && !shownWeightPills.some((w) => w.id === highlightId)) {
+        const extraWeight = weightLogs.find((w) => w.id === highlightId);
+        if (extraWeight) shownWeightPills.push(extraWeight);
+    }
 
     return `
         <div class="space-y-5">
@@ -961,8 +1018,8 @@ function renderClinicalTab(focusedPet, playbook, weightLogs, prevWeight, medItem
 
                         ${weightLogs.length > 0 ? `
                             <div class="flex flex-wrap gap-1.5 pt-2 border-t app-border">
-                                ${weightLogs.slice(-5).reverse().map((w) => `
-                                    <button type="button" class="pet-edit-btn text-[11px] font-semibold px-2.5 py-1 rounded-full subtle-card hover:border-indigo-400 transition-colors" data-pet-id="${escapeHtml(w.id)}" title="Edit weigh-in">
+                                ${shownWeightPills.map((w) => `
+                                    <button type="button" data-pet-card="${escapeHtml(w.id)}" class="pet-edit-btn text-[11px] font-semibold px-2.5 py-1 rounded-full subtle-card hover:border-indigo-400 transition-colors" data-pet-id="${escapeHtml(w.id)}" title="Edit weigh-in">
                                         ${escapeHtml(formatDateShort(w.startDate || w.dueDate))}: <strong>${escapeHtml(w.weightVal)} ${escapeHtml(w.weightUnit || unit)}</strong>${w.bcsScore ? ` (BCS ${w.bcsScore})` : ""}
                                     </button>
                                 `).join("")}
@@ -1093,7 +1150,7 @@ function renderVetRecordCard(item) {
     const hasRepeat = Number(item.repeatDays) > 0;
 
     return `
-        <article class="subtle-card p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-70" : ""}">
+        <article data-pet-card="${escapeHtml(item.id)}" class="subtle-card p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-70" : ""}">
             <div class="space-y-2">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -1142,7 +1199,7 @@ function renderVetRecordCard(item) {
 
                 <div class="text-xs muted-text space-y-1">
                     ${item.dosage ? `<p>💊 Dosage: <strong class="secondary-text">${escapeHtml(item.dosage)}</strong></p>` : ""}
-                    ${item.location ? `<p>🏥 Clinic / Place: <strong class="secondary-text">${escapeHtml(item.location)}</strong>${item.vetDoctor ? ` (${escapeHtml(item.vetDoctor)})` : ""}</p>` : ""}
+                    ${item.location ? `<p class="flex items-start gap-1 flex-wrap"><span class="flex-shrink-0">🏥 Clinic / Place:</span> ${renderLocationLinkHtml(item.location)}${item.vetDoctor ? `<span class="secondary-text font-semibold">(${escapeHtml(item.vetDoctor)})</span>` : ""}</p>` : ""}
                     ${item.price ? `<p class="font-semibold text-teal-600 dark:text-teal-400">Cost: ${formatCurrency(item.price)}</p>` : ""}
                     ${pet ? `
                         <div class="inline-flex items-center gap-1.5 pt-0.5">
@@ -1179,7 +1236,7 @@ function renderCompactLogRow(item) {
     const pet = getProfileById(item.profileId);
     const catMeta = PET_CATEGORIES.find((c) => c.id === item.category) || { icon: "🐾", label: item.category || "Care" };
     return `
-        <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+        <div data-pet-card="${escapeHtml(item.id)}" class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-2.5 min-w-0">
                 <span class="text-base flex-shrink-0">${catMeta.icon}</span>
                 <div class="min-w-0">
@@ -1304,7 +1361,7 @@ function openPetRecordModal({ existing = null, defaultCategory = "Vet & Vaccine"
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <input name="location" value="${escapeHtml(existing?.location || focusedPet?.vetClinic || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Vet Clinic / Groomer">
+                <input name="location" value="${escapeHtml(existing?.location || focusedPet?.vetClinic || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Vet Clinic / Groomer / Address">
                 <input name="vetDoctor" value="${escapeHtml(existing?.vetDoctor || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Veterinarian / Specialist Name">
             </div>
 

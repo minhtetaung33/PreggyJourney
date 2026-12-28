@@ -1,6 +1,7 @@
 // ============================================================================
 // NestKnot — People & Household Profiles Module
 // 16 Chibi Characters • Specific Pet Types & Vet ID • Role-Safe Permissions
+// Exact Deep-Links for Birthday Alerts & Search • Clickable Vet Clinic & Phone
 // ============================================================================
 
 import {
@@ -27,6 +28,9 @@ import {
 import {
     state,
     setActiveProfile,
+    consumePendingDeepLink,
+    highlightTargetElement,
+    renderLocationLinkHtml,
     canManageProfiles,
     isOwnProfile,
     canEditProfile,
@@ -78,6 +82,17 @@ function getPetSpeciesMeta(speciesId) {
     return PET_SPECIES_OPTIONS.find((s) => s.id === speciesId) || null;
 }
 
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
+
+function sanitizeTelHref(phone) {
+    return String(phone || "").replace(/[^0-9+*#]/g, "");
+}
+
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
@@ -86,6 +101,16 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
     const profiles = state.profiles || [];
+
+    // Handle exact deep-link jumps from Birthday Alerts & Universal Search
+    const deepLink = consumePendingDeepLink("people");
+    if (deepLink?.itemId) {
+        const targetProf = profiles.find((p) => p.id === deepLink.itemId);
+        if (targetProf && !matchesRelationFilter(targetProf, activeRelationFilter)) {
+            activeRelationFilter = "all";
+        }
+    }
+
     const filtered = profiles.filter((p) => matchesRelationFilter(p, activeRelationFilter));
     const canManageAll = canManageProfiles();
     const canSwitch = canSwitchWorkspace();
@@ -233,6 +258,16 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
     `;
 
     bindPeopleEvents(container, navigate);
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = container.querySelector(`[data-profile-card-id="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 // ============================================================================
@@ -326,13 +361,18 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                 </div>
 
                 <!-- Pet Veterinary ID Quick Strip -->
-                ${isPet && (petSpecies || profile.petBreed || profile.vetClinic || profile.petMicrochip || profile.petFixed) ? `
+                ${isPet && (petSpecies || profile.petBreed || profile.vetClinic || profile.vetPhone || profile.petMicrochip || profile.petFixed) ? `
                     <div class="px-3.5 py-2.5 rounded-2xl bg-orange-500/12 border border-orange-400/30 text-xs space-y-1">
                         <div class="flex flex-wrap items-center gap-1.5 font-bold text-orange-700 dark:text-orange-300">
                             <span>${petSpecies?.icon || "🐾"} ${escapeHtml(petSpecies?.label || "Pet")}${profile.petBreed ? ` — ${escapeHtml(profile.petBreed)}` : ""}</span>
                             ${profile.petFixed ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/50 dark:bg-white/10">${escapeHtml(profile.petFixed)}</span>` : ""}
                         </div>
-                        ${profile.vetClinic ? `<p class="text-[11px] muted-text">🏥 Vet: <strong class="secondary-text">${escapeHtml(profile.vetClinic)}</strong>${profile.vetPhone ? ` • ${escapeHtml(profile.vetPhone)}` : ""}</p>` : ""}
+                        ${(profile.vetClinic || profile.vetPhone) ? `
+                            <p class="text-[11px] muted-text flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                ${profile.vetClinic ? `<span class="inline-flex items-center gap-1 flex-wrap"><span>🏥 Vet:</span> ${renderLocationLinkHtml(profile.vetClinic)}</span>` : ""}
+                                ${profile.vetPhone ? `<a href="tel:${escapeHtml(sanitizeTelHref(profile.vetPhone))}" onclick="event.stopPropagation()" class="appt-action-link" title="Call ${escapeHtml(profile.vetPhone)}">📞 ${escapeHtml(profile.vetPhone)}</a>` : ""}
+                            </p>
+                        ` : ""}
                         ${profile.petMicrochip ? `<p class="text-[10.5px] muted-text font-mono">Chip: ${escapeHtml(profile.petMicrochip)}</p>` : ""}
                     </div>
                 ` : ""}
@@ -598,7 +638,7 @@ export function openProfileModal(existingProfile = null) {
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold mb-1 muted-text">Primary Vet Clinic</label>
-                        <input name="vetClinic" value="${escapeHtml(existingProfile?.vetClinic || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., Happy Paws Animal Hospital">
+                        <input name="vetClinic" value="${escapeHtml(existingProfile?.vetClinic || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Clinic name or street address">
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold mb-1 muted-text">Vet / Emergency Phone</label>

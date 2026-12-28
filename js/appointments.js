@@ -13,7 +13,8 @@ import {
     formatTime12h,
     escapeHtml,
     getProfileById,
-    canEditModule
+    canEditModule,
+    buildLocationMapUrl
 } from "./state.js";
 
 import {
@@ -474,13 +475,13 @@ export function renderAppointmentFormFields(existingAppt = null, { prefix = "app
             </div>
 
             <div>
-                <label class="block text-[11px] font-semibold mb-1 muted-text">Address</label>
+                <label class="block text-[11px] font-semibold mb-1 muted-text">Address / Meeting Link</label>
                 <input
                     type="text"
                     name="${escapeHtml(prefix)}_address"
                     value="${escapeHtml(appt.address || "")}"
                     class="appt-address-input app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm"
-                    placeholder="Street address, city, room/suite"
+                    placeholder="Street address, city, room/suite, or telehealth link"
                 >
             </div>
 
@@ -613,16 +614,22 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
     const hasWrapUp = hasAppointmentWrapUp(task);
     const person = getProfileById(task.profileId);
 
-    const mapsHref = address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : "";
+    const mapsHref = address ? buildLocationMapUrl(address) : "";
+    const isDirectWebLink = /^https?:\/\//i.test(address)
+        || /^(www\.|zoom\.us\/|meet\.google\.com\/|teams\.microsoft\.com\/)/i.test(address);
+    const isMapLink = !isDirectWebLink
+        || /google\.com\/maps|maps\.app\.goo\.gl|maps\.apple\.com|waze\.com/i.test(mapsHref);
+    const locTitle = isMapLink ? "Open in Google Maps" : `Open link: ${address}`;
+    const actionTitle = isMapLink ? "Directions in Google Maps" : `Open link: ${address}`;
     const telHref = sanitizeTelHref(phone);
 
     const meas = wrapUp?.measurements || {};
     const measurementTiles = [
-        meas.weight     ? { icon: "⚖️", label: "Weight",       val: meas.weight } : null,
-        meas.height     ? { icon: "📏", label: "Height / Size",val: meas.height } : null,
-        meas.headOrSize ? { icon: "📌", label: "Detail",       val: meas.headOrSize } : null,
-        meas.vitals     ? { icon: "❤️", label: "Vitals",       val: meas.vitals } : null,
-        meas.extraLab   ? { icon: "🧪", label: "Lab / Check",  val: meas.extraLab } : null
+        meas.weight     ? { icon: "⚖️", label: "Weight",        val: meas.weight } : null,
+        meas.height     ? { icon: "📏", label: "Height / Size", val: meas.height } : null,
+        meas.headOrSize ? { icon: "📌", label: "Detail",        val: meas.headOrSize } : null,
+        meas.vitals     ? { icon: "❤️", label: "Vitals",        val: meas.vitals } : null,
+        meas.extraLab   ? { icon: "🧪", label: "Lab / Check",   val: meas.extraLab } : null
     ].filter(Boolean);
 
     const wrapMeds = Array.isArray(wrapUp?.medications)
@@ -683,8 +690,8 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                     ${address ? `
                         <p class="text-xs flex items-start gap-1.5">
                             <span class="font-bold muted-text flex-shrink-0">At:</span>
-                            <a href="${mapsHref}" target="_blank" rel="noopener noreferrer" class="font-semibold hover:underline break-words" title="Open in Google Maps">
-                                📍 ${escapeHtml(address)}
+                            <a href="${escapeHtml(mapsHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="font-semibold hover:underline break-words" title="${escapeHtml(locTitle)}">
+                                ${isMapLink ? "📍" : "🔗"} ${escapeHtml(address)}
                             </a>
                         </p>
                     ` : ""}
@@ -694,18 +701,18 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
             ${(phone || email || address) ? `
                 <div class="flex flex-wrap items-center gap-1.5">
                     ${phone ? `
-                        <a href="tel:${escapeHtml(telHref)}" class="appt-action-link" title="Call ${escapeHtml(phone)}">
+                        <a href="tel:${escapeHtml(telHref)}" onclick="event.stopPropagation()" class="appt-action-link" title="Call ${escapeHtml(phone)}">
                             <span>📞</span><span>${escapeHtml(phone)}</span>
                         </a>
                     ` : ""}
                     ${email ? `
-                        <a href="mailto:${encodeURIComponent(email)}" class="appt-action-link" title="Email ${escapeHtml(email)}">
+                        <a href="mailto:${encodeURIComponent(email)}" onclick="event.stopPropagation()" class="appt-action-link" title="Email ${escapeHtml(email)}">
                             <span>✉️</span><span class="truncate max-w-[200px]">${escapeHtml(email)}</span>
                         </a>
                     ` : ""}
                     ${address ? `
-                        <a href="${mapsHref}" target="_blank" rel="noopener noreferrer" class="appt-action-link" title="Directions in Google Maps">
-                            <span>🗺️</span><span>Directions ↗</span>
+                        <a href="${escapeHtml(mapsHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="appt-action-link" title="${escapeHtml(actionTitle)}">
+                            <span>${isMapLink ? "🗺️" : "🔗"}</span><span>${isMapLink ? "Directions ↗" : "Open Link ↗"}</span>
                         </a>
                     ` : ""}
                 </div>
@@ -794,7 +801,7 @@ export function renderAppointmentDetailsSnippet(task, { compact = false, showWra
                                 </span>
                             ` : ""}
                             ${wrapPortalLink ? `
-                                <a href="${escapeHtml(wrapPortalLink)}" target="_blank" rel="noopener noreferrer" class="appt-action-link">
+                                <a href="${escapeHtml(wrapPortalLink)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="appt-action-link">
                                     <span>🔗</span><span>Visit Portal ↗</span>
                                 </a>
                             ` : ""}
@@ -862,9 +869,9 @@ export function openAppointmentWrapUpModal(task, { onSaved = null } = {}) {
 
     const milestoneCatalog = isNonMedical
         ? [
-            { id: "action_items_clear", label: "Action Items Set",    ageLabel: "Today", icon: "✅" },
+            { id: "action_items_clear", label: "Action Items Set",      ageLabel: "Today", icon: "✅" },
             { id: "docs_collected",     label: "Docs / Receipts Saved", ageLabel: "Today", icon: "📄" },
-            { id: "next_step_booked",   label: "Next Step Scheduled", ageLabel: "Plan",  icon: "📅" }
+            { id: "next_step_booked",   label: "Next Step Scheduled",   ageLabel: "Plan",  icon: "📅" }
         ]
         : (MILESTONE_CATALOG[stage] || MILESTONE_CATALOG.adult);
 

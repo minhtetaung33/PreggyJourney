@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Homework, School, Learning & Work Management Module
 // Exports: renderSchoolWork(container, navigate), cleanupSchoolWorkTimers()
-// Tracker-Wired Subtabs • Work-Only Adaptation • Kawaii Icons • Full CRUD
+// Tracker-Wired Subtabs • Clickable Map Locations • Exact Deep-Links • Full CRUD
 // ============================================================================
 
 import {
@@ -18,6 +18,9 @@ import {
     filterByActiveProfile,
     setActiveProfile,
     getProfileById,
+    consumePendingDeepLink,
+    highlightTargetElement,
+    renderLocationLinkHtml,
     getTodayISO,
     formatDateShort,
     formatTime12h,
@@ -80,6 +83,13 @@ const SCHEDULE_TYPE_META = {
 // ============================================================================
 // HELPERS: GPA, MINI PERSON PILL & TIMER CLEANUP
 // ============================================================================
+
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
 
 function scoreToGradeInfo(scoreNum) {
     const s = Number(scoreNum);
@@ -153,6 +163,27 @@ export function renderSchoolWork(container, navigate) {
     if (!container) return;
 
     const rawTrackers = resolveSchoolWorkTrackers(state.profiles, state.activeProfileId);
+
+    // Handle exact deep-link jumps from Notifications & Universal Search
+    const deepLink = consumePendingDeepLink("school-work");
+    if (deepLink) {
+        const sub = deepLink.subtab || "";
+        if (["homework", "exam", "project", "work_deadline", "assignments"].includes(sub)) {
+            activeSWTab = "assignments";
+            assignmentKindFilter = "all";
+            showCompletedSW = true;
+        } else if (sub === "schedule") {
+            activeSWTab = "schedule";
+        } else if (sub === "grade" || sub === "reading" || sub === "grades") {
+            activeSWTab = "grades";
+        } else if (sub === "supply" || sub === "learning_goal" || sub === "study") {
+            activeSWTab = "study";
+        }
+        if (!rawTrackers[activeSWTab]) {
+            showAllSWTabs = true;
+        }
+    }
+
     const swTrackers = showAllSWTabs
         ? { ...rawTrackers, assignments: true, schedule: true, grades: true, study: true }
         : rawTrackers;
@@ -290,6 +321,16 @@ export function renderSchoolWork(container, navigate) {
     `;
 
     bindSchoolWorkEvents(container, navigate, isWorkOnly);
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = container.querySelector(`[data-sw-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 // ============================================================================
@@ -337,7 +378,7 @@ function renderAssignmentsTab(items) {
                         const isSoon = !item.completed && daysLeft !== null && daysLeft >= 0 && daysLeft <= 2;
 
                         return `
-                            <article class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 h-full ${item.completed ? "opacity-55" : ""} ${isOverdue ? "border-rose-500" : ""}">
+                            <article data-sw-card="${escapeHtml(item.id)}" class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 h-full ${item.completed ? "opacity-55" : ""} ${isOverdue ? "border-rose-500" : ""}">
                                 <div>
                                     <div class="flex items-start justify-between gap-2">
                                         <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${meta.badge}">
@@ -415,7 +456,7 @@ function renderScheduleTab(scheduleItems, isWorkOnly = false) {
                                     const meta = SCHEDULE_TYPE_META[b.scheduleType] || SCHEDULE_TYPE_META.class;
                                     const person = getProfileById(b.profileId);
                                     return `
-                                        <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs space-y-1" style="border-left: 3px solid ${meta.color};">
+                                        <div data-sw-card="${escapeHtml(b.id)}" class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs space-y-1" style="border-left: 3px solid ${meta.color};">
                                             <div class="flex items-start justify-between gap-1">
                                                 <p class="font-bold leading-snug flex items-start gap-1 min-w-0">
                                                     ${renderKawaiiIcon(meta.kwIcon, { size: "xs", animate: false })}
@@ -431,7 +472,7 @@ function renderScheduleTab(scheduleItems, isWorkOnly = false) {
                                                 </div>
                                             </div>
                                             ${b.startTime ? `<p class="text-[10px] font-mono muted-text">${escapeHtml(formatTime12h(b.startTime))}${b.endTime ? ` – ${escapeHtml(formatTime12h(b.endTime))}` : ""}</p>` : ""}
-                                            ${b.location ? `<p class="text-[10px] muted-text truncate">${escapeHtml(b.location)}</p>` : ""}
+                                            ${b.location ? `<div class="text-[10px] leading-snug">${renderLocationLinkHtml(b.location)}</div>` : ""}
                                             ${person ? `<div class="text-[10px] font-semibold">${renderMiniPerson(person)}</div>` : ""}
                                         </div>
                                     `;
@@ -457,7 +498,7 @@ function renderScheduleTab(scheduleItems, isWorkOnly = false) {
                         ${meetings.map((m) => {
                             const person = getProfileById(m.profileId);
                             return `
-                                <div class="subtle-card p-3.5 flex items-start justify-between gap-2">
+                                <div data-sw-card="${escapeHtml(m.id)}" class="subtle-card p-3.5 flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <p class="font-bold text-sm flex items-center gap-1.5">
                                             ${renderKawaiiIcon("family", { size: "xs", animate: false })}
@@ -466,8 +507,8 @@ function renderScheduleTab(scheduleItems, isWorkOnly = false) {
                                         <p class="text-xs muted-text mt-0.5">
                                             ${m.dueDate ? escapeHtml(formatDateShort(m.dueDate)) : escapeHtml(m.dayOfWeek || "")}
                                             ${m.startTime ? ` at ${escapeHtml(formatTime12h(m.startTime))}` : ""}
-                                            ${m.location ? ` • ${escapeHtml(m.location)}` : ""}
                                         </p>
+                                        ${m.location ? `<div class="text-xs mt-1">${renderLocationLinkHtml(m.location)}</div>` : ""}
                                         ${person ? `<div class="text-[11px] font-semibold mt-1">${renderMiniPerson(person)}</div>` : ""}
                                     </div>
                                     <div class="flex items-center gap-1 flex-shrink-0">
@@ -533,7 +574,7 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
                             const info = scoreToGradeInfo(g.score);
                             const person = getProfileById(g.profileId);
                             return `
-                                <div class="subtle-card px-4 py-3 flex items-center justify-between gap-3">
+                                <div data-sw-card="${escapeHtml(g.id)}" class="subtle-card px-4 py-3 flex items-center justify-between gap-3">
                                     <div class="min-w-0">
                                         <p class="font-bold text-sm truncate">${escapeHtml(g.subject || g.title)} ${g.assignmentName ? `— <span class="font-normal">${escapeHtml(g.assignmentName)}</span>` : ""}</p>
                                         <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-0.5">
@@ -579,7 +620,7 @@ function renderGradesAndReadingTab(gradeItems, readingItems) {
                             const pct = Math.min(100, Math.round((cur / tot) * 100));
                             const person = getProfileById(b.profileId);
                             return `
-                                <div class="subtle-card p-3.5 space-y-2">
+                                <div data-sw-card="${escapeHtml(b.id)}" class="subtle-card p-3.5 space-y-2">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
                                             <p class="font-bold text-sm truncate">${escapeHtml(b.title)}</p>
@@ -682,7 +723,7 @@ function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
                             ${learningGoals.map((lg) => {
                                 const person = getProfileById(lg.profileId);
                                 return `
-                                    <div class="subtle-card p-3 space-y-2">
+                                    <div data-sw-card="${escapeHtml(lg.id)}" class="subtle-card p-3 space-y-2">
                                         <div class="flex items-center justify-between gap-2">
                                             <div class="min-w-0">
                                                 <p class="font-bold text-sm truncate">${escapeHtml(lg.title)}</p>
@@ -720,7 +761,7 @@ function renderStudyAndSuppliesTab(learningGoals, supplyItems) {
                     ` : `
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             ${supplyItems.map((sup) => `
-                                <div class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs ${sup.completed ? "opacity-55" : ""}">
+                                <div data-sw-card="${escapeHtml(sup.id)}" class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs ${sup.completed ? "opacity-55" : ""}">
                                     <label class="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
                                         <input type="checkbox" class="app-checkbox sw-toggle-cb flex-shrink-0" data-sw-id="${escapeHtml(sup.id)}" ${sup.completed ? "checked" : ""}>
                                         <span class="font-semibold truncate ${sup.completed ? "line-through" : ""}">${escapeHtml(sup.title)}</span>
@@ -851,7 +892,7 @@ function openScheduleBlockModal(defaultType = "class", existing = null) {
                 <input type="time" name="endTime" value="${escapeHtml(s.endTime || "")}" class="app-input px-2.5 py-2 rounded-2xl text-xs" title="End Time">
             </div>
             <div class="grid grid-cols-2 gap-2">
-                <input name="location" value="${escapeHtml(s.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Room / Building / Link">
+                <input name="location" value="${escapeHtml(s.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Address, Building, or Link">
                 <input type="date" name="dueDate" value="${escapeHtml(s.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" title="Specific date (optional for meetings)">
             </div>
             <div class="flex gap-2.5 pt-1">

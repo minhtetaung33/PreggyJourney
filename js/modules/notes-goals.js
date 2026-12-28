@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Notes, Journal, Vault, Universal Life Timeline, Habits & Goals
 // Exports: renderNotes(container, navigate), renderGoals(container, navigate)
-// Tracker-Wired Goals & Habits • Kawaii Icons • Chibi Avatars • Full CRUD
+// Tracker-Wired Goals & Habits • Exact Deep-Links • Kawaii Icons • Full CRUD
 // ============================================================================
 
 import {
@@ -21,6 +21,8 @@ import {
     state,
     filterByActiveProfile,
     getProfileById,
+    consumePendingDeepLink,
+    highlightTargetElement,
     getTodayISO,
     formatDateShort,
     escapeHtml,
@@ -113,6 +115,13 @@ const LEGACY_HABIT_EMOJI_TO_KW = {
     "🚶": "my-day",
     "⭐": "sparkles"
 };
+
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
 
 function resolveHabitKwIcon(rawIcon) {
     if (HABIT_KW_ICONS.some((x) => x.id === rawIcon)) return rawIcon;
@@ -233,6 +242,34 @@ export function renderNotes(container, navigate) {
     const vaultItems = allNotes.filter((n) => n.isVault);
     const canUseVault = canViewModule("vault");
 
+    // Handle exact deep-link jumps from Notifications & Universal Search
+    const deepLink = consumePendingDeepLink("notes");
+    if (deepLink) {
+        if (deepLink.subtab === "timeline" || deepLink.kind === "timeline") {
+            activeNotesTab = "timeline";
+            timelinePersonFilter = "all";
+            timelineCatFilter = "all";
+            timelineYearFilter = "all";
+        } else if (deepLink.itemId) {
+            const matchedNote = allNotes.find((n) => n.id === deepLink.itemId);
+            if (matchedNote) {
+                if (matchedNote.isVault) {
+                    activeNotesTab = "vault";
+                } else if (["journal", "gratitude"].includes(matchedNote.noteType)) {
+                    activeNotesTab = "journal";
+                } else {
+                    activeNotesTab = "notes";
+                    noteNotebookFilter = "all";
+                    noteSearchTerm = "";
+                }
+            } else if (["notes", "journal", "vault", "timeline"].includes(deepLink.subtab)) {
+                activeNotesTab = deepLink.subtab;
+            }
+        } else if (["notes", "journal", "vault", "timeline"].includes(deepLink.subtab)) {
+            activeNotesTab = deepLink.subtab;
+        }
+    }
+
     container.innerHTML = `
         <div class="space-y-6 view-enter">
 
@@ -290,13 +327,25 @@ export function renderNotes(container, navigate) {
                         ? renderJournalGratitudeTab(journalEntries)
                         : activeNotesTab === "vault"
                             ? renderVaultTab(vaultItems, canUseVault)
-                            : renderUniversalTimelineTab()
+                            : renderUniversalTimelineTab(deepLink?.itemId || "")
                 }
             </div>
         </div>
     `;
 
     bindNotesEvents(container, navigate, allNotes, canUseVault);
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = activeNotesTab === "timeline"
+                ? container.querySelector(`[data-tl-card="${safeId}"]`)
+                : container.querySelector(`[data-note-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 // --- SUBTAB 1: NOTEBOOKS & COLOR-CODED NOTES ---
@@ -333,7 +382,7 @@ function renderNotebooksTab(regularNotes) {
                         const colorClass = `note-color-${n.color || "lavender"}`;
                         const isPriv = n._storage === "private" || n.isPrivate;
                         return `
-                            <article class="note-card surface-card flex flex-col justify-between gap-3 cursor-pointer ${colorClass}" data-open-note-id="${escapeHtml(n.id)}">
+                            <article data-note-card="${escapeHtml(n.id)}" class="note-card surface-card flex flex-col justify-between gap-3 cursor-pointer ${colorClass}" data-open-note-id="${escapeHtml(n.id)}">
                                 <div class="space-y-2">
                                     ${n.imageUrl ? `<img src="${escapeHtml(n.imageUrl)}" alt="Note attachment" class="w-full h-36 object-cover rounded-xl">` : ""}
                                     <div class="flex items-center justify-between gap-2">
@@ -407,7 +456,7 @@ function renderJournalGratitudeTab(entries) {
                     const isGrat = e.noteType === "gratitude";
                     const isPriv = e._storage === "private" || e.isPrivate;
                     return `
-                        <article class="surface-card rounded-2xl p-4 space-y-2 border-l-4 ${isGrat ? "border-amber-400" : "border-violet-400"}">
+                        <article data-note-card="${escapeHtml(e.id)}" class="surface-card rounded-2xl p-4 space-y-2 border-l-4 ${isGrat ? "border-amber-400" : "border-violet-400"}">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1">
@@ -475,7 +524,7 @@ function renderVaultTab(vaultItems, canUseVault) {
                         const isRevealed = revealedVaultIds.has(v.id);
                         const isPriv = v._storage === "private" || v.isPrivate;
                         return `
-                            <article class="surface-card rounded-2xl p-4 space-y-3 border-l-4 border-indigo-500">
+                            <article data-note-card="${escapeHtml(v.id)}" class="surface-card rounded-2xl p-4 space-y-3 border-l-4 border-indigo-500">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full subtle-card">
@@ -580,7 +629,7 @@ function buildCombinedTimelineEvents() {
     return events.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
 
-function renderUniversalTimelineTab() {
+function renderUniversalTimelineTab(highlightId = "") {
     const allEvents = buildCombinedTimelineEvents();
     const years = Array.from(new Set(allEvents.map((e) => (e.date || "").slice(0, 4)).filter(Boolean))).sort().reverse();
 
@@ -589,6 +638,7 @@ function renderUniversalTimelineTab() {
         : timelinePersonFilter;
 
     const filtered = allEvents.filter((ev) => {
+        if (highlightId && ev.id === highlightId) return true;
         if (effectivePerson !== "all" && ev.profileId !== effectivePerson && ev.profileId !== "all") return false;
         if (timelineCatFilter !== "all" && ev.category !== timelineCatFilter) return false;
         if (timelineYearFilter !== "all" && !(ev.date || "").startsWith(timelineYearFilter)) return false;
@@ -626,7 +676,7 @@ function renderUniversalTimelineTab() {
                         const meta = getTimelineCategoryMeta(ev.category);
                         const person = getProfileById(ev.profileId);
                         return `
-                            <article class="timeline-node surface-card rounded-2xl p-4 space-y-2">
+                            <article data-tl-card="${escapeHtml(ev.id)}" class="timeline-node surface-card rounded-2xl p-4 space-y-2">
                                 <div class="flex flex-wrap items-center justify-between gap-2">
                                     <div class="flex flex-wrap items-center gap-2">
                                         <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1">
@@ -1051,6 +1101,30 @@ export function renderGoals(container, navigate) {
     if (!container) return;
 
     const rawTrackers = resolveGoalsTrackers(state.profiles, state.activeProfileId);
+
+    // Handle exact deep-link jumps from Notifications & Universal Search
+    const deepLink = consumePendingDeepLink("goals");
+    if (deepLink) {
+        if (deepLink.subtab === "habits" || deepLink.kind === "habit") {
+            activeGoalsTab = "habits";
+        } else if (deepLink.subtab === "goals" || deepLink.kind === "goal") {
+            activeGoalsTab = "goals";
+            goalCategoryFilter = "all";
+            showCompletedGoals = true;
+        } else if (deepLink.itemId) {
+            if ((state.goals || []).some((g) => g.id === deepLink.itemId)) {
+                activeGoalsTab = "goals";
+                goalCategoryFilter = "all";
+                showCompletedGoals = true;
+            } else if ((state.habits || []).some((h) => h.id === deepLink.itemId)) {
+                activeGoalsTab = "habits";
+            }
+        }
+        if (!rawTrackers[activeGoalsTab]) {
+            showAllGoalsTabs = true;
+        }
+    }
+
     const goalsTrackers = showAllGoalsTabs
         ? { ...rawTrackers, habits: true, goals: true }
         : rawTrackers;
@@ -1059,8 +1133,16 @@ export function renderGoals(container, navigate) {
         activeGoalsTab = goalsTrackers.habits ? "habits" : "goals";
     }
 
-    const habits = filterByActiveProfile(state.habits);
-    const goals = filterByActiveProfile(state.goals);
+    const habitsBase = filterByActiveProfile(state.habits);
+    const goalsBase = filterByActiveProfile(state.goals);
+    const highlightId = deepLink?.itemId || "";
+    const habits = highlightId && !habitsBase.some((h) => h.id === highlightId)
+        ? [...habitsBase, ...(state.habits || []).filter((h) => h.id === highlightId)]
+        : habitsBase;
+    const goals = highlightId && !goalsBase.some((g) => g.id === highlightId)
+        ? [...goalsBase, ...(state.goals || []).filter((g) => g.id === highlightId)]
+        : goalsBase;
+
     const todayISO = getTodayISO();
 
     const doneToday = habits.filter((h) => (h.completedDates || []).includes(todayISO)).length;
@@ -1160,6 +1242,18 @@ export function renderGoals(container, navigate) {
     `;
 
     bindGoalsEvents(container, navigate, habits, goals);
+
+    if (highlightId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(highlightId);
+            const targetEl = activeGoalsTab === "habits"
+                ? container.querySelector(`[data-habit-card="${safeId}"]`)
+                : container.querySelector(`[data-goal-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 function renderHabitsTab(habits) {
@@ -1199,7 +1293,7 @@ function renderHabitsTab(habits) {
                         const person = getProfileById(h.profileId);
                         const kwIcon = resolveHabitKwIcon(h.icon);
                         return `
-                            <tr class="subtle-card">
+                            <tr data-habit-card="${escapeHtml(h.id)}" class="subtle-card">
                                 <td class="py-3 pl-3 pr-2 rounded-l-2xl">
                                     <div class="flex items-center gap-2.5">
                                         <span class="w-9 h-9 rounded-2xl bg-white/50 dark:bg-white/10 inline-flex items-center justify-center flex-shrink-0">
@@ -1291,7 +1385,7 @@ function renderGoalsListTab(goals) {
                         const catMeta = GOAL_CATEGORIES.find((c) => c.id === g.category) || GOAL_CATEGORIES[0];
 
                         return `
-                            <article class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-4 ${g.completed ? "border-emerald-400/60" : ""}">
+                            <article data-goal-card="${escapeHtml(g.id)}" class="surface-card rounded-3xl p-5 flex flex-col justify-between gap-4 ${g.completed ? "border-emerald-400/60" : ""}">
                                 <div class="space-y-3">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">

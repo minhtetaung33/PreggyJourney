@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Household & Home Management Module
 // Chores, Cleaning Schedules, Maintenance, Appliances, Inventory & Home Docs
-// Tracker-Wired Subtabs • Chores-Only Mode • Kawaii Icons • Full CRUD
+// Tracker-Wired Subtabs • Chores-Only Mode • Exact Deep-Links • Full CRUD
 // ============================================================================
 
 import {
@@ -16,6 +16,8 @@ import {
 import {
     state,
     getProfileById,
+    consumePendingDeepLink,
+    highlightTargetElement,
     getTodayISO,
     formatDateShort,
     formatCurrency,
@@ -69,6 +71,13 @@ const FREQUENCIES = [
     { id: "yearly",   label: "Yearly" }
 ];
 
+function safeCssEscape(val) {
+    const str = String(val || "");
+    return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(str)
+        : str.replace(/"/g, '\\"');
+}
+
 function advanceByFrequency(isoStr, freq) {
     const d = new Date((isoStr || getTodayISO()) + "T00:00:00");
     if (freq === "daily") d.setDate(d.getDate() + 1);
@@ -111,6 +120,28 @@ export function renderHomeManager(container, navigate) {
     if (!container) return;
 
     const rawTrackers = resolveHomeManagerTrackers(state.profiles, state.activeProfileId);
+
+    // Handle exact deep-link jumps from Notifications & Universal Search
+    const deepLink = consumePendingDeepLink("household");
+    if (deepLink) {
+        const sub = deepLink.subtab || "";
+        if (sub === "chore" || sub === "chores") {
+            activeHomeTab = "chores";
+            choreAssigneeFilter = "all";
+            choreRoomFilter = "all";
+        } else if (sub === "maintenance" || sub === "project") {
+            activeHomeTab = "maintenance";
+        } else if (sub === "appliance" || sub === "appliances" || sub === "inventory") {
+            activeHomeTab = "appliances";
+            inventoryRoomFilter = "all";
+        } else if (sub === "utility" || sub === "document" || sub === "docs") {
+            activeHomeTab = "docs";
+        }
+        if (!rawTrackers[activeHomeTab]) {
+            showAllHomeTabs = true;
+        }
+    }
+
     const homeTrackers = showAllHomeTabs
         ? { ...rawTrackers, chores: true, maintenance: true, appliances: true, docs: true }
         : rawTrackers;
@@ -240,7 +271,7 @@ export function renderHomeManager(container, navigate) {
             <!-- ACTIVE TAB CONTENT -->
             <div>
                 ${activeHomeTab === "chores"
-                    ? renderChoresTab(chores, canDelete)
+                    ? renderChoresTab(chores, canDelete, deepLink?.itemId || "")
                     : activeHomeTab === "maintenance"
                         ? renderMaintenanceProjectsTab(maintenance, projects, canDelete)
                         : activeHomeTab === "appliances"
@@ -252,20 +283,34 @@ export function renderHomeManager(container, navigate) {
     `;
 
     bindHomeEvents(container, navigate, allHome, canDelete);
+
+    if (deepLink?.itemId) {
+        requestAnimationFrame(() => {
+            const safeId = safeCssEscape(deepLink.itemId);
+            const targetEl = container.querySelector(`[data-home-card="${safeId}"]`);
+            if (targetEl) {
+                highlightTargetElement(targetEl);
+            }
+        });
+    }
 }
 
 // ============================================================================
 // TAB 1: CHORES, CLEANING SCHEDULES & FAMILY ASSIGNMENTS
 // ============================================================================
 
-function renderChoresTab(chores, canDelete) {
+function renderChoresTab(chores, canDelete, highlightId = "") {
     const effectivePerson = state.activeProfileId !== "all" && choreAssigneeFilter === "all"
         ? state.activeProfileId
         : choreAssigneeFilter;
 
     const filtered = chores
-        .filter((c) => effectivePerson === "all" || c.assignedTo === effectivePerson || c.assignedTo === "all")
-        .filter((c) => choreRoomFilter === "all" || (c.room || "Whole House") === choreRoomFilter)
+        .filter((c) => {
+            if (highlightId && c.id === highlightId) return true;
+            if (effectivePerson !== "all" && c.assignedTo !== effectivePerson && c.assignedTo !== "all") return false;
+            if (choreRoomFilter !== "all" && (c.room || "Whole House") !== choreRoomFilter) return false;
+            return true;
+        })
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
 
     const scoreboard = state.profiles
@@ -311,7 +356,7 @@ function renderChoresTab(chores, canDelete) {
                             const daysLeft = getDaysFromToday(c.dueDate);
                             const overdue = !c.completed && daysLeft !== null && daysLeft < 0;
                             return `
-                                <div class="subtle-card p-3.5 flex items-center justify-between gap-3 ${c.completed ? "opacity-55" : ""} ${overdue ? "border-rose-400" : ""}">
+                                <div data-home-card="${escapeHtml(c.id)}" class="subtle-card p-3.5 flex items-center justify-between gap-3 ${c.completed ? "opacity-55" : ""} ${overdue ? "border-rose-400" : ""}">
                                     <div class="flex items-start gap-3 min-w-0 flex-1">
                                         <input type="checkbox" class="app-checkbox mt-0.5 home-chore-cb flex-shrink-0" data-home-id="${escapeHtml(c.id)}" ${c.completed ? "checked" : ""}>
                                         <div class="min-w-0">
@@ -410,7 +455,7 @@ function renderMaintenanceProjectsTab(maintenance, projects, canDelete) {
                 ` : `
                     <div class="space-y-2.5">
                         ${sortedMaint.map((m) => `
-                            <div class="subtle-card p-3.5 flex items-start justify-between gap-3 ${m.completed ? "opacity-60" : ""}">
+                            <div data-home-card="${escapeHtml(m.id)}" class="subtle-card p-3.5 flex items-start justify-between gap-3 ${m.completed ? "opacity-60" : ""}">
                                 <div class="flex items-start gap-2.5 min-w-0 flex-1">
                                     <input type="checkbox" class="app-checkbox mt-0.5 home-maint-cb flex-shrink-0" data-home-id="${escapeHtml(m.id)}" ${m.completed ? "checked" : ""}>
                                     <div class="min-w-0">
@@ -457,7 +502,7 @@ function renderMaintenanceProjectsTab(maintenance, projects, canDelete) {
                         ${projects.map((p) => {
                             const prog = Number(p.progress) || 0;
                             return `
-                                <div class="subtle-card p-4 space-y-2.5">
+                                <div data-home-card="${escapeHtml(p.id)}" class="subtle-card p-4 space-y-2.5">
                                     <div class="flex items-start justify-between gap-2">
                                         <div class="min-w-0">
                                             <p class="font-display font-bold text-base break-words">${escapeHtml(p.title)}</p>
@@ -532,7 +577,7 @@ function renderAppliancesInventoryTab(appliances, inventory, canDelete) {
                                         ? `Expires in ${wDays}d (${formatDateShort(a.warrantyExpiry)})`
                                         : `Covered until ${formatDateShort(a.warrantyExpiry)}`;
                             return `
-                                <div class="subtle-card p-4 space-y-1.5">
+                                <div data-home-card="${escapeHtml(a.id)}" class="subtle-card p-4 space-y-1.5">
                                     <div class="flex items-start justify-between gap-2">
                                         <p class="font-display font-bold text-base break-words">${escapeHtml(a.title || a.name)}</p>
                                         <div class="flex items-center gap-1 flex-shrink-0">
@@ -581,7 +626,7 @@ function renderAppliancesInventoryTab(appliances, inventory, canDelete) {
                 ` : `
                     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                         ${filteredInv.map((item) => `
-                            <div class="subtle-card p-3.5 flex items-start justify-between gap-2">
+                            <div data-home-card="${escapeHtml(item.id)}" class="subtle-card p-3.5 flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <p class="font-bold text-sm truncate">${escapeHtml(item.title || item.name)} <span class="text-xs font-normal muted-text">×${item.quantity || 1}</span></p>
                                     <p class="text-[11px] muted-text">${escapeHtml(item.room || "Whole House")}${item.value ? ` • Est. ${formatCurrency(item.value)} ea.` : ""}</p>
@@ -629,7 +674,7 @@ function renderUtilitiesDocsTab(utilities, homeDocs, canDelete) {
                     ` : `
                         <div class="space-y-2">
                             ${utilities.map((u) => `
-                                <div class="subtle-card p-3 flex items-start justify-between gap-2">
+                                <div data-home-card="${escapeHtml(u.id)}" class="subtle-card p-3 flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <p class="font-bold text-sm">${escapeHtml(u.title)} ${u.cost ? `<span class="text-teal-600 dark:text-teal-400">(${formatCurrency(u.cost)}/mo)</span>` : ""}</p>
                                         <p class="text-[11px] muted-text">${escapeHtml(u.vendor || "Provider")}${u.accountNo ? ` • Acct: ${escapeHtml(u.accountNo)}` : ""}${u.dueDate ? ` • Due: ${escapeHtml(formatDateShort(u.dueDate))}` : ""}</p>
@@ -679,7 +724,7 @@ function renderUtilitiesDocsTab(utilities, homeDocs, canDelete) {
                 ` : `
                     <div class="space-y-2.5">
                         ${homeDocs.map((d) => `
-                            <div class="subtle-card p-3.5 flex items-start justify-between gap-2">
+                            <div data-home-card="${escapeHtml(d.id)}" class="subtle-card p-3.5 flex items-start justify-between gap-2">
                                 <div class="min-w-0">
                                     <p class="font-bold text-sm flex items-center gap-1.5">
                                         ${renderKawaiiIcon("notes", { size: "xs", animate: false })}

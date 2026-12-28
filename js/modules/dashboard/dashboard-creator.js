@@ -24,6 +24,7 @@ import {
     state,
     saveUserPrefs,
     getProfileById,
+    setPendingDeepLink,
     escapeHtml
 } from "../../state.js";
 
@@ -1544,11 +1545,27 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         });
     });
 
-    // 12. Core Navigation & Controls
+    // 12. Core Navigation & Controls (with exact alert deep-linking)
     container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             if (e.target.closest("#dash-quick-water-plus")) return;
             e.stopPropagation();
+            const alertId = btn.dataset.dashAlertId;
+            if (alertId) {
+                const alertObj = (state.notifications || []).find((n) => n.id === alertId);
+                const targetView = alertObj?.targetView || btn.dataset.dashNav || "home";
+                if (alertObj) {
+                    setPendingDeepLink({
+                        view: targetView,
+                        subtab: alertObj.targetSubtab || "",
+                        itemId: alertObj.targetItemId || "",
+                        date: alertObj.targetDate || "",
+                        kind: alertObj.targetKind || ""
+                    });
+                }
+                navigate(targetView);
+                return;
+            }
             navigate(btn.dataset.dashNav);
         });
     });

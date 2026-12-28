@@ -1867,33 +1867,56 @@ function renderHomeVehicleWatchWidget(todayISO) {
 function renderPetCarePassWidget(todayISO) {
     const petProfiles = getPetProfilesForDash();
     const petExtras = (state.extras || []).filter((e) =>
-        e.recordType === "pet" || e.moduleType === "pet" || e.kind === "pet" || e.category === "pet"
+        e.moduleType === "pet_care"
+        || e.recordType === "pet"
+        || e.moduleType === "pet"
+        || e.kind === "pet"
+        || e.category === "pet"
     );
 
     const profileIds = new Set(petProfiles.map((p) => p.id));
-    const standaloneExtras = petExtras.filter((e) => !e.profileId || !profileIds.has(e.profileId));
+    const standaloneExtras = petExtras.filter((e) => {
+        if (e.moduleType === "pet_care") return petProfiles.length === 0 && !e.completed;
+        return !e.profileId || !profileIds.has(e.profileId);
+    });
+
+    const formatPetType = (raw) => {
+        const clean = String(raw || "").trim();
+        return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : "";
+    };
 
     const allPets = [
         ...petProfiles.map((p) => {
             const age = p.dob ? calculateAgeInfo(p.dob)?.label : "";
-            const linkedExtras = petExtras.filter((e) => e.profileId === p.id);
+            const linkedExtras = petExtras.filter((e) =>
+                e.profileId === p.id || (e.moduleType === "pet_care" && e.profileId === "all")
+            );
             const petTasks = (state.tasks || []).filter((t) => !t.completed && t.profileId === p.id);
             const petReminders = (state.reminders || []).filter((r) => !r.completed && r.profileId === p.id);
-            const medsCount = (p.medications || []).length;
+            const extraMedCount = linkedExtras.filter((e) => !e.completed && e.category === "Medication").length;
+            const medsCount = (p.medications || []).length + extraMedCount;
+
+            const extraWeightLogs = linkedExtras
+                .filter((e) => e.category === "Vitals & Weight" && Number(e.weightVal) > 0)
+                .sort((a, b) => (a.startDate || a.dueDate || "").localeCompare(b.startDate || b.dueDate || ""));
+            const latestExtraWeight = extraWeightLogs.length > 0 ? extraWeightLogs[extraWeightLogs.length - 1] : null;
             const latestWeight = Array.isArray(p.weightHistory) && p.weightHistory.length > 0
                 ? p.weightHistory[p.weightHistory.length - 1]
-                : null;
+                : (latestExtraWeight ? { value: latestExtraWeight.weightVal, unit: latestExtraWeight.weightUnit || "lbs" } : null);
 
             const nextDated = [
                 ...petTasks.filter((t) => t.date).map((t) => ({ title: t.title || t.text, date: t.date })),
                 ...petReminders.filter((r) => r.date).map((r) => ({ title: r.title, date: r.date })),
-                ...linkedExtras.filter((e) => e.nextVetDate || e.dueDate || e.date).map((e) => ({
-                    title: e.title || e.service || "Vet / Care",
-                    date: e.nextVetDate || e.dueDate || e.date
-                }))
+                ...linkedExtras
+                    .filter((e) => !e.completed && e.category !== "Daily Wellness" && e.category !== "Vitals & Weight" && (e.nextVetDate || e.dueDate || e.date))
+                    .map((e) => ({
+                        title: e.title || e.service || "Vet / Care",
+                        date: e.nextVetDate || e.dueDate || e.date
+                    }))
             ].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"))[0] || null;
 
-            const subtitleParts = [p.petSpecies || p.species, p.petBreed || p.breed, age].filter(Boolean);
+            const speciesLabel = formatPetType(p.petType || p.petSpecies || p.species);
+            const subtitleParts = [speciesLabel, p.petBreed || p.breed, age].filter(Boolean);
             return {
                 id: p.id,
                 name: p.name || "Pet",
@@ -1913,11 +1936,11 @@ function renderPetCarePassWidget(todayISO) {
                 name: e.name || e.petName || e.title || "Pet",
                 avatar: e.avatar || "chibi-puppy",
                 photoUrl: e.photoUrl || "",
-                subtitle: [e.species, e.breed, e.notes].filter(Boolean).slice(0, 2).join(" • ") || "Pet care record",
+                subtitle: [e.species, e.breed, e.category, e.notes].filter(Boolean).slice(0, 2).join(" • ") || "Pet care record",
                 openTasks: 0,
-                medsCount: e.meds ? 1 : 0,
-                weightStr: e.weight ? String(e.weight) : "",
-                nextEvent: nextDate ? { title: e.nextVet || e.service || "Next Care", date: nextDate } : null
+                medsCount: e.meds || e.category === "Medication" ? 1 : 0,
+                weightStr: e.weight ? String(e.weight) : (Number(e.weightVal) > 0 ? `${e.weightVal} ${e.weightUnit || "lbs"}` : ""),
+                nextEvent: nextDate ? { title: e.nextVet || e.service || (e.moduleType === "pet_care" ? e.title : "Next Care"), date: nextDate } : null
             };
         })
     ];
@@ -2225,7 +2248,12 @@ function renderRemindersWidget() {
     return `
         <div class="space-y-2">
             ${alerts.map((a) => `
-                <button type="button" data-dash-nav="${escapeHtml(a.targetView || "calendar")}" class="subtle-card gaze-target w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-all">
+                <button
+                    type="button"
+                    data-dash-nav="${escapeHtml(a.targetView || "calendar")}"
+                    data-dash-alert-id="${escapeHtml(a.id)}"
+                    class="subtle-card gaze-target w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-all cursor-pointer"
+                >
                     <span class="flex-shrink-0">${renderKawaiiIcon(a.targetView || "bell", { size: "sm", animate: false })}</span>
                     <div class="flex-1 min-w-0">
                         <p class="text-xs font-bold truncate">${escapeHtml(a.title)}</p>
