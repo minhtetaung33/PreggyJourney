@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v38";
+const CACHE_NAME = "nestknot-shell-v39";
 
 const CORE_ASSETS = [
     "./",
@@ -14,6 +14,9 @@ const CORE_ASSETS = [
     "./js/firebase.js",
     "./js/state.js",
     "./js/auth.js",
+    "./js/rules-engine.js",
+    "./js/appointments.js",
+    "./js/life-stage.js",
     "./js/ui-core.js",
     "./js/data-catalog.js",
     "./js/avatars.js",
@@ -21,10 +24,15 @@ const CORE_ASSETS = [
     "./js/modules/dashboard/dashboard-detail.js",
     "./js/modules/dashboard/dashboard-creator.js",
     "./js/modules/people.js",
+    "./js/modules/planner.js",
     "./js/modules/meals.js",
     "./js/modules/health.js",
     "./js/modules/money.js",
     "./js/modules/pet-care.js",
+    "./js/modules/school.js",
+    "./js/modules/work.js",
+    "./js/modules/home-manager.js",
+    "./js/modules/notes-goals.js",
     "./js/modules/more-modules.js",
     "./js/modules/baby-care/baby-care.js",
     "./js/modules/baby-care/baby-care-detail.js",

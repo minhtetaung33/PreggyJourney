@@ -60,9 +60,9 @@ export const BUILTIN_RULES_INFO = [
     },
     {
         id: "builtin_homework",
-        name: "Homework Tomorrow Spotlight",
-        trigger: "IF a student has homework or an exam due today or tomorrow",
-        action: "THEN surface it on the Family Dashboard and Notification Center."
+        name: "Homework & Work Deadline Watch",
+        trigger: "IF a student assignment/exam or work deadline is due today or tomorrow",
+        action: "THEN surface it on the Dashboard and Notification Center."
     },
     {
         id: "builtin_med_log",
@@ -111,9 +111,24 @@ const REMINDER_LEAD_MAP = REMINDER_TYPES.reduce((acc, r) => {
     return acc;
 }, {});
 
+function isWorkItemRecord(s) {
+    if (!s) return false;
+    if (["work_deadline", "work_project", "work_gear", "work_goal"].includes(s.kind)) return true;
+    if (s.kind === "schedule") {
+        if (s.scheduleType === "work") return true;
+        if (s.scheduleType === "meeting") {
+            if (s.meetingScope === "work") return true;
+            if (s.meetingScope === "school") return false;
+            const hay = `${s.title || ""} ${s.notes || ""} ${s.location || ""}`.toLowerCase();
+            return !/parent[\s-]?teacher|iep|school|professor|advisor|office hour|campus|class|tutor/.test(hay);
+        }
+    }
+    return false;
+}
+
 /**
  * Recomputes all deterministic alerts across tasks, reminders, profiles,
- * pantry items, schoolwork, bills/subscriptions, and home warranties.
+ * pantry items, school, work, bills/subscriptions, and home warranties.
  */
 export function computeAllNotifications() {
     const alerts = [];
@@ -218,32 +233,35 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- D. Student Homework & Exams Due Tomorrow / Today ---
+    // --- D. School Assignments / Exams & Work Deadlines Due Soon ---
     state.schoolWork.forEach((item) => {
         if (item.completed || !item.dueDate) return;
-        if (!["homework", "exam", "project"].includes(item.kind)) return;
+        if (!["homework", "exam", "project", "skill", "work_deadline"].includes(item.kind)) return;
         const daysLeft = getDaysFromToday(item.dueDate);
         if (daysLeft === null || daysLeft > 2) return;
 
+        const isWork = item.kind === "work_deadline";
         const prof = getProfileById(item.profileId);
         const ownerPrefix = prof ? `${prof.name}: ` : "";
+        const label = item.client || item.subject || (isWork ? "Work" : "School");
+
         alerts.push({
-            id: `school_${item.id}`,
+            id: `${isWork ? "work" : "school"}_${item.id}`,
             title: `${ownerPrefix}${item.title}`,
             message: daysLeft < 0
-                ? `Overdue (${item.subject || "School"})`
+                ? `Overdue (${label})`
                 : daysLeft === 0
-                    ? `Due TODAY (${item.subject || "School"})`
-                    : `Due in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} (${item.subject || "School"})`,
-            icon: item.kind === "exam" ? "📝" : "📚",
-            category: "School",
+                    ? `Due TODAY (${label})`
+                    : `Due in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} (${label})`,
+            icon: isWork ? "💼" : (item.kind === "exam" ? "📝" : "🎓"),
+            category: isWork ? "Work" : "School",
             severity: daysLeft <= 1 ? "urgent" : "soon",
             daysLeft,
-            targetView: "school-work",
-            targetSubtab: item.kind || "",
+            targetView: isWork ? "work" : "school",
+            targetSubtab: isWork ? "deadlines" : (item.kind || "assignments"),
             targetItemId: item.id,
             targetDate: item.dueDate,
-            targetKind: "school",
+            targetKind: isWork ? "work" : "school",
             profileId: item.profileId || "all"
         });
     });
@@ -358,7 +376,6 @@ export function computeAllNotifications() {
         });
     });
 
-    // Filter dismissed alerts and sort most urgent / soonest first
     const visible = alerts
         .filter((a) => !state.dismissedNotificationIds.has(a.id))
         .sort((a, b) => a.daysLeft - b.daysLeft);
@@ -387,7 +404,7 @@ export function getHomeworkDueSoon(daysAhead = 2) {
     return state.schoolWork
         .filter((item) => {
             if (item.completed || !item.dueDate) return false;
-            if (!["homework", "exam", "project"].includes(item.kind)) return false;
+            if (!["homework", "exam", "project", "skill"].includes(item.kind)) return false;
             const diff = getDaysFromToday(item.dueDate);
             return diff !== null && diff <= daysAhead;
         })
@@ -397,7 +414,6 @@ export function getHomeworkDueSoon(daysAhead = 2) {
 export function getUpcomingBirthdaysAndEvents(daysAhead = 45) {
     const events = [];
 
-    // Profile birthdays
     state.profiles.forEach((p) => {
         if (!p.dob) return;
         const nextDate = getNextAnnualDate(p.dob);
@@ -414,7 +430,6 @@ export function getUpcomingBirthdaysAndEvents(daysAhead = 45) {
         }
     });
 
-    // Reminders of type birthday / anniversary / family_event
     state.reminders.forEach((r) => {
         if (!["birthday", "anniversary", "family_event"].includes(r.type) || !r.date) return;
         const effectiveDate = r.recurring === "yearly" ? getNextAnnualDate(r.date) : r.date;
@@ -467,10 +482,6 @@ const DIET_CONFLICT_KEYWORDS = {
     "pregnancy-safe": ["raw fish", "sushi", "alcohol", "wine", "beer", "unpasteurized", "deli meat", "raw egg"]
 };
 
-/**
- * Checks a meal or recipe against target profile(s) allergies and dietary restrictions.
- * Returns an array of `{ severity: 'danger'|'warning', profileName, profileId, reason }`.
- */
 export function checkMealAllergiesAndDiet(mealOrRecipe, targetProfileId = "all") {
     if (!mealOrRecipe) return [];
     const targetProfiles = targetProfileId === "all"
@@ -489,7 +500,6 @@ export function checkMealAllergiesAndDiet(mealOrRecipe, targetProfileId = "all")
     const warnings = [];
 
     targetProfiles.forEach((profile) => {
-        // 1. Check Allergies (High-Severity Danger)
         (profile.allergies || []).forEach((allergy) => {
             const norm = allergy.trim().toLowerCase();
             if (!norm) return;
@@ -507,7 +517,6 @@ export function checkMealAllergiesAndDiet(mealOrRecipe, targetProfileId = "all")
             }
         });
 
-        // 2. Check Dietary Restrictions (Medium-Severity Warning)
         (profile.dietaryRestrictions || []).forEach((diet) => {
             const norm = diet.trim().toLowerCase();
             if (!norm) return;
@@ -533,9 +542,6 @@ export function checkMealAllergiesAndDiet(mealOrRecipe, targetProfileId = "all")
 // 5. BUILT-IN DETERMINISTIC AUTOMATION ACTIONS
 // ============================================================================
 
-/**
- * Rule: IF a pantry item is marked Low Stock, automatically add to Grocery List (no duplicates).
- */
 export async function syncLowStockToGrocery(pantryItem) {
     if (!state.householdId || !pantryItem?.name) return false;
     const lowerName = pantryItem.name.trim().toLowerCase();
@@ -557,10 +563,6 @@ export async function syncLowStockToGrocery(pantryItem) {
     return true;
 }
 
-/**
- * Rule: IF a medication reminder is completed, record its exact completion timestamp
- * in that profile's weekly health log document.
- */
 export async function recordMedicationCompletion(medName, profileId, notes = "") {
     if (!state.householdId || !medName) return null;
     const targetId = profileId && profileId !== "all"
@@ -596,10 +598,6 @@ export async function recordMedicationCompletion(medName, profileId, notes = "")
     return logEntry;
 }
 
-/**
- * Rule: IF a person updates their life stages, calculate newly suggested tracking modules
- * that are not yet enabled on their profile.
- */
 export function getLifeStageModuleDiff(oldStages = [], newStages = [], currentEnabled = []) {
     const recommended = getRecommendedModulesForStages(newStages);
     const enabledSet = new Set(currentEnabled);
@@ -616,10 +614,6 @@ export function getLifeStageModuleDiff(oldStages = [], newStages = [], currentEn
 // 6. CUSTOM USER-DEFINED RULE EVALUATOR (IF condition THEN action)
 // ============================================================================
 
-/**
- * Evaluates active custom rules saved in `state.rules` matching `triggerType`.
- * Payload shape varies by trigger: { title, category, amount, profileId, itemName, _fromRule }
- */
 export async function evaluateCustomRules(triggerType, payload = {}, onToast = null) {
     if (!state.householdId || payload._fromRule) return [];
     const matchingRules = state.rules.filter(
@@ -720,10 +714,6 @@ async function executeRuleAction(rule, payload, onToast) {
 // 7. UNIVERSAL CROSS-MODULE SEARCH ENGINE (WITH EXACT DEEP-LINK TARGETS)
 // ============================================================================
 
-/**
- * Searches across all loaded household + private collections instantaneously.
- * Returns up to 25 ranked results with `{ title, subtitle, icon, view, subtab, itemId, date, kind, badge }`.
- */
 export function runUniversalSearch(rawQuery) {
     const q = (rawQuery || "").trim().toLowerCase();
     if (!q || q.length < 2) return [];
@@ -736,7 +726,7 @@ export function runUniversalSearch(rawQuery) {
     };
 
     state.profiles.forEach((p) => {
-        pushIfMatch(`${p.name} ${p.relationship} ${(p.allergies || []).join(" ")} ${p.schoolOrWork || ""}`, {
+        pushIfMatch(`${p.name} ${p.relationship} ${(p.allergies || []).join(" ")} ${p.schoolName || ""} ${p.schoolGrade || ""} ${p.schoolOrWork || ""}`, {
             title: p.name,
             subtitle: `${p.relationship} • ${(p.lifeStages || []).join(", ")}`,
             icon: p.avatar || "👤",
@@ -805,16 +795,17 @@ export function runUniversalSearch(rawQuery) {
     });
 
     state.schoolWork.forEach((s) => {
-        pushIfMatch(`${s.title} ${s.subject || ""} ${s.kind || ""}`, {
+        const isWork = isWorkItemRecord(s);
+        pushIfMatch(`${s.title} ${s.subject || ""} ${s.client || ""} ${s.courseCode || ""} ${s.kind || ""} ${s.notes || ""}`, {
             title: s.title,
-            subtitle: `${s.subject || s.kind} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
-            icon: "🎓",
-            view: "school-work",
-            subtab: s.kind || "",
+            subtitle: `${s.client || s.subject || s.courseCode || s.kind} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
+            icon: isWork ? "💼" : "🎓",
+            view: isWork ? "work" : "school",
+            subtab: s.kind === "schedule" ? (s.scheduleType || "schedule") : (s.kind || ""),
             itemId: s.id,
             date: s.dueDate || "",
-            kind: "school",
-            badge: "School/Work"
+            kind: isWork ? "work" : "school",
+            badge: isWork ? "Work" : "School"
         });
     });
 
@@ -886,16 +877,18 @@ export function runUniversalSearch(rawQuery) {
     });
 
     state.extras.forEach((ex) => {
-        pushIfMatch(`${ex.title} ${ex.location || ""} ${ex.vehicleName || ""} ${ex.notes || ""} ${ex.moduleType || ""}`, {
+        const isTime = ex.moduleType === "time_tracker";
+        const isPet = ex.moduleType === "pet_care";
+        pushIfMatch(`${ex.title} ${ex.client || ""} ${ex.location || ""} ${ex.vehicleName || ""} ${ex.notes || ""} ${ex.moduleType || ""}`, {
             title: ex.title,
-            subtitle: `More • ${(ex.moduleType || "").replace("_", " ")}`,
-            icon: "🧩",
-            view: ex.moduleType === "pet_care" ? "pet-care" : "more",
-            subtab: ex.moduleType || "",
+            subtitle: isTime ? `Time Tracker • ${ex.dueDate || ""}` : `More • ${(ex.moduleType || "").replace("_", " ")}`,
+            icon: isTime ? "⏱️" : isPet ? "🐾" : "🧩",
+            view: isTime ? "work" : isPet ? "pet-care" : "more",
+            subtab: isTime ? "timetracker" : (ex.moduleType || ""),
             itemId: ex.id,
             date: ex.dueDate || "",
             kind: ex.moduleType || "extra",
-            badge: "More"
+            badge: isTime ? "Work" : isPet ? "Pet Care" : "More"
         });
     });
 

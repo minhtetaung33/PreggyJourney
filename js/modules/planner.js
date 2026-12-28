@@ -18,6 +18,7 @@ import {
     state,
     filterByActiveProfile,
     getProfileById,
+    setPendingDeepLink,
     consumePendingDeepLink,
     highlightTargetElement,
     renderLocationLinkHtml,
@@ -113,6 +114,98 @@ function safeCssEscape(val) {
         : str.replace(/"/g, '\\"');
 }
 
+function getWeekdayNameFromISO(isoStr) {
+    if (!isoStr || !/^\d{4}-\d{2}-\d{2}/.test(isoStr)) return "";
+    const d = new Date(`${isoStr.slice(0, 10)}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-US", { weekday: "long" });
+}
+
+function isWorkSchoolWorkRecord(item) {
+    if (!item) return false;
+    if (item.kind === "work_deadline") return true;
+    if (item.kind === "schedule") {
+        if (item.scheduleType === "work") return true;
+        if (item.scheduleType === "meeting") {
+            if (item.meetingScope === "work") return true;
+            if (item.meetingScope === "school") return false;
+            const hay = `${item.title || ""} ${item.notes || ""} ${item.location || ""}`.toLowerCase();
+            return !/parent[\s-]?teacher|iep|school|professor|advisor|office hour|campus|class|tutor/.test(hay);
+        }
+    }
+    return false;
+}
+
+function buildMirroredDayItems(isoStr) {
+    const weekday = getWeekdayNameFromISO(isoStr);
+    const items = [];
+    const scopedSW = filterByActiveProfile(state.schoolWork || []);
+
+    scopedSW.forEach((s) => {
+        if (!s) return;
+        const isWork = isWorkSchoolWorkRecord(s);
+        const view = isWork ? "work" : "school";
+        const subtab = s.kind === "schedule" ? (s.scheduleType || "schedule") : (s.kind || "");
+
+        if (s.kind === "schedule") {
+            const matchesDate = s.dueDate && s.dueDate.slice(0, 10) === isoStr;
+            const matchesRepeat = !s.dueDate && s.dayOfWeek === weekday;
+            if (!matchesDate && !matchesRepeat) return;
+            const badgeText = isWork
+                ? (s.scheduleType === "meeting" ? "💼 Work Call" : "💼 Work Shift")
+                : (s.scheduleType === "meeting" ? "🎓 School Mtg" : "🎓 Class");
+            items.push({
+                id: `mirror_sw_${s.id}`,
+                sourceId: s.id,
+                isMirror: true,
+                mirrorType: "schedule",
+                title: s.title,
+                date: isoStr,
+                time: s.startTime || "",
+                endTime: s.endTime || "",
+                category: isWork ? "Work" : "School",
+                priority: "medium",
+                location: s.location || "",
+                notes: s.notes || "",
+                profileId: s.profileId || "all",
+                completed: false,
+                badgeText,
+                kwIcon: isWork ? "work" : "school",
+                targetView: view,
+                targetSubtab: subtab
+            });
+            return;
+        }
+
+        if (["homework", "exam", "project", "skill", "work_deadline"].includes(s.kind)) {
+            if (!s.dueDate || s.dueDate.slice(0, 10) !== isoStr) return;
+            const badgeText = isWork ? "💼 Work Due" : "🎓 School Due";
+            items.push({
+                id: `mirror_sw_${s.id}`,
+                sourceId: s.id,
+                isMirror: true,
+                mirrorType: "deadline",
+                title: s.title,
+                date: isoStr,
+                time: "",
+                endTime: "",
+                category: isWork ? "Work" : "School",
+                priority: s.kind === "exam" ? "high" : "medium",
+                location: "",
+                notes: s.subject || s.client || s.notes || "",
+                profileId: s.profileId || "all",
+                completed: Boolean(s.completed),
+                badgeText,
+                kwIcon: isWork ? "work" : "school",
+                targetView: view,
+                targetSubtab: subtab
+            });
+        }
+    });
+
+    return items;
+}
+
 async function toggleMyDayMealEaten(profileId, weekId, dayKey, slotKey, nextVal) {
     if (!profileId || !state.householdId || !state.userId) return;
     const docId = `${profileId}_${weekId}`;
@@ -145,11 +238,11 @@ function getCategoryGradient(color = "#8b5cf6", direction = "90deg") {
         "#ec4899": ["#ec4899", "#f472b6"],
         "#3b82f6": ["#3b82f6", "#38bdf8"],
         "#0284c7": ["#0ea5e9", "#6366f1"],
+        "#0d9488": ["#0d9488", "#38bdf8"],
         "#10b981": ["#10b981", "#34d399"],
         "#14b8a6": ["#14b8a6", "#38bdf8"],
         "#ef4444": ["#fb7185", "#f43f5e"],
         "#f97316": ["#f97316", "#fbbf24"],
-        "#0d9488": ["#0d9488", "#34d399"],
         "#f59e0b": ["#f59e0b", "#fb7185"],
         "#84cc16": ["#84cc16", "#22c55e"]
     };
@@ -163,8 +256,8 @@ function getCategoryGradient(color = "#8b5cf6", direction = "90deg") {
 function getCategoryKawaiiIcon(catId) {
     const map = {
         Personal:    "sparkles",
-        Work:        "school-work",
-        School:      "school-work",
+        Work:        "work",
+        School:      "school",
         Health:      "health",
         Medication:  "health",
         Appointment: "appointment",
@@ -194,6 +287,7 @@ function getReminderKawaiiIcon(typeId) {
         vehicle:      "household",
         warranty:     "household",
         medical:      "appointment",
+        school:       "school",
         family_event: "family"
     };
     return map[typeId] || "bell";
@@ -263,13 +357,7 @@ function getSpanInfoForHour(task, hour) {
     const isEnd = hour === finalHour;
     const endsMidHour = isEnd && (endRemMins > 0 || endHourRaw > TIMELINE_END_HOUR);
 
-    return {
-        task,
-        isFirst,
-        isEnd,
-        endsMidHour,
-        durMins: endMins - startMins
-    };
+    return { task, isFirst, isEnd, endsMidHour, durMins: endMins - startMins };
 }
 
 function shiftISO(isoStr, deltaDays) {
@@ -372,14 +460,7 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
             laneEndMins.push(0);
         }
         laneEndMins[targetLane] = clampedEnd;
-        lanes[targetLane].push({
-            task: t,
-            idx,
-            leftPct,
-            widthPct,
-            dur,
-            isLive
-        });
+        lanes[targetLane].push({ task: t, idx, leftPct, widthPct, dur, isLive });
     });
 
     const ticks = [
@@ -462,7 +543,6 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 export function renderMyDay(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
-    // Handle exact deep-link jumps from Notifications & Search
     const deepLink = consumePendingDeepLink("my-day");
     if (deepLink) {
         if (deepLink.date && /^\d{4}-\d{2}-\d{2}/.test(deepLink.date)) {
@@ -479,7 +559,9 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const todayISO = getTodayISO();
     const isViewingToday = myDayDateISO === todayISO;
     const allFiltered = filterByActiveProfile(state.tasks);
-    const dayTasksAll = allFiltered.filter((t) => t.date === myDayDateISO);
+    const dayTasksRaw = allFiltered.filter((t) => t.date === myDayDateISO);
+    const mirroredItems = buildMirroredDayItems(myDayDateISO);
+    const dayTasksAll = [...dayTasksRaw, ...mirroredItems];
     const overdueTasks = getOverdueTasks(state.activeProfileId);
 
     const completedCount = dayTasksAll.filter((t) => t.completed).length;
@@ -572,7 +654,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
             <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-6 flex flex-col justify-center" style="--stagger-i: 1;">
                     <div class="flex items-center justify-between text-xs font-bold mb-1.5">
-                        <span>Day Progress (${completedCount} of ${totalCount} completed)</span>
+                        <span>Day Progress (${completedCount} of ${totalCount} completed${mirroredItems.length > 0 ? ` • incl. ${mirroredItems.length} School/Work` : ""})</span>
                         <span class="accent-gradient-text">${progressPct}%</span>
                     </div>
                     <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
@@ -811,6 +893,37 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
 }
 
 function renderTimelineEventCard(task, isViewingToday = false) {
+    if (task.isMirror) {
+        const person = getProfileById(task.profileId);
+        const timeRange = formatTimeRange12h(task.time, task.endTime);
+        const borderCol = task.category === "Work" ? "#0d9488" : "#3b82f6";
+        return `
+            <div data-task-card="${escapeHtml(task.id)}" class="p-3.5 rounded-2xl border app-border bg-white/80 dark:bg-slate-900/70 space-y-2 shadow-sm" style="border-left: 4px solid ${borderCol};">
+                <div class="flex items-start justify-between gap-2.5">
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        ${task.mirrorType === "deadline" ? `
+                            <input type="checkbox" class="app-checkbox mt-0.5 mirror-sw-cb flex-shrink-0" data-sw-id="${escapeHtml(task.sourceId)}" ${task.completed ? "checked" : ""}>
+                        ` : `<span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(task.kwIcon, { size: "xs", animate: false })}</span>`}
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(task.badgeText)}</span>
+                                ${timeRange ? `<span class="text-[10.5px] font-mono font-bold muted-text">⏰ ${escapeHtml(timeRange)}</span>` : ""}
+                            </div>
+                            <p class="text-sm font-extrabold break-words ${task.completed ? "line-through opacity-75" : ""}">${escapeHtml(task.title)}</p>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                ${person ? renderMiniPersonPill(person) : ""}
+                                ${task.location ? `<span class="text-xs">${renderLocationLinkHtml(task.location)}</span>` : ""}
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" data-mirror-jump-view="${escapeHtml(task.targetView)}" data-mirror-subtab="${escapeHtml(task.targetSubtab)}" data-mirror-id="${escapeHtml(task.sourceId)}" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold flex-shrink-0">
+                        Jump →
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
     const cat = getCategoryMeta(task.category);
     const grad = getCategoryGradient(cat.color, "90deg");
     const prio = PRIORITY_META[task.priority || "medium"] || PRIORITY_META.medium;
@@ -904,6 +1017,31 @@ function renderTimelineEventCard(task, isViewingToday = false) {
 }
 
 function renderFullTaskCard(task) {
+    if (task.isMirror) {
+        const person = getProfileById(task.profileId);
+        const borderCol = task.category === "Work" ? "#0d9488" : "#3b82f6";
+        return `
+            <div data-task-card="${escapeHtml(task.id)}" class="subtle-card p-3.5 space-y-2" style="border-left: 4px solid ${borderCol};">
+                <div class="flex items-start justify-between gap-2.5">
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        <input type="checkbox" class="app-checkbox mt-0.5 mirror-sw-cb flex-shrink-0" data-sw-id="${escapeHtml(task.sourceId)}" ${task.completed ? "checked" : ""}>
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(task.badgeText)}</span>
+                            <p class="text-sm font-extrabold break-words ${task.completed ? "line-through opacity-75" : ""}">${escapeHtml(task.title)}</p>
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] muted-text">
+                                ${task.notes ? `<span>${escapeHtml(task.notes)}</span>` : ""}
+                                ${person ? renderMiniPersonPill(person) : ""}
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" data-mirror-jump-view="${escapeHtml(task.targetView)}" data-mirror-subtab="${escapeHtml(task.targetSubtab)}" data-mirror-id="${escapeHtml(task.sourceId)}" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold flex-shrink-0">
+                        Jump →
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
     const cat = getCategoryMeta(task.category);
     const prio = PRIORITY_META[task.priority || "medium"] || PRIORITY_META.medium;
     const person = getProfileById(task.profileId);
@@ -1011,30 +1149,21 @@ function renderCalendarDetailCard(ev) {
                                 ${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
                                 <span>${escapeHtml(ev.title)}</span>
                             </p>
-
                             <div class="flex flex-wrap items-center gap-1.5">
                                 ${timeRange ? `<span class="text-[10.5px] font-mono font-extrabold px-2 py-0.5 rounded-full app-pill">⏰ ${escapeHtml(timeRange)}${durBadge ? ` (${escapeHtml(durBadge)})` : ""}</span>` : ""}
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">${escapeHtml(catLabel)}</span>
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${prio.badge}">${prio.icon} ${prio.label}</span>
                                 ${person ? renderMiniPersonPill(person) : ""}
-                                ${raw.recurring && raw.recurring !== "none" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(raw.recurring)}</span>` : ""}
                                 ${ev.completed ? `<span class="event-done-pill">✓ Completed</span>` : ""}
                             </div>
-
                             ${(!isAppt && raw.location) ? `<p class="text-xs">${renderLocationLinkHtml(raw.location)}</p>` : ""}
                         </div>
                     </div>
-
                     <div class="flex items-center gap-1 flex-shrink-0">
-                        <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Edit">
-                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                        </button>
-                        <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Delete">
-                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                        </button>
+                        <button type="button" class="edit-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Edit">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
+                        <button type="button" class="del-task-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-task-id="${escapeHtml(ev.id)}" title="Delete">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
                     </div>
                 </div>
-
                 ${isAppt ? renderAppointmentDetailsSnippet(raw, { compact: false, showWrapUpBtn: true }) : ""}
                 ${renderTaskNotesBox(raw.notes)}
                 ${renderSubtasksMini(raw)}
@@ -1053,20 +1182,13 @@ function renderCalendarDetailCard(ev) {
                             <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${escapeHtml(meta.label)}</span>
-                                ${ev.time ? `<span class="text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">⏰ ${escapeHtml(formatTime12h(ev.time))}</span>` : ""}
                                 ${person ? renderMiniPersonPill(person) : ""}
-                                ${raw.recurring && raw.recurring !== "once" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(raw.recurring)}</span>` : ""}
-                                ${raw.leadDays ? `<span class="text-[10px] font-semibold muted-text">🔔 ${Number(raw.leadDays)}d ahead</span>` : ""}
                             </div>
                         </div>
                     </div>
                     <div class="flex items-center gap-1 flex-shrink-0">
-                        <button type="button" class="edit-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
-                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                        </button>
-                        <button type="button" class="del-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Delete">
-                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                        </button>
+                        <button type="button" class="edit-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Edit">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
+                        <button type="button" class="del-rem-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(ev.id)}" title="Delete">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
                     </div>
                 </div>
                 ${renderTaskNotesBox(raw.notes)}
@@ -1074,43 +1196,37 @@ function renderCalendarDetailCard(ev) {
         `;
     }
 
-    const badgeLabel = ev.kind === "birthday" ? "🎂 Family Birthday" : "🎓 School / Work";
+    const badgeLabel = ev.kind === "birthday" ? "🎂 Family Birthday" : (ev.kind === "work" ? "💼 Work" : "🎓 School");
     return `
         <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card p-3.5 space-y-1.5" style="border-left: 4px solid ${ev.color};">
-            <div class="flex items-start gap-2.5">
-                <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
-                <div class="min-w-0 flex-1 space-y-1">
-                    <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${badgeLabel}</span>
-                        ${person ? renderMiniPersonPill(person) : ""}
+            <div class="flex items-start justify-between gap-2">
+                <div class="flex items-start gap-2.5 min-w-0">
+                    <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
+                    <div class="min-w-0 space-y-1">
+                        <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${badgeLabel}</span>
+                            ${ev.time ? `<span class="text-[10px] font-mono muted-text">⏰ ${escapeHtml(formatTimeRange12h(ev.time, ev.endTime))}</span>` : ""}
+                            ${person ? renderMiniPersonPill(person) : ""}
+                        </div>
+                        ${raw.location ? `<div class="text-xs">${renderLocationLinkHtml(raw.location)}</div>` : ""}
                     </div>
-                    ${raw.notes ? `<p class="text-xs secondary-text whitespace-pre-wrap pt-1">${escapeHtml(raw.notes)}</p>` : ""}
                 </div>
+                ${ev.targetView ? `
+                    <button type="button" data-mirror-jump-view="${escapeHtml(ev.targetView)}" data-mirror-subtab="${escapeHtml(ev.targetSubtab || "")}" data-mirror-id="${escapeHtml(ev.sourceId || "")}" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold flex-shrink-0">
+                        Jump →
+                    </button>
+                ` : ""}
             </div>
         </article>
     `;
 }
 
 function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile } = {}) {
-    container.querySelector("#myday-prev-btn")?.addEventListener("click", () => {
-        myDayDateISO = shiftISO(myDayDateISO, -1);
-        renderMyDay(container, navigate, { animate: false });
-    });
-    container.querySelector("#myday-next-btn")?.addEventListener("click", () => {
-        myDayDateISO = shiftISO(myDayDateISO, 1);
-        renderMyDay(container, navigate, { animate: false });
-    });
-    container.querySelector("#myday-today-btn")?.addEventListener("click", () => {
-        myDayDateISO = getTodayISO();
-        renderMyDay(container, navigate, { animate: false });
-    });
-    container.querySelector("#myday-date-picker")?.addEventListener("change", (e) => {
-        if (e.target.value) {
-            myDayDateISO = e.target.value;
-            renderMyDay(container, navigate, { animate: false });
-        }
-    });
+    container.querySelector("#myday-prev-btn")?.addEventListener("click", () => { myDayDateISO = shiftISO(myDayDateISO, -1); renderMyDay(container, navigate, { animate: false }); });
+    container.querySelector("#myday-next-btn")?.addEventListener("click", () => { myDayDateISO = shiftISO(myDayDateISO, 1); renderMyDay(container, navigate, { animate: false }); });
+    container.querySelector("#myday-today-btn")?.addEventListener("click", () => { myDayDateISO = getTodayISO(); renderMyDay(container, navigate, { animate: false }); });
+    container.querySelector("#myday-date-picker")?.addEventListener("change", (e) => { if (e.target.value) { myDayDateISO = e.target.value; renderMyDay(container, navigate, { animate: false }); } });
     container.querySelector("#myday-add-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: myDayDateISO }));
     container.querySelector("#myday-add-appt-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: myDayDateISO, category: "Appointment" }));
     container.querySelector("#myday-jump-calendar")?.addEventListener("click", () => navigate("calendar"));
@@ -1131,35 +1247,22 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
         });
     });
 
-    container.querySelector("#myday-cat-filter")?.addEventListener("change", (e) => {
-        myDayCategoryFilter = e.target.value;
-        renderMyDay(container, navigate, { animate: false });
-    });
-    container.querySelector("#myday-prio-filter")?.addEventListener("change", (e) => {
-        myDayPriorityFilter = e.target.value;
-        renderMyDay(container, navigate, { animate: false });
-    });
-    container.querySelector("#myday-show-completed")?.addEventListener("change", (e) => {
-        myDayShowCompleted = e.target.checked;
-        renderMyDay(container, navigate, { animate: false });
-    });
+    container.querySelector("#myday-cat-filter")?.addEventListener("change", (e) => { myDayCategoryFilter = e.target.value; renderMyDay(container, navigate, { animate: false }); });
+    container.querySelector("#myday-prio-filter")?.addEventListener("change", (e) => { myDayPriorityFilter = e.target.value; renderMyDay(container, navigate, { animate: false }); });
+    container.querySelector("#myday-show-completed")?.addEventListener("change", (e) => { myDayShowCompleted = e.target.checked; renderMyDay(container, navigate, { animate: false }); });
 
     container.querySelector("#reschedule-all-overdue-btn")?.addEventListener("click", async () => {
         const overdue = getOverdueTasks(state.activeProfileId);
         const today = getTodayISO();
-        await Promise.all(
-            overdue.map((t) => updateDoc(householdDocRef(state.householdId, "tasks", t.id), { date: today }))
-        );
+        await Promise.all(overdue.map((t) => updateDoc(householdDocRef(state.householdId, "tasks", t.id), { date: today })));
         showToast(`Moved ${overdue.length} overdue task(s) to today!`, "success");
     });
 
     container.querySelectorAll("[data-jump-task]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
-            const targetId = btn.dataset.jumpTask;
-            const card = container.querySelector(`[data-task-card="${safeCssEscape(targetId)}"]`);
-            if (!card) return;
-            highlightTargetElement(card, 1400);
+            const card = container.querySelector(`[data-task-card="${safeCssEscape(btn.dataset.jumpTask)}"]`);
+            if (card) highlightTargetElement(card, 1400);
         });
     });
 
@@ -1173,25 +1276,17 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
     });
 
     let draggedTaskId = null;
-
-    container.querySelectorAll("[data-task-card]").forEach((card) => {
+    container.querySelectorAll(".draggable-event[data-task-card]").forEach((card) => {
         card.addEventListener("dragstart", (e) => {
             draggedTaskId = card.dataset.taskCard;
             card.classList.add("dragging");
             e.dataTransfer.setData("text/plain", draggedTaskId);
-            e.dataTransfer.effectAllowed = "move";
         });
-        card.addEventListener("dragend", () => {
-            card.classList.remove("dragging");
-            container.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
-        });
+        card.addEventListener("dragend", () => card.classList.remove("dragging"));
     });
 
     container.querySelectorAll("[data-drop-hour]").forEach((slot) => {
-        slot.addEventListener("dragover", (e) => {
-            e.preventDefault();
-            slot.classList.add("drag-over");
-        });
+        slot.addEventListener("dragover", (e) => { e.preventDefault(); slot.classList.add("drag-over"); });
         slot.addEventListener("dragleave", () => slot.classList.remove("drag-over"));
         slot.addEventListener("drop", async (e) => {
             e.preventDefault();
@@ -1199,127 +1294,76 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
             const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
             const newTime = slot.dataset.dropHour;
             if (!taskId || !newTime || !state.householdId) return;
-
             const task = state.tasks.find((t) => t.id === taskId);
             const prevDur = task ? getTaskDurationMinutes(task.time, task.endTime) : 0;
             const newStartMins = parseTimeToMinutes(newTime);
-            const nextEndTime = prevDur > 0 && newStartMins !== null
-                ? minutesToTimeStr(newStartMins + prevDur)
-                : "";
-
-            await updateDoc(householdDocRef(state.householdId, "tasks", taskId), {
-                date: myDayDateISO,
-                time: newTime,
-                endTime: nextEndTime,
-                updatedAt: serverTimestamp()
-            });
+            const nextEndTime = prevDur > 0 && newStartMins !== null ? minutesToTimeStr(newStartMins + prevDur) : "";
+            await updateDoc(householdDocRef(state.householdId, "tasks", taskId), { date: myDayDateISO, time: newTime, endTime: nextEndTime, updatedAt: serverTimestamp() });
             showToast(`Rescheduled to ${formatTimeRange12h(newTime, nextEndTime)}`, "success");
         });
     });
 
     const unschedZone = container.querySelector("#unscheduled-dropzone");
     if (unschedZone) {
-        unschedZone.addEventListener("dragover", (e) => {
-            e.preventDefault();
-            unschedZone.classList.add("drag-over");
-        });
+        unschedZone.addEventListener("dragover", (e) => { e.preventDefault(); unschedZone.classList.add("drag-over"); });
         unschedZone.addEventListener("dragleave", () => unschedZone.classList.remove("drag-over"));
         unschedZone.addEventListener("drop", async (e) => {
             e.preventDefault();
             unschedZone.classList.remove("drag-over");
             const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
             if (!taskId || !state.householdId) return;
-            await updateDoc(householdDocRef(state.householdId, "tasks", taskId), {
-                time: "",
-                endTime: "",
-                updatedAt: serverTimestamp()
-            });
+            await updateDoc(householdDocRef(state.householdId, "tasks", taskId), { time: "", endTime: "", updatedAt: serverTimestamp() });
             showToast("Moved to Anytime Tasks", "info");
         });
     }
 
-    bindSharedTaskActions(container);
+    bindSharedTaskActions(container, navigate);
 }
 
 export function renderCalendar(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
-    // Handle exact deep-link jumps from Notifications & Search
     const deepLink = consumePendingDeepLink("calendar");
     if (deepLink) {
-        if (["month", "week", "day", "reminders"].includes(deepLink.subtab)) {
-            calendarMode = deepLink.subtab;
-        }
+        if (["month", "week", "day", "reminders"].includes(deepLink.subtab)) calendarMode = deepLink.subtab;
         if (deepLink.date && /^\d{4}-\d{2}-\d{2}/.test(deepLink.date)) {
             calendarSelectedISO = deepLink.date.slice(0, 10);
             calendarCursorDate = new Date(calendarSelectedISO + "T00:00:00");
         }
-        if (calendarMode === "reminders") {
-            reminderTypeFilter = "all";
-        }
+        if (calendarMode === "reminders") reminderTypeFilter = "all";
     }
 
     const boxAnim = animate ? "stagger-box" : "";
 
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
-
             <section class="module-banner surface-card gaze-target ${boxAnim} flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(14,165,233,0.13), rgba(99,102,241,0.10));">
                 <div class="flex items-center gap-3.5 min-w-0">
-                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
-                        ${renderKawaiiIcon("calendar", { size: "lg" })}
-                    </div>
+                    <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">${renderKawaiiIcon("calendar", { size: "lg" })}</div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Personal &amp; Family Schedule + Important Dates</p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Reminders</h1>
-                        <p class="text-sm muted-text mt-0.5">View monthly, weekly, and daily plans alongside appointments, birthdays, bills, renewals, and family milestones.</p>
+                        <p class="text-sm muted-text mt-0.5">View monthly, weekly, and daily plans alongside appointments, school &amp; work schedules, birthdays, and bills.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" id="cal-add-reminder-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
-                        ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
-                        <span>+ Reminder</span>
-                    </button>
-                    <button type="button" id="cal-add-appt-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
-                        ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
-                        <span>+ Appointment</span>
-                    </button>
-                    <button type="button" id="cal-add-task-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
-                        + Event / Task
-                    </button>
+                    <button type="button" id="cal-add-reminder-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">${renderKawaiiIcon("bell", { size: "xs", animate: false })}<span>+ Reminder</span></button>
+                    <button type="button" id="cal-add-appt-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">${renderKawaiiIcon("appointment", { size: "xs", animate: false })}<span>+ Appointment</span></button>
+                    <button type="button" id="cal-add-task-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">+ Event / Task</button>
                 </div>
             </section>
 
             <div class="flex flex-wrap items-center justify-between gap-3 ${boxAnim}" style="--stagger-i: 1;">
                 <div class="subtab-bar">
-                    <button type="button" data-cal-mode="month" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "month" ? "active" : ""}">
-                        ${renderKawaiiIcon("calendar", { size: "xs", animate: false })}
-                        <span>Month</span>
-                    </button>
-                    <button type="button" data-cal-mode="week" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "week" ? "active" : ""}">
-                        ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
-                        <span>Week (Drag &amp; Drop)</span>
-                    </button>
-                    <button type="button" data-cal-mode="day" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "day" ? "active" : ""}">
-                        ${renderKawaiiIcon("my-day", { size: "xs", animate: false })}
-                        <span>Day Agenda</span>
-                    </button>
-                    <button type="button" data-cal-mode="reminders" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "reminders" ? "active" : ""}">
-                        ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
-                        <span>Reminders &amp; Expirations (${state.reminders.length})</span>
-                    </button>
+                    <button type="button" data-cal-mode="month" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "month" ? "active" : ""}">${renderKawaiiIcon("calendar", { size: "xs", animate: false })}<span>Month</span></button>
+                    <button type="button" data-cal-mode="week" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "week" ? "active" : ""}">${renderKawaiiIcon("clock", { size: "xs", animate: false })}<span>Week (Drag &amp; Drop)</span></button>
+                    <button type="button" data-cal-mode="day" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "day" ? "active" : ""}">${renderKawaiiIcon("my-day", { size: "xs", animate: false })}<span>Day Agenda</span></button>
+                    <button type="button" data-cal-mode="reminders" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "reminders" ? "active" : ""}">${renderKawaiiIcon("bell", { size: "xs", animate: false })}<span>Reminders &amp; Expirations (${state.reminders.length})</span></button>
                 </div>
             </div>
 
             <div id="calendar-view-mount" class="${boxAnim}" style="--stagger-i: 2;">
-                ${calendarMode === "month"
-                    ? renderMonthCalendarView()
-                    : calendarMode === "week"
-                        ? renderWeekCalendarView()
-                        : calendarMode === "day"
-                            ? renderDayAgendaView()
-                            : renderRemindersManagerView()
-                }
+                ${calendarMode === "month" ? renderMonthCalendarView() : calendarMode === "week" ? renderWeekCalendarView() : calendarMode === "day" ? renderDayAgendaView() : renderRemindersManagerView()}
             </div>
         </div>
     `;
@@ -1329,12 +1373,8 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
             const safeId = safeCssEscape(deepLink.itemId);
-            const targetEl = container.querySelector(`[data-rem-card="${safeId}"]`)
-                || container.querySelector(`[data-cal-item-id="${safeId}"]`)
-                || container.querySelector(`[data-week-task-id="${safeId}"]`);
-            if (targetEl) {
-                highlightTargetElement(targetEl);
-            }
+            const targetEl = container.querySelector(`[data-rem-card="${safeId}"]`) || container.querySelector(`[data-cal-item-id="${safeId}"]`) || container.querySelector(`[data-week-task-id="${safeId}"]`);
+            if (targetEl) highlightTargetElement(targetEl);
         });
     }
 }
@@ -1353,35 +1393,20 @@ function buildCalendarEventsMap(yearForAnnual) {
         const cat = getCategoryMeta(t.category);
         const isAppt = isAppointmentTask(t);
         add(t.date, {
-            id: t.id,
-            kind: "task",
-            isAppointment: isAppt,
+            id: t.id, kind: "task", isAppointment: isAppt,
             apptType: isAppt ? getAppointmentTypeLabel(t.appointment) : "",
-            title: t.title || t.text,
-            time: t.time || "",
-            endTime: t.endTime || "",
-            color: cat.color,
-            kwIcon: isAppt ? "appointment" : getCategoryKawaiiIcon(t.category),
-            completed: !!t.completed,
-            raw: t
+            title: t.title || t.text, time: t.time || "", endTime: t.endTime || "",
+            color: cat.color, kwIcon: isAppt ? "appointment" : getCategoryKawaiiIcon(t.category),
+            completed: !!t.completed, raw: t
         });
     });
 
     filterByActiveProfile(state.reminders).forEach((r) => {
         if (!r.date) return;
-        const dateToPlace = r.recurring === "yearly"
-            ? `${yearForAnnual}-${r.date.slice(5, 10)}`
-            : r.date;
+        const dateToPlace = r.recurring === "yearly" ? `${yearForAnnual}-${r.date.slice(5, 10)}` : r.date;
         add(dateToPlace, {
-            id: r.id,
-            kind: "reminder",
-            title: r.title,
-            time: r.time || "",
-            endTime: "",
-            color: "#ec4899",
-            kwIcon: getReminderKawaiiIcon(r.type),
-            completed: !!r.completed,
-            raw: r
+            id: r.id, kind: "reminder", title: r.title, time: r.time || "", endTime: "",
+            color: "#ec4899", kwIcon: getReminderKawaiiIcon(r.type), completed: !!r.completed, raw: r
         });
     });
 
@@ -1389,30 +1414,42 @@ function buildCalendarEventsMap(yearForAnnual) {
         if (!p.dob) return;
         if (state.activeProfileId !== "all" && p.id !== state.activeProfileId) return;
         add(`${yearForAnnual}-${p.dob.slice(5, 10)}`, {
-            id: `bday_${p.id}`,
-            kind: "birthday",
-            title: `${p.name}'s Birthday`,
-            time: "",
-            endTime: "",
-            color: "#f59e0b",
-            kwIcon: "people",
-            completed: false,
-            raw: { profileId: p.id }
+            id: `bday_${p.id}`, kind: "birthday", title: `${p.name}'s Birthday`,
+            time: "", endTime: "", color: "#f59e0b", kwIcon: "people", completed: false, raw: { profileId: p.id }
         });
     });
 
     filterByActiveProfile(state.schoolWork).forEach((s) => {
+        const isWork = isWorkSchoolWorkRecord(s);
+        const targetView = isWork ? "work" : "school";
+        const subtab = s.kind === "schedule" ? (s.scheduleType || "schedule") : (s.kind || "");
+
+        if (s.kind === "schedule" && !s.dueDate && s.dayOfWeek) {
+            const targetWeekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].indexOf(s.dayOfWeek);
+            if (targetWeekday >= 0) {
+                const daysInYear = ((yearForAnnual % 4 === 0 && yearForAnnual % 100 !== 0) || yearForAnnual % 400 === 0) ? 366 : 365;
+                for (let dayIdx = 0; dayIdx < daysInYear; dayIdx++) {
+                    const dt = new Date(yearForAnnual, 0, 1 + dayIdx);
+                    if (dt.getDay() === targetWeekday) {
+                        add(getTodayISO(dt), {
+                            id: `sw_${s.id}_${dayIdx}`, sourceId: s.id, kind: isWork ? "work" : "school",
+                            title: s.title, time: s.startTime || "", endTime: s.endTime || "",
+                            color: isWork ? "#0d9488" : "#3b82f6", kwIcon: isWork ? "work" : "school",
+                            completed: false, targetView, targetSubtab: subtab, raw: s
+                        });
+                    }
+                }
+            }
+            return;
+        }
+
         if (!s.dueDate) return;
         add(s.dueDate, {
-            id: s.id,
-            kind: "school",
-            title: `${s.subject ? s.subject + ": " : ""}${s.title}`,
-            time: "",
-            endTime: "",
-            color: "#2563eb",
-            kwIcon: "school-work",
-            completed: !!s.completed,
-            raw: s
+            id: s.id, sourceId: s.id, kind: isWork ? "work" : "school",
+            title: `${s.client || s.subject ? `${s.client || s.subject}: ` : ""}${s.title}`,
+            time: s.startTime || "", endTime: s.endTime || "",
+            color: isWork ? "#0d9488" : "#3b82f6", kwIcon: isWork ? "work" : "school",
+            completed: !!s.completed, targetView, targetSubtab: subtab, raw: s
         });
     });
 
@@ -1430,17 +1467,13 @@ function renderMonthCalendarView() {
 
     const eventsMap = buildCalendarEventsMap(year);
     const cells = [];
-
-    for (let i = 0; i < startWeekday; i++) {
-        cells.push(`<div class="calendar-cell other-month"></div>`);
-    }
+    for (let i = 0; i < startWeekday; i++) cells.push(`<div class="calendar-cell other-month"></div>`);
 
     for (let d = 1; d <= lastDay.getDate(); d++) {
         const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
         const items = eventsMap[iso] || [];
         const isToday = iso === todayISO;
         const isSelected = iso === calendarSelectedISO;
-
         cells.push(`
             <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""}" data-cal-day="${iso}">
                 <div class="flex items-center justify-between">
@@ -1448,23 +1481,13 @@ function renderMonthCalendarView() {
                     ${items.length > 0 ? `<span class="text-[10px] font-bold muted-text">${items.length}</span>` : ""}
                 </div>
                 <div class="mt-1.5 space-y-1 overflow-hidden">
-                    ${items.slice(0, 2).map((ev) => `
-                        <div class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-black/25 ${ev.completed ? "line-through opacity-55" : ""}" style="border-left: 3px solid ${ev.color};">
-                            ${escapeHtml(ev.title)}
-                        </div>
-                    `).join("")}
-                    ${items.length > 2 ? `
-                        <div class="flex gap-1 pt-0.5">
-                            ${items.slice(2, 6).map((ev) => `<span class="calendar-dot" style="background:${ev.color};"></span>`).join("")}
-                        </div>
-                    ` : ""}
+                    ${items.slice(0, 2).map((ev) => `<div class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-black/25 ${ev.completed ? "line-through opacity-55" : ""}" style="border-left: 3px solid ${ev.color};">${escapeHtml(ev.title)}</div>`).join("")}
                 </div>
             </div>
         `);
     }
 
-    const selectedItems = (eventsMap[calendarSelectedISO] || [])
-        .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+    const selectedItems = (eventsMap[calendarSelectedISO] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
 
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -1477,14 +1500,10 @@ function renderMonthCalendarView() {
                         <button type="button" id="cal-next-month" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next →</button>
                     </div>
                 </div>
-
                 <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-extrabold uppercase tracking-wider muted-text">
                     <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
                 </div>
-
-                <div class="calendar-grid">
-                    ${cells.join("")}
-                </div>
+                <div class="calendar-grid">${cells.join("")}</div>
             </div>
 
             <aside class="surface-card rounded-3xl p-5 xl:col-span-5 space-y-4">
@@ -1495,18 +1514,8 @@ function renderMonthCalendarView() {
                     </div>
                     <button type="button" id="cal-add-selected-day" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">+ Add</button>
                 </div>
-
-                ${selectedItems.length === 0 ? `
-                    <div class="subtle-card p-6 text-center text-xs muted-text">No scheduled items on this day.</div>
-                ` : `
-                    <div class="space-y-3">
-                        ${selectedItems.map((ev) => renderCalendarDetailCard(ev)).join("")}
-                    </div>
-                `}
-
-                <button type="button" id="cal-open-day-timeline" class="btn-secondary w-full py-2 rounded-full text-xs font-bold">
-                    Open Hourly Timeline for This Day →
-                </button>
+                ${selectedItems.length === 0 ? `<div class="subtle-card p-6 text-center text-xs muted-text">No scheduled items on this day.</div>` : `<div class="space-y-3">${selectedItems.map((ev) => renderCalendarDetailCard(ev)).join("")}</div>`}
+                <button type="button" id="cal-open-day-timeline" class="btn-secondary w-full py-2 rounded-full text-xs font-bold">Open Hourly Timeline for This Day →</button>
             </aside>
         </div>
     `;
@@ -1519,14 +1528,8 @@ function renderWeekCalendarView() {
     for (let i = 0; i < 7; i++) {
         const d = new Date(mondayDate);
         d.setDate(mondayDate.getDate() + i);
-        weekDays.push({
-            iso: getTodayISO(d),
-            dayName: d.toLocaleDateString(undefined, { weekday: "short" }),
-            dayNum: d.getDate(),
-            monthShort: d.toLocaleDateString(undefined, { month: "short" })
-        });
+        weekDays.push({ iso: getTodayISO(d), dayName: d.toLocaleDateString(undefined, { weekday: "short" }), dayNum: d.getDate(), monthShort: d.toLocaleDateString(undefined, { month: "short" }) });
     }
-
     const eventsMap = buildCalendarEventsMap(mondayDate.getFullYear());
     const todayISO = getTodayISO();
 
@@ -1534,52 +1537,25 @@ function renderWeekCalendarView() {
         <div class="surface-card rounded-3xl p-4 sm:p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <button type="button" id="cal-prev-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev Week</button>
-                <div class="text-center">
-                    <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
-                    <p class="text-[11px] muted-text">Drag any task card across days to reschedule, or tap Edit / Delete</p>
-                </div>
+                <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
-
             <div class="grid grid-cols-1 md:grid-cols-7 gap-2.5">
                 ${weekDays.map((wd) => {
                     const items = (eventsMap[wd.iso] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
-                    const isToday = wd.iso === todayISO;
                     return `
-                        <div class="week-drop-col subtle-card p-2.5 min-h-[220px] flex flex-col gap-2 ${isToday ? "ring-2 ring-indigo-500" : ""}" data-week-drop-iso="${wd.iso}">
+                        <div class="week-drop-col subtle-card p-2.5 min-h-[220px] flex flex-col gap-2 ${wd.iso === todayISO ? "ring-2 ring-indigo-500" : ""}" data-week-drop-iso="${wd.iso}">
                             <div class="flex items-center justify-between pb-1.5 border-b app-border">
                                 <span class="text-xs font-extrabold">${escapeHtml(wd.dayName)} ${wd.dayNum}</span>
-                                <button type="button" class="week-quick-add icon-btn w-6 h-6 rounded-full text-xs font-bold" data-iso="${wd.iso}" title="Add">+</button>
+                                <button type="button" class="week-quick-add icon-btn w-6 h-6 rounded-full text-xs font-bold" data-iso="${wd.iso}">+</button>
                             </div>
                             <div class="space-y-1.5 flex-1">
-                                ${items.map((ev) => {
-                                    const timeRange = formatTimeRange12h(ev.time, ev.endTime);
-                                    return `
-                                        <div
-                                            ${ev.kind === "task" ? `draggable="true" data-week-task-id="${escapeHtml(ev.id)}"` : ""}
-                                            class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}"
-                                            style="border-left: 3px solid ${ev.completed ? "#10b981" : ev.color};"
-                                        >
-                                            <div class="flex items-start justify-between gap-1">
-                                                <p class="font-bold break-words flex items-start gap-1 min-w-0">
-                                                    ${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
-                                                    <span class="truncate">${escapeHtml(ev.title)}</span>
-                                                </p>
-                                                ${ev.kind === "task" ? `
-                                                    <button type="button" class="edit-task-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" title="Edit">
-                                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                                    </button>
-                                                ` : ev.kind === "reminder" ? `
-                                                    <button type="button" class="edit-rem-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
-                                                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                                    </button>
-                                                ` : ""}
-                                            </div>
-                                            ${ev.isAppointment && ev.apptType ? `<p class="text-[10px] font-bold muted-text truncate mt-0.5">${escapeHtml(ev.apptType)}</p>` : ""}
-                                            ${timeRange ? `<p class="text-[10px] muted-text mt-0.5 truncate">${escapeHtml(timeRange)}</p>` : ""}
-                                        </div>
-                                    `;
-                                }).join("")}
+                                ${items.map((ev) => `
+                                    <div ${ev.kind === "task" ? `draggable="true" data-week-task-id="${escapeHtml(ev.id)}"` : ""} class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}" style="border-left: 3px solid ${ev.completed ? "#10b981" : ev.color};">
+                                        <p class="font-bold truncate">${escapeHtml(ev.title)}</p>
+                                        ${ev.time ? `<p class="text-[10px] muted-text truncate">${escapeHtml(formatTimeRange12h(ev.time, ev.endTime))}</p>` : ""}
+                                    </div>
+                                `).join("")}
                             </div>
                         </div>
                     `;
@@ -1593,7 +1569,6 @@ function renderDayAgendaView() {
     const iso = calendarSelectedISO;
     const eventsMap = buildCalendarEventsMap(Number(iso.slice(0, 4)));
     const items = (eventsMap[iso] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
-
     return `
         <div class="surface-card rounded-3xl p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1604,14 +1579,7 @@ function renderDayAgendaView() {
                     <button type="button" id="cal-open-day-timeline" class="btn-primary px-3.5 py-1.5 rounded-full text-xs">Open Drag-and-Drop Timeline</button>
                 </div>
             </div>
-
-            ${items.length === 0 ? `
-                <div class="subtle-card p-8 text-center text-sm muted-text">Nothing scheduled for ${escapeHtml(formatDateShort(iso))}.</div>
-            ` : `
-                <div class="space-y-3">
-                    ${items.map((ev) => renderCalendarDetailCard(ev)).join("")}
-                </div>
-            `}
+            ${items.length === 0 ? `<div class="subtle-card p-8 text-center text-sm muted-text">Nothing scheduled for ${escapeHtml(formatDateShort(iso))}.</div>` : `<div class="space-y-3">${items.map((ev) => renderCalendarDetailCard(ev)).join("")}</div>`}
         </div>
     `;
 }
@@ -1625,99 +1593,28 @@ function renderRemindersManagerView() {
         })
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999));
 
-    const autoBirthdays = state.profiles
-        .filter((p) => p.dob)
-        .map((p) => {
-            const nextDate = getNextAnnualDate(p.dob);
-            return { name: p.name, avatar: p.avatar, photoUrl: p.photoUrl || "", date: nextDate, daysLeft: getDaysFromToday(nextDate) };
-        })
-        .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999));
-
     return `
         <div class="space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap gap-1.5">
-                    <button type="button" data-rem-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${reminderTypeFilter === "all" ? "app-pill" : "btn-secondary"}">All (${state.reminders.length})</button>
-                    ${REMINDER_TYPES.slice(0, 8).map((rt) => `
-                        <button type="button" data-rem-filter="${rt.id}" class="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 ${reminderTypeFilter === rt.id ? "app-pill" : "btn-secondary"}">
-                            ${renderKawaiiIcon(getReminderKawaiiIcon(rt.id), { size: "xs", animate: false })}
-                            <span>${escapeHtml(rt.label.split(" / ")[0])}</span>
-                        </button>
-                    `).join("")}
-                </div>
                 <select id="rem-filter-select" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
-                    <option value="all" ${reminderTypeFilter === "all" ? "selected" : ""}>All Types</option>
+                    <option value="all" ${reminderTypeFilter === "all" ? "selected" : ""}>All Types (${state.reminders.length})</option>
                     ${REMINDER_TYPES.map((rt) => `<option value="${rt.id}" ${reminderTypeFilter === rt.id ? "selected" : ""}>${rt.icon} ${rt.label}</option>`).join("")}
                 </select>
             </div>
-
-            ${autoBirthdays.length > 0 && (reminderTypeFilter === "all" || reminderTypeFilter === "birthday") ? `
-                <div class="surface-card rounded-3xl p-4 space-y-2.5">
-                    <p class="text-xs font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
-                        ${renderKawaiiIcon("people", { size: "xs", animate: false })}
-                        <span>Family Birthdays (Auto-Synced from People Profiles)</span>
-                    </p>
-                    <div class="flex flex-wrap gap-2">
-                        ${autoBirthdays.map((b) => `
-                            <div class="subtle-card pl-1.5 pr-3 py-1.5 rounded-full flex items-center gap-2 text-xs">
-                                ${renderAnimatedAvatar(b.avatar, { size: "xs", photoUrl: b.photoUrl, name: b.name, interactive: false })}
-                                <span class="font-bold">${escapeHtml(b.name)}</span>
-                                <span class="muted-text">${escapeHtml(formatDateShort(b.date))}</span>
-                                <span class="font-extrabold px-2 py-0.5 rounded-full app-pill">${b.daysLeft === 0 ? "Today!" : `${b.daysLeft}d`}</span>
-                            </div>
-                        `).join("")}
-                    </div>
-                </div>
-            ` : ""}
-
-            ${reminders.length === 0 ? `
-                <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="mb-1 flex justify-center">${renderKawaiiIcon("bell", { size: "xl" })}</div>
-                    <h3 class="font-display font-bold text-lg">No reminders in this category</h3>
-                    <p class="text-xs muted-text">Track birthdays, anniversaries, bills, rent, insurance renewals, passports, driver's licenses, vehicle registration, and warranties.</p>
-                </div>
-            ` : `
+            ${reminders.length === 0 ? `<div class="surface-card rounded-3xl p-10 text-center text-xs muted-text">No reminders in this category.</div>` : `
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     ${reminders.map((r) => {
                         const meta = getReminderMeta(r.type);
-                        const person = getProfileById(r.profileId);
-                        const urgent = !r.completed && r.daysLeft !== null && r.daysLeft <= 7;
                         return `
                             <div data-rem-card="${escapeHtml(r.id)}" class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${r.completed ? "opacity-55" : ""}">
                                 <div>
-                                    <div class="flex items-start justify-between gap-2">
-                                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${urgent ? "bg-rose-500/15 text-rose-600 dark:text-rose-300" : "app-pill"}">
-                                            ${renderKawaiiIcon(getReminderKawaiiIcon(r.type), { size: "xs", animate: false })}
-                                            <span>${escapeHtml(meta.label)}</span>
-                                        </span>
-                                        <span class="text-xs font-extrabold ${urgent ? "text-rose-500" : "muted-text"}">
-                                            ${r.completed ? "Done ✓" : (r.daysLeft === 0 ? "TODAY!" : r.daysLeft < 0 ? `${Math.abs(r.daysLeft)}d ago` : `In ${r.daysLeft}d`)}
-                                        </span>
-                                    </div>
-                                    <h3 class="font-display font-bold text-base mt-2 ${r.completed ? "line-through" : ""}">${escapeHtml(r.title)}</h3>
-                                    <p class="text-xs muted-text mt-1">
-                                        ${escapeHtml(formatDateShort(r.effectiveDate))}
-                                        ${r.time ? ` • ${escapeHtml(formatTime12h(r.time))}` : ""}
-                                        ${r.recurring && r.recurring !== "once" ? ` • 🔁 ${escapeHtml(r.recurring)}` : ""}
-                                    </p>
-                                    <div class="flex items-center flex-wrap gap-1.5 text-[11px] muted-text mt-1">
-                                        <span>Alert ${Number(r.leadDays) || meta.leadDays}d before (${escapeHtml(r.notifyPref || "In-App Banner")})</span>
-                                        ${person ? renderMiniPersonPill(person) : ""}
-                                    </div>
-                                    ${r.notes ? `<p class="text-xs secondary-text mt-2 whitespace-pre-wrap">${escapeHtml(r.notes)}</p>` : ""}
+                                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full app-pill">${escapeHtml(meta.label)}</span>
+                                    <h3 class="font-display font-bold text-base mt-2">${escapeHtml(r.title)}</h3>
+                                    <p class="text-xs muted-text mt-1">${escapeHtml(formatDateShort(r.effectiveDate))}</p>
                                 </div>
-                                <div class="flex items-center justify-between pt-2 border-t app-border">
-                                    <button type="button" class="toggle-rem-btn btn-secondary px-3 py-1 rounded-full text-xs font-bold" data-rem-id="${escapeHtml(r.id)}">
-                                        ${r.completed ? "Reopen" : "✓ Complete"}
-                                    </button>
-                                    <div class="flex gap-1">
-                                        <button type="button" class="edit-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(r.id)}" title="Edit">
-                                            ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                        </button>
-                                        <button type="button" class="del-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(r.id)}" title="Delete">
-                                            ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                        </button>
-                                    </div>
+                                <div class="flex justify-between pt-2 border-t app-border">
+                                    <button type="button" class="toggle-rem-btn btn-secondary px-3 py-1 rounded-full text-xs font-bold" data-rem-id="${escapeHtml(r.id)}">${r.completed ? "Reopen" : "✓ Complete"}</button>
+                                    <button type="button" class="del-rem-btn icon-btn w-8 h-8 rounded-full flex items-center justify-center" data-rem-id="${escapeHtml(r.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
                                 </div>
                             </div>
                         `;
@@ -1732,153 +1629,61 @@ function bindCalendarEvents(container, navigate) {
     container.querySelector("#cal-add-task-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: calendarSelectedISO }));
     container.querySelector("#cal-add-appt-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: calendarSelectedISO, category: "Appointment" }));
     container.querySelector("#cal-add-reminder-btn")?.addEventListener("click", () => openReminderEditorModal(null));
+    container.querySelectorAll("[data-cal-mode]").forEach((btn) => btn.addEventListener("click", () => { calendarMode = btn.dataset.calMode; renderCalendar(container, navigate, { animate: false }); }));
+    container.querySelector("#cal-prev-month")?.addEventListener("click", () => { calendarCursorDate = new Date(calendarCursorDate.getFullYear(), calendarCursorDate.getMonth() - 1, 1); renderCalendar(container, navigate, { animate: false }); });
+    container.querySelector("#cal-next-month")?.addEventListener("click", () => { calendarCursorDate = new Date(calendarCursorDate.getFullYear(), calendarCursorDate.getMonth() + 1, 1); renderCalendar(container, navigate, { animate: false }); });
+    container.querySelector("#cal-today-month")?.addEventListener("click", () => { calendarCursorDate = new Date(); calendarSelectedISO = getTodayISO(); renderCalendar(container, navigate, { animate: false }); });
+    container.querySelectorAll("[data-cal-day]").forEach((cell) => cell.addEventListener("click", () => { calendarSelectedISO = cell.dataset.calDay; renderCalendar(container, navigate, { animate: false }); }));
+    container.querySelector("#cal-add-selected-day")?.addEventListener("click", () => openTaskEditorModal(null, { date: calendarSelectedISO }));
+    container.querySelector("#cal-open-day-timeline")?.addEventListener("click", () => { myDayDateISO = calendarSelectedISO; navigate("my-day"); });
+    container.querySelector("#cal-prev-week")?.addEventListener("click", () => { calendarCursorDate.setDate(calendarCursorDate.getDate() - 7); renderCalendar(container, navigate, { animate: false }); });
+    container.querySelector("#cal-next-week")?.addEventListener("click", () => { calendarCursorDate.setDate(calendarCursorDate.getDate() + 7); renderCalendar(container, navigate, { animate: false }); });
+    container.querySelectorAll(".week-quick-add").forEach((btn) => btn.addEventListener("click", () => openTaskEditorModal(null, { date: btn.dataset.iso })));
+    container.querySelector("#cal-day-prev")?.addEventListener("click", () => { calendarSelectedISO = shiftISO(calendarSelectedISO, -1); renderCalendar(container, navigate, { animate: false }); });
+    container.querySelector("#cal-day-next")?.addEventListener("click", () => { calendarSelectedISO = shiftISO(calendarSelectedISO, 1); renderCalendar(container, navigate, { animate: false }); });
+    container.querySelector("#rem-filter-select")?.addEventListener("change", (e) => { reminderTypeFilter = e.target.value; renderCalendar(container, navigate, { animate: false }); });
+    container.querySelectorAll(".toggle-rem-btn").forEach((btn) => btn.addEventListener("click", async () => {
+        const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
+        if (!rem || !state.householdId) return;
+        await updateDoc(householdDocRef(state.householdId, "reminders", rem.id), { completed: !rem.completed });
+    }));
+    container.querySelectorAll(".del-rem-btn").forEach((btn) => btn.addEventListener("click", async () => {
+        const ok = await confirmDeleteModal({ title: "Delete reminder?", itemName: "Reminder" });
+        if (!ok || !state.householdId) return;
+        await deleteDoc(householdDocRef(state.householdId, "reminders", btn.dataset.remId));
+    }));
+    bindSharedTaskActions(container, navigate);
+}
 
-    container.querySelectorAll("[data-cal-mode]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            calendarMode = btn.dataset.calMode;
-            renderCalendar(container, navigate, { animate: false });
-        });
-    });
-
-    container.querySelector("#cal-prev-month")?.addEventListener("click", () => {
-        calendarCursorDate = new Date(calendarCursorDate.getFullYear(), calendarCursorDate.getMonth() - 1, 1);
-        renderCalendar(container, navigate, { animate: false });
-    });
-    container.querySelector("#cal-next-month")?.addEventListener("click", () => {
-        calendarCursorDate = new Date(calendarCursorDate.getFullYear(), calendarCursorDate.getMonth() + 1, 1);
-        renderCalendar(container, navigate, { animate: false });
-    });
-    container.querySelector("#cal-today-month")?.addEventListener("click", () => {
-        calendarCursorDate = new Date();
-        calendarSelectedISO = getTodayISO();
-        renderCalendar(container, navigate, { animate: false });
-    });
-
-    container.querySelectorAll("[data-cal-day]").forEach((cell) => {
-        cell.addEventListener("click", () => {
-            calendarSelectedISO = cell.dataset.calDay;
-            renderCalendar(container, navigate, { animate: false });
-        });
-    });
-
-    container.querySelector("#cal-add-selected-day")?.addEventListener("click", () => {
-        openTaskEditorModal(null, { date: calendarSelectedISO });
-    });
-
-    container.querySelector("#cal-open-day-timeline")?.addEventListener("click", () => {
-        myDayDateISO = calendarSelectedISO;
-        navigate("my-day");
-    });
-
-    container.querySelector("#cal-prev-week")?.addEventListener("click", () => {
-        calendarCursorDate.setDate(calendarCursorDate.getDate() - 7);
-        renderCalendar(container, navigate, { animate: false });
-    });
-    container.querySelector("#cal-next-week")?.addEventListener("click", () => {
-        calendarCursorDate.setDate(calendarCursorDate.getDate() + 7);
-        renderCalendar(container, navigate, { animate: false });
-    });
-
-    container.querySelectorAll(".week-quick-add").forEach((btn) => {
-        btn.addEventListener("click", () => openTaskEditorModal(null, { date: btn.dataset.iso }));
-    });
-
-    let draggedWeekTaskId = null;
-    container.querySelectorAll("[data-week-task-id]").forEach((card) => {
-        card.addEventListener("dragstart", (e) => {
-            draggedWeekTaskId = card.dataset.weekTaskId;
-            card.classList.add("dragging");
-            e.dataTransfer.setData("text/plain", draggedWeekTaskId);
-        });
-        card.addEventListener("dragend", () => card.classList.remove("dragging"));
-    });
-
-    container.querySelectorAll("[data-week-drop-iso]").forEach((col) => {
-        col.addEventListener("dragover", (e) => {
-            e.preventDefault();
-            col.classList.add("drag-over");
-        });
-        col.addEventListener("dragleave", () => col.classList.remove("drag-over"));
-        col.addEventListener("drop", async (e) => {
-            e.preventDefault();
-            col.classList.remove("drag-over");
-            const id = e.dataTransfer.getData("text/plain") || draggedWeekTaskId;
-            const targetDate = col.dataset.weekDropIso;
-            if (!id || !targetDate || !state.householdId) return;
-            await updateDoc(householdDocRef(state.householdId, "tasks", id), {
-                date: targetDate,
-                updatedAt: serverTimestamp()
+function bindSharedTaskActions(container, navigate) {
+    // Deep-link jumps from mirrored School & Work items on My Day / Calendar
+    container.querySelectorAll("[data-mirror-jump-view]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const view = btn.dataset.mirrorJumpView || "school";
+            setPendingDeepLink({
+                view,
+                subtab: btn.dataset.mirrorSubtab || "",
+                itemId: btn.dataset.mirrorId || ""
             });
-            showToast(`Moved to ${formatDateShort(targetDate)}`, "success");
+            navigate(view);
         });
     });
 
-    container.querySelector("#cal-day-prev")?.addEventListener("click", () => {
-        calendarSelectedISO = shiftISO(calendarSelectedISO, -1);
-        renderCalendar(container, navigate, { animate: false });
-    });
-    container.querySelector("#cal-day-next")?.addEventListener("click", () => {
-        calendarSelectedISO = shiftISO(calendarSelectedISO, 1);
-        renderCalendar(container, navigate, { animate: false });
-    });
-
-    container.querySelectorAll("[data-rem-filter]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            reminderTypeFilter = btn.dataset.remFilter;
-            renderCalendar(container, navigate, { animate: false });
-        });
-    });
-    container.querySelector("#rem-filter-select")?.addEventListener("change", (e) => {
-        reminderTypeFilter = e.target.value;
-        renderCalendar(container, navigate, { animate: false });
-    });
-
-    container.querySelectorAll(".toggle-rem-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
-            if (!rem || !state.householdId) return;
-            const nextDone = !rem.completed;
-            if (nextDone && rem.recurring && rem.recurring !== "once") {
-                const nextDate = computeNextRecurrenceDate(rem.date, rem.recurring);
-                await updateDoc(householdDocRef(state.householdId, "reminders", rem.id), {
-                    date: nextDate,
-                    lastCompletedAt: new Date().toISOString()
-                });
-                showToast(`Completed! Next ${rem.recurring} reminder set for ${formatDateShort(nextDate)}.`, "success");
-            } else {
-                await updateDoc(householdDocRef(state.householdId, "reminders", rem.id), {
-                    completed: nextDone
-                });
+    // Check off School/Work deadline mirrors directly in My Day
+    container.querySelectorAll(".mirror-sw-cb").forEach((cb) => {
+        cb.addEventListener("change", async (e) => {
+            const swId = cb.dataset.swId;
+            if (!swId || !state.householdId) return;
+            await updateDoc(householdDocRef(state.householdId, "schoolWork", swId), { completed: cb.checked });
+            if (cb.checked) {
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 8, rect.top + 8);
+                showToast("Completed & synced to studio! ✨", "success");
             }
         });
     });
 
-    container.querySelectorAll(".edit-rem-btn").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
-            if (rem) openReminderEditorModal(rem);
-        });
-    });
-
-    container.querySelectorAll(".del-rem-btn").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
-            const ok = await confirmDeleteModal({
-                title: "Delete reminder?",
-                itemName: rem?.title || "Reminder"
-            });
-            if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "reminders", btn.dataset.remId));
-            showToast("Reminder deleted.", "info");
-        });
-    });
-
-    bindSharedTaskActions(container);
-}
-
-function bindSharedTaskActions(container) {
     container.querySelectorAll("[data-appt-wrapup-id]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -1892,57 +1697,29 @@ function bindSharedTaskActions(container) {
             const taskId = cb.dataset.taskId;
             const task = state.tasks.find((t) => t.id === taskId);
             if (!task || !state.householdId) return;
-
             const nextDone = cb.checked;
-            const updates = {
-                completed: nextDone,
-                completedAt: nextDone ? new Date().toISOString() : null
-            };
-
+            const updates = { completed: nextDone, completedAt: nextDone ? new Date().toISOString() : null };
             if (nextDone && task.category === "Medication") {
                 await recordMedicationCompletion(task.title || task.text, task.profileId, task.notes || "");
-                showToast(`Medication timestamp logged for "${task.title || task.text}"`, "success");
             }
-
             if (nextDone && task.recurring && task.recurring !== "none" && !task.nextSpawned) {
                 const nextDate = computeNextRecurrenceDate(task.date, task.recurring);
                 if (nextDate) {
                     updates.nextSpawned = true;
                     await addDoc(householdCol(state.householdId, "tasks"), {
-                        title: task.title || task.text,
-                        date: nextDate,
-                        time: task.time || "",
-                        endTime: task.endTime || "",
-                        category: task.category || "Personal",
-                        priority: task.priority || "medium",
-                        recurring: task.recurring,
-                        location: task.location || "",
-                        notes: task.notes || "",
-                        profileId: task.profileId || "all",
-                        appointment: task.appointment ? { ...task.appointment } : null,
-                        subtasks: (task.subtasks || []).map((s) => ({ title: s.title, done: false })),
-                        completed: false,
-                        createdBy: state.userId,
-                        createdAt: serverTimestamp()
+                        title: task.title || task.text, date: nextDate, time: task.time || "", endTime: task.endTime || "",
+                        category: task.category || "Personal", priority: task.priority || "medium", recurring: task.recurring,
+                        location: task.location || "", notes: task.notes || "", profileId: task.profileId || "all",
+                        completed: false, createdBy: state.userId, createdAt: serverTimestamp()
                     });
-                    showToast(`Next ${task.recurring} occurrence scheduled for ${formatDateShort(nextDate)}`, "info");
                 }
             }
-
             await updateDoc(householdDocRef(state.householdId, "tasks", taskId), updates);
-
             if (nextDone) {
                 const rect = e.target.getBoundingClientRect();
                 createSparkleAnimation(rect.left + 10, rect.top + 10);
-                await evaluateCustomRules("task_completed", {
-                    title: task.title || task.text,
-                    category: task.category,
-                    profileId: task.profileId
-                }, showToast);
-
-                if (isAppointmentTask(task)) {
-                    openAppointmentWrapUpModal({ ...task, completed: true });
-                }
+                await evaluateCustomRules("task_completed", { title: task.title || task.text, category: task.category, profileId: task.profileId }, showToast);
+                if (isAppointmentTask(task)) openAppointmentWrapUpModal({ ...task, completed: true });
             }
         });
     });
@@ -1969,14 +1746,9 @@ function bindSharedTaskActions(container) {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
             const task = state.tasks.find((t) => t.id === btn.dataset.taskId);
-            const isAppt = task && isAppointmentTask(task);
-            const ok = await confirmDeleteModal({
-                title: isAppt ? "Delete appointment?" : "Delete activity?",
-                itemName: task?.title || task?.text || "Activity"
-            });
+            const ok = await confirmDeleteModal({ title: "Delete activity?", itemName: task?.title || task?.text || "Activity" });
             if (!ok || !state.householdId) return;
             await deleteDoc(householdDocRef(state.householdId, "tasks", btn.dataset.taskId));
-            showToast(isAppt ? "Appointment deleted." : "Activity deleted.", "info");
         });
     });
 }
@@ -1984,452 +1756,128 @@ function bindSharedTaskActions(container) {
 function openTaskEditorModal(existingTask = null, defaults = {}) {
     const isEdit = Boolean(existingTask);
     const t = existingTask || {
-        title: "",
-        date: defaults.date || myDayDateISO,
-        time: defaults.time || "",
-        endTime: defaults.endTime || "",
-        category: defaults.category || "Personal",
-        priority: "medium",
-        recurring: "none",
-        profileId: state.activeProfileId || "all",
-        location: "",
-        notes: "",
-        subtasks: [],
-        appointment: null
+        title: "", date: defaults.date || myDayDateISO, time: defaults.time || "", endTime: defaults.endTime || "",
+        category: defaults.category || "Personal", priority: "medium", recurring: "none",
+        profileId: state.activeProfileId || "all", location: "", notes: "", subtasks: [], appointment: null
     };
-
     const startsAsAppt = t.category === "Appointment" || Boolean(t.appointment);
     const seedAppt = t.appointment || (t.location ? { address: t.location } : null);
     const subtasksText = (t.subtasks || []).map((s) => s.title).join("\n");
     const initDurMins = getTaskDurationMinutes(t.time, t.endTime);
 
-    openModal(
-        isEdit
-            ? (startsAsAppt ? "Edit Appointment" : "Edit Activity / Task")
-            : (startsAsAppt ? "New Appointment" : "New Activity / Task"),
-        `
+    openModal(isEdit ? "Edit Activity / Task" : "New Activity / Task", `
         <form id="task-editor-form" class="space-y-3.5">
-            <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">Title *</label>
-                <input name="title" required value="${escapeHtml(t.title || t.text || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="${startsAsAppt ? "e.g., Well-Baby Checkup with Dr. Lee" : "e.g., Soccer practice, Take morning meds, Team meeting"}">
+            <input name="title" required value="${escapeHtml(t.title || t.text || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Title">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input type="date" name="date" value="${escapeHtml(t.date || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
+                <input type="time" name="time" id="task-start-time-input" value="${escapeHtml(t.time || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
+                <input type="time" name="endTime" id="task-end-time-input" value="${escapeHtml(t.endTime || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
-
-            <div class="subtle-card p-3.5 space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
-                        <span>⏰</span>
-                        <span>Schedule (Optional for Visual Timeline)</span>
-                    </span>
-                    <span id="task-duration-live-badge" class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full app-pill ${initDurMins > 0 ? "" : "hidden"}">
-                        ${initDurMins > 0 ? `⏱️ ${escapeHtml(formatDurationBadge(initDurMins))}` : ""}
-                    </span>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Date</label>
-                        <input type="date" name="date" value="${escapeHtml(t.date || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">Start Time</label>
-                        <input type="time" name="time" id="task-start-time-input" value="${escapeHtml(t.time || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-semibold mb-1 muted-text">End Time</label>
-                        <input type="time" name="endTime" id="task-end-time-input" value="${escapeHtml(t.endTime || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs sm:text-sm">
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span class="text-[10px] font-bold uppercase tracking-wider muted-text mr-0.5">Duration:</span>
-                    ${DURATION_PRESETS.map((p) => `
-                        <button type="button" data-dur-mins="${p.mins}" class="duration-chip-btn ${initDurMins === p.mins ? "active" : ""}">
-                            ${p.label}
-                        </button>
-                    `).join("")}
-                    <button type="button" id="task-clear-times-btn" class="duration-chip-btn ml-auto ${t.time || t.endTime ? "" : "hidden"}" title="Clear times to make this an Anytime task">
-                        ✕ Clear
-                    </button>
-                </div>
-                <p id="task-time-warn" class="text-[11px] font-bold text-rose-500 hidden">End Time should be after Start Time.</p>
+            <div class="flex flex-wrap gap-1.5">
+                ${DURATION_PRESETS.map((p) => `<button type="button" data-dur-mins="${p.mins}" class="duration-chip-btn ${initDurMins === p.mins ? "active" : ""}">${p.label}</button>`).join("")}
             </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Category</label>
-                    <select name="category" id="task-editor-cat-select" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
-                        ${TASK_CATEGORIES.map((c) => `<option value="${c.id}" ${t.category === c.id ? "selected" : ""}>${c.icon} ${c.id}</option>`).join("")}
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Priority</label>
-                    <select name="priority" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
-                        <option value="low" ${t.priority === "low" ? "selected" : ""}>Low</option>
-                        <option value="medium" ${(t.priority || "medium") === "medium" ? "selected" : ""}>Medium</option>
-                        <option value="high" ${t.priority === "high" ? "selected" : ""}>High</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Recurring</label>
-                    <select name="recurring" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
-                        <option value="none" ${(t.recurring || "none") === "none" ? "selected" : ""}>One-Time</option>
-                        <option value="daily" ${t.recurring === "daily" ? "selected" : ""}>Daily</option>
-                        <option value="weekly" ${t.recurring === "weekly" ? "selected" : ""}>Weekly</option>
-                        <option value="monthly" ${t.recurring === "monthly" ? "selected" : ""}>Monthly</option>
-                        <option value="yearly" ${t.recurring === "yearly" ? "selected" : ""}>Yearly</option>
-                    </select>
-                </div>
+            <div class="grid grid-cols-3 gap-3">
+                <select name="category" id="task-editor-cat-select" class="app-input px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                    ${TASK_CATEGORIES.map((c) => `<option value="${c.id}" ${t.category === c.id ? "selected" : ""}>${c.icon} ${c.id}</option>`).join("")}
+                </select>
+                <select name="priority" class="app-input px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                    <option value="low" ${t.priority === "low" ? "selected" : ""}>Low</option>
+                    <option value="medium" ${(t.priority || "medium") === "medium" ? "selected" : ""}>Medium</option>
+                    <option value="high" ${t.priority === "high" ? "selected" : ""}>High</option>
+                </select>
+                <select name="recurring" class="app-input px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                    <option value="none" ${(t.recurring || "none") === "none" ? "selected" : ""}>One-Time</option>
+                    <option value="daily" ${t.recurring === "daily" ? "selected" : ""}>Daily</option>
+                    <option value="weekly" ${t.recurring === "weekly" ? "selected" : ""}>Weekly</option>
+                    <option value="monthly" ${t.recurring === "monthly" ? "selected" : ""}>Monthly</option>
+                    <option value="yearly" ${t.recurring === "yearly" ? "selected" : ""}>Yearly</option>
+                </select>
             </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="${startsAsAppt ? "sm:col-span-2" : ""}" id="task-editor-person-col">
-                    <label class="block text-xs font-semibold mb-1 muted-text">Assign to Person</label>
-                    <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                        ${renderProfileSelectOptions(t.profileId || "all", true)}
-                    </select>
-                </div>
-                <div id="task-generic-location-wrap" class="${startsAsAppt ? "hidden" : ""}">
-                    <label class="block text-xs font-semibold mb-1 muted-text">Location / Link</label>
-                    <input name="location" value="${escapeHtml(t.location || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Address, place name, or link">
-                </div>
+            <div class="grid grid-cols-2 gap-3">
+                <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(t.profileId || "all", true)}</select>
+                <input name="location" id="task-generic-location-wrap" value="${escapeHtml(t.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs ${startsAsAppt ? "hidden" : ""}" placeholder="Location / Link">
             </div>
-
-            <div id="task-appt-fields-wrap" class="${startsAsAppt ? "" : "hidden"}">
-                ${renderAppointmentFormFields(seedAppt, { prefix: "task_appt" })}
-            </div>
-
-            <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">Subtasks (one per line)</label>
-                <textarea name="subtasks" rows="2" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Pack lunch&#10;Confirm appointment">${escapeHtml(subtasksText)}</textarea>
-            </div>
-
-            <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">Notes</label>
-                <textarea name="notes" rows="2" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Additional details...">${escapeHtml(t.notes || "")}</textarea>
-            </div>
-
-            <div class="flex flex-wrap gap-2.5 pt-1">
-                ${isEdit && startsAsAppt ? `
-                    <button type="button" id="task-open-wrapup-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs font-bold">
-                        Post-Visit Wrap-Up
-                    </button>
-                ` : ""}
-                ${isEdit ? `
-                    <button type="button" id="task-modal-delete" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">
-                        Delete
-                    </button>
-                ` : ""}
+            <div id="task-appt-fields-wrap" class="${startsAsAppt ? "" : "hidden"}">${renderAppointmentFormFields(seedAppt, { prefix: "task_appt" })}</div>
+            <textarea name="subtasks" rows="2" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Subtasks (one per line)">${escapeHtml(subtasksText)}</textarea>
+            <textarea name="notes" rows="2" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Notes...">${escapeHtml(t.notes || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
                 <button type="button" id="task-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save"}</button>
             </div>
         </form>
-        `,
-        {
-            maxWidth: "max-w-xl",
-            onMount: (bodyEl) => {
-                const startInp = bodyEl.querySelector("#task-start-time-input");
-                const endInp = bodyEl.querySelector("#task-end-time-input");
-                const durBadge = bodyEl.querySelector("#task-duration-live-badge");
-                const warnEl = bodyEl.querySelector("#task-time-warn");
-                const clearBtn = bodyEl.querySelector("#task-clear-times-btn");
-                const durChips = bodyEl.querySelectorAll("[data-dur-mins]");
-
-                let lockedDurationMins = initDurMins;
-
-                const syncTimeFeedback = () => {
-                    const sVal = startInp?.value || "";
-                    const eVal = endInp?.value || "";
-                    const sMins = parseTimeToMinutes(sVal);
-                    const eMins = parseTimeToMinutes(eVal);
-                    const dur = getTaskDurationMinutes(sVal, eVal);
-                    const isInvalid = sMins !== null && eMins !== null && eMins <= sMins;
-
-                    warnEl?.classList.toggle("hidden", !isInvalid);
-                    clearBtn?.classList.toggle("hidden", !(sVal || eVal));
-
-                    if (durBadge) {
-                        if (dur > 0) {
-                            durBadge.textContent = `⏱️ ${formatDurationBadge(dur)}`;
-                            durBadge.classList.remove("hidden");
-                        } else {
-                            durBadge.classList.add("hidden");
-                        }
-                    }
-
-                    durChips.forEach((chip) => {
-                        chip.classList.toggle("active", dur > 0 && Number(chip.dataset.durMins) === dur);
-                    });
+    `, {
+        maxWidth: "max-w-xl",
+        onMount: (bodyEl) => {
+            const startInp = bodyEl.querySelector("#task-start-time-input");
+            const endInp = bodyEl.querySelector("#task-end-time-input");
+            bodyEl.querySelectorAll("[data-dur-mins]").forEach((chip) => chip.addEventListener("click", () => {
+                const mins = Number(chip.dataset.durMins) || 30;
+                if (startInp && !startInp.value) startInp.value = "09:00";
+                const sM = parseTimeToMinutes(startInp?.value || "09:00");
+                if (endInp && sM !== null) endInp.value = minutesToTimeStr(sM + mins);
+            }));
+            const catSel = bodyEl.querySelector("#task-editor-cat-select");
+            const apptWrap = bodyEl.querySelector("#task-appt-fields-wrap");
+            const locWrap = bodyEl.querySelector("#task-generic-location-wrap");
+            if (apptWrap) bindAppointmentFormFields(apptWrap, { prefix: "task_appt" });
+            catSel?.addEventListener("change", () => {
+                const isAppt = catSel.value === "Appointment";
+                apptWrap?.classList.toggle("hidden", !isAppt);
+                locWrap?.classList.toggle("hidden", isAppt);
+            });
+            bodyEl.querySelector("#task-modal-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#task-editor-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const fd = new FormData(e.target);
+                const category = fd.get("category") || "Personal";
+                const isAppt = category === "Appointment";
+                const appointmentPayload = isAppt ? extractAppointmentFormData(fd, { prefix: "task_appt" }) : null;
+                const oldMap = new Map((t.subtasks || []).map((s) => [s.title, s.done]));
+                const subtasks = (fd.get("subtasks") || "").split("\n").map((l) => l.trim()).filter(Boolean).map((title) => ({ title, done: !!oldMap.get(title) }));
+                const payload = {
+                    title: fd.get("title").trim(), date: fd.get("date") || "", time: String(fd.get("time") || "").trim(),
+                    endTime: String(fd.get("endTime") || "").trim(), category, priority: fd.get("priority") || "medium",
+                    recurring: fd.get("recurring") || "none", profileId: fd.get("profileId") || "all",
+                    location: isAppt ? (appointmentPayload?.address || "") : (fd.get("location") || "").trim(),
+                    notes: (fd.get("notes") || "").trim(), subtasks, appointment: appointmentPayload, updatedAt: serverTimestamp()
                 };
-
-                startInp?.addEventListener("change", () => {
-                    const sMins = parseTimeToMinutes(startInp.value);
-                    if (sMins !== null && lockedDurationMins > 0 && endInp) {
-                        endInp.value = minutesToTimeStr(sMins + lockedDurationMins);
-                    }
-                    syncTimeFeedback();
-                });
-
-                endInp?.addEventListener("change", () => {
-                    const dur = getTaskDurationMinutes(startInp?.value || "", endInp.value);
-                    lockedDurationMins = dur > 0 ? dur : 0;
-                    syncTimeFeedback();
-                });
-
-                durChips.forEach((chip) => {
-                    chip.addEventListener("click", () => {
-                        const mins = Number(chip.dataset.durMins) || 30;
-                        lockedDurationMins = mins;
-                        if (startInp && !startInp.value) {
-                            startInp.value = "09:00";
-                        }
-                        const sMins = parseTimeToMinutes(startInp?.value || "09:00");
-                        if (endInp && sMins !== null) {
-                            endInp.value = minutesToTimeStr(sMins + mins);
-                        }
-                        syncTimeFeedback();
-                    });
-                });
-
-                clearBtn?.addEventListener("click", () => {
-                    if (startInp) startInp.value = "";
-                    if (endInp) endInp.value = "";
-                    lockedDurationMins = 0;
-                    syncTimeFeedback();
-                });
-
-                syncTimeFeedback();
-
-                const catSel = bodyEl.querySelector("#task-editor-cat-select");
-                const apptWrap = bodyEl.querySelector("#task-appt-fields-wrap");
-                const locWrap = bodyEl.querySelector("#task-generic-location-wrap");
-                const personCol = bodyEl.querySelector("#task-editor-person-col");
-
-                if (apptWrap) {
-                    bindAppointmentFormFields(apptWrap, { prefix: "task_appt" });
-                }
-
-                catSel?.addEventListener("change", () => {
-                    const isAppt = catSel.value === "Appointment";
-                    apptWrap?.classList.toggle("hidden", !isAppt);
-                    locWrap?.classList.toggle("hidden", isAppt);
-                    personCol?.classList.toggle("sm:col-span-2", isAppt);
-                });
-
-                bodyEl.querySelector("#task-open-wrapup-btn")?.addEventListener("click", () => {
-                    closeModal();
-                    setTimeout(() => openAppointmentWrapUpModal(t), 260);
-                });
-
-                bodyEl.querySelector("#task-modal-delete")?.addEventListener("click", async () => {
-                    const ok = await confirmDeleteModal({
-                        title: startsAsAppt ? "Delete appointment?" : "Delete activity?",
-                        itemName: t.title || t.text || "Activity"
-                    });
-                    if (!ok || !state.householdId) return;
-                    await deleteDoc(householdDocRef(state.householdId, "tasks", t.id));
-                    closeModal();
-                    showToast(startsAsAppt ? "Appointment deleted." : "Activity deleted.", "info");
-                });
-
-                bodyEl.querySelector("#task-modal-cancel")?.addEventListener("click", closeModal);
-
-                bodyEl.querySelector("#task-editor-form")?.addEventListener("submit", async (e) => {
-                    e.preventDefault();
-                    if (!state.householdId) return;
-                    const fd = new FormData(e.target);
-
-                    const rawStart = String(fd.get("time") || "").trim();
-                    let rawEnd = String(fd.get("endTime") || "").trim();
-
-                    if (!rawStart) {
-                        rawEnd = "";
-                    } else if (rawEnd) {
-                        const sM = parseTimeToMinutes(rawStart);
-                        const eM = parseTimeToMinutes(rawEnd);
-                        if (sM !== null && eM !== null && eM <= sM) {
-                            warnEl?.classList.remove("hidden");
-                            endInp?.focus();
-                            showToast("End Time must be later than Start Time.", "error");
-                            return;
-                        }
-                    }
-
-                    const oldMap = new Map((t.subtasks || []).map((s) => [s.title, s.done]));
-                    const subtasks = (fd.get("subtasks") || "")
-                        .split("\n")
-                        .map((line) => line.trim())
-                        .filter(Boolean)
-                        .map((title) => ({ title, done: !!oldMap.get(title) }));
-
-                    const category = fd.get("category") || "Personal";
-                    const isAppt = category === "Appointment";
-                    const appointmentPayload = isAppt
-                        ? extractAppointmentFormData(fd, { prefix: "task_appt" })
-                        : null;
-
-                    const payload = {
-                        title: fd.get("title").trim(),
-                        date: fd.get("date") || "",
-                        time: rawStart,
-                        endTime: rawEnd,
-                        category,
-                        priority: fd.get("priority") || "medium",
-                        recurring: fd.get("recurring") || "none",
-                        profileId: fd.get("profileId") || "all",
-                        location: isAppt ? (appointmentPayload?.address || "") : (fd.get("location") || "").trim(),
-                        notes: (fd.get("notes") || "").trim(),
-                        subtasks,
-                        appointment: appointmentPayload,
-                        updatedAt: serverTimestamp()
-                    };
-
-                    if (isEdit) {
-                        await updateDoc(householdDocRef(state.householdId, "tasks", t.id), payload);
-                        showToast(isAppt ? "Appointment updated!" : "Activity updated!", "success");
-                    } else {
-                        await addDoc(householdCol(state.householdId, "tasks"), {
-                            ...payload,
-                            completed: false,
-                            createdBy: state.userId,
-                            createdAt: serverTimestamp()
-                        });
-                        showToast(isAppt ? "Appointment added!" : "Activity added!", "success");
-                    }
-                    closeModal();
-                });
-            }
+                if (isEdit) await updateDoc(householdDocRef(state.householdId, "tasks", t.id), payload);
+                else await addDoc(householdCol(state.householdId, "tasks"), { ...payload, completed: false, createdBy: state.userId, createdAt: serverTimestamp() });
+                closeModal();
+                showToast("Saved!", "success");
+            });
         }
-    );
+    });
 }
 
 function openReminderEditorModal(existingRem = null) {
     const isEdit = Boolean(existingRem);
-    const r = existingRem || {
-        title: "",
-        type: "bill",
-        date: getTodayISO(),
-        time: "",
-        recurring: "once",
-        leadDays: 14,
-        notifyPref: "In-App Banner",
-        profileId: state.activeProfileId || "all",
-        notes: ""
-    };
-
-    openModal(isEdit ? "Edit Important Date / Reminder" : "New Reminder / Expiration", `
-        <form id="rem-editor-form" class="space-y-3.5">
-            <div>
-                <label class="block text-xs font-semibold mb-1 muted-text">Title *</label>
-                <input name="title" required value="${escapeHtml(r.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Car Registration Renewal, Passport Expiry, Rent">
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Reminder Category</label>
-                    <select name="type" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                        ${REMINDER_TYPES.map((rt) => `<option value="${rt.id}" ${r.type === rt.id ? "selected" : ""}>${rt.icon} ${rt.label}</option>`).join("")}
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Person / Scope</label>
-                    <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                        ${renderProfileSelectOptions(r.profileId || "all", true)}
-                    </select>
-                </div>
-            </div>
-
+    const r = existingRem || { title: "", type: "bill", date: getTodayISO(), recurring: "once", leadDays: 14, profileId: state.activeProfileId || "all", notes: "" };
+    openModal(isEdit ? "Edit Reminder" : "New Reminder", `
+        <form id="rem-editor-form" class="space-y-3">
+            <input name="title" required value="${escapeHtml(r.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Reminder title">
             <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Target / Expiry Date *</label>
-                    <input type="date" name="date" required value="${escapeHtml(r.date || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Time (Optional)</label>
-                    <input type="time" name="time" value="${escapeHtml(r.time || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                </div>
+                <select name="type" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${REMINDER_TYPES.map((rt) => `<option value="${rt.id}" ${r.type === rt.id ? "selected" : ""}>${rt.icon} ${rt.label}</option>`).join("")}</select>
+                <input type="date" name="date" required value="${escapeHtml(r.date || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Repeat</label>
-                    <select name="recurring" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
-                        <option value="once" ${r.recurring === "once" ? "selected" : ""}>One-Time</option>
-                        <option value="daily" ${r.recurring === "daily" ? "selected" : ""}>Daily</option>
-                        <option value="weekly" ${r.recurring === "weekly" ? "selected" : ""}>Weekly</option>
-                        <option value="monthly" ${r.recurring === "monthly" ? "selected" : ""}>Monthly</option>
-                        <option value="yearly" ${r.recurring === "yearly" ? "selected" : ""}>Yearly</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Remind Before (Days)</label>
-                    <input type="number" name="leadDays" min="0" max="180" value="${Number(r.leadDays) || 14}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Notification Style</label>
-                    <select name="notifyPref" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
-                        <option value="In-App Banner" ${r.notifyPref === "In-App Banner" ? "selected" : ""}>In-App Banner</option>
-                        <option value="Urgent Highlight" ${r.notifyPref === "Urgent Highlight" ? "selected" : ""}>Urgent Highlight</option>
-                        <option value="Silent Log" ${r.notifyPref === "Silent Log" ? "selected" : ""}>Silent Log</option>
-                    </select>
-                </div>
-            </div>
-
-            <textarea name="notes" rows="2" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Policy number, renewal link, or details...">${escapeHtml(r.notes || "")}</textarea>
-
             <div class="flex gap-2.5 pt-1">
-                ${isEdit ? `
-                    <button type="button" id="rem-modal-delete" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">
-                        Delete
-                    </button>
-                ` : ""}
                 <button type="button" id="rem-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Reminder"}</button>
             </div>
         </form>
     `, {
         onMount: (bodyEl) => {
-            bodyEl.querySelector("#rem-modal-delete")?.addEventListener("click", async () => {
-                const ok = await confirmDeleteModal({
-                    title: "Delete reminder?",
-                    itemName: r.title || "Reminder"
-                });
-                if (!ok || !state.householdId) return;
-                await deleteDoc(householdDocRef(state.householdId, "reminders", r.id));
-                closeModal();
-                showToast("Reminder deleted.", "info");
-            });
-
             bodyEl.querySelector("#rem-modal-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#rem-editor-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 if (!state.householdId) return;
                 const fd = new FormData(e.target);
-                const payload = {
-                    title: fd.get("title").trim(),
-                    type: fd.get("type") || "family_event",
-                    date: fd.get("date"),
-                    time: fd.get("time") || "",
-                    recurring: fd.get("recurring") || "once",
-                    leadDays: Number(fd.get("leadDays")) || 14,
-                    notifyPref: fd.get("notifyPref") || "In-App Banner",
-                    profileId: fd.get("profileId") || "all",
-                    notes: (fd.get("notes") || "").trim(),
-                    updatedAt: serverTimestamp()
-                };
-
-                if (isEdit) {
-                    await updateDoc(householdDocRef(state.householdId, "reminders", r.id), payload);
-                    showToast("Reminder updated!", "success");
-                } else {
-                    await addDoc(householdCol(state.householdId, "reminders"), {
-                        ...payload,
-                        completed: false,
-                        createdBy: state.userId,
-                        createdAt: serverTimestamp()
-                    });
-                    showToast("Reminder saved!", "success");
-                }
+                const payload = { title: fd.get("title").trim(), type: fd.get("type") || "family_event", date: fd.get("date"), updatedAt: serverTimestamp() };
+                if (isEdit) await updateDoc(householdDocRef(state.householdId, "reminders", r.id), payload);
+                else await addDoc(householdCol(state.householdId, "reminders"), { ...payload, recurring: "once", leadDays: 14, completed: false, createdBy: state.userId, createdAt: serverTimestamp() });
                 closeModal();
+                showToast("Reminder saved!", "success");
             });
         }
     });

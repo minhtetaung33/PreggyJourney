@@ -131,7 +131,7 @@ export const WIDGET_KW_ICON = {
     health_pulse:   "health",
     kitchen_pulse:  "meals",
     meals:          "meals",
-    time_projects:  "school-work",
+    time_projects:  "work",
     home_vehicle:   "household",
     pet_studio:     "people",
     memories_notes: "notes",
@@ -145,8 +145,8 @@ export const WIDGET_KW_ICON = {
 export const PRESET_KW_ICON = {
     personal:  "sparkles",
     family:    "family",
-    student:   "school-work",
-    work:      "school-work",
+    student:   "school",
+    work:      "work",
     household: "household",
     wellness:  "health"
 };

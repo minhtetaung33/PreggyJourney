@@ -236,7 +236,6 @@ function getBackdropDisplayLabel(url, idx) {
 export function initUICore(onNavigate) {
     navigateHandler = onNavigate;
 
-    // Render all Kawaii SVGs in index.html immediately
     hydrateKawaiiIcons(document);
 
     setupAppSuiteSwitcher();
@@ -251,7 +250,6 @@ export function initUICore(onNavigate) {
     setupNestKnotMascot();
     startLiveClock();
 
-    // Keep shell badges, combined workspace switcher, Chibi avatar, NestVaca household & window controls live-synced
     subscribeState((changedKey) => {
         if (changedKey === "reset") {
             resetNestVacaStage();
@@ -551,7 +549,6 @@ function setupSpatialInteractions() {
 
             const canClosest = lastTargetEl && typeof lastTargetEl.closest === "function";
 
-            // 1. Gaze Back-Glow: track pointer locally on glass cards & orb buttons
             if (canClosest) {
                 const gazeEl = lastTargetEl.closest(".gaze-target, .surface-card");
                 if (gazeEl) {
@@ -563,7 +560,6 @@ function setupSpatialInteractions() {
 
             if (prefersReducedMotion) return;
 
-            // 2. Click-Safe 3D Floating Tilt for the Daily Hero Banner
             const heroEl = canClosest ? lastTargetEl.closest(".daily-hero") : null;
             const isOverInteractiveControl = Boolean(
                 canClosest && lastTargetEl.closest("button, a, input, select, textarea, [data-dash-nav]")
@@ -594,13 +590,11 @@ function setupSpatialInteractions() {
                 clearHeroTilt(activeTiltHero);
             }
 
-            // 3. Subtle Live Environment Depth Parallax
             const normX = (lastClientX / Math.max(1, window.innerWidth)) - 0.5;
             const normY = (lastClientY / Math.max(1, window.innerHeight)) - 0.5;
             document.documentElement.style.setProperty("--env-x", `${(-normX * 20).toFixed(1)}px`);
             document.documentElement.style.setProperty("--env-y", `${(-normY * 14).toFixed(1)}px`);
 
-            // 4. NestKnot Family Mascot Live Eye-Tracking
             document.querySelectorAll(".nk-mascot").forEach((mascot) => {
                 if (mascot.offsetParent === null) return;
                 const rect = mascot.getBoundingClientRect();
@@ -1213,10 +1207,6 @@ function closeConfirmDeleteModal(confirmed) {
     }
 }
 
-/**
- * Opens the adorable, interactive Kawaii Yes/No delete confirmation modal.
- * Returns a Promise that resolves to `true` (Yes, Delete) or `false` (No, Keep It!).
- */
 export function confirmDeleteModal({
     title = "Say bye-bye?",
     itemName = "",
@@ -1382,7 +1372,8 @@ const QUICK_ADD_TYPES = [
     { id: "expense",     label: "Expense",     kwIcon: "money" },
     { id: "income",      label: "Income",      kwIcon: "sparkles" },
     { id: "grocery",     label: "Shopping",    kwIcon: "meals" },
-    { id: "homework",    label: "Homework",    kwIcon: "school-work" },
+    { id: "homework",    label: "School",      kwIcon: "school" },
+    { id: "work",        label: "Work",        kwIcon: "work" },
     { id: "note",        label: "Note / Doc",  kwIcon: "notes" },
     { id: "event",       label: "Event",       kwIcon: "goals" }
 ];
@@ -1552,13 +1543,33 @@ export function openQuickAddModal(initialType = "task") {
         if (type === "homework") {
             return `
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Assignment / Exam Title</label>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Assignment / Exam / Play Quest</label>
                     <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Chapter 4 Math Worksheet">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Subject / Course</label>
                         <input name="subject" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., Math, Biology">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 muted-text">Due Date</label>
+                        <input type="date" name="dueDate" value="${today}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                    </div>
+                </div>
+                ${profileSelect}
+            `;
+        }
+
+        if (type === "work") {
+            return `
+                <div>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Work Deadline / Deliverable</label>
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Send client proposal, Finalize permit sheet">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 muted-text">Client / Project</label>
+                        <input name="client" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="e.g., Studio A, Internal">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Due Date</label>
@@ -1792,6 +1803,20 @@ export function openQuickAddModal(initialType = "task") {
                             title: data.title.trim(),
                             profileId: data.profileId || "all"
                         }, showToast);
+                        toastMessage = "Added to School Studio!";
+                    } else if (selectedType === "work") {
+                        await addDoc(householdCol(state.householdId, "schoolWork"), {
+                            kind: "work_deadline",
+                            title: data.title.trim(),
+                            client: (data.client || "").trim(),
+                            subject: (data.client || "").trim(),
+                            dueDate: data.dueDate || today,
+                            profileId: data.profileId || "all",
+                            completed: false,
+                            createdBy: state.userId,
+                            createdAt: serverTimestamp()
+                        });
+                        toastMessage = "Added to Work Studio!";
                     } else if (selectedType === "note") {
                         const isPriv = fd.get("isPrivate") === "on";
                         const colRef = isPriv
@@ -2158,8 +2183,6 @@ export function openAppearanceModal() {
 
     openModal("Spatial Environments & Glass", `
         <div class="space-y-6">
-
-            <!-- 1. Live Physical & Nature Environments -->
             <div>
                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Live Room &amp; Nature Backdrop</p>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -2185,7 +2208,6 @@ export function openAppearanceModal() {
                     }).join("")}
                 </div>
 
-                <!-- Add & Auto-Save Custom Room / Nature Photo URL -->
                 <form id="custom-env-form" class="mt-3 flex gap-2">
                     <input
                         type="url"
@@ -2237,7 +2259,6 @@ export function openAppearanceModal() {
                 ` : ""}
             </div>
 
-            <!-- 2. Spatial Glass Material Tone -->
             <div>
                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Spatial Glass Material</p>
                 <div class="grid grid-cols-2 gap-3">
@@ -2254,7 +2275,6 @@ export function openAppearanceModal() {
                 </div>
             </div>
 
-            <!-- 3. Glass Frost Clarity -->
             <div>
                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Glass Frost Depth</p>
                 <div class="grid grid-cols-3 gap-2">
@@ -2267,7 +2287,6 @@ export function openAppearanceModal() {
                 </div>
             </div>
 
-            <!-- 4. Orb & Highlight Accent Glow -->
             <div>
                 <p class="text-xs font-extrabold uppercase tracking-wider muted-text mb-2.5">Orb Accent Glow</p>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -2294,10 +2313,7 @@ export function openAppearanceModal() {
                             showToast("Paste an image URL below and click Apply & Save.", "info");
                             return;
                         }
-                        await saveUserPrefs({
-                            environment: "custom",
-                            customBgUrl: fallbackUrl
-                        });
+                        await saveUserPrefs({ environment: "custom", customBgUrl: fallbackUrl });
                         openAppearanceModal();
                         return;
                     }
@@ -2328,10 +2344,7 @@ export function openAppearanceModal() {
                     customBgUrl: url,
                     savedCustomBgs: nextSaved
                 });
-                showToast(
-                    isNew ? "Custom backdrop applied & saved!" : "Switched to your saved backdrop!",
-                    "success"
-                );
+                showToast(isNew ? "Custom backdrop applied & saved!" : "Switched to your saved backdrop!", "success");
                 openAppearanceModal();
             });
 
@@ -2340,11 +2353,7 @@ export function openAppearanceModal() {
                     const idx = Number(card.dataset.savedBgIdx);
                     const pickedUrl = savedCustomBgs[idx];
                     if (!pickedUrl) return;
-                    await saveUserPrefs({
-                        environment: "custom",
-                        customBgUrl: pickedUrl,
-                        savedCustomBgs
-                    });
+                    await saveUserPrefs({ environment: "custom", customBgUrl: pickedUrl, savedCustomBgs });
                     showToast("Switched to saved backdrop!", "success");
                     openAppearanceModal();
                 };
@@ -2353,7 +2362,6 @@ export function openAppearanceModal() {
                     if (e.target.closest("[data-remove-saved-bg]")) return;
                     pickSavedBg();
                 });
-
                 card.addEventListener("keydown", (e) => {
                     if (e.target !== card) return;
                     if (e.key === "Enter" || e.key === " ") {
@@ -2372,18 +2380,13 @@ export function openAppearanceModal() {
 
                     const nextSaved = savedCustomBgs.filter((_, i) => i !== idx);
                     const patch = { savedCustomBgs: nextSaved };
-
                     if (customUrl === removedUrl) {
-                        if (nextSaved.length > 0) {
-                            patch.customBgUrl = nextSaved[0];
-                        } else {
+                        if (nextSaved.length > 0) patch.customBgUrl = nextSaved[0];
+                        else {
                             patch.customBgUrl = "";
-                            if (currentEnv === "custom") {
-                                patch.environment = "living-room";
-                            }
+                            if (currentEnv === "custom") patch.environment = "living-room";
                         }
                     }
-
                     await saveUserPrefs(patch);
                     showToast("Removed saved backdrop.", "info");
                     openAppearanceModal();
@@ -2396,14 +2399,12 @@ export function openAppearanceModal() {
                     openAppearanceModal();
                 });
             });
-
             bodyEl.querySelectorAll("[data-glass-pick]").forEach((btn) => {
                 btn.addEventListener("click", async () => {
                     await saveUserPrefs({ glassIntensity: btn.dataset.glassPick });
                     openAppearanceModal();
                 });
             });
-
             bodyEl.querySelectorAll("[data-theme-pick]").forEach((btn) => {
                 btn.addEventListener("click", async () => {
                     await saveUserPrefs({ theme: btn.dataset.themePick });
@@ -2468,18 +2469,14 @@ function buildProfileAssignmentOptions(targetUid, linkedProfileId = "") {
     (state.profiles || []).forEach((p) => {
         const isTakenByOther = Boolean(p.linkedUid && p.linkedUid !== targetUid);
         const label = `${p.name}${p.relationship ? ` (${p.relationship})` : ""}${isTakenByOther ? " • Linked to another account" : ""}`;
-        opts.push(`
-            <option value="${escapeHtml(p.id)}" ${linkedProfileId === p.id ? "selected" : ""}>
-                ${escapeHtml(label)}
-            </option>
-        `);
+        opts.push(`<option value="${escapeHtml(p.id)}" ${linkedProfileId === p.id ? "selected" : ""}>${escapeHtml(label)}</option>`);
     });
     return opts.join("");
 }
 
 export function openHouseholdSettingsModal() {
     const hh = state.household;
-    const canAdmin = isAdmin(); // Owner & Parent
+    const canAdmin = isAdmin();
     const memberRoles = hh?.memberRoles || {};
     const memberNames = hh?.memberNames || {};
     const memberPerms = hh?.memberPermissions || {};
@@ -2490,7 +2487,7 @@ export function openHouseholdSettingsModal() {
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span class="text-xs font-bold uppercase tracking-wider muted-text">Active Household</span>
                     <div class="flex items-center gap-1.5">
-                        ${offlineCacheEnabled ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card" title="IndexedDB offline sync enabled">⚡ Offline Sync Ready</span>` : ""}
+                        ${offlineCacheEnabled ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">⚡ Offline Sync Ready</span>` : ""}
                         <span class="text-xs font-bold px-2.5 py-0.5 rounded-full app-pill capitalize">${escapeHtml(state.currentRole)}</span>
                     </div>
                 </div>
@@ -2512,7 +2509,6 @@ export function openHouseholdSettingsModal() {
 
             <div class="subtle-card p-4 space-y-2.5">
                 <p class="text-xs font-bold uppercase tracking-wider muted-text">Join a Family Household</p>
-                <p class="text-xs muted-text">Have an invite code from your partner, parent, or roommate? Enter it below.</p>
                 <form id="hh-join-form" class="space-y-2.5">
                     <div class="flex gap-2">
                         <input id="hh-join-code-input" required class="app-input flex-1 px-3.5 py-2 rounded-full text-sm font-mono uppercase" placeholder="Enter 8-char code">
@@ -2520,23 +2516,13 @@ export function openHouseholdSettingsModal() {
                     </div>
                     <label class="flex items-center gap-2 text-[11px] muted-text cursor-pointer select-none">
                         <input type="checkbox" id="hh-join-create-profile-cb" class="app-checkbox">
-                        <span>Also create a new profile for me (leave unchecked if the owner already created your profile)</span>
+                        <span>Also create a new profile for me</span>
                     </label>
                 </form>
             </div>
 
             <div class="space-y-2.5">
-                <div>
-                    <p class="text-xs font-bold uppercase tracking-wider muted-text">
-                        ${canAdmin ? `Members, Assigned Profiles &amp; Permissions (${Object.keys(memberRoles).length})` : `Household Members (${Object.keys(memberRoles).length})`}
-                    </p>
-                    <p class="text-[11px] muted-text mt-0.5">
-                        ${canAdmin
-                            ? "Click any member to assign their Family Profile, role, and Health or Finance access."
-                            : "People currently sharing this household."}
-                    </p>
-                </div>
-
+                <p class="text-xs font-bold uppercase tracking-wider muted-text">Members (${Object.keys(memberRoles).length})</p>
                 ${Object.entries(memberRoles).map(([uid, role]) => {
                     const isSelfRow = uid === state.userId;
                     const isOwnerRow = uid === hh?.ownerId;
@@ -2545,96 +2531,60 @@ export function openHouseholdSettingsModal() {
                     const perms = memberPerms[uid] || {};
                     const roleMeta = HOUSEHOLD_ROLES.find((r) => r.id === role);
                     const roleDisplay = isOwnerRow ? "Owner" : (roleMeta?.label || role);
-
                     const canExpandRow = canAdmin && (!isOwnerRow || isSelfRow || state.currentRole === "owner");
 
-                    const rowHeaderInner = `
-                        <div class="flex items-center gap-2.5 min-w-0">
-                            ${renderAnimatedAvatar(linkedProfile?.avatar, {
-                                size: "sm",
-                                photoUrl: linkedProfile?.photoUrl || "",
-                                name: display
-                            })}
-                            <div class="min-w-0">
-                                <p class="text-sm font-bold truncate">
-                                    ${escapeHtml(display)}
-                                    ${isSelfRow ? '<span class="text-xs font-semibold muted-text">(You)</span>' : ""}
-                                </p>
-                                <p class="text-[11px] muted-text truncate">
-                                    ${escapeHtml(roleDisplay)}${linkedProfile ? ` • Linked to ${escapeHtml(linkedProfile.name)}` : (canAdmin ? " • Tap to assign profile" : "")}
-                                </p>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-1.5 flex-shrink-0">
-                            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill capitalize">${escapeHtml(roleDisplay)}</span>
-                            ${canExpandRow ? `<span class="hh-member-chevron text-xs font-bold muted-text px-1 transition-transform">▾</span>` : ""}
-                        </div>
-                    `;
-
                     return `
-                        <div class="subtle-card overflow-hidden transition-all" data-member-uid="${escapeHtml(uid)}" data-member-name="${escapeHtml(display)}">
+                        <div class="subtle-card overflow-hidden" data-member-uid="${escapeHtml(uid)}" data-member-name="${escapeHtml(display)}">
                             ${canExpandRow ? `
-                                <button type="button" class="hh-member-toggle w-full p-3.5 flex items-center justify-between gap-2 text-left hover:bg-white/10 transition-colors" aria-expanded="false">
-                                    ${rowHeaderInner}
+                                <button type="button" class="hh-member-toggle w-full p-3.5 flex items-center justify-between gap-2 text-left" aria-expanded="false">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        ${renderAnimatedAvatar(linkedProfile?.avatar, { size: "sm", photoUrl: linkedProfile?.photoUrl || "", name: display })}
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-bold truncate">${escapeHtml(display)}</p>
+                                            <p class="text-[11px] muted-text truncate">${escapeHtml(roleDisplay)}</p>
+                                        </div>
+                                    </div>
+                                    <span class="hh-member-chevron text-xs font-bold muted-text">▾</span>
                                 </button>
                             ` : `
                                 <div class="p-3.5 flex items-center justify-between gap-2">
-                                    ${rowHeaderInner}
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        ${renderAnimatedAvatar(linkedProfile?.avatar, { size: "sm", photoUrl: linkedProfile?.photoUrl || "", name: display })}
+                                        <p class="text-sm font-bold truncate">${escapeHtml(display)}</p>
+                                    </div>
+                                    <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full app-pill capitalize">${escapeHtml(roleDisplay)}</span>
                                 </div>
                             `}
-
-                            ${canExpandRow && isOwnerRow ? `
+                            ${canExpandRow ? `
                                 <div class="hh-member-panel hidden px-3.5 pb-3.5 pt-2.5 border-t app-border space-y-2.5">
-                                    <div class="flex items-end gap-2">
-                                        <div class="flex-1 min-w-0">
-                                            <label class="block text-[10px] font-bold muted-text mb-1">Assigned Family Profile</label>
-                                            <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                                ${buildProfileAssignmentOptions(uid, linkedProfile?.id || "")}
-                                            </select>
-                                        </div>
-                                        <button type="button" class="hh-save-owner-profile-btn btn-primary px-3.5 py-1.5 rounded-full text-xs font-semibold flex-shrink-0">Save Link</button>
-                                    </div>
-                                </div>
-                            ` : ""}
-
-                            ${canExpandRow && !isOwnerRow ? `
-                                <div class="hh-member-panel hidden px-3.5 pb-3.5 pt-2.5 border-t app-border space-y-2.5">
-                                    <div>
-                                        <label class="block text-[10px] font-bold muted-text mb-1">Assigned Family Profile (Auto-opens on sign-in)</label>
-                                        <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                            ${buildProfileAssignmentOptions(uid, linkedProfile?.id || "")}
-                                        </select>
-                                    </div>
-                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                        <div>
-                                            <label class="block text-[10px] font-bold muted-text mb-1">Role</label>
-                                            <select class="hh-role-select app-input w-full px-2 py-1.5 rounded-xl text-xs">
+                                    <select class="hh-profile-select app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
+                                        ${buildProfileAssignmentOptions(uid, linkedProfile?.id || "")}
+                                    </select>
+                                    ${!isOwnerRow ? `
+                                        <div class="grid grid-cols-3 gap-2">
+                                            <select class="hh-role-select app-input px-2 py-1.5 rounded-xl text-xs">
                                                 ${HOUSEHOLD_ROLES.filter((r) => r.id !== "owner").map((r) => `<option value="${r.id}" ${role === r.id ? "selected" : ""}>${r.label}</option>`).join("")}
                                             </select>
-                                        </div>
-                                        <div>
-                                            <label class="block text-[10px] font-bold muted-text mb-1">Health Access</label>
-                                            <select class="hh-health-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
-                                                <option value="default" ${(perms.health || "default") === "default" ? "selected" : ""}>Role Default</option>
-                                                <option value="view" ${perms.health === "view" ? "selected" : ""}>View Shared</option>
-                                                <option value="edit" ${perms.health === "edit" ? "selected" : ""}>View &amp; Edit</option>
-                                                <option value="none" ${perms.health === "none" ? "selected" : ""}>Restricted</option>
+                                            <select class="hh-health-perm app-input px-2 py-1.5 rounded-xl text-xs">
+                                                <option value="default" ${(perms.health || "default") === "default" ? "selected" : ""}>Health: Default</option>
+                                                <option value="view" ${perms.health === "view" ? "selected" : ""}>View</option>
+                                                <option value="edit" ${perms.health === "edit" ? "selected" : ""}>Edit</option>
+                                                <option value="none" ${perms.health === "none" ? "selected" : ""}>None</option>
+                                            </select>
+                                            <select class="hh-finance-perm app-input px-2 py-1.5 rounded-xl text-xs">
+                                                <option value="default" ${(perms.finance || "default") === "default" ? "selected" : ""}>Finance: Default</option>
+                                                <option value="view" ${perms.finance === "view" ? "selected" : ""}>View</option>
+                                                <option value="edit" ${perms.finance === "edit" ? "selected" : ""}>Edit</option>
+                                                <option value="none" ${perms.finance === "none" ? "selected" : ""}>None</option>
                                             </select>
                                         </div>
-                                        <div>
-                                            <label class="block text-[10px] font-bold muted-text mb-1">Finance Access</label>
-                                            <select class="hh-finance-perm app-input w-full px-2 py-1.5 rounded-xl text-xs">
-                                                <option value="default" ${(perms.finance || "default") === "default" ? "selected" : ""}>Role Default</option>
-                                                <option value="view" ${perms.finance === "view" ? "selected" : ""}>View Shared</option>
-                                                <option value="edit" ${perms.finance === "edit" ? "selected" : ""}>View &amp; Edit</option>
-                                                <option value="none" ${perms.finance === "none" ? "selected" : ""}>Restricted</option>
-                                            </select>
+                                        <div class="flex gap-2">
+                                            <button type="button" class="hh-save-member-btn btn-primary flex-1 py-2 rounded-full text-xs font-semibold">Save</button>
+                                            <button type="button" class="hh-remove-member-btn btn-danger px-3.5 py-2 rounded-full text-xs font-semibold">Remove</button>
                                         </div>
-                                    </div>
-                                    <div class="flex items-center gap-2 pt-1">
-                                        <button type="button" class="hh-save-member-btn btn-primary flex-1 py-2 rounded-full text-xs font-semibold">Save Profile &amp; Permissions</button>
-                                        <button type="button" class="hh-remove-member-btn btn-danger px-3.5 py-2 rounded-full text-xs font-semibold flex-shrink-0">Remove</button>
-                                    </div>
+                                    ` : `
+                                        <button type="button" class="hh-save-owner-profile-btn btn-primary px-3.5 py-1.5 rounded-full text-xs font-semibold">Save Link</button>
+                                    `}
                                 </div>
                             ` : ""}
                         </div>
@@ -2647,131 +2597,61 @@ export function openHouseholdSettingsModal() {
         onMount: (bodyEl) => {
             bodyEl.querySelectorAll(".hh-member-toggle").forEach((toggleBtn) => {
                 toggleBtn.addEventListener("click", () => {
-                    const card = toggleBtn.closest("[data-member-uid]");
-                    const panel = card?.querySelector(".hh-member-panel");
-                    const chev = toggleBtn.querySelector(".hh-member-chevron");
+                    const panel = toggleBtn.closest("[data-member-uid]")?.querySelector(".hh-member-panel");
                     if (!panel) return;
-
                     const isOpening = panel.classList.contains("hidden");
-
-                    bodyEl.querySelectorAll(".hh-member-panel").forEach((otherPanel) => {
-                        if (otherPanel !== panel) {
-                            otherPanel.classList.add("hidden");
-                            const otherCard = otherPanel.closest("[data-member-uid]");
-                            const otherBtn = otherCard?.querySelector(".hh-member-toggle");
-                            const otherChev = otherCard?.querySelector(".hh-member-chevron");
-                            otherBtn?.setAttribute("aria-expanded", "false");
-                            if (otherChev) otherChev.style.transform = "";
-                        }
-                    });
-
                     panel.classList.toggle("hidden", !isOpening);
-                    toggleBtn.setAttribute("aria-expanded", String(isOpening));
-                    if (chev) chev.style.transform = isOpening ? "rotate(180deg)" : "";
                 });
             });
-
-            bodyEl.querySelector("#hh-save-name-btn")?.addEventListener("click", async () => {
-                const val = bodyEl.querySelector("#hh-name-input")?.value;
-                await updateHouseholdName(val);
-            });
-
+            bodyEl.querySelector("#hh-save-name-btn")?.addEventListener("click", () => updateHouseholdName(bodyEl.querySelector("#hh-name-input")?.value));
             bodyEl.querySelector("#hh-copy-code-btn")?.addEventListener("click", async () => {
                 const code = hh?.inviteCode || "";
                 if (!code) return;
-                try {
-                    await navigator.clipboard.writeText(code);
-                    showToast(`Copied invite code: ${code}`, "success");
-                } catch (_) {
-                    showToast(`Invite code: ${code}`, "info");
-                }
+                try { await navigator.clipboard.writeText(code); showToast(`Copied: ${code}`, "success"); }
+                catch (_) { showToast(`Code: ${code}`, "info"); }
             });
-
             bodyEl.querySelector("#hh-regen-code-btn")?.addEventListener("click", async () => {
                 const nextCode = await regenerateHouseholdInviteCode();
                 const el = bodyEl.querySelector("#hh-invite-code-display");
                 if (el && nextCode) el.textContent = nextCode;
             });
-
             bodyEl.querySelector("#hh-join-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                const code = bodyEl.querySelector("#hh-join-code-input")?.value;
-                const createProfile = Boolean(bodyEl.querySelector("#hh-join-create-profile-cb")?.checked);
                 try {
-                    await joinHouseholdByCode(code, { createProfile });
+                    await joinHouseholdByCode(bodyEl.querySelector("#hh-join-code-input")?.value, {
+                        createProfile: Boolean(bodyEl.querySelector("#hh-join-create-profile-cb")?.checked)
+                    });
                     closeModal();
                 } catch (err) {
                     showToast(err.message || "Could not join household.", "error");
                 }
             });
-
             bodyEl.querySelectorAll(".hh-save-owner-profile-btn").forEach((btn) => {
                 btn.addEventListener("click", async () => {
                     const card = btn.closest("[data-member-uid]");
-                    const targetUid = card?.dataset.memberUid;
-                    const assignedProfileId = card?.querySelector(".hh-profile-select")?.value || "";
-                    try {
-                        await assignProfileToMember(targetUid, assignedProfileId);
-                        openHouseholdSettingsModal();
-                    } catch (err) {
-                        showToast(err.message || "Could not link profile.", "error");
-                    }
+                    await assignProfileToMember(card?.dataset.memberUid, card?.querySelector(".hh-profile-select")?.value || "");
+                    openHouseholdSettingsModal();
                 });
             });
-
             bodyEl.querySelectorAll(".hh-save-member-btn").forEach((btn) => {
                 btn.addEventListener("click", async () => {
                     const card = btn.closest("[data-member-uid]");
-                    const targetUid = card.dataset.memberUid;
-                    const newRole = card.querySelector(".hh-role-select").value;
-                    const healthPerm = card.querySelector(".hh-health-perm").value;
-                    const financePerm = card.querySelector(".hh-finance-perm").value;
-                    const assignedProfileId = card.querySelector(".hh-profile-select")?.value || "";
-
-                    btn.disabled = true;
-                    const prevText = btn.textContent;
-                    btn.textContent = "Saving...";
-                    try {
-                        await updateMemberRoleAndPermissions(targetUid, newRole, {
-                            health: healthPerm,
-                            finance: financePerm
-                        }, { silent: true });
-                        await assignProfileToMember(targetUid, assignedProfileId, { silent: true });
-                        const chosen = getProfileById(assignedProfileId);
-                        showToast(
-                            chosen
-                                ? `Saved permissions & assigned ${chosen.name}'s profile!`
-                                : "Saved member permissions!",
-                            "success"
-                        );
-                        openHouseholdSettingsModal();
-                    } catch (err) {
-                        console.error("Save member error:", err);
-                        showToast(err.message || "Could not save member settings.", "error");
-                        btn.disabled = false;
-                        btn.textContent = prevText;
-                    }
+                    await updateMemberRoleAndPermissions(card?.dataset.memberUid, card.querySelector(".hh-role-select").value, {
+                        health: card.querySelector(".hh-health-perm").value,
+                        finance: card.querySelector(".hh-finance-perm").value
+                    }, { silent: true });
+                    await assignProfileToMember(card?.dataset.memberUid, card.querySelector(".hh-profile-select")?.value || "", { silent: true });
+                    showToast("Saved member permissions!", "success");
+                    openHouseholdSettingsModal();
                 });
             });
-
             bodyEl.querySelectorAll(".hh-remove-member-btn").forEach((btn) => {
                 btn.addEventListener("click", async () => {
                     const card = btn.closest("[data-member-uid]");
-                    const targetUid = card.dataset.memberUid;
-                    const memberName = card.dataset.memberName || "this member";
-                    const ok = await confirmDeleteModal({
-                        title: "Remove member?",
-                        itemName: memberName,
-                        message: "They will lose access to this shared household (their profile stays safe in People).",
-                        confirmLabel: "Yes, Remove"
-                    });
+                    const ok = await confirmDeleteModal({ title: "Remove member?", itemName: card?.dataset.memberName || "Member", confirmLabel: "Yes, Remove" });
                     if (!ok) return;
-                    try {
-                        await removeMemberFromHousehold(targetUid);
-                        closeModal();
-                    } catch (err) {
-                        showToast(err.message, "error");
-                    }
+                    await removeMemberFromHousehold(card?.dataset.memberUid);
+                    closeModal();
                 });
             });
         }
