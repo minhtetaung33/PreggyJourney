@@ -2,7 +2,7 @@
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
 // Live-Mirrored School & Work Classes, Shifts, Assignments & Deadlines
-// Zero-Duplicate Sync • Hourly Visual Timeline • Day Flow Chart • Reminders
+// Semester Start/End Date + Multi-Day Sync • Zero-Duplicate Sync
 // ============================================================================
 
 import {
@@ -130,6 +130,21 @@ function getWeekdayNameForISO(isoStr) {
     return WEEKDAY_NAMES[d.getDay()] || "";
 }
 
+function getScheduleDaysList(item) {
+    if (Array.isArray(item?.daysOfWeek) && item.daysOfWeek.length > 0) {
+        return item.daysOfWeek.filter((d) => WEEKDAY_NAMES.includes(d));
+    }
+    return item?.dayOfWeek && WEEKDAY_NAMES.includes(item.dayOfWeek) ? [item.dayOfWeek] : [];
+}
+
+function isDateWithinBounds(isoStr, startDate = "", endDate = "") {
+    if (!isoStr) return true;
+    const d = isoStr.slice(0, 10);
+    if (startDate && d < startDate.slice(0, 10)) return false;
+    if (endDate && d > endDate.slice(0, 10)) return false;
+    return true;
+}
+
 // ============================================================================
 // SCHOOL & WORK LIVE-MIRRORING HELPERS (ZERO DUPLICATES)
 // ============================================================================
@@ -173,7 +188,7 @@ function getSchoolWorkMirrorMeta(item) {
     else if (item.kind === "project") typeLabel = "School Project";
     else if (item.kind === "skill") typeLabel = "Play / Activity";
     else if (item.kind === "work_deadline") typeLabel = "Work Deadline";
-    else if (item.kind === "work_project") typeLabel = "Work Project";
+    else if (item.kind === "work_project") typeLabel = "Project Card";
 
     return { isWork, view, subtab, color, kwIcon, typeLabel };
 }
@@ -191,9 +206,13 @@ function getMirroredSchoolWorkForDay(isoStr) {
 
         if (item.kind === "schedule") {
             const hasExactDate = Boolean(item.dueDate && item.dueDate.length >= 10);
+            if (!hasExactDate && !isDateWithinBounds(isoStr, item.startDate, item.endDate)) {
+                return;
+            }
+            const daysList = getScheduleDaysList(item);
             const matches = hasExactDate
                 ? item.dueDate.slice(0, 10) === isoStr
-                : Boolean(item.dayOfWeek && item.dayOfWeek === targetWeekday);
+                : Boolean(targetWeekday && daysList.includes(targetWeekday));
             if (!matches) return;
 
             const meta = getSchoolWorkMirrorMeta(item);
@@ -233,7 +252,7 @@ function getMirroredSchoolWorkForDay(isoStr) {
                 _swMeta: meta,
                 title: item.title || meta.typeLabel,
                 category: meta.isWork ? "Work" : "School",
-                subject: item.client || item.subject || "",
+                subject: item.client || item.permitNumber || item.subject || "",
                 dueDate: item.dueDate,
                 profileId: item.profileId || "all",
                 notes: item.notes || "",
@@ -600,7 +619,6 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 export function renderMyDay(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
-    // Handle exact deep-link jumps from Notifications & Search
     const deepLink = consumePendingDeepLink("my-day");
     if (deepLink) {
         if (deepLink.date && /^\d{4}-\d{2}-\d{2}/.test(deepLink.date)) {
@@ -620,7 +638,6 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const dayTasksAll = allFiltered.filter((t) => t.date === myDayDateISO);
     const overdueTasks = getOverdueTasks(state.activeProfileId);
 
-    // Live-mirrored School & Work items for the selected date (zero duplicates!)
     const mirroredSW = getMirroredSchoolWorkForDay(myDayDateISO);
 
     const completedCount = dayTasksAll.filter((t) => t.completed).length
@@ -808,7 +825,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                             ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
                             <div>
                                 <h2 class="font-display font-bold text-lg">Hourly Visual Timeline</h2>
-                                <p class="text-xs muted-text">Drag tasks to shift times • School classes &amp; Work shifts auto-sync here.</p>
+                                <p class="text-xs muted-text">Drag tasks to shift times • Semester classes &amp; Work shifts auto-sync here.</p>
                             </div>
                         </div>
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${scheduledTasks.length} timed</span>
@@ -1611,7 +1628,6 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
 export function renderCalendar(container, navigate, { animate = true } = {}) {
     if (!container) return;
 
-    // Handle exact deep-link jumps from Notifications & Search
     const deepLink = consumePendingDeepLink("calendar");
     if (deepLink) {
         if (["month", "week", "day", "reminders"].includes(deepLink.subtab)) {
@@ -1768,22 +1784,18 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         });
     });
 
-    // Live-mirrored School & Work items (dated items + recurring weekly classes/shifts)
-    const datesByWeekday = {};
-    (visibleDateISOs || []).forEach((iso) => {
-        const wd = getWeekdayNameForISO(iso);
-        if (!wd) return;
-        if (!datesByWeekday[wd]) datesByWeekday[wd] = [];
-        datesByWeekday[wd].push(iso);
-    });
-
+    // Live-mirrored School & Work items (dated items + semester-bounded multi-day classes/shifts)
     filterByActiveProfile(state.schoolWork).forEach((s) => {
         if (!s) return;
         const meta = getSchoolWorkMirrorMeta(s);
 
-        if (s.kind === "schedule" && !s.dueDate && s.dayOfWeek) {
-            const matchingDates = datesByWeekday[s.dayOfWeek] || [];
-            matchingDates.forEach((iso) => {
+        if (s.kind === "schedule" && !s.dueDate) {
+            const daysList = getScheduleDaysList(s);
+            if (daysList.length === 0) return;
+            (visibleDateISOs || []).forEach((iso) => {
+                if (!isDateWithinBounds(iso, s.startDate, s.endDate)) return;
+                const wd = getWeekdayNameForISO(iso);
+                if (!wd || !daysList.includes(wd)) return;
                 add(iso, {
                     id: `sw_${s.id}_${iso}`,
                     kind: meta.isWork ? "work" : "school",
@@ -1801,7 +1813,7 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         }
 
         if (!s.dueDate) return;
-        const prefix = s.client || s.subject;
+        const prefix = s.client || s.permitNumber || s.subject;
         add(s.dueDate, {
             id: s.id,
             kind: meta.isWork ? "work" : "school",
@@ -2297,7 +2309,6 @@ function bindCalendarEvents(container, navigate) {
 }
 
 function bindSharedTaskActions(container, navigate) {
-    // Mirrored School & Work inline checkbox completion (updates single source doc in schoolWork!)
     container.querySelectorAll(".sw-mirror-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const swId = cb.dataset.swId;
@@ -2320,7 +2331,6 @@ function bindSharedTaskActions(container, navigate) {
         });
     });
 
-    // Deep-link jumps from mirrored School / Work cards back to exact card in school.js or work.js
     container.querySelectorAll("[data-sw-jump-view]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();

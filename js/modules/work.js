@@ -1,15 +1,14 @@
 // ============================================================================
-// NestKnot — Work, Focus & Freelance Studio (Standalone)
+// NestKnot — Work, Focus & Projects Studio (Standalone — Unified Mode)
 // Exports: renderWork(container, navigate, options), cleanupWorkTimers()
-// Individual & Freelancer Modes • Moved Monograph Time Tracker • Animated Desk Buddy
-// Kanban / List Projects • Shifts & Meetings • 1-Tap Log Earnings -> Money
-// Live-Synced with My Day & Calendar via state.schoolWork (Zero Duplicates)
+// Unified Individual + Freelance • Export PDF (Timesheet & Client Invoice)
+// Full Trello-Style Projects Board (Architecture/Construction + Custom Lists)
+// Monograph Time Tracker • Shifts & Calls • Live-Synced w/ My Day & Calendar
 // ============================================================================
 
 import {
     householdCol,
     householdDocRef,
-    privateCol,
     addDoc,
     updateDoc,
     deleteDoc,
@@ -18,8 +17,8 @@ import {
 
 import {
     state,
+    saveUserPrefs,
     filterByActiveProfile,
-    setActiveProfile,
     getProfileById,
     consumePendingDeepLink,
     highlightTargetElement,
@@ -50,11 +49,50 @@ import {
 
 // --- Local Module UI State ---
 let activeWorkTab = "timetracker"; // 'timetracker' | 'deadlines' | 'projects' | 'schedule' | 'gear'
-let workMode = "individual";       // 'individual' | 'freelance'
-let projectViewMode = "kanban";    // 'kanban' | 'list'
+let projectViewMode = "board";     // 'board' | 'list'
+let projectSearchTerm = "";
 let showCompletedDeadlines = true;
 
-// --- Moved Monograph Time Tracker State (Reads same state.extras records!) ---
+// --- Trello Board Templates & Labels ---
+const BOARD_TEMPLATES = {
+    architecture: {
+        label: "Architecture & Construction",
+        icon: "📐",
+        lists: [
+            { id: "intake",       label: "Intake & Site Measure",  icon: "📐", color: "#0ea5e9" },
+            { id: "drafting",     label: "Drafting & Design",      icon: "✏️", color: "#6366f1" },
+            { id: "engineering",  label: "Engineering / Title 24", icon: "🏗️", color: "#8b5cf6" },
+            { id: "submittal",    label: "City Submittal",         icon: "🏛️", color: "#ec4899" },
+            { id: "plan_check",   label: "Plan Check Corrections", icon: "📋", color: "#f59e0b" },
+            { id: "permit_rti",   label: "Permit Issued (RTI)",    icon: "✅", color: "#10b981" },
+            { id: "construction", label: "Construction / Closeout",icon: "🔨", color: "#14b8a6" }
+        ]
+    },
+    standard: {
+        label: "Standard Trello",
+        icon: "🗂️",
+        lists: [
+            { id: "backlog",     label: "Backlog",          icon: "🗂️", color: "#94a3b8" },
+            { id: "in_progress", label: "In Progress",      icon: "⚡", color: "#6366f1" },
+            { id: "waiting",     label: "Waiting / Review", icon: "⏳", color: "#f59e0b" },
+            { id: "done",        label: "Done",             icon: "✨", color: "#10b981" }
+        ]
+    }
+};
+
+const TRELLO_LABELS = [
+    { id: "residential",   label: "Residential",   color: "#0ea5e9", bg: "rgba(14,165,233,0.16)" },
+    { id: "commercial_ti", label: "Commercial TI", color: "#8b5cf6", bg: "rgba(139,92,246,0.16)" },
+    { id: "plan_check",    label: "Plan Check",    color: "#f59e0b", bg: "rgba(245,158,11,0.18)" },
+    { id: "urgent",        label: "Urgent",        color: "#ef4444", bg: "rgba(239,68,68,0.16)" },
+    { id: "revision",      label: "Revision",      color: "#ec4899", bg: "rgba(236,72,153,0.16)" },
+    { id: "site_measure",  label: "Site Measure",  color: "#14b8a6", bg: "rgba(20,184,166,0.16)" },
+    { id: "client_review", label: "Client Review", color: "#10b981", bg: "rgba(16,185,129,0.16)" }
+];
+
+const LIST_COLOR_SWATCHES = ["#0ea5e9", "#6366f1", "#8b5cf6", "#ec4899", "#f59e0b", "#10b981", "#14b8a6", "#f43f5e", "#64748b"];
+
+// --- Monograph Time Tracker State ---
 const TIME_CATEGORIES = ["Work", "Client Call", "Design / Build", "Admin", "Research", "Deep Focus", "Study", "Personal Project"];
 
 const TIME_CATEGORY_META = {
@@ -92,15 +130,8 @@ let ttHistorySearch = "";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-const PROJECT_STAGES = [
-    { id: "backlog",     label: "Backlog",     icon: "🗂️", color: "#94a3b8" },
-    { id: "in_progress", label: "In Progress", icon: "⚡", color: "#6366f1" },
-    { id: "waiting",     label: "Waiting",     icon: "⏳", color: "#f59e0b" },
-    { id: "done",        label: "Done",        icon: "✨", color: "#10b981" }
-];
-
 const WORK_SCHEDULE_META = {
-    work:    { label: "Work Shift",      kwIcon: "work",   color: "#0d9488" },
+    work:    { label: "Work Shift",         kwIcon: "work",   color: "#0d9488" },
     meeting: { label: "Work / Client Call", kwIcon: "family", color: "#6366f1" }
 };
 
@@ -116,11 +147,38 @@ export function cleanupWorkTimers() {
     }
 }
 
+function getBoardLists() {
+    const saved = state.userPrefs?.workBoardLists;
+    if (Array.isArray(saved) && saved.length > 0) {
+        return saved.map((l) => ({
+            id: String(l.id || "list"),
+            label: String(l.label || "Untitled"),
+            icon: String(l.icon || "📌"),
+            color: String(l.color || "#6366f1")
+        }));
+    }
+    return BOARD_TEMPLATES.architecture.lists.map((l) => ({ ...l }));
+}
+
+function resolveProjectListId(project, lists) {
+    const rawStage = String(project?.stage || "").trim();
+    if (lists.some((l) => l.id === rawStage)) return rawStage;
+    if (project?.completed) return lists[lists.length - 1]?.id || "done";
+    return lists[0]?.id || "backlog";
+}
+
 function safeCssEscape(val) {
     const str = String(val || "");
     return typeof CSS !== "undefined" && typeof CSS.escape === "function"
         ? CSS.escape(str)
         : str.replace(/"/g, '\\"');
+}
+
+function safeHref(url) {
+    const raw = String(url || "").trim();
+    if (!raw) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `https://${raw}`;
 }
 
 function pad2(n) {
@@ -359,6 +417,246 @@ function syncManualDurationPreview(container) {
 }
 
 // ============================================================================
+// EXPORT PDF ENGINE (TIMESHEET & CLIENT INVOICE — jsPDF + PRINT FALLBACK)
+// ============================================================================
+
+function openExportPdfModal(allLogs, weekLogs, weekDays) {
+    const clients = Array.from(new Set(allLogs.map((l) => String(l.client || "").trim()).filter(Boolean))).sort();
+    const defaultStudio = state.user?.displayName || state.household?.name || "NestKnot Work Studio";
+    const defaultInvNum = `INV-${getTodayISO().replace(/-/g, "")}`;
+
+    openModal("📄 Export PDF (Timesheet / Invoice)", `
+        <form id="wk-pdf-form" class="space-y-3.5">
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">PDF Style</label>
+                    <select name="pdfType" id="wk-pdf-type" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        <option value="invoice">🧾 Client Invoice PDF</option>
+                        <option value="timesheet">⏱️ Weekly Timesheet PDF</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Date Range</label>
+                    <select name="range" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        <option value="week">Current Week (${escapeHtml(formatWeekSpanLabel(weekDays))})</option>
+                        <option value="all">All Logged Entries (${allLogs.length})</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Your Name / Studio</label>
+                    <input name="studioName" value="${escapeHtml(defaultStudio)}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Filter by Client</label>
+                    <select name="clientFilter" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        <option value="all">All Clients / Entries</option>
+                        ${clients.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("")}
+                    </select>
+                </div>
+            </div>
+
+            <div id="wk-pdf-invoice-extra" class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-xs font-semibold muted-text mb-1">Invoice #</label>
+                    <input name="invoiceNum" value="${escapeHtml(defaultInvNum)}" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-mono">
+                </div>
+                <label class="flex items-center gap-2 text-xs font-bold cursor-pointer pt-5">
+                    <input type="checkbox" name="billableOnly" class="app-checkbox" checked>
+                    <span>Billable entries only</span>
+                </label>
+            </div>
+
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="wk-pdf-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">⬇ Download PDF</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            const typeSel = bodyEl.querySelector("#wk-pdf-type");
+            const invExtra = bodyEl.querySelector("#wk-pdf-invoice-extra");
+            typeSel?.addEventListener("change", () => {
+                invExtra?.classList.toggle("hidden", typeSel.value !== "invoice");
+            });
+
+            bodyEl.querySelector("#wk-pdf-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wk-pdf-form")?.addEventListener("submit", (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const pdfType = fd.get("pdfType") || "invoice";
+                const range = fd.get("range") || "week";
+                const studioName = String(fd.get("studioName") || "Work Studio").trim();
+                const clientFilter = String(fd.get("clientFilter") || "all");
+                const invoiceNum = String(fd.get("invoiceNum") || defaultInvNum).trim();
+                const billableOnly = pdfType === "invoice" && fd.get("billableOnly") === "on";
+
+                let rows = range === "all" ? [...allLogs] : [...weekLogs];
+                if (clientFilter !== "all") {
+                    rows = rows.filter((r) => String(r.client || "").trim() === clientFilter);
+                }
+                if (billableOnly) {
+                    rows = rows.filter((r) => r.billable !== false);
+                }
+
+                if (rows.length === 0) {
+                    showToast("No matching time entries to export.", "warning");
+                    return;
+                }
+
+                generateWorkPdf({
+                    pdfType,
+                    studioName,
+                    clientLabel: clientFilter === "all" ? "All Clients" : clientFilter,
+                    invoiceNum,
+                    periodLabel: range === "all" ? "All Logged Sessions" : formatWeekSpanLabel(weekDays),
+                    rows
+                });
+                closeModal();
+            });
+        }
+    });
+}
+
+function generateWorkPdf({ pdfType, studioName, clientLabel, invoiceNum, periodLabel, rows }) {
+    const isInvoice = pdfType === "invoice";
+    const totalMins = rows.reduce((s, r) => s + (Number(r.durationMins) || 0), 0);
+    const totalHrs = (totalMins / 60).toFixed(2);
+    const totalAmount = rows.reduce((s, r) => {
+        const rate = Number(r.hourlyRate) || 0;
+        if (r.billable === false || rate <= 0) return s;
+        return s + ((Number(r.durationMins) || 0) / 60) * rate;
+    }, 0);
+
+    const jsPdfLib = window.jspdf?.jsPDF;
+    if (typeof jsPdfLib === "function") {
+        const doc = new jsPdfLib({ unit: "pt", format: "letter" });
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        let y = 48;
+
+        // Header Band
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, pageW, 88, "F");
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(18);
+        doc.text(isInvoice ? "INVOICE" : "WEEKLY TIMESHEET", 40, 42);
+        doc.setFontSize(10);
+        doc.setFont("helvetica", "normal");
+        doc.text(studioName, 40, 62);
+
+        doc.setFont("helvetica", "bold");
+        doc.text(isInvoice ? `Invoice #: ${invoiceNum}` : `Period: ${periodLabel}`, pageW - 40, 40, { align: "right" });
+        doc.setFont("helvetica", "normal");
+        doc.text(`Date: ${getTodayISO()}`, pageW - 40, 56, { align: "right" });
+        doc.text(`Client: ${clientLabel}`, pageW - 40, 72, { align: "right" });
+
+        y = 114;
+        doc.setTextColor(30, 41, 59);
+
+        // Table Header
+        doc.setFillColor(241, 245, 249);
+        doc.rect(40, y - 14, pageW - 80, 22, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.text("DATE", 48, y);
+        doc.text("DESCRIPTION / PHASE", 118, y);
+        doc.text("HOURS", isInvoice ? 385 : 465, y, { align: "right" });
+        if (isInvoice) {
+            doc.text("RATE", 455, y, { align: "right" });
+            doc.text("AMOUNT", pageW - 48, y, { align: "right" });
+        } else {
+            doc.text("TIME", pageW - 48, y, { align: "right" });
+        }
+        y += 20;
+
+        // Table Rows
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        rows.forEach((r) => {
+            if (y > pageH - 95) {
+                doc.addPage();
+                y = 54;
+            }
+            const hrs = ((Number(r.durationMins) || 0) / 60).toFixed(2);
+            const rate = Number(r.hourlyRate) || 0;
+            const amt = (r.billable !== false && rate > 0) ? (Number(hrs) * rate) : 0;
+            const desc = `${r.title || "Session"}${r.client ? ` [${r.client}]` : ""} (${r.category || "Work"})`;
+            const clippedDesc = desc.length > 46 ? `${desc.slice(0, 43)}...` : desc;
+            const timeSpan = r.startTime && r.endTime ? `${formatTime12h(r.startTime)}-${formatTime12h(r.endTime)}` : "-";
+
+            doc.setTextColor(30, 41, 59);
+            doc.text(String(r.dueDate || ""), 48, y);
+            doc.text(clippedDesc, 118, y);
+            doc.text(`${hrs}h`, isInvoice ? 385 : 465, y, { align: "right" });
+            if (isInvoice) {
+                doc.text(rate > 0 ? `$${rate.toFixed(0)}/h` : "-", 455, y, { align: "right" });
+                doc.text(amt > 0 ? formatCurrency(amt) : "-", pageW - 48, y, { align: "right" });
+            } else {
+                doc.text(timeSpan, pageW - 48, y, { align: "right" });
+            }
+
+            doc.setDrawColor(226, 232, 240);
+            doc.line(40, y + 7, pageW - 40, y + 7);
+            y += 22;
+        });
+
+        // Summary Box
+        y += 14;
+        if (y > pageH - 80) {
+            doc.addPage();
+            y = 54;
+        }
+        doc.setFillColor(248, 250, 252);
+        doc.roundedRect(pageW - 240, y - 14, 200, isInvoice ? 54 : 36, 8, 8, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.setTextColor(15, 23, 42);
+        doc.text(`Total Hours: ${totalHrs}h`, pageW - 52, y + 4, { align: "right" });
+        if (isInvoice) {
+            doc.setFontSize(12);
+            doc.setTextColor(13, 148, 136);
+            doc.text(`Total Due: ${formatCurrency(totalAmount)}`, pageW - 52, y + 26, { align: "right" });
+        }
+
+        const fileName = isInvoice
+            ? `${invoiceNum.replace(/[^a-zA-Z0-9_-]/g, "") || "invoice"}.pdf`
+            : `nestknot-timesheet-${getTodayISO()}.pdf`;
+        doc.save(fileName);
+        showToast(`Downloaded ${fileName}!`, "success");
+        return;
+    }
+
+    // Offline Print-to-PDF Fallback
+    const w = window.open("", "_blank");
+    if (!w) {
+        showToast("Allow pop-ups to print PDF offline.", "warning");
+        return;
+    }
+    w.document.write(`
+        <html><head><title>${escapeHtml(isInvoice ? invoiceNum : "Timesheet")}</title>
+        <style>body{font-family:sans-serif;padding:32px;color:#0f172a}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border-bottom:1px solid #e2e8f0;padding:8px;text-align:left;font-size:12px}th{background:#f1f5f9}</style>
+        </head><body>
+        <h2>${escapeHtml(isInvoice ? `Invoice ${invoiceNum}` : "Weekly Timesheet")} — ${escapeHtml(studioName)}</h2>
+        <p>Client: ${escapeHtml(clientLabel)} • Period: ${escapeHtml(periodLabel)}</p>
+        <table><thead><tr><th>Date</th><th>Task</th><th>Hours</th>${isInvoice ? "<th>Amount</th>" : ""}</tr></thead><tbody>
+        ${rows.map((r) => {
+            const hrs = ((Number(r.durationMins) || 0) / 60).toFixed(2);
+            const amt = (r.billable !== false && Number(r.hourlyRate) > 0) ? formatCurrency(Number(hrs) * Number(r.hourlyRate)) : "-";
+            return `<tr><td>${escapeHtml(r.dueDate || "")}</td><td>${escapeHtml(r.title || "")}</td><td>${hrs}h</td>${isInvoice ? `<td>${amt}</td>` : ""}</tr>`;
+        }).join("")}
+        </tbody></table>
+        <h3>Total Hours: ${totalHrs}h ${isInvoice ? `• Total Due: ${formatCurrency(totalAmount)}` : ""}</h3>
+        </body></html>
+    `);
+    w.document.close();
+    w.print();
+}
+
+// ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
 
@@ -406,6 +704,7 @@ export function renderWork(container, navigate, { animate = true } = {}) {
     const gearItems = allSW.filter((i) => i.kind === "work_gear");
     const workGoals = allSW.filter((i) => i.kind === "work_goal");
 
+    const boardLists = getBoardLists();
     const weekDays = getWeekDaysForOffset(ttWeekOffset);
     const weekStartISO = weekDays[0].iso;
     const weekEndISO = weekDays[6].iso;
@@ -423,7 +722,8 @@ export function renderWork(container, navigate, { animate = true } = {}) {
 
     const todayMins = timeLogs.filter((l) => (l.dueDate || todayISO) === todayISO).reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
     const openDeadlines = deadlines.filter((d) => !d.completed);
-    const activeProjects = projects.filter((p) => (p.stage || "backlog") !== "done" && !p.completed);
+    const lastListId = boardLists[boardLists.length - 1]?.id || "done";
+    const activeProjects = projects.filter((p) => !p.completed && resolveProjectListId(p, boardLists) !== lastListId);
 
     const boxAnim = animate ? "stagger-box" : "";
 
@@ -446,11 +746,37 @@ export function renderWork(container, navigate, { animate = true } = {}) {
             .tt-cat-chip:active { transform: scale(0.95); }
             .tt-day-col { transition: transform 0.22s ease, border-color 0.2s ease; }
             .tt-day-col:hover { transform: translateY(-2px); }
+            .trello-board-scroll {
+                display: flex;
+                gap: 0.9rem;
+                overflow-x: auto;
+                padding-bottom: 0.75rem;
+                align-items: flex-start;
+            }
+            .trello-list-col {
+                width: 285px;
+                min-width: 285px;
+                flex-shrink: 0;
+                transition: border-color 0.2s ease, box-shadow 0.2s ease;
+            }
+            .trello-list-col.drag-over {
+                border-color: #14b8a6 !important;
+                box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.35);
+            }
+            .trello-card {
+                cursor: pointer;
+                transition: transform 0.18s ease, box-shadow 0.18s ease;
+            }
+            .trello-card:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.35);
+            }
+            .trello-card.dragging { opacity: 0.45; }
         </style>
 
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- 1. HERO BANNER WITH INDIVIDUAL / FREELANCER SWITCHER -->
+            <!-- 1. UNIFIED WORK STUDIO HERO BANNER -->
             <section class="module-banner surface-card gaze-target ${boxAnim} space-y-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(13,148,136,0.18), rgba(99,102,241,0.14), rgba(56,189,248,0.10));">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div class="flex items-start sm:items-center gap-3.5 min-w-0">
@@ -458,7 +784,7 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                         <div class="min-w-0 space-y-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[11px] font-extrabold uppercase tracking-wider text-teal-600 dark:text-teal-300">
-                                    💼 ${workMode === "freelance" ? "Freelancer &amp; Independent Studio" : "Personal Work &amp; Focus Studio"}
+                                    💼 Work, Focus &amp; Projects Studio
                                 </span>
                                 ${ttRunning ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">● Clocked In</span>` : ""}
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300">⇄ Synced to My Day &amp; Calendar</span>
@@ -467,10 +793,7 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                                 ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s Work Studio` : "Work &amp; Focus Studio"}
                             </h1>
                             <p class="text-xs sm:text-sm muted-text">
-                                ${workMode === "freelance"
-                                    ? "Track billable hours, clients, hourly rates, copyable invoice summaries, projects &amp; log earnings straight to Money."
-                                    : "Your cozy command center for Time Tracker, deadlines, Kanban projects, work shifts, meetings &amp; career goals."
-                                }
+                                Unified timesheet, optional client billing &amp; PDF invoices, Trello-style Architecture/Custom boards, shifts &amp; deadlines.
                             </p>
                         </div>
                     </div>
@@ -481,28 +804,18 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                     </div>
                 </div>
 
-                <!-- Mode Switcher (Individual vs. Freelancer / Independent) -->
+                <!-- Quick Export & Money Sync Bar -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t app-border">
-                    <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
-                        <button type="button" data-wk-mode="individual" class="px-3.5 py-1 rounded-full text-[11px] font-extrabold ${workMode === "individual" ? "btn-primary" : "muted-text"}">
-                            👤 Individual
-                        </button>
-                        <button type="button" data-wk-mode="freelance" class="px-3.5 py-1 rounded-full text-[11px] font-extrabold ${workMode === "freelance" ? "btn-primary" : "muted-text"}">
-                            ✨ Freelancer / Independent
-                        </button>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" id="wk-export-pdf-btn" class="btn-primary px-3.5 py-1.5 rounded-full text-[11px] font-extrabold">📄 Export PDF</button>
+                        <button type="button" id="wk-export-csv-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">⬇ Export CSV</button>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        ${workMode === "freelance" ? `
-                            <button type="button" id="wk-copy-invoice-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">📋 Copy Invoice Summary</button>
-                        ` : ""}
-                        <button type="button" id="wk-export-csv-btn" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">⬇ Export CSV</button>
-                        ${(workMode === "freelance" && weekEarnings > 0 && canEditModule("finance")) ? `
-                            <button type="button" id="wk-log-income-btn" class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40 cursor-pointer">
-                                🐷 Log ${formatCurrency(weekEarnings)} → Money
-                            </button>
-                        ` : ""}
-                    </div>
+                    ${(weekEarnings > 0 && canEditModule("finance")) ? `
+                        <button type="button" id="wk-log-income-btn" class="px-3.5 py-1.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40 cursor-pointer">
+                            🐷 Log ${formatCurrency(weekEarnings)} → Money
+                        </button>
+                    ` : `<span class="text-[11px] muted-text">Add an hourly rate on time entries to track billable earnings</span>`}
                 </div>
             </section>
 
@@ -514,19 +827,13 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                     <p class="text-[11px] muted-text">Today: ${fmtDurationHuman(todayMins)}</p>
                 </button>
 
-                ${workMode === "freelance" ? `
-                    <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Week Earnings</span>
-                        <p class="font-display text-2xl font-extrabold text-emerald-600 dark:text-emerald-300 truncate">${formatCurrency(weekEarnings)}</p>
-                        <p class="text-[11px] muted-text">${fmtDecimalHours(weekBillableMins)} billable</p>
-                    </button>
-                ` : `
-                    <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Billable / Tracked</span>
-                        <p class="font-display text-2xl font-extrabold tabular-nums">${fmtDecimalHours(weekBillableMins)}</p>
-                        <p class="text-[11px] muted-text">${weekTotalMins > 0 ? Math.round((weekBillableMins / weekTotalMins) * 100) : 0}% of week</p>
-                    </button>
-                `}
+                <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${weekEarnings > 0 ? "Week Earnings" : "Billable Hours"}</span>
+                    <p class="font-display text-2xl font-extrabold ${weekEarnings > 0 ? "text-emerald-600 dark:text-emerald-300" : ""} truncate">
+                        ${weekEarnings > 0 ? formatCurrency(weekEarnings) : fmtDecimalHours(weekBillableMins)}
+                    </p>
+                    <p class="text-[11px] muted-text">${fmtDecimalHours(weekBillableMins)} billable (${weekTotalMins > 0 ? Math.round((weekBillableMins / weekTotalMins) * 100) : 0}%)</p>
+                </button>
 
                 <button type="button" data-wk-tab-jump="deadlines" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 3;">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Open Deadlines</span>
@@ -537,7 +844,7 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                 <button type="button" data-wk-tab-jump="projects" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 4;">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Active Projects</span>
                     <p class="font-display text-2xl font-extrabold">${activeProjects.length}</p>
-                    <p class="text-[11px] muted-text">${projects.length} total on board</p>
+                    <p class="text-[11px] muted-text">${projects.length} cards • ${boardLists.length} lists</p>
                 </button>
             </section>
 
@@ -546,11 +853,11 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                 <button type="button" data-wk-tab="timetracker" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "timetracker" ? "active font-bold" : ""}">
                     <span>⏱️ Time Tracker (${weekLogs.length})</span>
                 </button>
-                <button type="button" data-wk-tab="deadlines" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "deadlines" ? "active font-bold" : ""}">
-                    <span>✅ Deadlines (${openDeadlines.length})</span>
-                </button>
                 <button type="button" data-wk-tab="projects" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "projects" ? "active font-bold" : ""}">
                     <span>🗂️ Projects (${projects.length})</span>
+                </button>
+                <button type="button" data-wk-tab="deadlines" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "deadlines" ? "active font-bold" : ""}">
+                    <span>✅ Deadlines (${openDeadlines.length})</span>
                 </button>
                 <button type="button" data-wk-tab="schedule" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "schedule" ? "active font-bold" : ""}">
                     <span>📅 Shifts &amp; Calls (${workSchedule.length})</span>
@@ -564,10 +871,10 @@ export function renderWork(container, navigate, { animate = true } = {}) {
             <section id="work-workspace">
                 ${activeWorkTab === "timetracker"
                     ? renderTimeTrackerTab(timeLogs, weekDays, weekLogs)
-                    : activeWorkTab === "deadlines"
-                        ? renderDeadlinesTab(deadlines)
-                        : activeWorkTab === "projects"
-                            ? renderProjectsTab(projects, timeLogs)
+                    : activeWorkTab === "projects"
+                        ? renderTrelloProjectsTab(projects, timeLogs, boardLists)
+                        : activeWorkTab === "deadlines"
+                            ? renderDeadlinesTab(deadlines)
                             : activeWorkTab === "schedule"
                                 ? renderWorkScheduleTab(workSchedule)
                                 : renderGoalsAndGearTab(workGoals, gearItems)
@@ -576,7 +883,7 @@ export function renderWork(container, navigate, { animate = true } = {}) {
         </div>
     `;
 
-    bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, weekEarnings });
+    bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, weekEarnings, boardLists });
 
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
@@ -590,7 +897,7 @@ export function renderWork(container, navigate, { animate = true } = {}) {
 }
 
 // ============================================================================
-// TAB 1: MONOGRAPH TIME TRACKER (MOVED FROM MORE MODULES)
+// TAB 1: UNIFIED MONOGRAPH TIME TRACKER
 // ============================================================================
 
 function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
@@ -714,14 +1021,12 @@ function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
                                 ${ttBillable ? "● Billable" : "○ Non-Billable"}
                             </button>
                         </div>
-                        <input id="wk-tt-label" value="${escapeHtml(ttLabelInput)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold" placeholder="e.g., Floor Plan Review, Client Call, Design Sprint">
+                        <input id="wk-tt-label" value="${escapeHtml(ttLabelInput)}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold" placeholder="e.g., Floor Plan Review, Client Call, Plan Check">
 
-                        ${workMode === "freelance" ? `
-                            <div class="grid grid-cols-2 gap-2">
-                                <input id="wk-tt-client" value="${escapeHtml(ttClientInput)}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Client Name (optional)">
-                                <input type="number" step="1" min="0" id="wk-tt-rate" value="${escapeHtml(ttHourlyRateInput)}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Hourly Rate ($/hr)">
-                            </div>
-                        ` : ""}
+                        <div class="grid grid-cols-2 gap-2">
+                            <input id="wk-tt-client" value="${escapeHtml(ttClientInput)}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Client / Project (optional)">
+                            <input type="number" step="1" min="0" id="wk-tt-rate" value="${escapeHtml(ttHourlyRateInput)}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Rate $/hr (optional)">
+                        </div>
 
                         <div class="flex flex-wrap gap-1.5 pt-0.5">
                             ${TIME_CATEGORIES.map((c) => {
@@ -868,7 +1173,149 @@ function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
 }
 
 // ============================================================================
-// TAB 2: WORK DEADLINES & DELIVERABLES
+// TAB 2: FULL TRELLO-STYLE PROJECTS BOARD (ARCHITECTURE, CONSTRUCTION & CUSTOM)
+// ============================================================================
+
+function renderTrelloProjectsTab(projects, timeLogs, boardLists) {
+    const q = projectSearchTerm.trim().toLowerCase();
+    const filteredProjects = q
+        ? projects.filter((p) => `${p.title || ""} ${p.client || ""} ${p.permitNumber || ""} ${p.location || ""} ${p.notes || ""}`.toLowerCase().includes(q))
+        : projects;
+
+    const hoursForProject = (projTitle) => {
+        const key = String(projTitle || "").trim().toLowerCase();
+        if (!key) return 0;
+        return timeLogs
+            .filter((l) => `${l.title || ""} ${l.client || ""}`.toLowerCase().includes(key))
+            .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
+    };
+
+    return `
+        <div class="space-y-4">
+            <!-- Trello Board Toolbar -->
+            <div class="surface-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
+                        <button type="button" data-wk-proj-view="board" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "board" ? "btn-primary" : "muted-text"}">📋 Trello Board</button>
+                        <button type="button" data-wk-proj-view="list" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "list" ? "btn-primary" : "muted-text"}">☰ List View</button>
+                    </div>
+                    <button type="button" data-wk-apply-tpl="architecture" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Load Architecture & Construction columns">📐 Arch &amp; Const.</button>
+                    <button type="button" data-wk-apply-tpl="standard" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Load Standard Trello columns">🗂️ Standard</button>
+                    <button type="button" id="wk-add-list-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">+ Add List</button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <input type="search" id="wk-proj-search" value="${escapeHtml(projectSearchTerm)}" class="app-input px-3 py-1.5 rounded-full text-xs w-40 sm:w-48" placeholder="Filter cards, permits...">
+                    <button type="button" id="wk-add-project-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">+ Card</button>
+                </div>
+            </div>
+
+            ${projectViewMode === "board" ? `
+                <div class="trello-board-scroll custom-scroll">
+                    ${boardLists.map((list, idx) => {
+                        const listCards = filteredProjects
+                            .filter((p) => resolveProjectListId(p, boardLists) === list.id)
+                            .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+
+                        return `
+                            <div class="trello-list-col subtle-card rounded-3xl p-3 space-y-2.5 border" data-trello-drop-list="${escapeHtml(list.id)}" style="border-top: 4px solid ${escapeHtml(list.color)};">
+                                <!-- List Header -->
+                                <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b app-border">
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        <span>${escapeHtml(list.icon)}</span>
+                                        <h3 class="font-display font-extrabold text-xs sm:text-sm truncate">${escapeHtml(list.label)}</h3>
+                                        <span class="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full app-pill flex-shrink-0">${listCards.length}</span>
+                                    </div>
+                                    <div class="flex items-center gap-0.5 flex-shrink-0">
+                                        ${idx > 0 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${idx}" data-dir="-1" title="Move left">◀</button>` : ""}
+                                        ${idx < boardLists.length - 1 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${idx}" data-dir="1" title="Move right">▶</button>` : ""}
+                                        <button type="button" class="wk-list-edit icon-btn w-5 h-5 rounded-full flex items-center justify-center" data-list-id="${escapeHtml(list.id)}" title="Edit / Delete list">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
+                                    </div>
+                                </div>
+
+                                <!-- Cards Stack -->
+                                <div class="space-y-2 min-h-[48px]">
+                                    ${listCards.map((card) => {
+                                        const mins = hoursForProject(card.title);
+                                        const labels = (Array.isArray(card.labels) ? card.labels : [])
+                                            .map((lid) => TRELLO_LABELS.find((tl) => tl.id === lid))
+                                            .filter(Boolean);
+                                        const checklist = Array.isArray(card.checklist) ? card.checklist : [];
+                                        const checkDone = checklist.filter((c) => c.done).length;
+                                        const daysLeft = getDaysFromToday(card.dueDate);
+                                        const isLate = !card.completed && daysLeft !== null && daysLeft < 0;
+
+                                        return `
+                                            <article
+                                                draggable="true"
+                                                data-work-card="${escapeHtml(card.id)}"
+                                                data-trello-card-id="${escapeHtml(card.id)}"
+                                                class="trello-card p-3 rounded-2xl bg-white/85 dark:bg-slate-900/75 border app-border space-y-2"
+                                                style="${card.coverColor ? `border-top: 4px solid ${escapeHtml(card.coverColor)};` : ""}"
+                                            >
+                                                ${labels.length > 0 ? `
+                                                    <div class="flex flex-wrap gap-1">
+                                                        ${labels.map((lb) => `<span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full" style="background:${lb.bg}; color:${lb.color};">${escapeHtml(lb.label)}</span>`).join("")}
+                                                    </div>
+                                                ` : ""}
+
+                                                <p class="font-display font-bold text-xs sm:text-sm leading-snug break-words">${escapeHtml(card.title)}</p>
+
+                                                <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] muted-text">
+                                                    ${card.permitNumber ? `<span class="font-mono font-bold px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">#${escapeHtml(card.permitNumber)}</span>` : ""}
+                                                    ${card.client ? `<span class="truncate max-w-[140px]">🏷️ ${escapeHtml(card.client)}</span>` : ""}
+                                                </div>
+
+                                                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 text-[10px] font-bold">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        ${card.dueDate ? `<span class="px-2 py-0.5 rounded-full ${isLate ? "bg-rose-500/20 text-rose-500" : "subtle-card"}">📅 ${escapeHtml(formatDateShort(card.dueDate))}</span>` : ""}
+                                                        ${checklist.length > 0 ? `<span class="px-2 py-0.5 rounded-full ${checkDone === checklist.length ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "subtle-card"}">☑️ ${checkDone}/${checklist.length}</span>` : ""}
+                                                        ${mins > 0 ? `<span class="font-mono text-teal-600 dark:text-teal-300">⏱️ ${fmtDecimalHours(mins)}</span>` : ""}
+                                                    </div>
+                                                    ${card.location ? `<span title="${escapeHtml(card.location)}">📍</span>` : ""}
+                                                </div>
+                                            </article>
+                                        `;
+                                    }).join("")}
+                                </div>
+
+                                <!-- Inline Trello "+ Add a card" -->
+                                <form class="wk-inline-card-form flex gap-1.5 pt-1" data-list-id="${escapeHtml(list.id)}">
+                                    <input name="title" required class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="+ Add a card...">
+                                    <button type="submit" class="btn-secondary px-2.5 py-1.5 rounded-xl text-xs font-bold">+</button>
+                                </form>
+                            </div>
+                        `;
+                    }).join("")}
+
+                    <!-- Add Another List Column -->
+                    <button type="button" id="wk-board-add-list-col" class="trello-list-col subtle-card rounded-3xl p-4 border-2 border-dashed app-border text-center text-xs font-bold muted-text hover:text-current hover:border-teal-400 transition-all cursor-pointer">
+                        + Add Another List
+                    </button>
+                </div>
+            ` : `
+                <div class="surface-card rounded-3xl p-4 space-y-2.5">
+                    ${filteredProjects.length === 0 ? `<p class="text-xs muted-text text-center py-6">No project cards match your filter.</p>` : filteredProjects.map((p) => {
+                        const listId = resolveProjectListId(p, boardLists);
+                        const listMeta = boardLists.find((l) => l.id === listId) || boardLists[0];
+                        return `
+                            <div data-work-card="${escapeHtml(p.id)}" data-trello-card-id="${escapeHtml(p.id)}" class="trello-card subtle-card px-4 py-3 flex flex-wrap items-center justify-between gap-3" style="border-left: 4px solid ${escapeHtml(listMeta?.color || "#6366f1")};">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-sm truncate">${escapeHtml(p.title)}</p>
+                                    <p class="text-[11px] muted-text">${escapeHtml(listMeta?.icon || "")} ${escapeHtml(listMeta?.label || "")}${p.permitNumber ? ` • #${escapeHtml(p.permitNumber)}` : ""}${p.client ? ` • ${escapeHtml(p.client)}` : ""}${p.dueDate ? ` • Due ${escapeHtml(formatDateShort(p.dueDate))}` : ""}</p>
+                                </div>
+                                <span class="text-xs font-bold text-teal-600 dark:text-teal-300">Open Card →</span>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            `}
+        </div>
+    `;
+}
+
+// ============================================================================
+// TAB 3: WORK DEADLINES & DELIVERABLES
 // ============================================================================
 
 function renderDeadlinesTab(deadlines) {
@@ -924,83 +1371,7 @@ function renderDeadlinesTab(deadlines) {
 }
 
 // ============================================================================
-// TAB 3: WORK PROJECTS (KANBAN BOARD & LIST VIEW)
-// ============================================================================
-
-function renderProjectsTab(projects, timeLogs) {
-    const hoursForProject = (projTitle) => {
-        const key = String(projTitle || "").trim().toLowerCase();
-        if (!key) return 0;
-        return timeLogs
-            .filter((l) => `${l.title || ""} ${l.client || ""}`.toLowerCase().includes(key))
-            .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
-    };
-
-    return `
-        <div class="space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
-                    <button type="button" data-wk-proj-view="kanban" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "kanban" ? "btn-primary" : "muted-text"}">Kanban Board</button>
-                    <button type="button" data-wk-proj-view="list" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "list" ? "btn-primary" : "muted-text"}">List View</button>
-                </div>
-                <button type="button" id="wk-add-project-btn" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ New Project</button>
-            </div>
-
-            ${projectViewMode === "kanban" ? `
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 items-stretch">
-                    ${PROJECT_STAGES.map((st) => {
-                        const stageItems = projects.filter((p) => (p.stage || (p.completed ? "done" : "backlog")) === st.id);
-                        return `
-                            <div class="subtle-card rounded-3xl p-3.5 space-y-2.5 min-h-[200px]">
-                                <div class="flex items-center justify-between pb-1.5 border-b app-border">
-                                    <span class="text-xs font-extrabold">${st.icon} ${st.label}</span>
-                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${stageItems.length}</span>
-                                </div>
-                                ${stageItems.length === 0 ? `<p class="text-[11px] muted-text italic text-center py-6">No items</p>` : stageItems.map((p) => {
-                                    const mins = hoursForProject(p.title);
-                                    return `
-                                        <div data-work-card="${escapeHtml(p.id)}" class="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/70 border app-border space-y-2" style="border-left: 3px solid ${st.color};">
-                                            <div class="flex items-start justify-between gap-1">
-                                                <p class="font-bold text-xs sm:text-sm break-words">${escapeHtml(p.title)}</p>
-                                                <button type="button" class="wk-edit-project icon-btn w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0" data-wk-id="${escapeHtml(p.id)}">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
-                                            </div>
-                                            ${p.client ? `<p class="text-[10.5px] muted-text">🏷️ ${escapeHtml(p.client)}</p>` : ""}
-                                            ${mins > 0 ? `<p class="text-[10.5px] font-mono font-bold text-teal-600 dark:text-teal-300">⏱️ ${fmtDecimalHours(mins)} logged</p>` : ""}
-                                            <select data-wk-proj-stage="${escapeHtml(p.id)}" class="app-input w-full px-2 py-1 rounded-xl text-[10.5px] font-bold">
-                                                ${PROJECT_STAGES.map((opt) => `<option value="${opt.id}" ${st.id === opt.id ? "selected" : ""}>${opt.icon} ${opt.label}</option>`).join("")}
-                                            </select>
-                                        </div>
-                                    `;
-                                }).join("")}
-                            </div>
-                        `;
-                    }).join("")}
-                </div>
-            ` : `
-                <div class="surface-card rounded-3xl p-4 space-y-2.5">
-                    ${projects.length === 0 ? `<p class="text-xs muted-text text-center py-6">No work projects yet.</p>` : projects.map((p) => {
-                        const st = PROJECT_STAGES.find((s) => s.id === (p.stage || (p.completed ? "done" : "backlog"))) || PROJECT_STAGES[0];
-                        return `
-                            <div data-work-card="${escapeHtml(p.id)}" class="subtle-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="font-bold text-sm truncate">${escapeHtml(p.title)}</p>
-                                    <p class="text-[11px] muted-text">${st.icon} ${st.label}${p.client ? ` • ${escapeHtml(p.client)}` : ""}${p.dueDate ? ` • Due ${escapeHtml(formatDateShort(p.dueDate))}` : ""}</p>
-                                </div>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" class="wk-edit-project icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(p.id)}">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
-                                    <button type="button" class="wk-del-sw icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(p.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
-                                </div>
-                            </div>
-                        `;
-                    }).join("")}
-                </div>
-            `}
-        </div>
-    `;
-}
-
-// ============================================================================
-// TAB 4: WORK SHIFTS & MEETINGS (CLICKABLE MAPS / ZOOM LINKS)
+// TAB 4: WORK SHIFTS & MEETINGS
 // ============================================================================
 
 function renderWorkScheduleTab(scheduleItems) {
@@ -1121,7 +1492,318 @@ function renderGoalsAndGearTab(workGoals, gearItems) {
 }
 
 // ============================================================================
-// MODALS
+// TRELLO MODALS (CARD DETAIL + CUSTOM LIST EDITOR)
+// ============================================================================
+
+function openTrelloCardModal(existing = null, boardLists = [], defaultListId = "") {
+    const isEdit = Boolean(existing);
+    const lists = boardLists.length > 0 ? boardLists : getBoardLists();
+    const card = existing || {
+        title: "",
+        stage: defaultListId || lists[0]?.id || "intake",
+        client: "",
+        permitNumber: "",
+        location: "",
+        dueDate: "",
+        link: "",
+        coverColor: "",
+        labels: [],
+        checklist: [],
+        notes: ""
+    };
+
+    const currentStage = resolveProjectListId(card, lists);
+    let workingLabels = new Set(Array.isArray(card.labels) ? card.labels : []);
+    let workingCover = String(card.coverColor || "");
+    let workingChecklist = Array.isArray(card.checklist)
+        ? card.checklist.map((c) => ({ title: String(c.title || ""), done: Boolean(c.done) }))
+        : [];
+
+    openModal(isEdit ? "📋 Project Card Details" : "📋 New Project Card", `
+        <form id="wk-trello-card-form" class="space-y-4">
+            <input name="title" required value="${escapeHtml(card.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="Project Name (e.g., 1234 Oak Ave ADU Permit)">
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">List / Stage</label>
+                    <select name="stage" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                        ${lists.map((l) => `<option value="${escapeHtml(l.id)}" ${currentStage === l.id ? "selected" : ""}>${escapeHtml(l.icon)} ${escapeHtml(l.label)}</option>`).join("")}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Client / Contact</label>
+                    <input name="client" value="${escapeHtml(card.client || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Client or Company">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Permit / Job #</label>
+                    <input name="permitNumber" value="${escapeHtml(card.permitNumber || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-mono" placeholder="e.g., BLD-2026-410">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Site Address / Jurisdiction</label>
+                    <input name="location" value="${escapeHtml(card.location || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Street address or City">
+                    ${card.location ? `<div class="text-[11px] mt-1">${renderLocationLinkHtml(card.location)}</div>` : ""}
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Target Due Date (Syncs w/ Calendar)</label>
+                    <input type="date" name="dueDate" value="${escapeHtml(card.dueDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-[11px] font-semibold muted-text mb-1">External Link (Drive / City Portal / Drawings)</label>
+                <div class="flex gap-2">
+                    <input type="url" name="link" value="${escapeHtml(card.link || "")}" class="app-input flex-1 px-3 py-2 rounded-2xl text-xs" placeholder="https://...">
+                    ${card.link ? `<a href="${escapeHtml(safeHref(card.link))}" target="_blank" rel="noopener noreferrer" class="btn-secondary px-3 py-2 rounded-2xl text-xs font-bold flex-shrink-0">Open ↗</a>` : ""}
+                </div>
+            </div>
+
+            <!-- Trello Labels & Cover Color -->
+            <div class="subtle-card p-3 space-y-2.5">
+                <div>
+                    <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text mb-1.5">Labels</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${TRELLO_LABELS.map((lb) => `
+                            <button type="button" data-card-label="${lb.id}" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer" style="${workingLabels.has(lb.id) ? `background:${lb.color}; color:#fff; border-color:transparent;` : `background:${lb.bg}; color:${lb.color}; border-color:${lb.color}44;`}">
+                                ${escapeHtml(lb.label)}
+                            </button>
+                        `).join("")}
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Cover:</span>
+                    <button type="button" data-card-cover="" class="px-2 py-0.5 rounded-full text-[10px] font-bold btn-secondary ${!workingCover ? "ring-2 ring-teal-400" : ""}">None</button>
+                    ${LIST_COLOR_SWATCHES.slice(0, 7).map((hex) => `
+                        <button type="button" data-card-cover="${hex}" class="w-5 h-5 rounded-full border-2 ${workingCover === hex ? "border-white scale-110 ring-2 ring-teal-400" : "border-white/40"}" style="background:${hex};"></button>
+                    `).join("")}
+                </div>
+            </div>
+
+            <!-- Interactive Sub-Checklist -->
+            <div class="subtle-card p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text">☑️ Checklist</span>
+                    <span id="wk-cl-progress-text" class="text-[11px] font-extrabold"></span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                    <div id="wk-cl-progress-bar" class="h-full rounded-full bg-emerald-500 transition-all" style="width:0%"></div>
+                </div>
+                <div id="wk-cl-rows" class="space-y-1.5"></div>
+                <div class="flex gap-1.5">
+                    <input type="text" id="wk-cl-new-input" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Add checklist item (e.g., Site Plan, Title 24, Egress)...">
+                    <button type="button" id="wk-cl-add-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">+ Add</button>
+                </div>
+            </div>
+
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Plan check comments, scope, or notes...">${escapeHtml(card.notes || "")}</textarea>
+
+            <div class="flex gap-2 pt-1">
+                ${isEdit ? `<button type="button" id="wk-card-delete-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Delete</button>` : ""}
+                <button type="button" id="wk-card-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${isEdit ? "Save Card" : "Create Card"}</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-xl",
+        onMount: (bodyEl) => {
+            const renderChecklist = () => {
+                const rowsEl = bodyEl.querySelector("#wk-cl-rows");
+                const txtEl = bodyEl.querySelector("#wk-cl-progress-text");
+                const barEl = bodyEl.querySelector("#wk-cl-progress-bar");
+                const done = workingChecklist.filter((c) => c.done).length;
+                const pct = workingChecklist.length > 0 ? Math.round((done / workingChecklist.length) * 100) : 0;
+                if (txtEl) txtEl.textContent = workingChecklist.length > 0 ? `${done}/${workingChecklist.length} (${pct}%)` : "0 items";
+                if (barEl) barEl.style.width = `${pct}%`;
+                if (!rowsEl) return;
+
+                rowsEl.innerHTML = workingChecklist.map((item, idx) => `
+                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/50 dark:bg-black/20 text-xs">
+                        <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                            <input type="checkbox" class="app-checkbox wk-cl-cb !w-3.5 !h-3.5" data-idx="${idx}" ${item.done ? "checked" : ""}>
+                            <span class="truncate ${item.done ? "line-through muted-text" : "font-semibold"}">${escapeHtml(item.title)}</span>
+                        </label>
+                        <button type="button" class="wk-cl-rm text-xs muted-text hover:text-rose-500 px-1" data-idx="${idx}">✕</button>
+                    </div>
+                `).join("");
+
+                rowsEl.querySelectorAll(".wk-cl-cb").forEach((cb) => {
+                    cb.addEventListener("change", () => {
+                        workingChecklist[Number(cb.dataset.idx)].done = cb.checked;
+                        renderChecklist();
+                    });
+                });
+                rowsEl.querySelectorAll(".wk-cl-rm").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        workingChecklist.splice(Number(btn.dataset.idx), 1);
+                        renderChecklist();
+                    });
+                });
+            };
+            renderChecklist();
+
+            const addChecklistItem = () => {
+                const inp = bodyEl.querySelector("#wk-cl-new-input");
+                const val = String(inp?.value || "").trim();
+                if (!val) return;
+                workingChecklist.push({ title: val, done: false });
+                inp.value = "";
+                renderChecklist();
+            };
+            bodyEl.querySelector("#wk-cl-add-btn")?.addEventListener("click", addChecklistItem);
+            bodyEl.querySelector("#wk-cl-new-input")?.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") { e.preventDefault(); addChecklistItem(); }
+            });
+
+            bodyEl.querySelectorAll("[data-card-label]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const id = btn.dataset.cardLabel;
+                    const lb = TRELLO_LABELS.find((t) => t.id === id);
+                    if (workingLabels.has(id)) workingLabels.delete(id);
+                    else workingLabels.add(id);
+                    if (lb) {
+                        btn.style.cssText = workingLabels.has(id)
+                            ? `background:${lb.color}; color:#fff; border-color:transparent;`
+                            : `background:${lb.bg}; color:${lb.color}; border-color:${lb.color}44;`;
+                    }
+                });
+            });
+
+            bodyEl.querySelectorAll("[data-card-cover]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    workingCover = btn.dataset.cardCover || "";
+                    bodyEl.querySelectorAll("[data-card-cover]").forEach((b) => {
+                        b.classList.toggle("ring-2", (b.dataset.cardCover || "") === workingCover);
+                        b.classList.toggle("ring-teal-400", (b.dataset.cardCover || "") === workingCover);
+                    });
+                });
+            });
+
+            bodyEl.querySelector("#wk-card-delete-btn")?.addEventListener("click", async () => {
+                const ok = await confirmDeleteModal({ title: "Delete project card?", itemName: card.title || "Project" });
+                if (!ok || !state.householdId) return;
+                await deleteDoc(householdDocRef(state.householdId, "schoolWork", card.id));
+                closeModal();
+                showToast("Project card deleted.", "info");
+            });
+
+            bodyEl.querySelector("#wk-card-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wk-trello-card-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const fd = new FormData(e.target);
+                const stage = fd.get("stage") || lists[0]?.id || "intake";
+                const isLast = stage === lists[lists.length - 1]?.id;
+                const checkPct = workingChecklist.length > 0
+                    ? Math.round((workingChecklist.filter((c) => c.done).length / workingChecklist.length) * 100)
+                    : (isLast ? 100 : 25);
+
+                const payload = {
+                    kind: "work_project",
+                    title: fd.get("title").trim(),
+                    stage,
+                    completed: isLast,
+                    progress: checkPct,
+                    client: (fd.get("client") || "").trim(),
+                    permitNumber: (fd.get("permitNumber") || "").trim(),
+                    location: (fd.get("location") || "").trim(),
+                    dueDate: fd.get("dueDate") || "",
+                    link: (fd.get("link") || "").trim(),
+                    coverColor: workingCover,
+                    labels: Array.from(workingLabels),
+                    checklist: workingChecklist,
+                    notes: (fd.get("notes") || "").trim(),
+                    profileId: state.activeProfileId || "all",
+                    updatedAt: serverTimestamp()
+                };
+
+                if (isEdit) {
+                    await updateDoc(householdDocRef(state.householdId, "schoolWork", card.id), payload);
+                    showToast("Project card saved!", "success");
+                } else {
+                    await addDoc(householdCol(state.householdId, "schoolWork"), {
+                        ...payload,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    showToast("Project card added to board!", "success");
+                }
+                closeModal();
+            });
+        }
+    });
+}
+
+function openBoardListModal(existingList = null, boardLists = [], onSaved = null) {
+    const isEdit = Boolean(existingList);
+    const l = existingList || { id: "", label: "", icon: "📌", color: "#6366f1" };
+    let pickedColor = l.color || "#6366f1";
+
+    openModal(isEdit ? "Edit Board List" : "Add Custom Board List", `
+        <form id="wk-list-form" class="space-y-3.5">
+            <div class="grid grid-cols-4 gap-2">
+                <input name="icon" value="${escapeHtml(l.icon || "📌")}" class="app-input px-3 py-2 rounded-2xl text-center text-base" placeholder="📌">
+                <input name="label" required value="${escapeHtml(l.label || "")}" class="app-input col-span-3 px-3.5 py-2 rounded-2xl text-sm font-semibold" placeholder="List Name (e.g., Structural Review, Permit Approved)">
+            </div>
+            <div>
+                <p class="text-[11px] font-semibold muted-text mb-1.5">Accent Color</p>
+                <div class="flex flex-wrap gap-2">
+                    ${LIST_COLOR_SWATCHES.map((hex) => `
+                        <button type="button" data-list-color="${hex}" class="w-7 h-7 rounded-full border-2 ${pickedColor === hex ? "border-white scale-110 ring-2 ring-teal-400" : "border-white/40"}" style="background:${hex};"></button>
+                    `).join("")}
+                </div>
+            </div>
+            <div class="flex gap-2 pt-1">
+                ${isEdit && boardLists.length > 1 ? `<button type="button" id="wk-list-del-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Delete</button>` : ""}
+                <button type="button" id="wk-list-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${isEdit ? "Save List" : "Add List"}</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelectorAll("[data-list-color]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    pickedColor = btn.dataset.listColor;
+                    bodyEl.querySelectorAll("[data-list-color]").forEach((b) => {
+                        b.classList.toggle("ring-2", b.dataset.listColor === pickedColor);
+                        b.classList.toggle("ring-teal-400", b.dataset.listColor === pickedColor);
+                    });
+                });
+            });
+
+            bodyEl.querySelector("#wk-list-del-btn")?.addEventListener("click", async () => {
+                const nextLists = boardLists.filter((x) => x.id !== l.id);
+                await saveUserPrefs({ workBoardLists: nextLists });
+                closeModal();
+                showToast(`Removed list "${l.label}". Cards moved to first list.`, "info");
+                if (typeof onSaved === "function") onSaved();
+            });
+
+            bodyEl.querySelector("#wk-list-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wk-list-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const fd = new FormData(e.target);
+                const label = fd.get("label").trim();
+                const icon = (fd.get("icon") || "📌").trim();
+                let nextLists;
+                if (isEdit) {
+                    nextLists = boardLists.map((x) => x.id === l.id ? { ...x, label, icon, color: pickedColor } : x);
+                } else {
+                    const id = `custom_${Date.now().toString(36)}`;
+                    nextLists = [...boardLists, { id, label, icon, color: pickedColor }];
+                }
+                await saveUserPrefs({ workBoardLists: nextLists });
+                closeModal();
+                showToast(isEdit ? "List updated!" : `Added list "${label}"!`, "success");
+                if (typeof onSaved === "function") onSaved();
+            });
+        }
+    });
+}
+
+// ============================================================================
+// OTHER MODALS (DEADLINE, SCHEDULE, EDIT TIME LOG)
 // ============================================================================
 
 function openWorkDeadlineModal(existing = null) {
@@ -1162,53 +1844,6 @@ function openWorkDeadlineModal(existing = null) {
                 else await addDoc(householdCol(state.householdId, "schoolWork"), { ...payload, completed: false, createdBy: state.userId, createdAt: serverTimestamp() });
                 closeModal();
                 showToast(isEdit ? "Deadline updated!" : "Added & synced with My Day & Calendar!", "success");
-            });
-        }
-    });
-}
-
-function openWorkProjectModal(existing = null) {
-    const isEdit = Boolean(existing);
-    const p = existing || { title: "", client: "", stage: "backlog", dueDate: "", notes: "" };
-    openModal(isEdit ? "Edit Work Project" : "New Work Project", `
-        <form id="wk-proj-form" class="space-y-3">
-            <input name="title" required value="${escapeHtml(p.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Project Name">
-            <div class="grid grid-cols-2 gap-2.5">
-                <input name="client" value="${escapeHtml(p.client || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Client / Tag (optional)">
-                <select name="stage" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${PROJECT_STAGES.map((st) => `<option value="${st.id}" ${(p.stage || "backlog") === st.id ? "selected" : ""}>${st.icon} ${st.label}</option>`).join("")}
-                </select>
-            </div>
-            <input type="date" name="dueDate" value="${escapeHtml(p.dueDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Scope, milestones, or links...">${escapeHtml(p.notes || "")}</textarea>
-            <div class="flex gap-2.5 pt-1">
-                <button type="button" id="wk-m-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Create Project"}</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#wk-m-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#wk-proj-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const fd = new FormData(e.target);
-                const stage = fd.get("stage") || "backlog";
-                const payload = {
-                    kind: "work_project",
-                    title: fd.get("title").trim(),
-                    client: (fd.get("client") || "").trim(),
-                    stage,
-                    completed: stage === "done",
-                    dueDate: fd.get("dueDate") || "",
-                    notes: (fd.get("notes") || "").trim(),
-                    profileId: state.activeProfileId || "all",
-                    updatedAt: serverTimestamp()
-                };
-                if (isEdit) await updateDoc(householdDocRef(state.householdId, "schoolWork", p.id), payload);
-                else await addDoc(householdCol(state.householdId, "schoolWork"), { ...payload, createdBy: state.userId, createdAt: serverTimestamp() });
-                closeModal();
-                showToast(isEdit ? "Project updated!" : "Project added to board!", "success");
             });
         }
     });
@@ -1309,10 +1944,7 @@ function openEditTimeLogModal(item) {
                 const sT = String(fd.get("startTime") || "");
                 const eT = String(fd.get("endTime") || "");
                 const calc = calcTimeRangeDuration(sT, eT);
-                if (!calc.valid) {
-                    showToast("End time must differ from start time.", "warning");
-                    return;
-                }
+                if (!calc.valid) { showToast("End time must differ from start time.", "warning"); return; }
                 await updateDoc(householdDocRef(state.householdId, "extras", item.id), {
                     title: fd.get("title").trim(),
                     client: (fd.get("client") || "").trim(),
@@ -1338,14 +1970,7 @@ function openEditTimeLogModal(item) {
 // EVENT BINDINGS
 // ============================================================================
 
-function bindWorkEvents(container, navigate, { weekLogs, weekDays, weekEarnings }) {
-    container.querySelectorAll("[data-wk-mode]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            workMode = btn.dataset.wkMode || "individual";
-            renderWork(container, navigate, { animate: false });
-        });
-    });
-
+function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, weekEarnings, boardLists }) {
     container.querySelectorAll("[data-wk-tab], [data-wk-tab-jump]").forEach((btn) => {
         btn.addEventListener("click", () => {
             activeWorkTab = btn.dataset.wkTab || btn.dataset.wkTabJump || "timetracker";
@@ -1355,12 +1980,14 @@ function bindWorkEvents(container, navigate, { weekLogs, weekDays, weekEarnings 
 
     container.querySelector("#wk-add-deadline-btn")?.addEventListener("click", () => openWorkDeadlineModal(null));
     container.querySelector("#wk-tab-add-deadline")?.addEventListener("click", () => openWorkDeadlineModal(null));
-    container.querySelector("#wk-add-project-btn")?.addEventListener("click", () => openWorkProjectModal(null));
+    container.querySelector("#wk-add-project-btn")?.addEventListener("click", () => openTrelloCardModal(null, boardLists));
     container.querySelector("#wk-add-sched-btn")?.addEventListener("click", () => openWorkScheduleModal("work", null));
     container.querySelector("#wk-tab-add-sched")?.addEventListener("click", () => openWorkScheduleModal("work", null));
     container.querySelector("#wk-add-meeting-btn")?.addEventListener("click", () => openWorkScheduleModal("meeting", null));
 
-    // Export CSV Timesheet
+    // Export PDF & CSV
+    container.querySelector("#wk-export-pdf-btn")?.addEventListener("click", () => openExportPdfModal(timeLogs, weekLogs, weekDays));
+
     container.querySelector("#wk-export-csv-btn")?.addEventListener("click", () => {
         const header = ["Date", "Start", "End", "Duration (hrs)", "Project/Task", "Client", "Phase", "Billable", "Rate ($/hr)", "Amount ($)", "Notes"];
         const rows = weekLogs.map((l) => {
@@ -1381,25 +2008,6 @@ function bindWorkEvents(container, navigate, { weekLogs, weekDays, weekEarnings 
         showToast("Exported weekly timesheet CSV!", "success");
     });
 
-    // Copy Freelance Invoice Summary
-    container.querySelector("#wk-copy-invoice-btn")?.addEventListener("click", async () => {
-        const billable = weekLogs.filter((l) => l.billable !== false);
-        const lines = [`Timesheet Summary (${formatWeekSpanLabel(weekDays)})`, ""];
-        billable.forEach((l) => {
-            const hrs = ((Number(l.durationMins) || 0) / 60).toFixed(2);
-            const rate = Number(l.hourlyRate) || 0;
-            const amt = rate > 0 ? ` — ${formatCurrency(Number(hrs) * rate)}` : "";
-            lines.push(`• ${l.dueDate}: ${l.title}${l.client ? ` [${l.client}]` : ""} (${hrs}h)${amt}`);
-        });
-        lines.push("", `Total Billable Earnings: ${formatCurrency(weekEarnings)}`);
-        try {
-            await navigator.clipboard.writeText(lines.join("\n"));
-            showToast("Copied invoice summary to clipboard!", "success");
-        } catch (_) {
-            showToast("Could not access clipboard.", "warning");
-        }
-    });
-
     // 1-Tap Log Earnings -> Money
     container.querySelector("#wk-log-income-btn")?.addEventListener("click", async () => {
         if (!state.householdId || weekEarnings <= 0) return;
@@ -1416,6 +2024,113 @@ function bindWorkEvents(container, navigate, { weekLogs, weekDays, weekEarnings 
             createdAt: serverTimestamp()
         });
         showToast(`Logged ${formatCurrency(weekEarnings)} to Money Income!`, "success");
+    });
+
+    // Trello Board Bindings
+    container.querySelectorAll("[data-wk-proj-view]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            projectViewMode = btn.dataset.wkProjView || "board";
+            renderWork(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelector("#wk-proj-search")?.addEventListener("input", (e) => {
+        projectSearchTerm = e.target.value;
+        renderWork(container, navigate, { animate: false });
+    });
+
+    container.querySelectorAll("[data-wk-apply-tpl]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            const tpl = BOARD_TEMPLATES[btn.dataset.wkApplyTpl];
+            if (!tpl) return;
+            await saveUserPrefs({ workBoardLists: tpl.lists.map((l) => ({ ...l })) });
+            showToast(`Loaded "${tpl.label}" board lists!`, "success");
+            renderWork(container, navigate, { animate: false });
+        });
+    });
+
+    const openAddList = () => openBoardListModal(null, boardLists, () => renderWork(container, navigate, { animate: false }));
+    container.querySelector("#wk-add-list-btn")?.addEventListener("click", openAddList);
+    container.querySelector("#wk-board-add-list-col")?.addEventListener("click", openAddList);
+
+    container.querySelectorAll(".wk-list-edit").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const list = boardLists.find((l) => l.id === btn.dataset.listId);
+            if (list) openBoardListModal(list, boardLists, () => renderWork(container, navigate, { animate: false }));
+        });
+    });
+
+    container.querySelectorAll(".wk-list-move").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            const idx = Number(btn.dataset.listIdx);
+            const dir = Number(btn.dataset.dir);
+            const target = idx + dir;
+            if (target < 0 || target >= boardLists.length) return;
+            const next = [...boardLists];
+            [next[idx], next[target]] = [next[target], next[idx]];
+            await saveUserPrefs({ workBoardLists: next });
+            renderWork(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelectorAll(".wk-inline-card-form").forEach((form) => {
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            if (!state.householdId) return;
+            const title = new FormData(e.target).get("title").trim();
+            if (!title) return;
+            const stage = form.dataset.listId || boardLists[0]?.id || "intake";
+            await addDoc(householdCol(state.householdId, "schoolWork"), {
+                kind: "work_project",
+                title,
+                stage,
+                completed: stage === boardLists[boardLists.length - 1]?.id,
+                progress: 10,
+                labels: [],
+                checklist: [],
+                profileId: state.activeProfileId || "all",
+                createdBy: state.userId,
+                createdAt: serverTimestamp()
+            });
+            e.target.reset();
+        });
+    });
+
+    let draggedCardId = null;
+    container.querySelectorAll("[data-trello-card-id]").forEach((cardEl) => {
+        cardEl.addEventListener("click", () => {
+            const card = state.schoolWork.find((x) => x.id === cardEl.dataset.trelloCardId);
+            if (card) openTrelloCardModal(card, boardLists);
+        });
+        cardEl.addEventListener("dragstart", (e) => {
+            draggedCardId = cardEl.dataset.trelloCardId;
+            cardEl.classList.add("dragging");
+            e.dataTransfer.setData("text/plain", draggedCardId);
+        });
+        cardEl.addEventListener("dragend", () => {
+            cardEl.classList.remove("dragging");
+            container.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+        });
+    });
+
+    container.querySelectorAll("[data-trello-drop-list]").forEach((col) => {
+        col.addEventListener("dragover", (e) => { e.preventDefault(); col.classList.add("drag-over"); });
+        col.addEventListener("dragleave", () => col.classList.remove("drag-over"));
+        col.addEventListener("drop", async (e) => {
+            e.preventDefault();
+            col.classList.remove("drag-over");
+            const id = e.dataTransfer.getData("text/plain") || draggedCardId;
+            const targetListId = col.dataset.trelloDropList;
+            if (!id || !targetListId || !state.householdId) return;
+            const isLast = targetListId === boardLists[boardLists.length - 1]?.id;
+            await updateDoc(householdDocRef(state.householdId, "schoolWork", id), {
+                stage: targetListId,
+                completed: isLast,
+                updatedAt: serverTimestamp()
+            });
+        });
     });
 
     // Time Tracker Bindings
@@ -1578,18 +2293,8 @@ function bindWorkEvents(container, navigate, { weekLogs, weekDays, weekEarnings 
         });
     });
 
-    // Deadlines / Projects / Schedule / Goals / Gear
+    // Deadlines / Schedule / Goals / Gear
     container.querySelector("#wk-show-completed")?.addEventListener("change", (e) => { showCompletedDeadlines = e.target.checked; renderWork(container, navigate, { animate: false }); });
-    container.querySelectorAll("[data-wk-proj-view]").forEach((btn) => {
-        btn.addEventListener("click", () => { projectViewMode = btn.dataset.wkProjView; renderWork(container, navigate, { animate: false }); });
-    });
-    container.querySelectorAll("[data-wk-proj-stage]").forEach((sel) => {
-        sel.addEventListener("change", async () => {
-            if (!state.householdId) return;
-            const stage = sel.value;
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", sel.dataset.wkProjStage), { stage, completed: stage === "done", updatedAt: serverTimestamp() });
-        });
-    });
 
     container.querySelectorAll(".wk-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
@@ -1605,10 +2310,6 @@ function bindWorkEvents(container, navigate, { weekLogs, weekDays, weekEarnings 
     container.querySelectorAll(".wk-edit-deadline").forEach((btn) => btn.addEventListener("click", () => {
         const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
         if (item) openWorkDeadlineModal(item);
-    }));
-    container.querySelectorAll(".wk-edit-project").forEach((btn) => btn.addEventListener("click", () => {
-        const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
-        if (item) openWorkProjectModal(item);
     }));
     container.querySelectorAll(".wk-edit-sched").forEach((btn) => btn.addEventListener("click", () => {
         const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
