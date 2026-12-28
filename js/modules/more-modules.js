@@ -1,8 +1,8 @@
 // ============================================================================
 // NestKnot — More Life Modules & Rule-Based Automations
 // Exports: renderMoreModules, cleanupMoreTimers
-// Time Tracker moved to Work Studio (all existing state.extras logs preserved!)
 // Kawaii Icons • Chibi Avatars • Clickable Map Locations • Exact Deep-Links
+// Vehicle Start/Due Dates • Time Tracker Moved to Work Studio
 // ============================================================================
 
 import {
@@ -19,6 +19,7 @@ import {
     saveUserPrefs,
     filterByActiveProfile,
     getProfileById,
+    setPendingDeepLink,
     consumePendingDeepLink,
     highlightTargetElement,
     renderLocationLinkHtml,
@@ -55,18 +56,18 @@ import {
     guessProductIcon
 } from "../avatars.js";
 
-// --- Catalog of Optional "More" Modules (Time Tracker moved to Work Studio) ---
+// --- Catalog of Optional "More" Modules (Pet Care -> Pet Studio, Time Tracker -> Work Studio) ---
 const EXTRA_MODULES = [
-    { id: "wishlist",     label: "Shopping Wishlist",     kwIcon: "more",      desc: "Track desired items, prices, store links & purchase progress." },
-    { id: "travel",       label: "Travel Planner",        kwIcon: "env",       desc: "Destinations, trip dates, itineraries & packing notes." },
-    { id: "event",        label: "Events & Activities",   kwIcon: "calendar",  desc: "Parties, family outings, playdates & community events." },
-    { id: "gift",         label: "Gift & Birthday Plan",  kwIcon: "sparkles",  desc: "Gift ideas, recipients, budgets & wrapped status." },
-    { id: "vehicle",      label: "Vehicle Maintenance",   kwIcon: "household", desc: "Oil changes, tire rotations, mileage, registration, start/due dates & service costs." },
-    { id: "contact",      label: "Contact Directory",     kwIcon: "people",    desc: "Doctors, schools, contractors, emergency & family contacts." },
-    { id: "bucket_list",  label: "Bucket List",           kwIcon: "goals",     desc: "Dream experiences, places to see & life adventures." },
-    { id: "project",      label: "Personal Projects",     kwIcon: "customize", desc: "Side projects, creative builds & progress milestones." },
-    { id: "volunteer",    label: "Volunteer & Community", kwIcon: "family",    desc: "Community service events, organizations & total hours." },
-    { id: "automations",  label: "Rule Automations",      kwIcon: "sparkles",  desc: "Deterministic IF → THEN rules that keep life organized without AI." }
+    { id: "wishlist",    label: "Shopping Wishlist",     kwIcon: "more",      desc: "Track desired items, prices, store links & purchase progress." },
+    { id: "travel",      label: "Travel Planner",        kwIcon: "env",       desc: "Destinations, trip dates, itineraries & packing notes." },
+    { id: "event",       label: "Events & Activities",   kwIcon: "calendar",  desc: "Parties, family outings, playdates & community events." },
+    { id: "gift",        label: "Gift & Birthday Plan",  kwIcon: "sparkles",  desc: "Gift ideas, recipients, budgets & wrapped status." },
+    { id: "vehicle",     label: "Vehicle Maintenance",   kwIcon: "household", desc: "Oil changes, tire rotations, mileage, registration, start/due dates & service costs." },
+    { id: "contact",     label: "Contact Directory",     kwIcon: "people",    desc: "Doctors, schools, contractors, emergency & family contacts." },
+    { id: "bucket_list", label: "Bucket List",           kwIcon: "goals",     desc: "Dream experiences, places to see & life adventures." },
+    { id: "project",     label: "Personal Projects",     kwIcon: "customize", desc: "Side projects, creative builds & progress milestones." },
+    { id: "volunteer",   label: "Volunteer & Community", kwIcon: "family",    desc: "Community service events, organizations & total hours." },
+    { id: "automations", label: "Rule Automations",      kwIcon: "sparkles",  desc: "Deterministic IF → THEN rules that keep life organized without AI." }
 ];
 
 // --- Local Module UI State ---
@@ -77,9 +78,8 @@ let moduleSearchTerm = "";
 // HELPERS & CLEANUP
 // ============================================================================
 
-// Kept exported for compatibility with main.js view lifecycle cleanup
 export function cleanupMoreTimers() {
-    // Time Tracker timers now live in js/modules/work.js (cleanupWorkTimers)
+    // Time Tracker timers now live inside js/modules/work.js (cleanupWorkTimers).
 }
 
 function safeCssEscape(val) {
@@ -150,7 +150,14 @@ export function renderMoreModules(container, navigate) {
     let forcedSubtab = "";
     if (deepLink) {
         if (deepLink.subtab === "time_tracker") {
-            navigate("work");
+            setPendingDeepLink({
+                view: "work",
+                subtab: "time_tracker",
+                itemId: deepLink.itemId || "",
+                date: deepLink.date || "",
+                kind: "time_tracker"
+            });
+            if (typeof navigate === "function") navigate("work");
             return;
         }
         const matchedMod = EXTRA_MODULES.find((m) => m.id === deepLink.subtab);
@@ -204,7 +211,7 @@ export function renderMoreModules(container, navigate) {
             </section>
 
             <!-- MODULE LAUNCHER PILLS -->
-            <section class="flex flex-wrap items-center gap-2">
+            <section class="flex flex-wrap gap-2">
                 ${visibleModules.map((m) => {
                     const count = m.id === "automations"
                         ? state.rules.length
@@ -222,16 +229,6 @@ export function renderMoreModules(container, navigate) {
                         </button>
                     `;
                 }).join("")}
-
-                <button
-                    type="button"
-                    id="more-jump-work-tt"
-                    class="px-3.5 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 subtle-card hover:border-teal-400 transition-all"
-                    title="Time Tracker moved to Work Studio"
-                >
-                    ${renderKawaiiIcon("work", { size: "xs", animate: false })}
-                    <span>Time Tracker → Work</span>
-                </button>
             </section>
 
             <!-- ACTIVE MODULE WORKSPACE -->
@@ -261,7 +258,7 @@ export function renderMoreModules(container, navigate) {
 }
 
 // ============================================================================
-// WORKSPACE ROUTER
+// WORKSPACE ROUTER FOR THE 10 MODULES
 // ============================================================================
 
 function renderActiveExtraWorkspace(mod) {
@@ -506,7 +503,9 @@ function renderStructuredCardsModule(mod) {
 }
 
 function renderVehicleDuePill(item) {
-    if (item.completed) return `<span class="med-status-badge med-badge-healthy">✓ Completed</span>`;
+    if (item.completed) {
+        return `<span class="med-status-badge med-badge-healthy">✓ Completed</span>`;
+    }
     if (!item.dueDate) return "";
     const days = getDaysFromToday(item.dueDate);
     if (days === null) return "";
@@ -600,7 +599,7 @@ function renderExtraCard(modId, item) {
 }
 
 // ============================================================================
-// MODALS
+// MODALS: CUSTOMIZE MODULES, ADD/EDIT EXTRA ENTRY, CREATE/EDIT AUTOMATION RULE
 // ============================================================================
 
 function openCustomizeExtrasModal(container, navigate) {
@@ -646,7 +645,7 @@ function openRuleModal(existing = null) {
         trigger: CUSTOM_RULE_TRIGGERS[0]?.id || "task_completed",
         conditionType: "always",
         conditionValue: "",
-        action: CUSTOM_RULE_ACTIONS[0]?.id || "notify",
+        action: CUSTOM_RULE_ACTIONS[0]?.id || "notify_toast",
         actionValue: ""
     };
 
@@ -654,18 +653,20 @@ function openRuleModal(existing = null) {
         <form id="custom-rule-form" class="space-y-3.5">
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">Rule Name *</label>
-                <input name="name" required value="${escapeHtml(r.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Log big expenses to Inbox">
+                <input name="name" required value="${escapeHtml(r.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Log big expenses to Inbox / Celebrate completed chores">
             </div>
+
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">WHEN (Trigger Event)</label>
                 <select name="trigger" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                     ${CUSTOM_RULE_TRIGGERS.map((t) => `<option value="${t.id}" ${r.trigger === t.id ? "selected" : ""}>${escapeHtml(t.label)}</option>`).join("")}
                 </select>
             </div>
+
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                     <label class="block text-xs font-semibold muted-text mb-1">IF Condition</label>
-                    <select name="conditionType" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                    <select name="conditionType" id="rule-cond-type" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                         <option value="always" ${(r.conditionType || "always") === "always" ? "selected" : ""}>Always run</option>
                         <option value="category_equals" ${r.conditionType === "category_equals" ? "selected" : ""}>Category equals...</option>
                         <option value="amount_gt" ${r.conditionType === "amount_gt" ? "selected" : ""}>Amount is greater than ($)...</option>
@@ -677,16 +678,19 @@ function openRuleModal(existing = null) {
                     <input name="conditionValue" value="${escapeHtml(r.conditionValue || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., 200 or Cleaning">
                 </div>
             </div>
+
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">THEN (Action)</label>
                 <select name="action" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                     ${CUSTOM_RULE_ACTIONS.map((a) => `<option value="${a.id}" ${r.action === a.id ? "selected" : ""}>${escapeHtml(a.label)}</option>`).join("")}
                 </select>
             </div>
+
             <div>
-                <label class="block text-xs font-semibold muted-text mb-1">Custom Message / Item Text (Optional)</label>
+                <label class="block text-xs font-semibold muted-text mb-1">Custom Message / Item Text (Optional — use {title} or {amount})</label>
                 <input name="actionValue" value="${escapeHtml(r.actionValue || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="e.g., Review high expense: {title} ({amount})">
             </div>
+
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="rule-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Automation Rule"}</button>
@@ -729,10 +733,26 @@ function openExtraEntryModal(mod, existing = null) {
     const isEdit = Boolean(existing);
     const today = getTodayISO();
     const ex = existing || {
-        title: "", category: "", location: "", recipient: "", vehicleName: "", mileage: "",
-        phone: "", email: "", startDate: today, dueDate: mod.id === "vehicle" ? "" : today,
-        endDate: "", price: "", hours: "", quantity: 1, purchasedCount: 0, progress: 0,
-        productIcon: "pantry", link: "", notes: "", profileId: state.activeProfileId || "all"
+        title: "",
+        category: "",
+        location: "",
+        recipient: "",
+        vehicleName: "",
+        mileage: "",
+        phone: "",
+        email: "",
+        startDate: today,
+        dueDate: mod.id === "vehicle" ? "" : today,
+        endDate: "",
+        price: "",
+        hours: "",
+        quantity: 1,
+        purchasedCount: 0,
+        progress: 0,
+        productIcon: "pantry",
+        link: "",
+        notes: "",
+        profileId: state.activeProfileId || "all"
     };
 
     let fieldsHtml = "";
@@ -740,7 +760,7 @@ function openExtraEntryModal(mod, existing = null) {
     if (mod.id === "wishlist") {
         const initIcon = ex.productIcon || guessProductIcon(ex.title, ex.category);
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Item Name">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Item Name (e.g., Noise-Canceling Headphones, Stroller)">
             <div class="grid grid-cols-3 gap-2">
                 <input name="category" value="${escapeHtml(ex.category || "General")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Category">
                 <input type="number" step="0.01" min="0" name="price" value="${escapeHtml(String(ex.price || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Price ($)">
@@ -752,11 +772,11 @@ function openExtraEntryModal(mod, existing = null) {
                 <label class="block text-xs font-semibold muted-text mb-1">Kawaii Product Icon</label>
                 ${renderProductIconPicker(initIcon, { inputName: "productIcon" })}
             </div>
-            <input name="notes" value="${escapeHtml(ex.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes">
+            <input name="notes" value="${escapeHtml(ex.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Size, color, or preference notes">
         `;
     } else if (mod.id === "travel") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Trip Name">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Trip Name (e.g., Summer Japan Trip, Weekend Beach Getaway)">
             <input name="location" required value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Destination City / Country">
             <div class="grid grid-cols-2 gap-2.5">
                 <div><label class="block text-[11px] muted-text mb-1">Start Date</label><input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || today)}" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs"></div>
@@ -767,9 +787,9 @@ function openExtraEntryModal(mod, existing = null) {
         `;
     } else if (mod.id === "event") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Event / Activity">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Event / Activity (e.g., Zoo Day, Birthday Party, Game Night)">
             <div class="grid grid-cols-2 gap-2.5">
-                <input name="category" value="${escapeHtml(ex.category || "Family Activity")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Type">
+                <input name="category" value="${escapeHtml(ex.category || "Family Activity")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Type (Party, Outing)">
                 <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || today)}" class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
             <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Location / Venue or Address">
@@ -777,76 +797,87 @@ function openExtraEntryModal(mod, existing = null) {
         `;
     } else if (mod.id === "gift") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Gift Idea">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Gift Idea (e.g., Espresso Machine, LEGO Set)">
             <div class="grid grid-cols-2 gap-2.5">
                 <input name="recipient" required value="${escapeHtml(ex.recipient || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Recipient Name">
-                <input name="category" value="${escapeHtml(ex.category || "Birthday")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Occasion">
+                <input name="category" value="${escapeHtml(ex.category || "Birthday")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Occasion (Birthday, Anniversary)">
             </div>
             <div class="grid grid-cols-2 gap-2.5">
                 <input type="number" step="0.01" min="0" name="price" value="${escapeHtml(String(ex.price || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Budget / Price ($)">
-                <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
+                <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" title="Occasion Date">
             </div>
             <input type="url" name="link" value="${escapeHtml(ex.link || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Store Link (optional)">
-            <input name="notes" value="${escapeHtml(ex.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes">
+            <input name="notes" value="${escapeHtml(ex.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Gift wrap or delivery notes (optional)">
         `;
     } else if (mod.id === "vehicle") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Service (e.g., Oil Change, Registration)">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Service (e.g., Oil Change, Brake Inspection, Tire Rotation, Registration)">
             <div class="grid grid-cols-2 gap-2.5">
-                <input name="vehicleName" required value="${escapeHtml(ex.vehicleName || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Vehicle">
-                <input name="mileage" value="${escapeHtml(ex.mileage || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mileage">
+                <input name="vehicleName" required value="${escapeHtml(ex.vehicleName || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Vehicle (e.g., 2024 Honda CR-V)">
+                <input name="mileage" value="${escapeHtml(ex.mileage || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mileage (e.g., 32,500)">
             </div>
             <div class="grid grid-cols-2 gap-2.5">
-                <div><label class="block text-[11px] font-semibold muted-text mb-1">Start Date</label><input type="date" name="startDate" value="${escapeHtml(ex.startDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs"></div>
-                <div><label class="block text-[11px] font-semibold muted-text mb-1">Due Date</label><input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs"></div>
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Start Date (Service / Policy Start)</label>
+                    <input type="date" name="startDate" value="${escapeHtml(ex.startDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-semibold muted-text mb-1">Due Date (Next Service / Renewal)</label>
+                    <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
                 <input type="number" step="0.01" min="0" name="price" value="${escapeHtml(String(ex.price || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Cost ($)">
                 <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mechanic / Dealership">
             </div>
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes...">${escapeHtml(ex.notes || "")}</textarea>
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Parts replaced, oil grade, warranty info...">${escapeHtml(ex.notes || "")}</textarea>
         `;
     } else if (mod.id === "contact") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Contact Name">
-            <input name="category" value="${escapeHtml(ex.category || "Medical")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Role / Group">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Contact Name (e.g., Dr. Sarah Chen, Mike's Plumbing)">
+            <input name="category" value="${escapeHtml(ex.category || "Medical")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Role / Group (Doctor, School, Family, Emergency, Contractor)">
             <div class="grid grid-cols-2 gap-2.5">
-                <input type="tel" name="phone" value="${escapeHtml(ex.phone || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Phone">
-                <input type="email" name="email" value="${escapeHtml(ex.email || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Email">
+                <input type="tel" name="phone" value="${escapeHtml(ex.phone || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Phone Number">
+                <input type="email" name="email" value="${escapeHtml(ex.email || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Email Address">
             </div>
             <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Address / Office">
             <input name="notes" value="${escapeHtml(ex.notes || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes / Hours">
         `;
     } else if (mod.id === "bucket_list") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Dream Experience">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Dream Experience (e.g., See the Northern Lights, Learn to Surf)">
             <div class="grid grid-cols-2 gap-2.5">
-                <input name="category" value="${escapeHtml(ex.category || "Travel")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Category">
+                <input name="category" value="${escapeHtml(ex.category || "Travel")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Category (Travel, Adventure, Skill)">
                 <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Where? (optional)">
             </div>
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Notes...">${escapeHtml(ex.notes || "")}</textarea>
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Why it matters or steps to make it happen...">${escapeHtml(ex.notes || "")}</textarea>
         `;
     } else if (mod.id === "project") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Project Title">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Project Title (e.g., Build Family Photo Album, Launch Website)">
             <div class="grid grid-cols-2 gap-2.5">
-                <input name="category" value="${escapeHtml(ex.category || "Personal")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Category">
-                <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs">
+                <input name="category" value="${escapeHtml(ex.category || "Personal")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Category (Creative, Tech, DIY)">
+                <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" title="Target Date">
             </div>
             <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(ex.profileId || "all", true)}</select>
-            ${isEdit ? `<input type="number" name="progress" min="0" max="100" value="${Number(ex.progress) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Progress (%)">` : ""}
-            <textarea name="notes" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Milestones, notes...">${escapeHtml(ex.notes || "")}</textarea>
+            ${isEdit ? `
+                <div>
+                    <label class="block text-[11px] muted-text mb-1">Progress (%)</label>
+                    <input type="number" name="progress" min="0" max="100" value="${Number(ex.progress) || 0}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+            ` : ""}
+            <textarea name="notes" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Key milestones, tools, or next actions...">${escapeHtml(ex.notes || "")}</textarea>
         `;
     } else if (mod.id === "volunteer") {
         fieldsHtml = `
-            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Organization / Activity">
+            <input name="title" required value="${escapeHtml(ex.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Organization / Activity (e.g., Local Food Bank, School PTA)">
             <div class="grid grid-cols-2 gap-2.5">
                 <input type="date" name="dueDate" value="${escapeHtml(ex.dueDate || today)}" class="app-input px-3 py-2 rounded-2xl text-xs">
-                <input type="number" step="0.5" min="0.5" name="hours" required value="${escapeHtml(String(ex.hours || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Hours Logged">
+                <input type="number" step="0.5" min="0.5" name="hours" required value="${escapeHtml(String(ex.hours || ""))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Hours Logged (e.g., 3.5)">
             </div>
             <input name="location" value="${escapeHtml(ex.location || "")}" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Location / Address">
             <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(ex.profileId || "all", true)}</select>
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Impact notes...">${escapeHtml(ex.notes || "")}</textarea>
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Impact notes or supervisor contact...">${escapeHtml(ex.notes || "")}</textarea>
         `;
     }
 
@@ -855,7 +886,7 @@ function openExtraEntryModal(mod, existing = null) {
             ${fieldsHtml}
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="extra-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Entry"}</button>
+                <button type="submit" id="extra-modal-submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save Entry"}</button>
             </div>
         </form>
     `, {
@@ -868,6 +899,7 @@ function openExtraEntryModal(mod, existing = null) {
                     categorySelectSelector: 'input[name="category"]'
                 });
             }
+
             bodyEl.querySelector("#extra-modal-cancel")?.addEventListener("click", closeModal);
             form?.addEventListener("submit", async (e) => {
                 e.preventDefault();
@@ -907,8 +939,11 @@ function openExtraEntryModal(mod, existing = null) {
                     updatedAt: serverTimestamp()
                 };
 
-                if (mod.id === "project") payload.completed = prog >= 100;
-                else if (mod.id === "wishlist") payload.completed = payload.purchasedCount >= qty;
+                if (mod.id === "project") {
+                    payload.completed = prog >= 100;
+                } else if (mod.id === "wishlist") {
+                    payload.completed = payload.purchasedCount >= qty;
+                }
 
                 if (isEdit) {
                     await updateDoc(householdDocRef(state.householdId, "extras", ex.id), payload);
@@ -936,7 +971,6 @@ function openExtraEntryModal(mod, existing = null) {
 function bindMoreEvents(container, navigate, activeMod) {
     container.querySelector("#more-customize-btn")?.addEventListener("click", () => openCustomizeExtrasModal(container, navigate));
     container.querySelector("#more-empty-customize-btn")?.addEventListener("click", () => openCustomizeExtrasModal(container, navigate));
-    container.querySelector("#more-jump-work-tt")?.addEventListener("click", () => navigate("work"));
 
     const openPrimaryAction = () => {
         if (activeMod.id === "automations") openRuleModal(null);

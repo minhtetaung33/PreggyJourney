@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — People & Household Profiles Module
 // 16 Chibi Characters • Specific Pet Types & Vet ID • School Level & Grade
-// Exact Deep-Links for Birthday Alerts & Search • Clickable Vet Clinic & Phone
+// Role-Safe Permissions • Exact Deep-Links • Clickable Vet Clinic & Phone
 // ============================================================================
 
 import {
@@ -96,6 +96,18 @@ function sanitizeTelHref(phone) {
     return String(phone || "").replace(/[^0-9+*#]/g, "");
 }
 
+function getGradeSuggestionsList(levelId = "") {
+    if (levelId && SCHOOL_GRADE_SUGGESTIONS[levelId]) {
+        return SCHOOL_GRADE_SUGGESTIONS[levelId];
+    }
+    return [
+        ...SCHOOL_GRADE_SUGGESTIONS.preschool,
+        ...SCHOOL_GRADE_SUGGESTIONS.elementary,
+        ...SCHOOL_GRADE_SUGGESTIONS.secondary,
+        ...SCHOOL_GRADE_SUGGESTIONS.college
+    ];
+}
+
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
@@ -105,6 +117,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
 
     const profiles = state.profiles || [];
 
+    // Handle exact deep-link jumps from Birthday Alerts & Universal Search
     const deepLink = consumePendingDeepLink("people");
     if (deepLink?.itemId) {
         const targetProf = profiles.find((p) => p.id === deepLink.itemId);
@@ -149,7 +162,7 @@ export function renderPeople(container, navigate, { animate = true } = {}) {
                                 </h1>
                                 <p class="text-xs sm:text-sm muted-text">
                                     ${canManageAll
-                                        ? "Manage animated Chibi family avatars, pet types, school levels, allergies, medications, and active trackers."
+                                        ? "Manage animated Chibi family avatars, school grades, pet types, life stages, allergies, medications, and active trackers."
                                         : "View your household roster and update your own personal profile settings."}
                                 </p>
                             </div>
@@ -280,6 +293,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
     const relMeta = RELATIONSHIPS.find((r) => r.id === profile.relationship) || { label: "Member" };
     const ageInfo = calculateAgeInfo(profile.dob);
     const stageMeta = resolveLifeStage(profile);
+    const schoolMeta = resolveSchoolLevel(profile);
     const quickJumps = getProfileQuickJumps(profile);
     const stages = Array.isArray(profile.lifeStages) ? profile.lifeStages : [];
     const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
@@ -296,8 +310,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
 
     const isPet = profile.relationship === "pet" || stages.includes("pet") || stageMeta.isPet;
     const petSpecies = isPet ? getPetSpeciesMeta(profile.petType) : null;
-    const schoolMeta = !isPet ? resolveSchoolLevel(profile) : null;
-    const hasExplicitSchoolInfo = Boolean(profile.schoolLevel || profile.schoolGrade || profile.schoolName);
+    const hasSchoolInfo = !isPet && Boolean(profile.schoolLevel || profile.schoolGrade || profile.schoolName || profile.schoolOrWork);
 
     const pregnancyInfo = stages.includes("pregnant") && profile.pregnancyStartDate
         ? getPregnancyWeekInfo(profile.pregnancyStartDate)
@@ -365,11 +378,13 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                 </div>
 
                 <!-- School / Grade / College Strip -->
-                ${!isPet && hasExplicitSchoolInfo && schoolMeta ? `
-                    <div class="px-3 py-2 rounded-2xl bg-blue-500/10 border border-blue-400/25 text-[11px] flex flex-wrap items-center gap-1.5">
-                        <span class="font-extrabold text-blue-600 dark:text-blue-300">${schoolMeta.icon} ${escapeHtml(schoolMeta.shortLabel)}</span>
-                        ${schoolMeta.gradeLabel ? `<span class="font-bold">• ${escapeHtml(schoolMeta.gradeLabel)}</span>` : ""}
-                        ${schoolMeta.schoolName ? `<span class="muted-text truncate">• ${escapeHtml(schoolMeta.schoolName)}</span>` : ""}
+                ${hasSchoolInfo ? `
+                    <div class="px-3.5 py-2.5 rounded-2xl bg-blue-500/12 border border-blue-400/30 text-xs space-y-1">
+                        <div class="flex flex-wrap items-center gap-1.5 font-bold text-blue-700 dark:text-blue-300">
+                            <span>${schoolMeta.icon} ${escapeHtml(schoolMeta.label)}</span>
+                            ${schoolMeta.gradeLabel ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-white/55 dark:bg-white/10">${escapeHtml(schoolMeta.gradeLabel)}</span>` : ""}
+                        </div>
+                        ${schoolMeta.schoolName ? `<p class="text-[11px] muted-text truncate">🏫 <strong class="secondary-text">${escapeHtml(schoolMeta.schoolName)}</strong></p>` : ""}
                     </div>
                 ` : ""}
 
@@ -435,7 +450,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                     </div>
                 ` : ""}
 
-                <!-- Enabled Trackers Preview -->
+                <!-- Enabled Trackers Preview (Clickable to Jump Straight to Destination) -->
                 ${modules.length > 0 ? `
                     <div class="subtle-card p-3 space-y-1.5">
                         <div class="flex items-center justify-between text-[11px]">
@@ -468,9 +483,13 @@ function renderProfileCard(profile, staggerIdx, animClass) {
                     </div>
                 ` : ""}
 
-                ${profile.notes ? `<p class="text-xs muted-text line-clamp-2 italic">"${escapeHtml(profile.notes)}"</p>` : ""}
+                <!-- Care / Medical Notes -->
+                ${profile.notes ? `
+                    <p class="text-xs muted-text line-clamp-2 italic">"${escapeHtml(profile.notes)}"</p>
+                ` : ""}
             </div>
 
+            <!-- Card Footer Actions: Workspace Focus + Tailored Tracker Quick-Jumps -->
             ${allowWorkspaceSwitch ? `
                 <div class="space-y-2 pt-2.5 border-t app-border">
                     ${quickJumps.length > 0 ? `
@@ -500,7 +519,7 @@ function renderProfileCard(profile, staggerIdx, animClass) {
 }
 
 // ============================================================================
-// ADD / EDIT PROFILE MODAL
+// ADD / EDIT PROFILE MODAL WITH 16 CHIBI GALLERY, SCHOOL STAGE & PET PICKER
 // ============================================================================
 
 export function openProfileModal(existingProfile = null) {
@@ -535,9 +554,9 @@ export function openProfileModal(existingProfile = null) {
         : [];
 
     const initialIsPet = (existingProfile?.relationship === "pet") || selectedStages.has("pet");
-    const currentSchoolLevel = existingProfile?.schoolLevel || "";
-    const currentSchoolGrade = existingProfile?.schoolGrade || "";
-    const currentSchoolName = existingProfile?.schoolName || "";
+    const initialSchoolLevel = existingProfile?.schoolLevel || "";
+    const initialSchoolGrade = existingProfile?.schoolGrade || "";
+    const initialSchoolName = existingProfile?.schoolName || existingProfile?.schoolOrWork || "";
 
     const modulesByGroup = TRACKABLE_MODULES.reduce((map, mod) => {
         if (!map[mod.group]) map[mod.group] = [];
@@ -548,7 +567,7 @@ export function openProfileModal(existingProfile = null) {
     openModal(isEdit ? `Edit Profile — ${existingProfile.name}` : "Create Animated Profile", `
         <form id="profile-editor-form" class="space-y-5">
 
-            <!-- 1. LIVE CHIBI / KAWAII AVATAR PREVIEW & 16-CHARACTER GALLERY -->
+            <!-- 1. LIVE CHIBI / KAWAII AVATAR PREVIEW & ORIGINAL 16-CHARACTER GALLERY -->
             <div class="subtle-card p-4 space-y-4">
                 <div class="flex flex-col sm:flex-row items-center gap-4">
                     <div id="prof-live-avatar-preview" class="flex-shrink-0">
@@ -605,35 +624,52 @@ export function openProfileModal(existingProfile = null) {
                 </div>
             </div>
 
-            <!-- 2B. SCHOOL LEVEL, GRADE / YEAR & CAMPUS (SHOWN FOR NON-PET PROFILES) -->
-            <div id="prof-school-details-wrap" class="${initialIsPet ? "hidden" : ""} subtle-card p-3.5 space-y-2.5">
+            <!-- 2A. SCHOOL STAGE, GRADE & COLLEGE (OPTIONAL — HIDDEN FOR PETS) -->
+            <div id="prof-school-details-wrap" class="${initialIsPet ? "hidden" : ""} subtle-card p-4 space-y-3 border border-blue-400/30" style="background: linear-gradient(145deg, rgba(59,130,246,0.10), rgba(168,85,247,0.05));">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">🎓 School Level, Grade / College &amp; Campus</span>
-                    <span class="text-[10px] muted-text">Tailors School Studio</span>
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">🎒 School, Grade &amp; College (Optional)</span>
+                    <span class="text-[10.5px] muted-text">Tailors School Studio automatically</span>
                 </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
-                        <label class="block text-[10.5px] font-semibold mb-1 muted-text">Stage</label>
-                        <select name="schoolLevel" id="prof-school-level-select" class="app-input w-full px-2.5 py-2 rounded-xl text-xs font-semibold">
-                            <option value="" ${!currentSchoolLevel ? "selected" : ""}>Auto (from Age)</option>
-                            ${SCHOOL_LEVEL_OPTIONS.map((opt) => `<option value="${opt.id}" ${currentSchoolLevel === opt.id ? "selected" : ""}>${opt.icon} ${escapeHtml(opt.shortLabel)}</option>`).join("")}
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">School Stage</label>
+                        <select name="schoolLevel" id="prof-school-level-select" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                            <option value="" ${!initialSchoolLevel ? "selected" : ""}>✨ Auto-Detect (by Age)</option>
+                            ${SCHOOL_LEVEL_OPTIONS.map((opt) => `
+                                <option value="${escapeHtml(opt.id)}" ${initialSchoolLevel === opt.id ? "selected" : ""}>
+                                    ${opt.icon} ${escapeHtml(opt.shortLabel)}
+                                </option>
+                            `).join("")}
                         </select>
                     </div>
                     <div>
-                        <label class="block text-[10.5px] font-semibold mb-1 muted-text">Grade / Year / Major</label>
-                        <input name="schoolGrade" id="prof-school-grade-input" list="prof-grade-suggestions" value="${escapeHtml(currentSchoolGrade)}" class="app-input w-full px-2.5 py-2 rounded-xl text-xs" placeholder="e.g., 3rd Grade, Sophomore">
-                        <datalist id="prof-grade-suggestions">
-                            ${Object.values(SCHOOL_GRADE_SUGGESTIONS).flat().map((g) => `<option value="${escapeHtml(g)}">`).join("")}
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Grade / Year / Major</label>
+                        <input
+                            name="schoolGrade"
+                            id="prof-school-grade-input"
+                            list="prof-school-grade-datalist"
+                            value="${escapeHtml(initialSchoolGrade)}"
+                            class="app-input w-full px-3 py-2 rounded-2xl text-xs"
+                            placeholder="e.g., 3rd Grade, Junior, CS Major"
+                        >
+                        <datalist id="prof-school-grade-datalist">
+                            ${getGradeSuggestionsList(initialSchoolLevel).map((g) => `<option value="${escapeHtml(g)}"></option>`).join("")}
                         </datalist>
                     </div>
                     <div>
-                        <label class="block text-[10.5px] font-semibold mb-1 muted-text">School / University</label>
-                        <input name="schoolName" value="${escapeHtml(currentSchoolName)}" class="app-input w-full px-2.5 py-2 rounded-xl text-xs" placeholder="e.g., Oak Creek Elem, UCLA">
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">School / University Name</label>
+                        <input
+                            name="schoolName"
+                            value="${escapeHtml(initialSchoolName)}"
+                            class="app-input w-full px-3 py-2 rounded-2xl text-xs"
+                            placeholder="e.g., Oak Elementary, UCLA"
+                        >
                     </div>
                 </div>
             </div>
 
-            <!-- 2C. SPECIFIC PET TYPE & VETERINARY ID -->
+            <!-- 2B. SPECIFIC PET TYPE & VETERINARY ID (AUTO-SHOWN FOR PET PROFILES) -->
             <div id="prof-pet-details-wrap" class="${initialIsPet ? "" : "hidden"} subtle-card p-4 space-y-3 border border-orange-400/35" style="background: linear-gradient(145deg, rgba(251,146,60,0.12), rgba(244,114,182,0.06));">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-300">🐾 Specific Pet Type &amp; Vet ID</span>
@@ -783,7 +819,7 @@ export function openProfileModal(existingProfile = null) {
                 <div id="prof-meds-list" class="space-y-2"></div>
             </div>
 
-            <!-- 6. ENABLED TRACKERS -->
+            <!-- 6. ENABLED TRACKERS (DYNAMICALLY SHOWS / HIDES SIDEBAR ORBS & SUBTABS) -->
             <details class="subtle-card p-3.5" open>
                 <summary class="text-xs font-extrabold uppercase tracking-wider cursor-pointer select-none flex items-center justify-between gap-2">
                     <span>Enabled Trackers (<span id="prof-mod-count">${selectedModules.size}</span> selected)</span>
@@ -791,7 +827,7 @@ export function openProfileModal(existingProfile = null) {
                 </summary>
                 <div class="flex flex-wrap items-center justify-between gap-2 mt-2 pb-2 border-b app-border">
                     <p class="text-[11px] muted-text flex-1 min-w-[200px]">
-                        Every checked tracker dynamically shows its sidebar orb &amp; tabs when viewing this person.
+                        Every checked tracker dynamically shows its sidebar orb &amp; tabs when viewing this person. Each badge shows where it appears:
                     </p>
                     <div class="flex items-center gap-1.5 flex-shrink-0">
                         <button type="button" id="prof-mods-match-btn" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">✨ Auto-Match</button>
@@ -829,6 +865,7 @@ export function openProfileModal(existingProfile = null) {
                 <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Pediatrician Dr. Kim, blood type, school teacher, vet clinic, favorite treats...">${escapeHtml(existingProfile?.notes || "")}</textarea>
             </div>
 
+            <!-- SUBMIT BAR -->
             <div class="flex gap-2.5 pt-2">
                 <button type="button" id="prof-cancel-btn" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${isEdit ? "Save Changes" : "Create Profile"}</button>
@@ -837,12 +874,20 @@ export function openProfileModal(existingProfile = null) {
     `, {
         maxWidth: "max-w-2xl",
         onMount: (bodyEl) => {
-            const syncDetailsVisibility = () => {
+            const syncRoleSectionsVisibility = () => {
                 const relVal = bodyEl.querySelector("#prof-rel-select")?.value || existingProfile?.relationship || "";
                 const showPet = relVal === "pet" || selectedStages.has("pet");
                 bodyEl.querySelector("#prof-pet-details-wrap")?.classList.toggle("hidden", !showPet);
                 bodyEl.querySelector("#prof-school-details-wrap")?.classList.toggle("hidden", showPet);
             };
+
+            const schoolLevelSel = bodyEl.querySelector("#prof-school-level-select");
+            const gradeDatalist = bodyEl.querySelector("#prof-school-grade-datalist");
+            schoolLevelSel?.addEventListener("change", () => {
+                if (!gradeDatalist) return;
+                const list = getGradeSuggestionsList(schoolLevelSel.value);
+                gradeDatalist.innerHTML = list.map((g) => `<option value="${escapeHtml(g)}"></option>`).join("");
+            });
 
             const selectAvatarInUI = (avatarId) => {
                 selectedAvatarId = resolveAvatarId(avatarId);
@@ -881,7 +926,7 @@ export function openProfileModal(existingProfile = null) {
                 const listEl = bodyEl.querySelector("#prof-meds-list");
                 if (!listEl) return;
                 if (workingMeds.length === 0) {
-                    listEl.innerHTML = `<p class="text-[11px] muted-text">No scheduled medications yet.</p>`;
+                    listEl.innerHTML = `<p class="text-[11px] muted-text">No scheduled medications yet. Add daily vitamins or prescriptions to track doses.</p>`;
                     return;
                 }
                 listEl.innerHTML = workingMeds.map((m, idx) => `
@@ -902,7 +947,11 @@ export function openProfileModal(existingProfile = null) {
                     row.querySelector(".med-sched-inp")?.addEventListener("input", (e) => { workingMeds[idx].schedule = e.target.value; });
                     row.querySelector(".med-rm-btn")?.addEventListener("click", async () => {
                         const medName = workingMeds[idx]?.name?.trim() || "this medication";
-                        const ok = await confirmDeleteModal({ title: "Remove medication?", itemName: medName, confirmLabel: "Yes, Remove" });
+                        const ok = await confirmDeleteModal({
+                            title: "Remove medication?",
+                            itemName: medName,
+                            confirmLabel: "Yes, Remove"
+                        });
                         if (!ok) return;
                         workingMeds.splice(idx, 1);
                         renderMedsRows();
@@ -949,12 +998,19 @@ export function openProfileModal(existingProfile = null) {
             });
 
             const relAvatarHints = {
-                me: "chibi-dad", spouse: "chibi-mom", child: "chibi-girl", baby: "chibi-baby",
-                parent: "chibi-dad", grandparent: "chibi-grandma", pet: "chibi-puppy"
+                me: "chibi-dad",
+                spouse: "chibi-mom",
+                child: "chibi-girl",
+                baby: "chibi-baby",
+                parent: "chibi-dad",
+                grandparent: "chibi-grandma",
+                pet: "chibi-puppy"
             };
             bodyEl.querySelector("#prof-rel-select")?.addEventListener("change", (e) => {
                 const rel = e.target.value;
-                if (!userPickedAvatar && relAvatarHints[rel]) selectAvatarInUI(relAvatarHints[rel]);
+                if (!userPickedAvatar && relAvatarHints[rel]) {
+                    selectAvatarInUI(relAvatarHints[rel]);
+                }
                 if (rel === "pet" && !selectedStages.has("pet")) {
                     selectedStages = new Set(["pet"]);
                     bodyEl.querySelectorAll("[data-stage-id]").forEach((b) => {
@@ -963,7 +1019,7 @@ export function openProfileModal(existingProfile = null) {
                     selectedModules = new Set(getRecommendedModulesForStages(["pet"]));
                     syncModuleCheckboxes();
                 }
-                syncDetailsVisibility();
+                syncRoleSectionsVisibility();
             });
 
             bodyEl.querySelectorAll("[data-stage-id]").forEach((btn) => {
@@ -973,7 +1029,7 @@ export function openProfileModal(existingProfile = null) {
                     else selectedStages.add(sid);
                     btn.className = `px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${selectedStages.has(sid) ? "btn-primary" : "btn-secondary"}`;
                     bodyEl.querySelector("#prof-pregnancy-wrap")?.classList.toggle("hidden", !selectedStages.has("pregnant"));
-                    syncDetailsVisibility();
+                    syncRoleSectionsVisibility();
                 });
             });
 
@@ -983,9 +1039,13 @@ export function openProfileModal(existingProfile = null) {
                 syncModuleCheckboxes();
                 showToast(`Matched ${rec.length} recommended trackers!`, "info");
             };
+
             bodyEl.querySelector("#prof-auto-modules-btn")?.addEventListener("click", autoMatchTrackers);
             bodyEl.querySelector("#prof-mods-match-btn")?.addEventListener("click", autoMatchTrackers);
-            bodyEl.querySelector("#prof-mods-clear-btn")?.addEventListener("click", () => { selectedModules = new Set(); syncModuleCheckboxes(); });
+            bodyEl.querySelector("#prof-mods-clear-btn")?.addEventListener("click", () => {
+                selectedModules = new Set();
+                syncModuleCheckboxes();
+            });
 
             bodyEl.querySelectorAll("[data-allergy]").forEach((btn) => {
                 btn.addEventListener("click", () => {
@@ -1020,6 +1080,15 @@ export function openProfileModal(existingProfile = null) {
                 e.preventDefault();
                 if (!state.householdId) return;
 
+                if (!isEdit && !canManageProfiles()) {
+                    showToast("Only Owner or Parent can add new profiles.", "error");
+                    return;
+                }
+                if (isEdit && !canEditProfile(existingProfile)) {
+                    showToast("You can only edit your own profile.", "error");
+                    return;
+                }
+
                 const fd = new FormData(e.target);
                 const name = String(fd.get("name") || "").trim();
                 if (!name) return;
@@ -1042,6 +1111,9 @@ export function openProfileModal(existingProfile = null) {
                     }))
                     .filter((m) => m.name);
 
+                const finalAllergies = Array.from(new Set([...selectedAllergies, ...customAllergies]));
+                const schoolNameClean = isPetProfile ? "" : String(fd.get("schoolName") || "").trim();
+
                 const payload = {
                     name,
                     avatar: selectedAvatarId,
@@ -1051,16 +1123,17 @@ export function openProfileModal(existingProfile = null) {
                     dob: String(fd.get("dob") || ""),
                     lifeStages: Array.from(selectedStages),
                     pregnancyStartDate: selectedStages.has("pregnant") ? String(fd.get("pregnancyStartDate") || "") : "",
-                    schoolLevel: isPetProfile ? "" : String(fd.get("schoolLevel") || ""),
+                    schoolLevel: isPetProfile ? "" : String(fd.get("schoolLevel") || "").trim(),
                     schoolGrade: isPetProfile ? "" : String(fd.get("schoolGrade") || "").trim(),
-                    schoolName: isPetProfile ? "" : String(fd.get("schoolName") || "").trim(),
+                    schoolName: schoolNameClean,
+                    schoolOrWork: schoolNameClean,
                     petType: isPetProfile ? (selectedPetType || "dog") : "",
                     petBreed: isPetProfile ? String(fd.get("petBreed") || "").trim() : "",
                     petFixed: isPetProfile ? String(fd.get("petFixed") || "") : "",
                     petMicrochip: isPetProfile ? String(fd.get("petMicrochip") || "").trim() : "",
                     vetClinic: isPetProfile ? String(fd.get("vetClinic") || "").trim() : "",
                     vetPhone: isPetProfile ? String(fd.get("vetPhone") || "").trim() : "",
-                    allergies: Array.from(new Set([...selectedAllergies, ...customAllergies])),
+                    allergies: finalAllergies,
                     dietaryRestrictions: Array.from(selectedDiets),
                     medications: cleanedMeds,
                     enabledModules: Array.from(selectedModules),
@@ -1071,7 +1144,7 @@ export function openProfileModal(existingProfile = null) {
                 try {
                     if (isEdit && existingProfile?.id) {
                         await updateDoc(householdDocRef(state.householdId, "profiles", existingProfile.id), payload);
-                        showToast(`Updated ${name}'s profile!`, "success");
+                        showToast(`Updated ${name}'s profile & active trackers!`, "success");
                     } else {
                         await addDoc(householdCol(state.householdId, "profiles"), {
                             ...payload,
@@ -1083,7 +1156,7 @@ export function openProfileModal(existingProfile = null) {
                     closeModal();
                 } catch (err) {
                     console.error("Profile save error:", err);
-                    showToast("Could not save profile.", "error");
+                    showToast("Could not save profile. Check permissions and try again.", "error");
                 }
             });
         }

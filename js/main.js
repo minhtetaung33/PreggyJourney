@@ -26,22 +26,21 @@ import { renderMoreModules, cleanupMoreTimers } from "./modules/more-modules.js"
 import { renderPetCare } from "./modules/pet-care.js";
 
 const VIEW_RENDERERS = {
-    "home":        renderDashboard,
-    "my-day":      renderMyDay,
-    "calendar":    renderCalendar,
-    "people":      renderPeople,
-    "baby-care":   renderBabyCare,
-    "pet-care":    renderPetCare,
-    "health":      renderHealth,
-    "meals":       renderMeals,
-    "school":      renderSchool,
-    "work":        renderWork,
-    "school-work": renderSchool,
-    "money":       renderMoney,
-    "household":   renderHomeManager,
-    "notes":       renderNotes,
-    "goals":       renderGoals,
-    "more":        renderMoreModules
+    "home":      renderDashboard,
+    "my-day":    renderMyDay,
+    "calendar":  renderCalendar,
+    "people":    renderPeople,
+    "baby-care": renderBabyCare,
+    "pet-care":  renderPetCare,
+    "health":    renderHealth,
+    "meals":     renderMeals,
+    "school":    renderSchool,
+    "work":      renderWork,
+    "money":     renderMoney,
+    "household": renderHomeManager,
+    "notes":     renderNotes,
+    "goals":     renderGoals,
+    "more":      renderMoreModules
 };
 
 const TRACKER_CONTROLLED_VIEWS = [
@@ -86,15 +85,13 @@ const VIEW_DEPENDENCIES = {
     "health":    new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "healthLogs", "mealPlans", "recipes", "tasks"]),
     "meals":     new Set(["all", "listenersReady", "activeProfileId", "profiles", "mealPlans", "healthLogs", "recipes", "pantry", "groceries"]),
     "school":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork", "extras"]),
-    "work":      new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork", "extras", "finance"]),
+    "work":      new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork", "extras"]),
     "money":     new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "finance"]),
     "household": new Set(["all", "listenersReady", "household", "activeProfileId", "profiles", "homeItems"]),
     "notes":     new Set(["all", "listenersReady", "household", "activeProfileId", "profiles", "notes", "timeline", "goals", "extras"]),
     "goals":     new Set(["all", "listenersReady", "activeProfileId", "profiles", "goals", "habits"]),
     "more":      new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "extras", "rules"])
 };
-
-VIEW_DEPENDENCIES["school-work"] = VIEW_DEPENDENCIES.school;
 
 const VIEW_ENTER_DURATION_MS = 1900;
 const MAX_STAGGER_INDEX = 12;
@@ -106,6 +103,12 @@ let animLockTimer = null;
 let initialRevealRenderTimer = null;
 let viewAnimLockUntil = 0;
 let shellRevealed = false;
+
+function normalizeViewId(rawView) {
+    const clean = String(rawView || "").trim();
+    if (clean === "school-work") return "school";
+    return VIEW_RENDERERS[clean] ? clean : "home";
+}
 
 // ============================================================================
 // LONG-PRESS DRAG & REORDER ENGINE FOR LEFT SIDEBAR NAVIGATION (#sidebar-nav)
@@ -139,7 +142,8 @@ function applySidebarNavOrder(preferredOrder = state.userPrefs.sidebarNavOrder) 
     }
 
     const byView = new Map(buttons.map((b) => [b.dataset.view, b]));
-    const cleanPreferred = Array.isArray(preferredOrder) ? preferredOrder : [];
+    const rawPreferred = Array.isArray(preferredOrder) ? preferredOrder : [];
+    const cleanPreferred = rawPreferred.flatMap((id) => (id === "school-work" ? ["school", "work"] : [id]));
     const targetOrder = [];
     const seen = new Set();
 
@@ -484,7 +488,7 @@ function initSidebarDragReorder() {
 function cleanupViewResources(viewId) {
     if (viewId === "health") cleanupHealthTimers();
     else if (viewId === "baby-care") cleanupBabyCareTimers();
-    else if (viewId === "school" || viewId === "school-work") cleanupSchoolTimers();
+    else if (viewId === "school") cleanupSchoolTimers();
     else if (viewId === "work") cleanupWorkTimers();
     else if (viewId === "money") cleanupMoneyCharts();
     else if (viewId === "more") cleanupMoreTimers();
@@ -574,8 +578,7 @@ function renderActiveView({ scrollTop = false, animate = false } = {}) {
     const mount = document.getElementById("main-view-container");
     if (!mount || !state.userId) return;
 
-    const rawView = VIEW_RENDERERS[state.activeView] ? state.activeView : "home";
-    const targetView = rawView === "school-work" ? "school" : rawView;
+    const targetView = normalizeViewId(state.activeView);
     const isNewView = lastRenderedView !== targetView;
     const shouldAnimate = animate || isNewView;
 
@@ -621,8 +624,7 @@ function renderActiveView({ scrollTop = false, animate = false } = {}) {
 }
 
 export function navigateTo(viewId) {
-    const rawView = VIEW_RENDERERS[viewId] ? viewId : "home";
-    const validView = rawView === "school-work" ? "school" : rawView;
+    const validView = normalizeViewId(viewId);
     const changed = state.activeView !== validView;
 
     clearTimeout(initialRevealRenderTimer);
@@ -689,15 +691,20 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
-    const hashView = window.location.hash.replace("#", "").trim();
-    if (hashView && VIEW_RENDERERS[hashView]) {
-        setActiveView(hashView === "school-work" ? "school" : hashView);
+    const rawHash = window.location.hash.replace("#", "").trim();
+    if (rawHash) {
+        const mapped = normalizeViewId(rawHash);
+        if (VIEW_RENDERERS[mapped]) {
+            setActiveView(mapped);
+        }
     }
 
     window.addEventListener("hashchange", () => {
         const nextHash = window.location.hash.replace("#", "").trim();
-        if (nextHash && VIEW_RENDERERS[nextHash] && nextHash !== state.activeView) {
-            navigateTo(nextHash);
+        if (!nextHash) return;
+        const mapped = normalizeViewId(nextHash);
+        if (VIEW_RENDERERS[mapped] && mapped !== state.activeView) {
+            navigateTo(mapped);
         }
     });
 

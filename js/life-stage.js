@@ -27,7 +27,9 @@ export const SCHOOL_TRACKER_IDS = [
 ];
 
 export const WORK_TRACKER_IDS = [
-    "work_schedule"
+    "work_schedule",
+    "work_time",
+    "work_projects"
 ];
 
 export const SCHOOL_WORK_TRACKER_IDS = [
@@ -36,17 +38,17 @@ export const SCHOOL_WORK_TRACKER_IDS = [
 ];
 
 export const SCHOOL_LEVEL_OPTIONS = [
-    { id: "preschool",  shortLabel: "Pre-K",      label: "Preschool & Early Learning", icon: "🧸", ageHint: "Ages 3–5 • Play, stars & storytime" },
-    { id: "elementary", shortLabel: "Elementary", label: "Elementary School",          icon: "🎒", ageHint: "Grades K–5 • Quests, flip-cards & rubrics" },
-    { id: "secondary",  shortLabel: "Middle/High",label: "Middle & High School",       icon: "📚", ageHint: "Grades 6–12 • Weighted GPA & exams" },
-    { id: "college",    shortLabel: "College",    label: "College & University",       icon: "🎓", ageHint: "Undergrad, Grad & Trade • Courses & finals" }
+    { id: "preschool",  label: "Preschool & Early Learning", shortLabel: "Pre-K",      icon: "🧸", ageHint: "Ages 3–5 • Play, storytime & sticker stars" },
+    { id: "elementary", label: "Elementary School",          shortLabel: "Elementary", icon: "🎒", ageHint: "Grades K–5 • Quests, flip-cards & rubric badges" },
+    { id: "secondary",  label: "Middle & High School",       shortLabel: "Mid / High", icon: "📚", ageHint: "Grades 6–12 • Weighted GPA & exam countdowns" },
+    { id: "college",    label: "College & University",       shortLabel: "College",    icon: "🎓", ageHint: "Undergrad, Grad & Trade • Course hub & final calc" }
 ];
 
 export const SCHOOL_GRADE_SUGGESTIONS = {
-    preschool:  ["Pre-K 3", "Pre-K 4", "TK"],
+    preschool:  ["Pre-K", "Preschool (Age 3)", "Preschool (Age 4)", "TK / Transitional K"],
     elementary: ["Kindergarten", "1st Grade", "2nd Grade", "3rd Grade", "4th Grade", "5th Grade"],
-    secondary:  ["6th Grade", "7th Grade", "8th Grade", "9th Grade", "10th Grade", "11th Grade", "12th Grade"],
-    college:    ["Freshman", "Sophomore", "Junior", "Senior", "Graduate / Masters", "Doctoral / PhD", "Trade / Certificate"]
+    secondary:  ["6th Grade", "7th Grade", "8th Grade", "9th Grade (Freshman)", "10th Grade (Sophomore)", "11th Grade (Junior)", "12th Grade (Senior)"],
+    college:    ["Freshman (Undergrad)", "Sophomore (Undergrad)", "Junior (Undergrad)", "Senior (Undergrad)", "Graduate / Master's", "PhD / Doctoral", "Trade / Certificate"]
 };
 
 export const MONEY_TRACKER_IDS = [
@@ -122,6 +124,8 @@ export const TRACKER_DESTINATIONS = {
     extracurriculars:    { view: "school",    label: "School",        icon: "⚽" },
     reading:             { view: "school",    label: "School",        icon: "📖" },
     work_schedule:       { view: "work",      label: "Work",          icon: "💼" },
+    work_time:           { view: "work",      label: "Work",          icon: "⏱️" },
+    work_projects:       { view: "work",      label: "Work",          icon: "🗂️" },
     finance_budget:      { view: "money",     label: "Money",         icon: "🐷" },
     allowance_budget:    { view: "money",     label: "Money (Jars)",  icon: "🪙" },
     chores:              { view: "household", label: "Home & Chores", icon: "🫧" },
@@ -151,21 +155,21 @@ export const BREAST_MILK_STORAGE_OPTIONS = [
 ];
 
 export const EXTRA_FOOD_DIARY_TYPES = [
-    { id: "Breakfast",          label: "Breakfast",          icon: "🍳", slotHint: "breakfast" },
-    { id: "Brunch",             label: "Brunch",             icon: "🥐", slotHint: "breakfast" },
-    { id: "Lunch",              label: "Lunch",              icon: "🍱", slotHint: "lunch" },
-    { id: "Dinner",             label: "Dinner",             icon: "🍽️", slotHint: "dinner" },
-    { id: "Late Night Bite",    label: "Late Night Bite",    icon: "🌙", slotHint: "snack" },
-    { id: "Morning Snack",      label: "Morning Snack",      icon: "🍎", slotHint: "snack" },
-    { id: "Afternoon Snack",    label: "Afternoon Snack",    icon: "🥨", slotHint: "snack" },
-    { id: "Fruit & Veggies",    label: "Fruit & Veggies",    icon: "🍓", slotHint: "snack" },
-    { id: "Coffee & Tea",       label: "Coffee & Tea",       icon: "☕", slotHint: "snack" },
-    { id: "Drinks & Smoothies", label: "Drinks & Smoothies", icon: "🧋", slotHint: "snack" },
-    { id: "Dessert & Treat",    label: "Dessert & Treat",    icon: "🧁", slotHint: "snack" },
-    { id: "Pre / Post Workout", label: "Pre / Post Workout", icon: "💪", slotHint: "snack" },
+    { id: "Breakfast",             label: "Breakfast",             icon: "🍳", slotHint: "breakfast" },
+    { id: "Brunch",                label: "Brunch",                icon: "🥐", slotHint: "breakfast" },
+    { id: "Lunch",                 label: "Lunch",                 icon: "🍱", slotHint: "lunch" },
+    { id: "Dinner",                label: "Dinner",                icon: "🍽️", slotHint: "dinner" },
+    { id: "Late Night Bite",       label: "Late Night Bite",       icon: "🌙", slotHint: "snack" },
+    { id: "Morning Snack",         label: "Morning Snack",         icon: "🍎", slotHint: "snack" },
+    { id: "Afternoon Snack",       label: "Afternoon Snack",       icon: "🥨", slotHint: "snack" },
+    { id: "Fruit & Veggies",       label: "Fruit & Veggies",       icon: "🍓", slotHint: "snack" },
+    { id: "Coffee & Tea",          label: "Coffee & Tea",          icon: "☕", slotHint: "snack" },
+    { id: "Drinks & Smoothies",    label: "Drinks & Smoothies",    icon: "🧋", slotHint: "snack" },
+    { id: "Dessert & Treat",       label: "Dessert & Treat",       icon: "🧁", slotHint: "snack" },
+    { id: "Pre / Post Workout",    label: "Pre / Post Workout",    icon: "💪", slotHint: "snack" },
     { id: "Milk / Bottle / Puree", label: "Milk / Bottle / Puree", icon: "🍼", slotHint: "snack" },
     { id: "Dining Out / Takeout",  label: "Dining Out / Takeout",  icon: "🥡", slotHint: "dinner" },
-    { id: "Custom",             label: "Custom",             icon: "✨", slotHint: "snack" }
+    { id: "Custom",                label: "Custom",                icon: "✨", slotHint: "snack" }
 ];
 
 export const DIAPER_TYPES = [
@@ -179,24 +183,24 @@ export const DIAPER_TEXTURES = ["Soft", "Seedy", "Runny", "Firm", "Mucus"];
 export const DIAPER_COLORS = ["Yellow", "Brown", "Green", "Tan", "Dark"];
 
 export const POTTY_OUTCOMES = [
-    { id: "pee",      label: "Pee Win!",   icon: "💧" },
-    { id: "poop",     label: "Poop Win!",  icon: "🏆" },
-    { id: "both",     label: "Both!",      icon: "🌟" },
-    { id: "sat",      label: "Sat & Tried",icon: "🪑" },
-    { id: "dry",      label: "Dry Check",  icon: "✨" },
+    { id: "pee",      label: "Pee Win!",         icon: "💧" },
+    { id: "poop",     label: "Poop Win!",        icon: "🏆" },
+    { id: "both",     label: "Both!",            icon: "🌟" },
+    { id: "sat",      label: "Sat & Tried",      icon: "🪑" },
+    { id: "dry",      label: "Dry Check",        icon: "✨" },
     { id: "accident", label: "Oops / Try Again", icon: "💛" }
 ];
 
 export const TOP_9_ALLERGENS = [
-    { id: "peanut",    label: "Peanut",      icon: "🥜", tip: "Serve thinned smooth peanut butter or powder—never whole nuts." },
-    { id: "egg",       label: "Egg",         icon: "🥚", tip: "Serve well-cooked, mashed, or scrambled." },
-    { id: "dairy",     label: "Dairy",       icon: "🥛", tip: "Plain whole-milk yogurt or soft cheese (wait until 12m for milk as main drink)." },
-    { id: "wheat",     label: "Wheat",       icon: "🌾", tip: "Soft oatmeal, well-cooked pasta, or soft toast strips." },
-    { id: "soy",       label: "Soy",         icon: "🫘", tip: "Soft steamed tofu cubes or plain soy yogurt." },
-    { id: "tree_nut",  label: "Tree Nuts",   icon: "🌰", tip: "Thinned almond/cashew butter mixed into puree or yogurt." },
-    { id: "fish",      label: "Fish",        icon: "🐟", tip: "Fully cooked, boneless, softly flaked (e.g., salmon or cod)." },
-    { id: "shellfish", label: "Shellfish",   icon: "🦐", tip: "Fully cooked and finely minced." },
-    { id: "sesame",    label: "Sesame",      icon: "🫓", tip: "Thinned tahini stirred into hummus or purees." }
+    { id: "peanut",    label: "Peanut",    icon: "🥜", tip: "Serve thinned smooth peanut butter or powder—never whole nuts." },
+    { id: "egg",       label: "Egg",       icon: "🥚", tip: "Serve well-cooked, mashed, or scrambled." },
+    { id: "dairy",     label: "Dairy",     icon: "🥛", tip: "Plain whole-milk yogurt or soft cheese (wait until 12m for milk as main drink)." },
+    { id: "wheat",     label: "Wheat",     icon: "🌾", tip: "Soft oatmeal, well-cooked pasta, or soft toast strips." },
+    { id: "soy",       label: "Soy",       icon: "🫘", tip: "Soft steamed tofu cubes or plain soy yogurt." },
+    { id: "tree_nut",  label: "Tree Nuts", icon: "🌰", tip: "Thinned almond/cashew butter mixed into puree or yogurt." },
+    { id: "fish",      label: "Fish",      icon: "🐟", tip: "Fully cooked, boneless, softly flaked (e.g., salmon or cod)." },
+    { id: "shellfish", label: "Shellfish", icon: "🦐", tip: "Fully cooked and finely minced." },
+    { id: "sesame",    label: "Sesame",    icon: "🫓", tip: "Thinned tahini stirred into hummus or purees." }
 ];
 
 export const PILLBOX_SLOTS = [
@@ -251,14 +255,14 @@ export const LITTLE_MENU_CATALOG = {
         { name: "Soft Chicken, Carrot & Butternut Mash",     category: "dinner",    calories: 145, nutrients: { iron: 3, calcium: 1, folate: 2, fiber: 3, protein: 4, carbs: 3 } }
     ],
     toddler: [
-        { name: "Mini Banana Oat Pancakes & Sliced Berries", category: "breakfast", calories: 220, nutrients: { iron: 2, calcium: 2, folate: 2, fiber: 3, protein: 3, carbs: 4 } },
-        { name: "Cheesy Scrambled Eggs & Soft Toast Strips", category: "breakfast", calories: 240, nutrients: { iron: 2, calcium: 3, folate: 2, fiber: 2, protein: 4, carbs: 3 } },
-        { name: "Apple Slices (Thin) & Thinned Almond Butter", category: "snack",   calories: 150, nutrients: { iron: 1, calcium: 2, folate: 1, fiber: 3, protein: 2, carbs: 3 } },
-        { name: "Whole-Milk Yogurt Cup & Soft Blueberries",  category: "snack",     calories: 140, nutrients: { iron: 1, calcium: 4, folate: 1, fiber: 2, protein: 3, carbs: 3 } },
-        { name: "Soft Turkey & Avocado Pinwheels + Quartered Grapes", category: "lunch", calories: 280, nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 3, protein: 4, carbs: 3 } },
-        { name: "Mini Mac & Cheese with Steamed Broccoli Trees", category: "lunch", calories: 290, nutrients: { iron: 2, calcium: 4, folate: 3, fiber: 3, protein: 3, carbs: 4 } },
-        { name: "Baked Salmon Bites, Rice & Sweet Peas",     category: "dinner",    calories: 310, nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 3, protein: 5, carbs: 4 } },
-        { name: "Mild Chicken Meatballs, Pasta & Squash",    category: "dinner",    calories: 320, nutrients: { iron: 3, calcium: 2, folate: 2, fiber: 3, protein: 4, carbs: 4 } }
+        { name: "Mini Banana Oat Pancakes & Sliced Berries",            category: "breakfast", calories: 220, nutrients: { iron: 2, calcium: 2, folate: 2, fiber: 3, protein: 3, carbs: 4 } },
+        { name: "Cheesy Scrambled Eggs & Soft Toast Strips",            category: "breakfast", calories: 240, nutrients: { iron: 2, calcium: 3, folate: 2, fiber: 2, protein: 4, carbs: 3 } },
+        { name: "Apple Slices (Thin) & Thinned Almond Butter",          category: "snack",     calories: 150, nutrients: { iron: 1, calcium: 2, folate: 1, fiber: 3, protein: 2, carbs: 3 } },
+        { name: "Whole-Milk Yogurt Cup & Soft Blueberries",             category: "snack",     calories: 140, nutrients: { iron: 1, calcium: 4, folate: 1, fiber: 2, protein: 3, carbs: 3 } },
+        { name: "Soft Turkey & Avocado Pinwheels + Quartered Grapes",   category: "lunch",     calories: 280, nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 3, protein: 4, carbs: 3 } },
+        { name: "Mini Mac & Cheese with Steamed Broccoli Trees",        category: "lunch",     calories: 290, nutrients: { iron: 2, calcium: 4, folate: 3, fiber: 3, protein: 3, carbs: 4 } },
+        { name: "Baked Salmon Bites, Rice & Sweet Peas",                category: "dinner",    calories: 310, nutrients: { iron: 3, calcium: 2, folate: 3, fiber: 3, protein: 5, carbs: 4 } },
+        { name: "Mild Chicken Meatballs, Pasta & Squash",               category: "dinner",    calories: 320, nutrients: { iron: 3, calcium: 2, folate: 2, fiber: 3, protein: 4, carbs: 4 } }
     ]
 };
 
@@ -282,16 +286,16 @@ export const STAGE_GOAL_TEMPLATES = {
         { title: "Brain-Fuel Breakfast",       category: "nutrition", unit: "days",    targetValue: 7, details: "Protein + fruit to power focus." }
     ],
     teen: [
-        { title: "60-Min Sport / Movement",    category: "movement",  unit: "days",    targetValue: 5, details: "Mix cardio, sports, and strength sessions." },
-        { title: "8–10h Recharge Sleep",       category: "sleep",     unit: "nights",  targetValue: 7, details: "Screens off early for sharp energy." },
-        { title: "Hydration Streak",           category: "hydration", unit: "days",    targetValue: 7, details: "Hit daily water target all week." },
+        { title: "60-Min Sport / Movement",    category: "movement",  unit: "days",    targetValue: 5,  details: "Mix cardio, sports, and strength sessions." },
+        { title: "8–10h Recharge Sleep",       category: "sleep",     unit: "nights",  targetValue: 7,  details: "Screens off early for sharp energy." },
+        { title: "Hydration Streak",           category: "hydration", unit: "days",    targetValue: 7,  details: "Hit daily water target all week." },
         { title: "Balanced Protein & Greens",  category: "nutrition", unit: "meals",   targetValue: 10, details: "Fuel growth, study, and sports recovery." }
     ],
     adult: [
-        { title: "Walk 8,000 Steps Daily",     category: "movement",  unit: "days",     targetValue: 7,  details: "Keep a joyful daily walking rhythm all week." },
-        { title: "Hydration Hero (8 Glasses)", category: "hydration", unit: "days",     targetValue: 7,  details: "Hit daily hydration goal every day this week." },
-        { title: "Restful 8-Hour Sleep",       category: "sleep",     unit: "nights",   targetValue: 7,  details: "Unwind gently and get 7.5–8+ hours of sleep." },
-        { title: "3 Active Workouts / Week",   category: "movement",  unit: "sessions", targetValue: 3,  details: "Complete 3 energizing movement sessions." }
+        { title: "Walk 8,000 Steps Daily",     category: "movement",  unit: "days",     targetValue: 7, details: "Keep a joyful daily walking rhythm all week." },
+        { title: "Hydration Hero (8 Glasses)", category: "hydration", unit: "days",     targetValue: 7, details: "Hit daily hydration goal every day this week." },
+        { title: "Restful 8-Hour Sleep",       category: "sleep",     unit: "nights",   targetValue: 7, details: "Unwind gently and get 7.5–8+ hours of sleep." },
+        { title: "3 Active Workouts / Week",   category: "movement",  unit: "sessions", targetValue: 3, details: "Complete 3 energizing movement sessions." }
     ],
     senior: [
         { title: "3 Balance & Mobility Sessions", category: "movement",  unit: "sessions", targetValue: 3, details: "Tai Chi, chair yoga, or balance drills." },
@@ -330,33 +334,42 @@ export function formatFriendlyAge(dobIso) {
 }
 
 export function resolveSchoolLevel(profile) {
-    const explicit = String(profile?.schoolLevel || "").trim();
-    const gradeLabel = String(profile?.schoolGrade || "").trim();
-    const schoolName = String(profile?.schoolName || "").trim();
-    const stages = Array.isArray(profile?.lifeStages) ? profile.lifeStages : [];
-    const ageYears = getAgeInYears(profile?.dob);
+    const explicit = String(profile?.schoolLevel || "").trim().toLowerCase();
+    let levelId = "";
 
-    let id = SCHOOL_LEVEL_OPTIONS.some((o) => o.id === explicit) ? explicit : "";
-    if (!id) {
-        if (stages.includes("young_adult")) id = "college";
-        else if (stages.includes("teenager")) id = "secondary";
-        else if (stages.includes("school_age")) id = "elementary";
-        else if (stages.includes("preschool") || stages.includes("toddler")) id = "preschool";
-        else if (ageYears !== null) {
-            if (ageYears < 6) id = "preschool";
-            else if (ageYears < 11) id = "elementary";
-            else if (ageYears < 18) id = "secondary";
-            else id = "college";
-        } else {
-            id = "elementary";
+    if (SCHOOL_LEVEL_OPTIONS.some((o) => o.id === explicit)) {
+        levelId = explicit;
+    } else if (profile?.dob) {
+        const yrs = getAgeInYears(profile.dob);
+        if (yrs !== null) {
+            if (yrs < 5)       levelId = "preschool";
+            else if (yrs < 11) levelId = "elementary";
+            else if (yrs < 18) levelId = "secondary";
+            else               levelId = "college";
         }
     }
 
-    const opt = SCHOOL_LEVEL_OPTIONS.find((o) => o.id === id) || SCHOOL_LEVEL_OPTIONS[1];
+    if (!levelId) {
+        const stages = Array.isArray(profile?.lifeStages) ? profile.lifeStages : [];
+        const mods = Array.isArray(profile?.enabledModules) ? profile.enabledModules : [];
+        if (stages.includes("preschool") || stages.includes("toddler") || stages.includes("newborn_baby") || mods.includes("toddler_learning")) {
+            levelId = "preschool";
+        } else if (stages.includes("school_age")) {
+            levelId = "elementary";
+        } else if (stages.includes("teenager")) {
+            levelId = "secondary";
+        } else if (stages.includes("young_adult") || stages.includes("adult")) {
+            levelId = "college";
+        } else {
+            levelId = "elementary";
+        }
+    }
+
+    const opt = SCHOOL_LEVEL_OPTIONS.find((o) => o.id === levelId) || SCHOOL_LEVEL_OPTIONS[1];
     return {
         ...opt,
-        gradeLabel,
-        schoolName
+        gradeLabel: String(profile?.schoolGrade || "").trim(),
+        schoolName: String(profile?.schoolName || profile?.schoolOrWork || "").trim()
     };
 }
 
@@ -621,10 +634,12 @@ export function resolveLifeStage(profile) {
 export function resolveProfileTrackers(profile) {
     const stage = resolveLifeStage(profile);
     const list = Array.isArray(profile?.enabledModules) ? profile.enabledModules : [];
+    const stages = Array.isArray(profile?.lifeStages) ? profile.lifeStages : [];
     const hasCustom = list.length > 0;
     const hasAny = (keys) => !hasCustom || keys.some((k) => list.includes(k));
     const hasExplicit = (keys) => keys.some((k) => list.includes(k));
 
+    // Health Hub 4 Subtabs
     const showDaily = hasAny(["health_wellness", "baby_sleep", "care_routines", "care_coordination", "pregnancy_tracker", "elder_mobility", "calm_space"]);
     const showNutrition = hasAny(["meal_planning", "toddler_meals", "baby_feeding", "medications", "health_wellness", "pregnancy_tracker", "pet_feeding"]);
     const showMilestones = hasAny(["baby_milestones", "baby_vaccines", "health_appointments", "health_records", "health_wellness", "pregnancy_tracker", "pet_vet"]);
@@ -633,11 +648,22 @@ export function resolveProfileTrackers(profile) {
     const showMeds = hasAny(["medications", "pet_meds", "pregnancy_tracker", "pillbox_4time"])
         || (Array.isArray(profile?.medications) && profile.medications.length > 0);
 
-    const babyFeeding = hasCustom ? hasExplicit(["baby_feeding"]) : stage.tier === "baby";
-    const babyDiapers = hasCustom ? hasExplicit(["baby_diapers"]) : (stage.tier === "baby" || stage.tier === "toddler");
-    const babySleep = hasCustom ? hasExplicit(["baby_sleep"]) : (stage.tier === "baby" || stage.tier === "toddler");
-    const toddlerPotty = hasCustom ? hasExplicit(["toddler_potty"]) : stage.tier === "toddler";
-    const allergenWatch = hasCustom ? hasExplicit(["allergen_watch"]) : (stage.tier === "baby" || stage.tier === "toddler");
+    // Baby & Early Childhood Studios
+    const babyFeeding = hasCustom
+        ? hasExplicit(["baby_feeding"])
+        : stage.tier === "baby";
+    const babyDiapers = hasCustom
+        ? hasExplicit(["baby_diapers"])
+        : (stage.tier === "baby" || stage.tier === "toddler");
+    const babySleep = hasCustom
+        ? hasExplicit(["baby_sleep"])
+        : (stage.tier === "baby" || stage.tier === "toddler");
+    const toddlerPotty = hasCustom
+        ? hasExplicit(["toddler_potty"])
+        : stage.tier === "toddler";
+    const allergenWatch = hasCustom
+        ? hasExplicit(["allergen_watch"])
+        : (stage.tier === "baby" || stage.tier === "toddler");
 
     const showNaps = babySleep || stage.showNaps || hasExplicit(["care_routines"]);
     const showPillbox = hasExplicit(["pillbox_4time"]);
@@ -645,21 +671,24 @@ export function resolveProfileTrackers(profile) {
     const showMobility = stage.tier === "senior" || hasExplicit(["elder_mobility"]);
     const hasBabyCare = babyFeeding || babyDiapers || babySleep || toddlerPotty || allergenWatch || hasExplicit(["baby_milestones"]);
 
+    // Pet Care Studios
     const petFeeding = hasCustom ? hasExplicit(["pet_feeding"]) : stage.isPet;
     const petVet = hasCustom ? hasExplicit(["pet_vet"]) : stage.isPet;
     const petMeds = hasCustom ? hasExplicit(["pet_meds"]) : stage.isPet;
     const petGrooming = hasCustom ? hasExplicit(["pet_grooming"]) : stage.isPet;
     const hasPetCare = stage.isPet || petFeeding || petVet || petMeds || petGrooming;
 
+    // Cross-App Modules (Split School & Work)
     const hasHealth = hasCustom ? hasExplicit(HEALTH_TRACKER_IDS) : true;
     const hasMeals = hasCustom ? hasExplicit(MEALS_TRACKER_IDS) : !stage.isPet;
     const hasSchool = hasCustom
-        ? hasExplicit(SCHOOL_TRACKER_IDS)
-        : !["baby", "toddler", "pet"].includes(stage.tier);
+        ? (hasExplicit(SCHOOL_TRACKER_IDS) || Boolean(profile?.schoolLevel || profile?.schoolGrade))
+        : (!["baby", "toddler", "pet", "senior"].includes(stage.tier) || stages.includes("preschool"));
     const hasWork = hasCustom
         ? hasExplicit(WORK_TRACKER_IDS)
-        : !["baby", "toddler", "kid", "pet"].includes(stage.tier);
+        : (!["baby", "toddler", "kid", "pet"].includes(stage.tier) && !stages.includes("retired"));
     const hasSchoolWork = hasSchool || hasWork;
+
     const hasMoney = hasCustom
         ? hasExplicit(MONEY_TRACKER_IDS)
         : !["baby", "toddler", "kid", "pet"].includes(stage.tier);
@@ -758,62 +787,34 @@ export function shouldShowNavView(viewId, profiles = [], activeProfileId = "all"
         return scoped.some((p) => hasPetCareEnabled(p));
     }
 
+    // For a brand-new household with no profiles yet, show standard modules
     if (scoped.length === 0) return true;
 
-    if (viewId === "health") return scoped.some((p) => resolveProfileTrackers(p).hasHealth);
-    if (viewId === "meals") return scoped.some((p) => resolveProfileTrackers(p).hasMeals);
-    if (viewId === "school") return scoped.some((p) => resolveProfileTrackers(p).hasSchool);
-    if (viewId === "work") return scoped.some((p) => resolveProfileTrackers(p).hasWork);
-    if (viewId === "school-work") return scoped.some((p) => resolveProfileTrackers(p).hasSchoolWork);
-    if (viewId === "money") return scoped.some((p) => resolveProfileTrackers(p).hasMoney);
-    if (viewId === "household") return scoped.some((p) => resolveProfileTrackers(p).hasHousehold);
-    if (viewId === "goals") return scoped.some((p) => resolveProfileTrackers(p).hasGoals);
+    if (viewId === "health") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasHealth);
+    }
+    if (viewId === "meals") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasMeals);
+    }
+    if (viewId === "school") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasSchool);
+    }
+    if (viewId === "work") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasWork);
+    }
+    if (viewId === "school-work") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasSchoolWork);
+    }
+    if (viewId === "money") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasMoney);
+    }
+    if (viewId === "household") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasHousehold);
+    }
+    if (viewId === "goals") {
+        return scoped.some((p) => resolveProfileTrackers(p).hasGoals);
+    }
     return true;
-}
-
-export function resolveSchoolWorkTrackers(profiles = [], activeProfileId = "all") {
-    const scoped = getScopedProfiles(profiles, activeProfileId);
-    if (scoped.length === 0) {
-        return { assignments: true, schedule: true, grades: true, study: true, hiddenTabCount: 0, isWorkOnly: false };
-    }
-
-    let anyCustom = false;
-    let assignments = false;
-    let schedule = false;
-    let grades = false;
-    let study = false;
-    let hasSchool = false;
-    let hasWork = false;
-
-    scoped.forEach((p) => {
-        const mods = Array.isArray(p?.enabledModules) ? p.enabledModules : [];
-        if (mods.length === 0) {
-            assignments = schedule = grades = study = true;
-            return;
-        }
-        anyCustom = true;
-        const has = (ids) => ids.some((id) => mods.includes(id));
-        if (has(["school_homework", "school_exams", "work_schedule"])) assignments = true;
-        if (has(["school_calendar", "extracurriculars", "work_schedule", "toddler_learning"])) schedule = true;
-        if (has(["school_grades", "reading"])) grades = true;
-        if (has(["school_exams", "school_homework", "toddler_learning", "reading", "work_schedule"])) study = true;
-        if (has(SCHOOL_TRACKER_IDS)) hasSchool = true;
-        if (has(WORK_TRACKER_IDS)) hasWork = true;
-    });
-
-    if (!anyCustom || (!assignments && !schedule && !grades && !study)) {
-        return { assignments: true, schedule: true, grades: true, study: true, hiddenTabCount: 0, isWorkOnly: false };
-    }
-
-    const visibleCount = [assignments, schedule, grades, study].filter(Boolean).length;
-    return {
-        assignments,
-        schedule,
-        grades,
-        study,
-        hiddenTabCount: 4 - visibleCount,
-        isWorkOnly: hasWork && !hasSchool
-    };
 }
 
 export function resolveSchoolTrackers(profiles = [], activeProfileId = "all") {
@@ -839,9 +840,9 @@ export function resolveSchoolTrackers(profiles = [], activeProfileId = "all") {
         const has = (ids) => ids.some((id) => mods.includes(id));
         if (has(["school_homework", "school_exams", "toddler_learning"])) assignments = true;
         if (has(["school_calendar", "extracurriculars", "toddler_learning"])) schedule = true;
-        if (has(["school_grades"])) grades = true;
+        if (has(["school_grades", "toddler_learning"])) grades = true;
         if (has(["reading", "toddler_learning"])) reading = true;
-        if (has(["school_exams", "school_homework", "toddler_learning"])) study = true;
+        if (has(["school_exams", "school_homework", "reading", "toddler_learning"])) study = true;
     });
 
     if (!anyCustom || (!assignments && !schedule && !grades && !reading && !study)) {
@@ -849,7 +850,26 @@ export function resolveSchoolTrackers(profiles = [], activeProfileId = "all") {
     }
 
     const visibleCount = [assignments, schedule, grades, reading, study].filter(Boolean).length;
-    return { assignments, schedule, grades, reading, study, hiddenTabCount: 5 - visibleCount };
+    return {
+        assignments,
+        schedule,
+        grades,
+        reading,
+        study,
+        hiddenTabCount: 5 - visibleCount
+    };
+}
+
+export function resolveSchoolWorkTrackers(profiles = [], activeProfileId = "all") {
+    const s = resolveSchoolTrackers(profiles, activeProfileId);
+    return {
+        assignments: s.assignments,
+        schedule: s.schedule,
+        grades: s.grades || s.reading,
+        study: s.study,
+        hiddenTabCount: s.hiddenTabCount,
+        isWorkOnly: false
+    };
 }
 
 export function resolveHomeManagerTrackers(profiles = [], activeProfileId = "all") {
@@ -930,7 +950,7 @@ export function getProfileQuickJumps(profile) {
     if (flags.hasBabyCare) jumps.push({ view: "baby-care", label: "Baby Care", icon: "🍼" });
     if (flags.hasPetCare)  jumps.push({ view: "pet-care",  label: "Pet Care",  icon: "🐾" });
     if (flags.hasHealth)   jumps.push({ view: "health",    label: "Health",    icon: "💖" });
-    if (flags.hasSchool)   jumps.push({ view: "school",    label: "School",    icon: "🎓" });
+    if (flags.hasSchool)   jumps.push({ view: "school",    label: "School",    icon: "🎒" });
     if (flags.hasWork)     jumps.push({ view: "work",      label: "Work",      icon: "💼" });
     if (flags.hasMoney)    jumps.push({ view: "money",     label: flags.allowanceOnly ? "Allowance" : "Money", icon: flags.allowanceOnly ? "🪙" : "🐷" });
     if (flags.hasGoals)    jumps.push({ view: "goals",     label: "Goals",     icon: "🌟" });
