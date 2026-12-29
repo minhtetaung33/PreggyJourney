@@ -1,8 +1,8 @@
 // ============================================================================
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
-// Live-Mirrored School & Work Classes, Shifts, Assignments & Deadlines
-// Semester Start/End Date + Multi-Day Sync • Zero-Duplicate Sync
+// Semester-Bounded Multi-Day Classes • Trello Work Project Sync • Zero Duplicates
+// Hourly Visual Timeline • Day Flow Chart • Appointments • Reminders
 // ============================================================================
 
 import {
@@ -130,24 +130,28 @@ function getWeekdayNameForISO(isoStr) {
     return WEEKDAY_NAMES[d.getDay()] || "";
 }
 
+// ============================================================================
+// SCHOOL & WORK LIVE-MIRRORING HELPERS (SEMESTER-AWARE + MULTI-DAY + TRELLO)
+// ============================================================================
+
 function getScheduleDaysList(item) {
     if (Array.isArray(item?.daysOfWeek) && item.daysOfWeek.length > 0) {
-        return item.daysOfWeek.filter((d) => WEEKDAY_NAMES.includes(d));
+        return Array.from(new Set(item.daysOfWeek.filter((d) => WEEKDAY_NAMES.includes(d))));
     }
     return item?.dayOfWeek && WEEKDAY_NAMES.includes(item.dayOfWeek) ? [item.dayOfWeek] : [];
 }
 
-function isDateWithinBounds(isoStr, startDate = "", endDate = "") {
-    if (!isoStr) return true;
-    const d = isoStr.slice(0, 10);
-    if (startDate && d < startDate.slice(0, 10)) return false;
-    if (endDate && d > endDate.slice(0, 10)) return false;
+function isDateWithinSemesterRange(isoStr, startDate, endDate) {
+    if (!isoStr || isoStr.length < 10) return false;
+    const day = isoStr.slice(0, 10);
+    if (startDate && String(startDate).length >= 10 && day < String(startDate).slice(0, 10)) {
+        return false;
+    }
+    if (endDate && String(endDate).length >= 10 && day > String(endDate).slice(0, 10)) {
+        return false;
+    }
     return true;
 }
-
-// ============================================================================
-// SCHOOL & WORK LIVE-MIRRORING HELPERS (ZERO DUPLICATES)
-// ============================================================================
 
 function isWorkSchoolWorkEntry(item) {
     if (!item) return false;
@@ -205,14 +209,14 @@ function getMirroredSchoolWorkForDay(isoStr) {
         if (!item) return;
 
         if (item.kind === "schedule") {
-            const hasExactDate = Boolean(item.dueDate && item.dueDate.length >= 10);
-            if (!hasExactDate && !isDateWithinBounds(isoStr, item.startDate, item.endDate)) {
-                return;
+            const hasExactDate = Boolean(item.dueDate && String(item.dueDate).length >= 10);
+            let matches = false;
+            if (hasExactDate) {
+                matches = String(item.dueDate).slice(0, 10) === isoStr;
+            } else {
+                const days = getScheduleDaysList(item);
+                matches = days.includes(targetWeekday) && isDateWithinSemesterRange(isoStr, item.startDate, item.endDate);
             }
-            const daysList = getScheduleDaysList(item);
-            const matches = hasExactDate
-                ? item.dueDate.slice(0, 10) === isoStr
-                : Boolean(targetWeekday && daysList.includes(targetWeekday));
             if (!matches) return;
 
             const meta = getSchoolWorkMirrorMeta(item);
@@ -225,6 +229,8 @@ function getMirroredSchoolWorkForDay(isoStr) {
                 title: item.title || meta.typeLabel,
                 time: item.startTime || "",
                 endTime: item.endTime || "",
+                startDate: item.startDate || "",
+                endDate: item.endDate || "",
                 category: meta.isWork ? "Work" : "School",
                 priority: "medium",
                 recurring: hasExactDate ? "none" : "weekly",
@@ -242,7 +248,7 @@ function getMirroredSchoolWorkForDay(isoStr) {
             return;
         }
 
-        if (isCompletableSchoolWorkEntry(item) && item.dueDate && item.dueDate.slice(0, 10) === isoStr) {
+        if (isCompletableSchoolWorkEntry(item) && item.dueDate && String(item.dueDate).slice(0, 10) === isoStr) {
             const meta = getSchoolWorkMirrorMeta(item);
             dueItems.push({
                 id: `sw_${item.id}`,
@@ -252,7 +258,10 @@ function getMirroredSchoolWorkForDay(isoStr) {
                 _swMeta: meta,
                 title: item.title || meta.typeLabel,
                 category: meta.isWork ? "Work" : "School",
-                subject: item.client || item.permitNumber || item.subject || "",
+                subject: item.client || item.subject || "",
+                permitNumber: item.permitNumber || "",
+                location: item.location || "",
+                checklist: Array.isArray(item.checklist) ? item.checklist : [],
                 dueDate: item.dueDate,
                 profileId: item.profileId || "all",
                 notes: item.notes || "",
@@ -613,7 +622,7 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 }
 
 // ============================================================================
-// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED SCHOOL & WORK CLASSES, SHIFTS & DUE ITEMS)
+// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED SEMESTER CLASSES, SHIFTS & TRELLO CARDS)
 // ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
@@ -638,6 +647,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const dayTasksAll = allFiltered.filter((t) => t.date === myDayDateISO);
     const overdueTasks = getOverdueTasks(state.activeProfileId);
 
+    // Live-mirrored Semester Classes, Work Shifts, Assignments & Trello Due Cards
     const mirroredSW = getMirroredSchoolWorkForDay(myDayDateISO);
 
     const completedCount = dayTasksAll.filter((t) => t.completed).length
@@ -825,7 +835,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                             ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
                             <div>
                                 <h2 class="font-display font-bold text-lg">Hourly Visual Timeline</h2>
-                                <p class="text-xs muted-text">Drag tasks to shift times • Semester classes &amp; Work shifts auto-sync here.</p>
+                                <p class="text-xs muted-text">Drag tasks to shift times • Active semester classes &amp; work shifts auto-sync here.</p>
                             </div>
                         </div>
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${scheduledTasks.length} timed</span>
@@ -1023,6 +1033,8 @@ function renderMirroredTimelineCard(item, isViewingToday = false) {
         statusChip = `<span class="event-live-pill">✨ In Session • ${barFillPct}%</span>`;
     }
 
+    const hasTermSpan = Boolean(item.startDate && item.endDate);
+
     return `
         <div
             data-task-card="${escapeHtml(item.id)}"
@@ -1052,7 +1064,7 @@ function renderMirroredTimelineCard(item, isViewingToday = false) {
 
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${meta.isWork ? "💼" : "🎒"} ${escapeHtml(meta.typeLabel)}</span>
-                        ${item.recurring === "weekly" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 Weekly</span>` : ""}
+                        ${item.recurring === "weekly" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${hasTermSpan ? `${escapeHtml(formatDateShort(item.startDate))} – ${escapeHtml(formatDateShort(item.endDate))}` : "Weekly"}</span>` : ""}
                         ${person ? renderMiniPersonPill(person) : ""}
                     </div>
                     ${item.location ? `<p class="text-xs">${renderLocationLinkHtml(item.location)}</p>` : ""}
@@ -1076,6 +1088,8 @@ function renderMirroredTimelineCard(item, isViewingToday = false) {
 function renderMirroredDueCard(item) {
     const meta = item._swMeta;
     const person = getProfileById(item.profileId);
+    const checklist = Array.isArray(item.checklist) ? item.checklist : [];
+    const checkDone = checklist.filter((c) => c.done).length;
 
     return `
         <div
@@ -1099,9 +1113,12 @@ function renderMirroredDueCard(item) {
                         </p>
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${meta.isWork ? "💼" : "🎒"} ${escapeHtml(meta.typeLabel)}</span>
+                            ${item.permitNumber ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">#${escapeHtml(item.permitNumber)}</span>` : ""}
                             ${item.subject ? `<span class="text-[10px] font-semibold muted-text truncate">${escapeHtml(item.subject)}</span>` : ""}
+                            ${checklist.length > 0 ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">☑️ ${checkDone}/${checklist.length}</span>` : ""}
                             ${person ? renderMiniPersonPill(person) : ""}
                         </div>
+                        ${item.location ? `<p class="text-[11px]">${renderLocationLinkHtml(item.location)}</p>` : ""}
                     </div>
                 </div>
                 <button
@@ -1420,6 +1437,9 @@ function renderCalendarDetailCard(ev) {
         const meta = getSchoolWorkMirrorMeta(raw);
         const canCheck = isCompletableSchoolWorkEntry(raw);
         const timeRange = formatTimeRange12h(ev.time, ev.endTime);
+        const checklist = Array.isArray(raw.checklist) ? raw.checklist : [];
+        const checkDone = checklist.filter((c) => c.done).length;
+        const hasTermSpan = Boolean(raw.startDate && raw.endDate);
 
         return `
             <article data-cal-item-id="${escapeHtml(ev.id)}" data-sw-card="${escapeHtml(raw.id || ev.id)}" class="subtle-card p-3.5 space-y-2 ${ev.completed ? "opacity-75" : ""}" style="border-left: 4px solid ${ev.completed ? "#10b981" : ev.color};">
@@ -1434,8 +1454,10 @@ function renderCalendarDetailCard(ev) {
                             <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${meta.isWork ? "💼" : "🎒"} ${escapeHtml(meta.typeLabel)}</span>
+                                ${raw.permitNumber ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">#${escapeHtml(raw.permitNumber)}</span>` : ""}
                                 ${timeRange ? `<span class="text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">⏰ ${escapeHtml(timeRange)}</span>` : ""}
-                                ${ev.isRecurringBlock ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 Weekly</span>` : ""}
+                                ${ev.isRecurringBlock ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${hasTermSpan ? `${escapeHtml(formatDateShort(raw.startDate))} – ${escapeHtml(formatDateShort(raw.endDate))}` : "Weekly"}</span>` : ""}
+                                ${checklist.length > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">☑️ ${checkDone}/${checklist.length}</span>` : ""}
                                 ${person ? renderMiniPersonPill(person) : ""}
                             </div>
                             ${raw.location ? `<p class="text-xs">${renderLocationLinkHtml(raw.location)}</p>` : ""}
@@ -1622,7 +1644,7 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
 }
 
 // ============================================================================
-// VIEW 2: CALENDAR & REMINDERS (LIVE-MIRRORED SCHOOL & WORK)
+// VIEW 2: CALENDAR & REMINDERS (SEMESTER-AWARE + MULTI-DAY + TRELLO SYNC)
 // ============================================================================
 
 export function renderCalendar(container, navigate, { animate = true } = {}) {
@@ -1655,7 +1677,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Personal &amp; Family Schedule + Important Dates</p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Reminders</h1>
-                        <p class="text-sm muted-text mt-0.5">Synced with School classes, Work shifts &amp; deadlines, appointments, birthdays, bills, and renewals.</p>
+                        <p class="text-sm muted-text mt-0.5">Synced with semester classes, Trello project dates, work shifts, appointments, birthdays &amp; bills.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -1784,36 +1806,44 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         });
     });
 
-    // Live-mirrored School & Work items (dated items + semester-bounded multi-day classes/shifts)
+    // Live-mirrored School & Work items (semester-bounded multi-day classes/shifts + dated items/Trello cards)
+    const datesByWeekday = {};
+    (visibleDateISOs || []).forEach((iso) => {
+        const wd = getWeekdayNameForISO(iso);
+        if (!wd) return;
+        if (!datesByWeekday[wd]) datesByWeekday[wd] = [];
+        datesByWeekday[wd].push(iso);
+    });
+
     filterByActiveProfile(state.schoolWork).forEach((s) => {
         if (!s) return;
         const meta = getSchoolWorkMirrorMeta(s);
 
         if (s.kind === "schedule" && !s.dueDate) {
             const daysList = getScheduleDaysList(s);
-            if (daysList.length === 0) return;
-            (visibleDateISOs || []).forEach((iso) => {
-                if (!isDateWithinBounds(iso, s.startDate, s.endDate)) return;
-                const wd = getWeekdayNameForISO(iso);
-                if (!wd || !daysList.includes(wd)) return;
-                add(iso, {
-                    id: `sw_${s.id}_${iso}`,
-                    kind: meta.isWork ? "work" : "school",
-                    isRecurringBlock: true,
-                    title: s.title || meta.typeLabel,
-                    time: s.startTime || "",
-                    endTime: s.endTime || "",
-                    color: meta.color,
-                    kwIcon: meta.kwIcon,
-                    completed: false,
-                    raw: s
+            daysList.forEach((wd) => {
+                const matchingDates = datesByWeekday[wd] || [];
+                matchingDates.forEach((iso) => {
+                    if (!isDateWithinSemesterRange(iso, s.startDate, s.endDate)) return;
+                    add(iso, {
+                        id: `sw_${s.id}_${iso}`,
+                        kind: meta.isWork ? "work" : "school",
+                        isRecurringBlock: true,
+                        title: s.title || meta.typeLabel,
+                        time: s.startTime || "",
+                        endTime: s.endTime || "",
+                        color: meta.color,
+                        kwIcon: meta.kwIcon,
+                        completed: false,
+                        raw: s
+                    });
                 });
             });
             return;
         }
 
         if (!s.dueDate) return;
-        const prefix = s.client || s.permitNumber || s.subject;
+        const prefix = s.client || s.subject;
         add(s.dueDate, {
             id: s.id,
             kind: meta.isWork ? "work" : "school",
@@ -1956,7 +1986,7 @@ function renderWeekCalendarView() {
                 <button type="button" id="cal-prev-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev Week</button>
                 <div class="text-center">
                     <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
-                    <p class="text-[11px] muted-text">Drag tasks across days • Weekly School classes &amp; Work shifts auto-populate</p>
+                    <p class="text-[11px] muted-text">Drag tasks across days • Active semester classes &amp; shifts auto-populate</p>
                 </div>
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
@@ -2309,6 +2339,7 @@ function bindCalendarEvents(container, navigate) {
 }
 
 function bindSharedTaskActions(container, navigate) {
+    // Mirrored School & Work inline checkbox completion (board-aware for Trello cards!)
     container.querySelectorAll(".sw-mirror-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const swId = cb.dataset.swId;
@@ -2320,7 +2351,21 @@ function bindSharedTaskActions(container, navigate) {
                 updatedAt: serverTimestamp()
             };
             if (swKind === "work_project") {
-                patch.stage = nextDone ? "done" : "in_progress";
+                const savedLists = Array.isArray(state.userPrefs?.workBoardLists) && state.userPrefs.workBoardLists.length > 0
+                    ? state.userPrefs.workBoardLists
+                    : null;
+                if (savedLists) {
+                    patch.stage = nextDone
+                        ? savedLists[savedLists.length - 1].id
+                        : (savedLists[1]?.id || savedLists[0].id);
+                } else {
+                    const existing = state.schoolWork.find((x) => x.id === swId);
+                    const isStandard = ["backlog", "in_progress", "waiting", "done"].includes(existing?.stage);
+                    patch.stage = nextDone
+                        ? (isStandard ? "done" : "construction")
+                        : (isStandard ? "in_progress" : "drafting");
+                }
+                patch.progress = nextDone ? 100 : 50;
             }
             await updateDoc(householdDocRef(state.householdId, "schoolWork", swId), patch);
             if (nextDone) {
