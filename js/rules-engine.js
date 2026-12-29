@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
 // Zero AI: 100% predictable rules, lookup tables, and user-defined triggers.
-// Split School & Work Routing • PTO & Trello Search • Exact Deep-Links
+// Split School & Work Routing • Trello & Resource Schedule Search • Deep-Links
 // ============================================================================
 
 import {
@@ -36,7 +36,7 @@ import {
 
 function isWorkSchoolWorkEntry(item) {
     if (!item) return false;
-    if (["work_deadline", "work_project", "work_pto", "work_gear", "work_goal"].includes(item.kind)) {
+    if (["work_deadline", "work_project", "work_gear", "work_goal"].includes(item.kind)) {
         return true;
     }
     if (item.kind === "schedule") {
@@ -135,7 +135,7 @@ const REMINDER_LEAD_MAP = REMINDER_TYPES.reduce((acc, r) => {
 
 /**
  * Recomputes all deterministic alerts across tasks, reminders, profiles,
- * pantry items, school assignments, work deadlines, upcoming PTO, bills, and home warranties.
+ * pantry items, school assignments, work deadlines, bills, and home warranties.
  */
 export function computeAllNotifications() {
     const alerts = [];
@@ -294,31 +294,6 @@ export function computeAllNotifications() {
             targetSubtab: item.kind,
             targetItemId: item.id,
             targetDate: item.dueDate,
-            targetKind: "work",
-            profileId: item.profileId || "all"
-        });
-    });
-
-    // --- D3. Upcoming Scheduled PTO Breaks (7-Day Heads-Up) ---
-    state.schoolWork.forEach((item) => {
-        if (item.kind !== "work_pto" || !item.startDate) return;
-        const daysLeft = getDaysFromToday(item.startDate);
-        if (daysLeft === null || daysLeft < 0 || daysLeft > 7) return;
-
-        alerts.push({
-            id: `pto_${item.id}`,
-            title: `🌴 ${item.title || "Scheduled PTO"}`,
-            message: daysLeft === 0
-                ? `Starts TODAY (${item.totalDaysOff || item.ptoCount || 1} days off)`
-                : `Starts in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} (${item.ptoCount || 1} PTO → ${item.totalDaysOff || item.ptoCount || 1}d off)`,
-            icon: "🌴",
-            category: "Work PTO",
-            severity: daysLeft <= 1 ? "soon" : "info",
-            daysLeft,
-            targetView: "work",
-            targetSubtab: "pto",
-            targetItemId: item.id,
-            targetDate: item.startDate,
             targetKind: "work",
             profileId: item.profileId || "all"
         });
@@ -864,24 +839,21 @@ export function runUniversalSearch(rawQuery) {
     });
 
     state.schoolWork.forEach((s) => {
-        // Skip retired reading, flashcard, and child-development docs
-        if (["reading", "flashcard", "dev_milestone"].includes(s.kind)) return;
+        // Skip retired reading, flashcard, child-development, and PTO docs
+        if (["reading", "flashcard", "dev_milestone", "work_pto"].includes(s.kind)) return;
 
         const isWork = isWorkSchoolWorkEntry(s);
         if (isWork) {
-            const isPto = s.kind === "work_pto";
-            pushIfMatch(`${s.title || ""} ${s.client || ""} ${s.permitNumber || ""} ${s.subject || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {
-                title: s.title || (isPto ? "Scheduled PTO" : "Work Item"),
-                subtitle: isPto
-                    ? `PTO • ${s.startDate || ""} → ${s.endDate || ""} (${s.ptoCount || 0}d PTO)`
-                    : `${s.permitNumber ? "#" + s.permitNumber + " • " : ""}${s.client || s.subject || (s.kind || "Work").replace("_", " ")} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
-                icon: isPto ? "🌴" : "💼",
+            pushIfMatch(`${s.title || ""} ${s.projectName || ""} ${s.client || ""} ${s.permitNumber || ""} ${s.workstream || ""} ${s.subject || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {
+                title: s.title || "Work Item",
+                subtitle: `${s.permitNumber ? "#" + s.permitNumber + " • " : ""}${s.projectName || s.client || s.subject || (s.kind || "Work").replace("_", " ")} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
+                icon: s.kind === "work_project" ? "🗂️" : s.kind === "schedule" ? "📅" : "💼",
                 view: "work",
-                subtab: s.kind === "schedule" ? "schedule" : isPto ? "pto" : (s.kind || ""),
+                subtab: s.kind === "schedule" ? "schedule" : (s.kind || ""),
                 itemId: s.id,
-                date: s.startDate || s.dueDate || "",
+                date: s.dueDate || "",
                 kind: "work",
-                badge: isPto ? "Work PTO" : s.kind === "work_project" ? "Project" : "Work"
+                badge: s.kind === "work_project" ? "Project" : s.kind === "schedule" ? "Work Sched" : "Work"
             });
         } else {
             pushIfMatch(`${s.title || ""} ${s.subject || ""} ${s.courseCode || ""} ${s.instructor || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {

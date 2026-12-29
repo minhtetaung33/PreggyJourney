@@ -1,9 +1,10 @@
 // ============================================================================
-// NestKnot — Work, Focus, PTO & Projects Studio (Unified Mode)
+// NestKnot — Work, Projects, Time & Resource Studio (Unified Mode)
 // Exports: renderWork(container, navigate, options), cleanupWorkTimers()
-// Intelligent PTO Planner • Fixed Trello Board w/ Edge Auto-Scroll & ◀/▶ Move
-// Duplicate Weekly Shifts • Monograph / Monday.com / Hubstaff Shift & Call UI
-// Export PDF (Timesheet & Client Invoice) • Live-Synced w/ My Day & Calendar
+// Tab Order: Projects • Time Tracker • Schedule & Meetings • Deadlines • Goals & Gear
+// Full Trello Board (Edge Auto-Scroll & ◀/▶ Move) • Export PDF (Timesheet/Invoice)
+// Monograph / Monday.com / Hubstaff / Houzz Pro Schedule & Client Meetings Studio
+// Live-Synced with My Day & Calendar via state.schoolWork (Zero Duplicates)
 // ============================================================================
 
 import {
@@ -47,17 +48,15 @@ import {
     renderKawaiiIcon
 } from "../avatars.js";
 
-// --- Local Module UI State ---
-let activeWorkTab = "timetracker"; // 'timetracker' | 'projects' | 'pto' | 'deadlines' | 'schedule' | 'gear'
-let projectViewMode = "board";     // 'board' | 'list'
+// --- Local Module UI State (Projects First) ---
+let activeWorkTab = "projects"; // 'projects' | 'timetracker' | 'schedule' | 'deadlines' | 'gear'
+let projectViewMode = "board";  // 'board' | 'list'
 let projectSearchTerm = "";
 let showCompletedDeadlines = true;
 
-// --- PTO Planner State ---
-let ptoSelectedYear = new Date().getFullYear();
-let ptoFilterMode = "all"; // 'all' | 'short' | 'long' | 'clean'
-let ptoSimStart = "";
-let ptoSimEnd = "";
+// --- Schedule & Meetings Filter State ---
+let schedStreamFilter = "all";
+let schedStatusFilter = "all";
 
 // --- Trello Drag & Auto-Scroll State ---
 let boardAutoScrollRaf = null;
@@ -103,13 +102,24 @@ const TRELLO_LABELS = [
 
 const LIST_COLOR_SWATCHES = ["#0ea5e9", "#6366f1", "#8b5cf6", "#ec4899", "#f59e0b", "#10b981", "#14b8a6", "#f43f5e", "#64748b"];
 
-// --- Shift Modes (Monograph / Monday.com / Hubstaff Visual Palette) ---
-const SHIFT_MODE_STYLES = {
-    office: { label: "Office",      icon: "🏢", color: "#0d9488", bg: "rgba(13,148,136,0.14)", border: "rgba(13,148,136,0.38)" },
-    remote: { label: "Remote",      icon: "🏡", color: "#6366f1", bg: "rgba(99,102,241,0.14)", border: "rgba(99,102,241,0.38)" },
-    site:   { label: "Site Visit",  icon: "🏗️", color: "#f59e0b", bg: "rgba(245,158,11,0.16)", border: "rgba(245,158,11,0.40)" },
-    focus:  { label: "Deep Focus",  icon: "🎧", color: "#8b5cf6", bg: "rgba(139,92,246,0.14)", border: "rgba(139,92,246,0.38)" },
-    client: { label: "Client Block",icon: "🤝", color: "#ec4899", bg: "rgba(236,72,153,0.14)", border: "rgba(236,72,153,0.38)" }
+// --- Monograph / Monday / Hubstaff / Houzz Pro Workstreams & Statuses ---
+const DEFAULT_WORKSTREAMS = [
+    { id: "office", label: "Design / Studio",      icon: "📐", color: "#0d9488" },
+    { id: "site",   label: "Site Visit / Measure", icon: "🏗️", color: "#f59e0b" },
+    { id: "city",   label: "City / Plan Check",    icon: "🏛️", color: "#ec4899" },
+    { id: "client", label: "Client Meeting",       icon: "🤝", color: "#6366f1" },
+    { id: "focus",  label: "Deep Focus / Admin",   icon: "🎧", color: "#8b5cf6" },
+    { id: "remote", label: "Remote / Call",        icon: "📞", color: "#0ea5e9" }
+];
+
+const SESSION_STATUS_ORDER = ["scheduled", "confirmed", "in_progress", "completed", "rescheduled"];
+
+const SESSION_STATUS_META = {
+    scheduled:   { label: "Scheduled",   icon: "🗓️", cls: "bg-sky-500/18 text-sky-700 dark:text-sky-300 border-sky-400/45" },
+    confirmed:   { label: "Confirmed",   icon: "✨", cls: "bg-indigo-500/18 text-indigo-700 dark:text-indigo-300 border-indigo-400/45" },
+    in_progress: { label: "In Progress", icon: "⚡", cls: "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400/50" },
+    completed:   { label: "Completed",   icon: "✅", cls: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400/50" },
+    rescheduled: { label: "Rescheduled", icon: "🔁", cls: "bg-rose-500/18 text-rose-600 dark:text-rose-300 border-rose-400/45" }
 };
 
 // --- Monograph Time Tracker State ---
@@ -160,8 +170,8 @@ const WEEKDAY_SHORT = {
 };
 
 const WORK_SCHEDULE_META = {
-    work:    { label: "Work Shift",         kwIcon: "work",   color: "#0d9488" },
-    meeting: { label: "Work / Client Call", kwIcon: "family", color: "#6366f1" }
+    work:    { label: "Weekly Resource Block",     kwIcon: "work",   color: "#0d9488" },
+    meeting: { label: "Client / Site / Team Call", kwIcon: "family", color: "#6366f1" }
 };
 
 // ============================================================================
@@ -196,6 +206,43 @@ function getBoardLists() {
         }));
     }
     return BOARD_TEMPLATES.architecture.lists.map((l) => ({ ...l }));
+}
+
+function getWorkScheduleTypes() {
+    const custom = Array.isArray(state.userPrefs?.workScheduleTypes) ? state.userPrefs.workScheduleTypes : [];
+    const seen = new Set();
+    const out = [];
+    [...DEFAULT_WORKSTREAMS, ...custom].forEach((t) => {
+        if (!t || !t.id || seen.has(t.id)) return;
+        seen.add(t.id);
+        out.push({
+            id: String(t.id),
+            label: String(t.label || "Workstream"),
+            icon: String(t.icon || "💼"),
+            color: String(t.color || "#0d9488"),
+            isCustom: !DEFAULT_WORKSTREAMS.some((d) => d.id === t.id)
+        });
+    });
+    return out;
+}
+
+function getWeeklyTargetHours() {
+    const direct = Number(state.userPrefs?.workWeeklyTargetHours);
+    if (direct > 0) return direct;
+    const legacy = Number(state.userPrefs?.workPtoConfig?.weeklyTargetHours);
+    return legacy > 0 ? legacy : 40;
+}
+
+function resolveWorkstreamMeta(block, allTypes) {
+    const key = String(block?.workstream || block?.shiftMode || (block?.scheduleType === "meeting" ? "client" : "office"));
+    return allTypes.find((t) => t.id === key) || allTypes[0] || DEFAULT_WORKSTREAMS[0];
+}
+
+function getShiftDays(block) {
+    if (Array.isArray(block?.daysOfWeek) && block.daysOfWeek.length > 0) {
+        return block.daysOfWeek.filter((d) => WEEKDAYS.includes(d));
+    }
+    return block?.dayOfWeek && WEEKDAYS.includes(block.dayOfWeek) ? [block.dayOfWeek] : [];
 }
 
 function resolveProjectListId(project, lists) {
@@ -412,325 +459,6 @@ function renderKawaiiDeskBuddy(running = false) {
             <path d="M55 14 L56.5 10 L58 14 L62 15.5 L58 17 L56.5 21 L55 17 L51 15.5 Z" fill="#fef08a"/>
         </svg>
     `;
-}
-
-// ============================================================================
-// INTELLIGENT PTO PLANNER ENGINE (US FEDERAL + COMPANY + CLOSURES + CONFLICTS)
-// ============================================================================
-
-function getNthWeekdayOfMonth(year, monthZeroIdx, weekday, nth) {
-    const first = new Date(year, monthZeroIdx, 1);
-    const diff = (weekday - first.getDay() + 7) % 7;
-    return new Date(year, monthZeroIdx, 1 + diff + (nth - 1) * 7);
-}
-
-function getLastWeekdayOfMonth(year, monthZeroIdx, weekday) {
-    const last = new Date(year, monthZeroIdx + 1, 0);
-    const diff = (last.getDay() - weekday + 7) % 7;
-    return new Date(year, monthZeroIdx, last.getDate() - diff);
-}
-
-function getObservedDate(d) {
-    const day = d.getDay();
-    if (day === 6) return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1); // Sat -> Fri
-    if (day === 0) return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1); // Sun -> Mon
-    return d;
-}
-
-function getUSFederalHolidaysForYear(year) {
-    const list = [];
-    const pushFixed = (m, day, name) => {
-        const actual = new Date(year, m, day);
-        const obs = getObservedDate(actual);
-        const obsIso = dateObjToISO(obs);
-        list.push({ date: obsIso, name: obs.getTime() !== actual.getTime() ? `${name} (Observed)` : name, type: "federal" });
-    };
-
-    pushFixed(0, 1, "New Year's Day");
-    list.push({ date: dateObjToISO(getNthWeekdayOfMonth(year, 0, 1, 3)), name: "MLK Jr. Day", type: "federal" });
-    list.push({ date: dateObjToISO(getNthWeekdayOfMonth(year, 1, 1, 3)), name: "Presidents' Day", type: "federal" });
-    list.push({ date: dateObjToISO(getLastWeekdayOfMonth(year, 4, 1)), name: "Memorial Day", type: "federal" });
-    pushFixed(5, 19, "Juneteenth");
-    pushFixed(6, 4, "Independence Day");
-    list.push({ date: dateObjToISO(getNthWeekdayOfMonth(year, 8, 1, 1)), name: "Labor Day", type: "federal" });
-    list.push({ date: dateObjToISO(getNthWeekdayOfMonth(year, 9, 1, 2)), name: "Indigenous Peoples' / Columbus Day", type: "federal" });
-    pushFixed(10, 11, "Veterans Day");
-    list.push({ date: dateObjToISO(getNthWeekdayOfMonth(year, 10, 4, 4)), name: "Thanksgiving Day", type: "federal" });
-    pushFixed(11, 25, "Christmas Day");
-
-    // Also include next year's New Year's Day if observed on Dec 31 of this year
-    const nextNY = getObservedDate(new Date(year + 1, 0, 1));
-    if (nextNY.getFullYear() === year) {
-        list.push({ date: dateObjToISO(nextNY), name: "New Year's Day (Observed)", type: "federal" });
-    }
-    return list;
-}
-
-function getPtoPreferences() {
-    const raw = state.userPrefs?.workPtoConfig || {};
-    return {
-        annualAllowance: Math.max(0, Number(raw.annualAllowance ?? 15)),
-        weeklyTargetHours: Math.max(1, Number(raw.weeklyTargetHours ?? 40)),
-        companyHolidays: Array.isArray(raw.companyHolidays) ? raw.companyHolidays : [],
-        officeClosures: Array.isArray(raw.officeClosures) ? raw.officeClosures : []
-    };
-}
-
-function buildCalendarConflictMapForYear(year) {
-    const prefix = `${year}-`;
-    const map = new Map();
-    const pushConflict = (iso, label, kind) => {
-        if (!iso || !String(iso).startsWith(prefix)) return;
-        const key = String(iso).slice(0, 10);
-        if (!map.has(key)) map.set(key, []);
-        map.get(key).push({ label, kind });
-    };
-
-    filterByActiveProfile(state.tasks || []).forEach((t) => {
-        if (t.completed || !t.date) return;
-        if (/^🌴\s*PTO:/i.test(t.title || "")) return;
-        pushConflict(t.date, t.title || t.text || "Scheduled Task", t.category === "Appointment" ? "Appt" : "Task");
-    });
-
-    filterByActiveProfile(state.reminders || []).forEach((r) => {
-        if (r.completed || !r.date) return;
-        pushConflict(r.date, r.title || "Reminder", "Reminder");
-    });
-
-    filterByActiveProfile(state.schoolWork || []).forEach((s) => {
-        if (s.completed || !s.dueDate) return;
-        if (["work_deadline", "work_project"].includes(s.kind)) {
-            pushConflict(s.dueDate, s.title || "Work Deadline", "Deadline");
-        } else if (s.kind === "schedule" && s.scheduleType === "meeting") {
-            pushConflict(s.dueDate, s.title || "Meeting", "Call");
-        }
-    });
-
-    return map;
-}
-
-function buildYearPtoContext(year, ptoPlans = []) {
-    const prefs = getPtoPreferences();
-    const holidayMap = new Map();
-
-    getUSFederalHolidaysForYear(year).forEach((h) => {
-        holidayMap.set(h.date, { name: h.name, type: "federal", icon: "🏛️" });
-    });
-
-    prefs.companyHolidays.forEach((h) => {
-        if (!h.date || !String(h.date).startsWith(`${year}-`)) return;
-        holidayMap.set(h.date, { name: h.name || "Company Holiday", type: "company", icon: "🏢" });
-    });
-
-    prefs.officeClosures.forEach((c) => {
-        if (!c.startDate) return;
-        const start = isoToLocalDate(c.startDate);
-        const end = isoToLocalDate(c.endDate || c.startDate);
-        const cursor = new Date(start);
-        let guard = 0;
-        while (cursor <= end && guard < 45) {
-            const iso = dateObjToISO(cursor);
-            if (iso.startsWith(`${year}-`)) {
-                holidayMap.set(iso, { name: c.name || "Office Closure", type: "closure", icon: "🔒" });
-            }
-            cursor.setDate(cursor.getDate() + 1);
-            guard++;
-        }
-    });
-
-    const scheduledPtoSet = new Set();
-    ptoPlans.forEach((p) => {
-        (Array.isArray(p.ptoDates) ? p.ptoDates : []).forEach((iso) => {
-            if (String(iso).startsWith(`${year}-`)) scheduledPtoSet.add(iso);
-        });
-    });
-
-    const conflictMap = buildCalendarConflictMapForYear(year);
-    const days = [];
-    const cursor = new Date(year, 0, 1);
-    while (cursor.getFullYear() === year) {
-        const iso = dateObjToISO(cursor);
-        const dow = cursor.getDay();
-        const isWeekend = dow === 0 || dow === 6;
-        const hol = holidayMap.get(iso) || null;
-        const isScheduledPto = scheduledPtoSet.has(iso);
-        const isFreeOff = isWeekend || Boolean(hol);
-        days.push({
-            iso,
-            dow,
-            isWeekend,
-            holiday: hol,
-            isFreeOff,
-            isScheduledPto,
-            conflicts: conflictMap.get(iso) || []
-        });
-        cursor.setDate(cursor.getDate() + 1);
-    }
-
-    return { prefs, days, holidayMap, conflictMap, scheduledPtoSet };
-}
-
-function computePtoRecommendations(yearCtx, year) {
-    const { days } = yearCtx;
-    const todayISO = getTodayISO();
-    const candidates = [];
-
-    for (let i = 0; i < days.length; i++) {
-        // Only start a PTO span on a workday (not already weekend/holiday)
-        if (days[i].isFreeOff) continue;
-        // Skip past dates when viewing current year
-        if (year === new Date().getFullYear() && days[i].iso < todayISO) continue;
-
-        for (let targetPto = 1; targetPto <= 5; targetPto++) {
-            const ptoIndices = [];
-            let j = i;
-            while (j < days.length && ptoIndices.length < targetPto) {
-                if (!days[j].isFreeOff) ptoIndices.push(j);
-                j++;
-            }
-            if (ptoIndices.length < targetPto) break;
-
-            // Expand backward and forward across adjacent free days (weekends/holidays/closures)
-            let spanStart = i;
-            while (spanStart > 0 && days[spanStart - 1].isFreeOff) spanStart--;
-
-            let spanEnd = ptoIndices[ptoIndices.length - 1];
-            while (spanEnd < days.length - 1 && days[spanEnd + 1].isFreeOff) spanEnd++;
-
-            const totalDaysOff = spanEnd - spanStart + 1;
-            const ratio = totalDaysOff / targetPto;
-
-            // Must meaningfully beat a plain 1-PTO = 3-day weekend or be a 4+ day leverage bridge
-            const qualifies = (targetPto === 1 && totalDaysOff >= 4)
-                || (targetPto === 2 && totalDaysOff >= 5)
-                || (targetPto === 3 && totalDaysOff >= 7)
-                || (targetPto === 4 && totalDaysOff >= 9)
-                || (targetPto === 5 && totalDaysOff >= 10);
-
-            if (!qualifies) continue;
-
-            const anchorHolidays = [];
-            const seenHol = new Set();
-            const conflicts = [];
-            let alreadyBooked = false;
-
-            for (let k = spanStart; k <= spanEnd; k++) {
-                if (days[k].holiday && !seenHol.has(days[k].holiday.name)) {
-                    seenHol.add(days[k].holiday.name);
-                    anchorHolidays.push(days[k].holiday);
-                }
-                if (days[k].conflicts.length > 0) {
-                    days[k].conflicts.forEach((c) => conflicts.push({ date: days[k].iso, ...c }));
-                }
-                if (days[k].isScheduledPto) alreadyBooked = true;
-            }
-
-            if (anchorHolidays.length === 0) continue;
-
-            const ptoDates = ptoIndices.map((idx) => days[idx].iso);
-            const score = (ratio * 24) + (totalDaysOff * 2.2) - (conflicts.length * 6);
-
-            candidates.push({
-                id: `${days[spanStart].iso}_${days[spanEnd].iso}_${targetPto}`,
-                startDate: days[spanStart].iso,
-                endDate: days[spanEnd].iso,
-                ptoDates,
-                ptoCount: targetPto,
-                totalDaysOff,
-                ratio: Math.round(ratio * 10) / 10,
-                anchorHolidays,
-                conflicts,
-                alreadyBooked,
-                score
-            });
-        }
-    }
-
-    // Deduplicate overlapping clusters so we show crisp, distinct top opportunities
-    candidates.sort((a, b) => b.score - a.score || a.startDate.localeCompare(b.startDate));
-    const picked = [];
-    for (const c of candidates) {
-        const overlapsExisting = picked.some((p) =>
-            p.ptoCount === c.ptoCount && !(c.endDate < p.startDate || c.startDate > p.endDate)
-        );
-        const sameSpan = picked.some((p) => p.startDate === c.startDate && p.endDate === c.endDate);
-        if (overlapsExisting || sameSpan) continue;
-        picked.push(c);
-        if (picked.length >= 14) break;
-    }
-
-    return picked.sort((a, b) => a.startDate.localeCompare(b.startDate));
-}
-
-function evaluateCustomPtoSpan(startISO, endISO, yearCtx) {
-    if (!startISO || !endISO || endISO < startISO) return null;
-    const dayByIso = new Map(yearCtx.days.map((d) => [d.iso, d]));
-    const ptoDates = [];
-    const holidays = [];
-    const conflicts = [];
-    let weekendCount = 0;
-
-    const startDt = isoToLocalDate(startISO);
-    const endDt = isoToLocalDate(endISO);
-    const cursor = new Date(startDt);
-    let guard = 0;
-
-    while (cursor <= endDt && guard < 60) {
-        const iso = dateObjToISO(cursor);
-        const info = dayByIso.get(iso);
-        const dow = cursor.getDay();
-        const isWknd = dow === 0 || dow === 6;
-        if (info) {
-            if (info.isWeekend) weekendCount++;
-            else if (info.holiday) holidays.push(info.holiday.name);
-            else ptoDates.push(iso);
-            info.conflicts.forEach((c) => conflicts.push({ date: iso, ...c }));
-        } else {
-            if (isWknd) weekendCount++;
-            else ptoDates.push(iso);
-        }
-        cursor.setDate(cursor.getDate() + 1);
-        guard++;
-    }
-
-    // Expand edges to include adjacent weekend/holiday days automatically
-    let fullStart = new Date(startDt);
-    let guardBack = 0;
-    while (guardBack < 7) {
-        const prev = new Date(fullStart.getFullYear(), fullStart.getMonth(), fullStart.getDate() - 1);
-        const pInfo = dayByIso.get(dateObjToISO(prev));
-        if (pInfo ? pInfo.isFreeOff : (prev.getDay() === 0 || prev.getDay() === 6)) {
-            fullStart = prev;
-            guardBack++;
-        } else break;
-    }
-
-    let fullEnd = new Date(endDt);
-    let guardFwd = 0;
-    while (guardFwd < 7) {
-        const next = new Date(fullEnd.getFullYear(), fullEnd.getMonth(), fullEnd.getDate() + 1);
-        const nInfo = dayByIso.get(dateObjToISO(next));
-        if (nInfo ? nInfo.isFreeOff : (next.getDay() === 0 || next.getDay() === 6)) {
-            fullEnd = next;
-            guardFwd++;
-        } else break;
-    }
-
-    const totalDaysOff = Math.round((fullEnd - fullStart) / 86400000) + 1;
-    const ptoCount = ptoDates.length;
-    const ratio = ptoCount > 0 ? Math.round((totalDaysOff / ptoCount) * 10) / 10 : totalDaysOff;
-
-    return {
-        startDate: dateObjToISO(fullStart),
-        endDate: dateObjToISO(fullEnd),
-        ptoDates,
-        ptoCount,
-        totalDaysOff,
-        weekendCount,
-        holidays: Array.from(new Set(holidays)),
-        conflicts,
-        ratio
-    };
 }
 
 // ============================================================================
@@ -1028,15 +756,13 @@ export function renderWork(container, navigate, { animate = true } = {}) {
             ttFilterRange = "all";
             ttFilterCat = "all";
             ttHistorySearch = "";
+        } else if (sub === "work_project" || sub === "projects") {
+            activeWorkTab = "projects";
+        } else if (sub === "work" || sub === "meeting" || sub === "schedule") {
+            activeWorkTab = "schedule";
         } else if (sub === "work_deadline" || sub === "deadlines") {
             activeWorkTab = "deadlines";
             showCompletedDeadlines = true;
-        } else if (sub === "work_project" || sub === "projects") {
-            activeWorkTab = "projects";
-        } else if (sub === "work_pto" || sub === "pto") {
-            activeWorkTab = "pto";
-        } else if (sub === "work" || sub === "meeting" || sub === "schedule") {
-            activeWorkTab = "schedule";
         } else if (sub === "work_gear" || sub === "work_goal" || sub === "gear") {
             activeWorkTab = "gear";
         }
@@ -1053,13 +779,14 @@ export function renderWork(container, navigate, { animate = true } = {}) {
     const allSW = filterByActiveProfile(state.schoolWork || []);
     const deadlines = allSW.filter((i) => i.kind === "work_deadline");
     const projects = allSW.filter((i) => i.kind === "work_project");
-    const ptoPlans = allSW.filter((i) => i.kind === "work_pto");
     const workSchedule = allSW.filter(isWorkScheduleBlock);
     const gearItems = allSW.filter((i) => i.kind === "work_gear");
     const workGoals = allSW.filter((i) => i.kind === "work_goal");
 
     const boardLists = getBoardLists();
-    const ptoPrefs = getPtoPreferences();
+    const scheduleTypes = getWorkScheduleTypes();
+    const weeklyTargetHours = getWeeklyTargetHours();
+
     const weekDays = getWeekDaysForOffset(ttWeekOffset);
     const weekStartISO = weekDays[0].iso;
     const weekEndISO = weekDays[6].iso;
@@ -1080,12 +807,15 @@ export function renderWork(container, navigate, { animate = true } = {}) {
     const lastListId = boardLists[boardLists.length - 1]?.id || "done";
     const activeProjects = projects.filter((p) => !p.completed && resolveProjectListId(p, boardLists) !== lastListId);
 
-    const yearPtoUsed = ptoPlans
-        .filter((p) => String(p.startDate || "").startsWith(`${ptoSelectedYear}-`))
-        .reduce((s, p) => s + (Number(p.ptoCount) || 0), 0);
-    const yearPtoLeft = Math.max(0, ptoPrefs.annualAllowance - yearPtoUsed);
+    // Weekly scheduled resource hours across all repeating work blocks
+    let scheduledWeeklyMins = 0;
+    workSchedule.filter((s) => !s.dueDate).forEach((b) => {
+        const calc = calcTimeRangeDuration(b.startTime, b.endTime);
+        const daysCount = Math.max(1, getShiftDays(b).length);
+        if (calc.valid) scheduledWeeklyMins += calc.mins * daysCount;
+    });
+    const capacityPct = Math.min(100, Math.round((scheduledWeeklyMins / Math.max(60, weeklyTargetHours * 60)) * 100));
 
-    const yearPtoCtx = activeWorkTab === "pto" ? buildYearPtoContext(ptoSelectedYear, ptoPlans) : null;
     const boxAnim = animate ? "stagger-box" : "";
 
     container.innerHTML = `
@@ -1147,22 +877,22 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                         <div class="min-w-0 space-y-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[11px] font-extrabold uppercase tracking-wider text-teal-600 dark:text-teal-300">
-                                    💼 Work, Focus, PTO &amp; Projects Studio
+                                    💼 Work, Projects &amp; Resource Studio
                                 </span>
                                 ${ttRunning ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">● Clocked In</span>` : ""}
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300">⇄ Synced to My Day &amp; Calendar</span>
                             </div>
                             <h1 class="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-                                ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s Work Studio` : "Work &amp; Focus Studio"}
+                                ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s Work Studio` : "Work &amp; Projects Studio"}
                             </h1>
                             <p class="text-xs sm:text-sm muted-text">
-                                Unified timesheet &amp; PDF invoicing, Trello Architecture/Custom boards, smart PTO planner &amp; visual shift studio.
+                                Trello Architecture/Custom boards, Monograph timesheet &amp; PDF invoicing, customizable resource scheduling &amp; deadlines.
                             </p>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap gap-2 flex-shrink-0">
-                        <button type="button" id="wk-add-sched-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Shift / Call</button>
+                        <button type="button" id="wk-add-sched-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Schedule / Meeting</button>
                         <button type="button" id="wk-add-deadline-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Deadline</button>
                     </div>
                 </div>
@@ -1178,19 +908,25 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                         <button type="button" id="wk-log-income-btn" class="px-3.5 py-1.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-400/40 cursor-pointer">
                             🐷 Log ${formatCurrency(weekEarnings)} → Money
                         </button>
-                    ` : `<span class="text-[11px] muted-text">🌴 ${yearPtoLeft} of ${ptoPrefs.annualAllowance} PTO days available in ${ptoSelectedYear}</span>`}
+                    ` : `<span class="text-[11px] muted-text">📊 Weekly Capacity: ${fmtDecimalHours(scheduledWeeklyMins)} / ${weeklyTargetHours}h (${capacityPct}%)</span>`}
                 </div>
             </section>
 
             <!-- 2. 4 KPI BENTO CARDS -->
             <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-                <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 1;">
+                <button type="button" data-wk-tab-jump="projects" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 1;">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Active Projects</span>
+                    <p class="font-display text-2xl font-extrabold">${activeProjects.length}</p>
+                    <p class="text-[11px] muted-text">${projects.length} cards • ${boardLists.length} lists</p>
+                </button>
+
+                <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Week Hours</span>
                     <p class="font-display text-2xl font-extrabold tabular-nums text-teal-600 dark:text-teal-300">${fmtDecimalHours(weekTotalMins)}</p>
                     <p class="text-[11px] muted-text">Today: ${fmtDurationHuman(todayMins)}</p>
                 </button>
 
-                <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
+                <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 3;">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${weekEarnings > 0 ? "Week Earnings" : "Billable Hours"}</span>
                     <p class="font-display text-2xl font-extrabold ${weekEarnings > 0 ? "text-emerald-600 dark:text-emerald-300" : ""} truncate">
                         ${weekEarnings > 0 ? formatCurrency(weekEarnings) : fmtDecimalHours(weekBillableMins)}
@@ -1198,32 +934,23 @@ export function renderWork(container, navigate, { animate = true } = {}) {
                     <p class="text-[11px] muted-text">${fmtDecimalHours(weekBillableMins)} billable (${weekTotalMins > 0 ? Math.round((weekBillableMins / weekTotalMins) * 100) : 0}%)</p>
                 </button>
 
-                <button type="button" data-wk-tab-jump="pto" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 3;">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">PTO Balance</span>
-                    <p class="font-display text-2xl font-extrabold text-amber-500">${yearPtoLeft}d left</p>
-                    <p class="text-[11px] muted-text">${yearPtoUsed} planned / ${ptoPrefs.annualAllowance} total</p>
-                </button>
-
-                <button type="button" data-wk-tab-jump="projects" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 4;">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Active Projects</span>
-                    <p class="font-display text-2xl font-extrabold">${activeProjects.length}</p>
-                    <p class="text-[11px] muted-text">${projects.length} cards • ${openDeadlines.length} deadlines</p>
+                <button type="button" data-wk-tab-jump="schedule" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 4;">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Capacity &amp; Due</span>
+                    <p class="font-display text-2xl font-extrabold text-indigo-600 dark:text-indigo-300">${capacityPct}%</p>
+                    <p class="text-[11px] muted-text">${fmtDecimalHours(scheduledWeeklyMins)} / ${weeklyTargetHours}h • ${openDeadlines.length} due</p>
                 </button>
             </section>
 
-            <!-- 3. SUBTAB BAR -->
+            <!-- 3. SUBTAB BAR (Exact Requested Order: Projects, Time Tracker, Schedule & Meetings, Deadlines, Goals & Gear) -->
             <div class="subtab-bar">
-                <button type="button" data-wk-tab="timetracker" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "timetracker" ? "active font-bold" : ""}">
-                    <span>⏱️ Time Tracker (${weekLogs.length})</span>
-                </button>
                 <button type="button" data-wk-tab="projects" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "projects" ? "active font-bold" : ""}">
                     <span>🗂️ Projects (${projects.length})</span>
                 </button>
-                <button type="button" data-wk-tab="pto" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "pto" ? "active font-bold" : ""}">
-                    <span>🌴 PTO Planner</span>
+                <button type="button" data-wk-tab="timetracker" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "timetracker" ? "active font-bold" : ""}">
+                    <span>⏱️ Time Tracker (${weekLogs.length})</span>
                 </button>
                 <button type="button" data-wk-tab="schedule" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "schedule" ? "active font-bold" : ""}">
-                    <span>📅 Shifts &amp; Calls (${workSchedule.length})</span>
+                    <span>📅 Schedule &amp; Meetings (${workSchedule.length})</span>
                 </button>
                 <button type="button" data-wk-tab="deadlines" class="subtab-btn inline-flex items-center gap-1.5 ${activeWorkTab === "deadlines" ? "active font-bold" : ""}">
                     <span>✅ Deadlines (${openDeadlines.length})</span>
@@ -1235,23 +962,21 @@ export function renderWork(container, navigate, { animate = true } = {}) {
 
             <!-- 4. ACTIVE WORKSPACE -->
             <section id="work-workspace">
-                ${activeWorkTab === "timetracker"
-                    ? renderTimeTrackerTab(timeLogs, weekDays, weekLogs)
-                    : activeWorkTab === "projects"
-                        ? renderTrelloProjectsTab(projects, timeLogs, boardLists)
-                        : activeWorkTab === "pto"
-                            ? renderIntelligentPtoTab(yearPtoCtx, ptoPlans)
-                            : activeWorkTab === "schedule"
-                                ? renderWorkScheduleTab(workSchedule, ptoPrefs)
-                                : activeWorkTab === "deadlines"
-                                    ? renderDeadlinesTab(deadlines)
-                                    : renderGoalsAndGearTab(workGoals, gearItems)
+                ${activeWorkTab === "projects"
+                    ? renderTrelloProjectsTab(projects, timeLogs, boardLists)
+                    : activeWorkTab === "timetracker"
+                        ? renderTimeTrackerTab(timeLogs, weekDays, weekLogs)
+                        : activeWorkTab === "schedule"
+                            ? renderResourceScheduleTab(workSchedule, scheduleTypes, weeklyTargetHours)
+                            : activeWorkTab === "deadlines"
+                                ? renderDeadlinesTab(deadlines)
+                                : renderGoalsAndGearTab(workGoals, gearItems)
                 }
             </section>
         </div>
     `;
 
-    bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, weekEarnings, boardLists, ptoPlans, yearPtoCtx, ptoPrefs });
+    bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, weekEarnings, boardLists, projects, scheduleTypes, weeklyTargetHours });
 
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
@@ -1265,7 +990,158 @@ export function renderWork(container, navigate, { animate = true } = {}) {
 }
 
 // ============================================================================
-// TAB 1: UNIFIED MONOGRAPH TIME TRACKER
+// TAB 1: FULL TRELLO-STYLE PROJECTS BOARD (EDGE AUTO-SCROLL + ◀/▶ MOVE)
+// ============================================================================
+
+function renderTrelloProjectsTab(projects, timeLogs, boardLists) {
+    const q = projectSearchTerm.trim().toLowerCase();
+    const filteredProjects = q
+        ? projects.filter((p) => `${p.title || ""} ${p.client || ""} ${p.permitNumber || ""} ${p.location || ""} ${p.notes || ""}`.toLowerCase().includes(q))
+        : projects;
+
+    const hoursForProject = (projTitle) => {
+        const key = String(projTitle || "").trim().toLowerCase();
+        if (!key) return 0;
+        return timeLogs
+            .filter((l) => `${l.title || ""} ${l.client || ""}`.toLowerCase().includes(key))
+            .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
+    };
+
+    return `
+        <div class="space-y-4">
+            <div class="surface-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
+                        <button type="button" data-wk-proj-view="board" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "board" ? "btn-primary" : "muted-text"}">📋 Trello Board</button>
+                        <button type="button" data-wk-proj-view="list" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "list" ? "btn-primary" : "muted-text"}">☰ List View</button>
+                    </div>
+                    <button type="button" data-wk-apply-tpl="architecture" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Load Architecture & Construction columns">📐 Arch &amp; Const.</button>
+                    <button type="button" data-wk-apply-tpl="standard" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Load Standard Trello columns">🗂️ Standard</button>
+                    <button type="button" id="wk-add-list-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">+ Add List</button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    ${projectViewMode === "board" ? `
+                        <div class="inline-flex items-center gap-1 p-1 rounded-full subtle-card" title="Scroll board left or right">
+                            <button type="button" id="wk-board-scroll-left" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" aria-label="Scroll board left">◀</button>
+                            <span class="text-[10px] font-extrabold muted-text px-1 hidden sm:inline">Scroll</span>
+                            <button type="button" id="wk-board-scroll-right" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" aria-label="Scroll board right">▶</button>
+                        </div>
+                    ` : ""}
+                    <input type="search" id="wk-proj-search" value="${escapeHtml(projectSearchTerm)}" class="app-input px-3 py-1.5 rounded-full text-xs w-36 sm:w-44" placeholder="Filter cards, permits...">
+                    <button type="button" id="wk-add-project-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">+ Card</button>
+                </div>
+            </div>
+
+            ${projectViewMode === "board" ? `
+                <p class="text-[11px] muted-text px-1">
+                    💡 Drag any card near the left/right edges to glide across columns, scroll sideways with your mouse wheel, or tap <strong>◀ / ▶</strong> on a card to shift it instantly.
+                </p>
+                <div id="wk-trello-board-scroll" class="trello-board-scroll custom-scroll">
+                    ${boardLists.map((list, idx) => {
+                        const listCards = filteredProjects
+                            .filter((p) => resolveProjectListId(p, boardLists) === list.id)
+                            .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+
+                        return `
+                            <div class="trello-list-col subtle-card rounded-3xl p-3 space-y-2.5 border" data-trello-drop-list="${escapeHtml(list.id)}" style="border-top: 4px solid ${escapeHtml(list.color)};">
+                                <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b app-border">
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        <span>${escapeHtml(list.icon)}</span>
+                                        <h3 class="font-display font-extrabold text-xs sm:text-sm truncate">${escapeHtml(list.label)}</h3>
+                                        <span class="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full app-pill flex-shrink-0">${listCards.length}</span>
+                                    </div>
+                                    <div class="flex items-center gap-0.5 flex-shrink-0">
+                                        ${idx > 0 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${idx}" data-dir="-1" title="Move list left">◀</button>` : ""}
+                                        ${idx < boardLists.length - 1 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${idx}" data-dir="1" title="Move list right">▶</button>` : ""}
+                                        <button type="button" class="wk-list-edit icon-btn w-5 h-5 rounded-full flex items-center justify-center" data-list-id="${escapeHtml(list.id)}" title="Edit / Delete list">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-2 min-h-[56px]">
+                                    ${listCards.map((card) => {
+                                        const mins = hoursForProject(card.title);
+                                        const labels = (Array.isArray(card.labels) ? card.labels : [])
+                                            .map((lid) => TRELLO_LABELS.find((tl) => tl.id === lid))
+                                            .filter(Boolean);
+                                        const checklist = Array.isArray(card.checklist) ? card.checklist : [];
+                                        const checkDone = checklist.filter((c) => c.done).length;
+                                        const daysLeft = getDaysFromToday(card.dueDate);
+                                        const isLate = !card.completed && daysLeft !== null && daysLeft < 0;
+
+                                        return `
+                                            <article
+                                                draggable="true"
+                                                data-work-card="${escapeHtml(card.id)}"
+                                                data-trello-card-id="${escapeHtml(card.id)}"
+                                                data-card-list-idx="${idx}"
+                                                class="trello-card p-3 rounded-2xl bg-white/85 dark:bg-slate-900/75 border app-border space-y-2"
+                                                style="${card.coverColor ? `border-top: 4px solid ${escapeHtml(card.coverColor)};` : ""}"
+                                            >
+                                                ${labels.length > 0 ? `
+                                                    <div class="flex flex-wrap gap-1">
+                                                        ${labels.map((lb) => `<span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full" style="background:${lb.bg}; color:${lb.color};">${escapeHtml(lb.label)}</span>`).join("")}
+                                                    </div>
+                                                ` : ""}
+
+                                                <p class="font-display font-bold text-xs sm:text-sm leading-snug break-words">${escapeHtml(card.title)}</p>
+
+                                                <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] muted-text">
+                                                    ${card.permitNumber ? `<span class="font-mono font-bold px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">#${escapeHtml(card.permitNumber)}</span>` : ""}
+                                                    ${card.client ? `<span class="truncate max-w-[140px]">🏷️ ${escapeHtml(card.client)}</span>` : ""}
+                                                </div>
+
+                                                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 text-[10px] font-bold">
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        ${card.dueDate ? `<span class="px-2 py-0.5 rounded-full ${isLate ? "bg-rose-500/20 text-rose-500" : "subtle-card"}">📅 ${escapeHtml(formatDateShort(card.dueDate))}</span>` : ""}
+                                                        ${checklist.length > 0 ? `<span class="px-2 py-0.5 rounded-full ${checkDone === checklist.length ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "subtle-card"}">☑️ ${checkDone}/${checklist.length}</span>` : ""}
+                                                        ${mins > 0 ? `<span class="font-mono text-teal-600 dark:text-teal-300">⏱️ ${fmtDecimalHours(mins)}</span>` : ""}
+                                                    </div>
+                                                    <div class="flex items-center gap-1 ml-auto">
+                                                        ${idx > 0 ? `<button type="button" class="wk-card-shift icon-btn w-6 h-6 rounded-full text-[10px] font-extrabold" data-card-id="${escapeHtml(card.id)}" data-target-list="${escapeHtml(boardLists[idx - 1].id)}" title="Move to ${escapeHtml(boardLists[idx - 1].label)}">◀</button>` : ""}
+                                                        ${idx < boardLists.length - 1 ? `<button type="button" class="wk-card-shift icon-btn w-6 h-6 rounded-full text-[10px] font-extrabold" data-card-id="${escapeHtml(card.id)}" data-target-list="${escapeHtml(boardLists[idx + 1].id)}" title="Move to ${escapeHtml(boardLists[idx + 1].label)}">▶</button>` : ""}
+                                                    </div>
+                                                </div>
+                                            </article>
+                                        `;
+                                    }).join("")}
+                                </div>
+
+                                <form class="wk-inline-card-form flex gap-1.5 pt-1" data-list-id="${escapeHtml(list.id)}">
+                                    <input name="title" required class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="+ Add a card...">
+                                    <button type="submit" class="btn-secondary px-2.5 py-1.5 rounded-xl text-xs font-bold">+</button>
+                                </form>
+                            </div>
+                        `;
+                    }).join("")}
+
+                    <button type="button" id="wk-board-add-list-col" class="trello-list-col subtle-card rounded-3xl p-4 border-2 border-dashed app-border text-center text-xs font-bold muted-text hover:text-current hover:border-teal-400 transition-all cursor-pointer">
+                        + Add Another List
+                    </button>
+                </div>
+            ` : `
+                <div class="surface-card rounded-3xl p-4 space-y-2.5">
+                    ${filteredProjects.length === 0 ? `<p class="text-xs muted-text text-center py-6">No project cards match your filter.</p>` : filteredProjects.map((p) => {
+                        const listId = resolveProjectListId(p, boardLists);
+                        const listMeta = boardLists.find((l) => l.id === listId) || boardLists[0];
+                        return `
+                            <div data-work-card="${escapeHtml(p.id)}" data-trello-card-id="${escapeHtml(p.id)}" class="trello-card subtle-card px-4 py-3 flex flex-wrap items-center justify-between gap-3" style="border-left: 4px solid ${escapeHtml(listMeta?.color || "#6366f1")};">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-sm truncate">${escapeHtml(p.title)}</p>
+                                    <p class="text-[11px] muted-text">${escapeHtml(listMeta?.icon || "")} ${escapeHtml(listMeta?.label || "")}${p.permitNumber ? ` • #${escapeHtml(p.permitNumber)}` : ""}${p.client ? ` • ${escapeHtml(p.client)}` : ""}${p.dueDate ? ` • Due ${escapeHtml(formatDateShort(p.dueDate))}` : ""}</p>
+                                </div>
+                                <span class="text-xs font-bold text-teal-600 dark:text-teal-300">Open Card →</span>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
+            `}
+        </div>
+    `;
+}
+
+// ============================================================================
+// TAB 2: UNIFIED MONOGRAPH TIME TRACKER
 // ============================================================================
 
 function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
@@ -1536,446 +1412,128 @@ function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
 }
 
 // ============================================================================
-// TAB 2: FULL TRELLO-STYLE PROJECTS BOARD (FIXED DRAG + EDGE SCROLL + ◀/▶ MOVE)
+// TAB 3: MONOGRAPH / MONDAY.COM / HUBSTAFF / HOUZZ PRO SCHEDULE & MEETINGS
 // ============================================================================
 
-function renderTrelloProjectsTab(projects, timeLogs, boardLists) {
-    const q = projectSearchTerm.trim().toLowerCase();
-    const filteredProjects = q
-        ? projects.filter((p) => `${p.title || ""} ${p.client || ""} ${p.permitNumber || ""} ${p.location || ""} ${p.notes || ""}`.toLowerCase().includes(q))
-        : projects;
-
-    const hoursForProject = (projTitle) => {
-        const key = String(projTitle || "").trim().toLowerCase();
-        if (!key) return 0;
-        return timeLogs
-            .filter((l) => `${l.title || ""} ${l.client || ""}`.toLowerCase().includes(key))
-            .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
-    };
-
-    return `
-        <div class="space-y-4">
-            <div class="surface-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
-                        <button type="button" data-wk-proj-view="board" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "board" ? "btn-primary" : "muted-text"}">📋 Trello Board</button>
-                        <button type="button" data-wk-proj-view="list" class="px-3 py-1 rounded-full text-[11px] font-bold ${projectViewMode === "list" ? "btn-primary" : "muted-text"}">☰ List View</button>
-                    </div>
-                    <button type="button" data-wk-apply-tpl="architecture" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Load Architecture & Construction columns">📐 Arch &amp; Const.</button>
-                    <button type="button" data-wk-apply-tpl="standard" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Load Standard Trello columns">🗂️ Standard</button>
-                    <button type="button" id="wk-add-list-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">+ Add List</button>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-2">
-                    ${projectViewMode === "board" ? `
-                        <div class="inline-flex items-center gap-1 p-1 rounded-full subtle-card" title="Scroll board left or right">
-                            <button type="button" id="wk-board-scroll-left" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" aria-label="Scroll board left">◀</button>
-                            <span class="text-[10px] font-extrabold muted-text px-1 hidden sm:inline">Scroll</span>
-                            <button type="button" id="wk-board-scroll-right" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" aria-label="Scroll board right">▶</button>
-                        </div>
-                    ` : ""}
-                    <input type="search" id="wk-proj-search" value="${escapeHtml(projectSearchTerm)}" class="app-input px-3 py-1.5 rounded-full text-xs w-36 sm:w-44" placeholder="Filter cards, permits...">
-                    <button type="button" id="wk-add-project-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">+ Card</button>
-                </div>
-            </div>
-
-            ${projectViewMode === "board" ? `
-                <p class="text-[11px] muted-text px-1">
-                    💡 Drag any card near the left/right edges to glide across columns, scroll sideways with your mouse wheel, or tap <strong>◀ / ▶</strong> on a card to shift it instantly.
-                </p>
-                <div id="wk-trello-board-scroll" class="trello-board-scroll custom-scroll">
-                    ${boardLists.map((list, idx) => {
-                        const listCards = filteredProjects
-                            .filter((p) => resolveProjectListId(p, boardLists) === list.id)
-                            .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
-
-                        return `
-                            <div class="trello-list-col subtle-card rounded-3xl p-3 space-y-2.5 border" data-trello-drop-list="${escapeHtml(list.id)}" style="border-top: 4px solid ${escapeHtml(list.color)};">
-                                <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b app-border">
-                                    <div class="flex items-center gap-1.5 min-w-0">
-                                        <span>${escapeHtml(list.icon)}</span>
-                                        <h3 class="font-display font-extrabold text-xs sm:text-sm truncate">${escapeHtml(list.label)}</h3>
-                                        <span class="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full app-pill flex-shrink-0">${listCards.length}</span>
-                                    </div>
-                                    <div class="flex items-center gap-0.5 flex-shrink-0">
-                                        ${idx > 0 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${idx}" data-dir="-1" title="Move list left">◀</button>` : ""}
-                                        ${idx < boardLists.length - 1 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${idx}" data-dir="1" title="Move list right">▶</button>` : ""}
-                                        <button type="button" class="wk-list-edit icon-btn w-5 h-5 rounded-full flex items-center justify-center" data-list-id="${escapeHtml(list.id)}" title="Edit / Delete list">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
-                                    </div>
-                                </div>
-
-                                <div class="space-y-2 min-h-[56px]">
-                                    ${listCards.map((card) => {
-                                        const mins = hoursForProject(card.title);
-                                        const labels = (Array.isArray(card.labels) ? card.labels : [])
-                                            .map((lid) => TRELLO_LABELS.find((tl) => tl.id === lid))
-                                            .filter(Boolean);
-                                        const checklist = Array.isArray(card.checklist) ? card.checklist : [];
-                                        const checkDone = checklist.filter((c) => c.done).length;
-                                        const daysLeft = getDaysFromToday(card.dueDate);
-                                        const isLate = !card.completed && daysLeft !== null && daysLeft < 0;
-
-                                        return `
-                                            <article
-                                                draggable="true"
-                                                data-work-card="${escapeHtml(card.id)}"
-                                                data-trello-card-id="${escapeHtml(card.id)}"
-                                                data-card-list-idx="${idx}"
-                                                class="trello-card p-3 rounded-2xl bg-white/85 dark:bg-slate-900/75 border app-border space-y-2"
-                                                style="${card.coverColor ? `border-top: 4px solid ${escapeHtml(card.coverColor)};` : ""}"
-                                            >
-                                                ${labels.length > 0 ? `
-                                                    <div class="flex flex-wrap gap-1">
-                                                        ${labels.map((lb) => `<span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full" style="background:${lb.bg}; color:${lb.color};">${escapeHtml(lb.label)}</span>`).join("")}
-                                                    </div>
-                                                ` : ""}
-
-                                                <p class="font-display font-bold text-xs sm:text-sm leading-snug break-words">${escapeHtml(card.title)}</p>
-
-                                                <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] muted-text">
-                                                    ${card.permitNumber ? `<span class="font-mono font-bold px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">#${escapeHtml(card.permitNumber)}</span>` : ""}
-                                                    ${card.client ? `<span class="truncate max-w-[140px]">🏷️ ${escapeHtml(card.client)}</span>` : ""}
-                                                </div>
-
-                                                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 text-[10px] font-bold">
-                                                    <div class="flex flex-wrap items-center gap-1.5">
-                                                        ${card.dueDate ? `<span class="px-2 py-0.5 rounded-full ${isLate ? "bg-rose-500/20 text-rose-500" : "subtle-card"}">📅 ${escapeHtml(formatDateShort(card.dueDate))}</span>` : ""}
-                                                        ${checklist.length > 0 ? `<span class="px-2 py-0.5 rounded-full ${checkDone === checklist.length ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "subtle-card"}">☑️ ${checkDone}/${checklist.length}</span>` : ""}
-                                                        ${mins > 0 ? `<span class="font-mono text-teal-600 dark:text-teal-300">⏱️ ${fmtDecimalHours(mins)}</span>` : ""}
-                                                    </div>
-                                                    <div class="flex items-center gap-1 ml-auto">
-                                                        ${idx > 0 ? `<button type="button" class="wk-card-shift icon-btn w-6 h-6 rounded-full text-[10px] font-extrabold" data-card-id="${escapeHtml(card.id)}" data-target-list="${escapeHtml(boardLists[idx - 1].id)}" title="Move to ${escapeHtml(boardLists[idx - 1].label)}">◀</button>` : ""}
-                                                        ${idx < boardLists.length - 1 ? `<button type="button" class="wk-card-shift icon-btn w-6 h-6 rounded-full text-[10px] font-extrabold" data-card-id="${escapeHtml(card.id)}" data-target-list="${escapeHtml(boardLists[idx + 1].id)}" title="Move to ${escapeHtml(boardLists[idx + 1].label)}">▶</button>` : ""}
-                                                    </div>
-                                                </div>
-                                            </article>
-                                        `;
-                                    }).join("")}
-                                </div>
-
-                                <form class="wk-inline-card-form flex gap-1.5 pt-1" data-list-id="${escapeHtml(list.id)}">
-                                    <input name="title" required class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="+ Add a card...">
-                                    <button type="submit" class="btn-secondary px-2.5 py-1.5 rounded-xl text-xs font-bold">+</button>
-                                </form>
-                            </div>
-                        `;
-                    }).join("")}
-
-                    <button type="button" id="wk-board-add-list-col" class="trello-list-col subtle-card rounded-3xl p-4 border-2 border-dashed app-border text-center text-xs font-bold muted-text hover:text-current hover:border-teal-400 transition-all cursor-pointer">
-                        + Add Another List
-                    </button>
-                </div>
-            ` : `
-                <div class="surface-card rounded-3xl p-4 space-y-2.5">
-                    ${filteredProjects.length === 0 ? `<p class="text-xs muted-text text-center py-6">No project cards match your filter.</p>` : filteredProjects.map((p) => {
-                        const listId = resolveProjectListId(p, boardLists);
-                        const listMeta = boardLists.find((l) => l.id === listId) || boardLists[0];
-                        return `
-                            <div data-work-card="${escapeHtml(p.id)}" data-trello-card-id="${escapeHtml(p.id)}" class="trello-card subtle-card px-4 py-3 flex flex-wrap items-center justify-between gap-3" style="border-left: 4px solid ${escapeHtml(listMeta?.color || "#6366f1")};">
-                                <div class="min-w-0">
-                                    <p class="font-bold text-sm truncate">${escapeHtml(p.title)}</p>
-                                    <p class="text-[11px] muted-text">${escapeHtml(listMeta?.icon || "")} ${escapeHtml(listMeta?.label || "")}${p.permitNumber ? ` • #${escapeHtml(p.permitNumber)}` : ""}${p.client ? ` • ${escapeHtml(p.client)}` : ""}${p.dueDate ? ` • Due ${escapeHtml(formatDateShort(p.dueDate))}` : ""}</p>
-                                </div>
-                                <span class="text-xs font-bold text-teal-600 dark:text-teal-300">Open Card →</span>
-                            </div>
-                        `;
-                    }).join("")}
-                </div>
-            `}
-        </div>
-    `;
-}
-
-// ============================================================================
-// TAB 3: INTELLIGENT PTO PLANNER
-// ============================================================================
-
-function renderIntelligentPtoTab(yearCtx, ptoPlans) {
-    const { prefs, holidayMap } = yearCtx;
-    const allRecs = computePtoRecommendations(yearCtx, ptoSelectedYear);
-    const filteredRecs = allRecs.filter((r) => {
-        if (ptoFilterMode === "short") return r.ptoCount <= 2;
-        if (ptoFilterMode === "long") return r.totalDaysOff >= 7;
-        if (ptoFilterMode === "clean") return r.conflicts.length === 0;
+function renderResourceScheduleTab(scheduleItems, scheduleTypes, weeklyTargetHours) {
+    const filteredAll = scheduleItems.filter((item) => {
+        const ws = resolveWorkstreamMeta(item, scheduleTypes);
+        const st = item.status || "scheduled";
+        if (schedStreamFilter !== "all" && ws.id !== schedStreamFilter) return false;
+        if (schedStatusFilter !== "all" && st !== schedStatusFilter) return false;
         return true;
     });
 
-    const yearPlans = ptoPlans
-        .filter((p) => String(p.startDate || "").startsWith(`${ptoSelectedYear}-`))
-        .sort((a, b) => (a.startDate || "").localeCompare(b.startDate || ""));
-    const usedDays = yearPlans.reduce((s, p) => s + (Number(p.ptoCount) || 0), 0);
-    const totalOffEarned = yearPlans.reduce((s, p) => s + (Number(p.totalDaysOff) || 0), 0);
-    const remainingDays = Math.max(0, prefs.annualAllowance - usedDays);
-    const usedPct = prefs.annualAllowance > 0 ? Math.min(100, Math.round((usedDays / prefs.annualAllowance) * 100)) : 0;
-
-    const customSim = (ptoSimStart && ptoSimEnd) ? evaluateCustomPtoSpan(ptoSimStart, ptoSimEnd, yearCtx) : null;
-    const yearHolidaysSorted = Array.from(holidayMap.entries())
-        .map(([date, info]) => ({ date, ...info }))
-        .sort((a, b) => a.date.localeCompare(b.date));
-
-    const curYr = new Date().getFullYear();
-    const yearChoices = [curYr, curYr + 1, curYr + 2];
-
-    return `
-        <div class="space-y-5">
-            <!-- PTO Balance Bank & Year Switcher -->
-            <section class="surface-card rounded-3xl p-5 space-y-4" style="background: linear-gradient(135deg, rgba(245,158,11,0.14), rgba(16,185,129,0.10), rgba(14,165,233,0.08));">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h2 class="font-display font-bold text-lg">🌴 Intelligent PTO Optimizer (${ptoSelectedYear})</h2>
-                        <p class="text-xs muted-text">Checks your Calendar, weekends, US Federal Holidays, Company Holidays &amp; Office Closures to maximize consecutive days off.</p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <div class="subtle-card p-1 rounded-full inline-flex gap-1">
-                            ${yearChoices.map((y) => `<button type="button" data-pto-year="${y}" class="px-3 py-1 rounded-full text-xs font-extrabold ${ptoSelectedYear === y ? "btn-primary" : "muted-text"}">${y}</button>`).join("")}
-                        </div>
-                        <button type="button" id="wk-pto-settings-btn" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">⚙️ Allowance &amp; Closures</button>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div class="subtle-card p-3.5 text-center">
-                        <p class="text-[10px] font-extrabold uppercase muted-text">Annual Bank</p>
-                        <p class="font-display text-2xl font-extrabold mt-0.5">${prefs.annualAllowance}d</p>
-                    </div>
-                    <div class="subtle-card p-3.5 text-center">
-                        <p class="text-[10px] font-extrabold uppercase muted-text">PTO Scheduled</p>
-                        <p class="font-display text-2xl font-extrabold text-amber-500 mt-0.5">${usedDays}d</p>
-                    </div>
-                    <div class="subtle-card p-3.5 text-center">
-                        <p class="text-[10px] font-extrabold uppercase muted-text">Remaining</p>
-                        <p class="font-display text-2xl font-extrabold text-emerald-600 dark:text-emerald-300 mt-0.5">${remainingDays}d</p>
-                    </div>
-                    <div class="subtle-card p-3.5 text-center">
-                        <p class="text-[10px] font-extrabold uppercase muted-text">Total Days Off</p>
-                        <p class="font-display text-2xl font-extrabold text-sky-600 dark:text-sky-300 mt-0.5">${totalOffEarned}d</p>
-                    </div>
-                </div>
-
-                <div class="space-y-1">
-                    <div class="flex justify-between text-[11px] font-bold">
-                        <span>PTO Used (${usedDays}/${prefs.annualAllowance} days)</span>
-                        <span>${usedPct}%</span>
-                    </div>
-                    <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                        <div class="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-500 transition-all" style="width:${usedPct}%;"></div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Recommended High-Leverage PTO Windows -->
-            <section class="surface-card rounded-3xl p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h3 class="font-display font-bold text-base">✨ Best Recommended Dates for ${ptoSelectedYear} (${filteredRecs.length})</h3>
-                        <p class="text-xs muted-text">Sorted chronologically — compare PTO cost vs. consecutive days off and Calendar conflicts.</p>
-                    </div>
-                    <div class="flex flex-wrap gap-1.5">
-                        ${[
-                            { id: "all",   label: "All Bridges" },
-                            { id: "short", label: "Quick (1–2 PTO)" },
-                            { id: "long",  label: "Week+ (7+ Off)" },
-                            { id: "clean", label: "Zero Conflicts" }
-                        ].map((f) => `<button type="button" data-pto-filter="${f.id}" class="px-3 py-1 rounded-full text-[11px] font-bold ${ptoFilterMode === f.id ? "app-pill" : "btn-secondary"}">${f.label}</button>`).join("")}
-                    </div>
-                </div>
-
-                ${filteredRecs.length === 0 ? `
-                    <div class="subtle-card p-7 text-center text-xs muted-text">No upcoming PTO bridges match this filter for ${ptoSelectedYear}. Try switching to ${ptoSelectedYear + 1} or "All Bridges".</div>
-                ` : `
-                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                        ${filteredRecs.map((rec, idx) => `
-                            <article class="subtle-card p-4 flex flex-col justify-between gap-3 ${rec.alreadyBooked ? "ring-2 ring-emerald-400/60" : ""}">
-                                <div class="space-y-2">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/18 text-emerald-700 dark:text-emerald-300">
-                                            Use ${rec.ptoCount} PTO → ${rec.totalDaysOff} Days Off
-                                        </span>
-                                        <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full app-pill">${rec.ratio}x</span>
-                                    </div>
-
-                                    <div>
-                                        <p class="font-display font-extrabold text-sm">${escapeHtml(formatDateShort(rec.startDate))} → ${escapeHtml(formatDateShort(rec.endDate))}</p>
-                                        <p class="text-[11px] muted-text mt-0.5">
-                                            Anchors: ${rec.anchorHolidays.map((h) => `${h.icon} ${escapeHtml(h.name)}`).join(", ")}
-                                        </p>
-                                    </div>
-
-                                    <div class="flex flex-wrap gap-1">
-                                        <span class="text-[10px] font-bold muted-text">Take PTO:</span>
-                                        ${rec.ptoDates.map((d) => `<span class="text-[10px] font-mono font-bold px-2 py-0.2 rounded-full bg-amber-500/18 text-amber-700 dark:text-amber-300">${escapeHtml(formatDateShort(d).split(",")[0])}</span>`).join("")}
-                                    </div>
-
-                                    ${rec.conflicts.length > 0 ? `
-                                        <div class="rounded-xl px-2.5 py-1.5 bg-rose-500/12 border border-rose-400/35 text-[10.5px] text-rose-600 dark:text-rose-300 space-y-0.5">
-                                            <p class="font-extrabold">⚠️ ${rec.conflicts.length} Calendar Conflict${rec.conflicts.length === 1 ? "" : "s"}:</p>
-                                            ${rec.conflicts.slice(0, 2).map((c) => `<p class="truncate">• ${escapeHtml(formatDateShort(c.date).split(",")[0])}: ${escapeHtml(c.label)} (${escapeHtml(c.kind)})</p>`).join("")}
-                                        </div>
-                                    ` : `
-                                        <p class="text-[10.5px] font-bold text-emerald-600 dark:text-emerald-300">✓ Calendar looks clear on these dates</p>
-                                    `}
-                                </div>
-
-                                <button
-                                    type="button"
-                                    data-pto-book-idx="${idx}"
-                                    class="${rec.alreadyBooked ? "btn-secondary" : "btn-primary"} w-full py-2 rounded-full text-xs font-bold"
-                                    ${rec.alreadyBooked ? "disabled" : ""}
-                                >
-                                    ${rec.alreadyBooked ? "✓ Already Scheduled" : "📅 Schedule PTO → Calendar"}
-                                </button>
-                            </article>
-                        `).join("")}
-                    </div>
-                `}
-            </section>
-
-            <!-- Custom PTO Simulator + Company Holidays / Office Closures -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <section class="surface-card rounded-3xl p-5 lg:col-span-6 space-y-3.5">
-                    <h3 class="font-display font-bold text-base">🧮 Custom PTO Span Checker</h3>
-                    <p class="text-xs muted-text">Pick any dates to see exact PTO days needed, bonus adjacent weekend/holiday days, and Calendar conflicts.</p>
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div>
-                            <label class="block text-[10.5px] font-semibold muted-text mb-1">First Day Off</label>
-                            <input type="date" id="wk-pto-sim-start" value="${escapeHtml(ptoSimStart)}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
-                        </div>
-                        <div>
-                            <label class="block text-[10.5px] font-semibold muted-text mb-1">Last Day Off</label>
-                            <input type="date" id="wk-pto-sim-end" value="${escapeHtml(ptoSimEnd)}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
-                        </div>
-                    </div>
-
-                    ${customSim ? `
-                        <div class="subtle-card p-3.5 space-y-2">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <span class="font-display font-extrabold text-sm text-emerald-600 dark:text-emerald-300">
-                                    Use ${customSim.ptoCount} PTO → Get ${customSim.totalDaysOff} Consecutive Days Off (${customSim.ratio}x)
-                                </span>
-                                <span class="text-[11px] font-bold muted-text">${escapeHtml(formatDateShort(customSim.startDate))} → ${escapeHtml(formatDateShort(customSim.endDate))}</span>
-                            </div>
-                            ${customSim.holidays.length > 0 ? `<p class="text-[11px] muted-text">Includes holidays: ${escapeHtml(customSim.holidays.join(", "))}</p>` : ""}
-                            ${customSim.conflicts.length > 0 ? `<p class="text-[11px] font-bold text-rose-500">⚠️ ${customSim.conflicts.length} conflict(s): ${escapeHtml(customSim.conflicts.slice(0, 2).map((c) => c.label).join(", "))}</p>` : `<p class="text-[11px] font-bold text-emerald-600 dark:text-emerald-300">✓ Zero calendar conflicts!</p>`}
-                            <button type="button" id="wk-pto-book-custom-btn" class="btn-primary w-full py-2 rounded-full text-xs font-bold" ${customSim.ptoCount <= 0 ? "disabled" : ""}>📅 Schedule Custom PTO → Calendar</button>
-                        </div>
-                    ` : ""}
-
-                    ${yearPlans.length > 0 ? `
-                        <div class="space-y-2 pt-2 border-t app-border">
-                            <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text">Booked PTO Trips (${yearPlans.length})</p>
-                            ${yearPlans.map((p) => `
-                                <div data-work-card="${escapeHtml(p.id)}" class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                                    <div class="min-w-0">
-                                        <p class="font-bold truncate">🌴 ${escapeHtml(p.title || "Planned PTO")}</p>
-                                        <p class="text-[11px] muted-text">${escapeHtml(formatDateShort(p.startDate))} → ${escapeHtml(formatDateShort(p.endDate))} • Used ${p.ptoCount} PTO (${p.totalDaysOff}d off)</p>
-                                    </div>
-                                    <button type="button" class="wk-del-sw icon-btn w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0" data-wk-id="${escapeHtml(p.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
-                                </div>
-                            `).join("")}
-                        </div>
-                    ` : ""}
-                </section>
-
-                <section class="surface-card rounded-3xl p-5 lg:col-span-6 space-y-3.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <h3 class="font-display font-bold text-base">🏛️ Holidays &amp; Office Closures (${yearHolidaysSorted.length})</h3>
-                        <button type="button" id="wk-pto-add-holiday-btn" class="btn-secondary px-3 py-1 rounded-full text-xs font-bold">+ Add Company Day</button>
-                    </div>
-                    <div class="space-y-1.5 max-h-[340px] overflow-y-auto custom-scroll pr-1">
-                        ${yearHolidaysSorted.map((h) => `
-                            <div class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                                <span class="font-bold truncate">${h.icon} ${escapeHtml(h.name)}</span>
-                                <span class="font-mono text-[11px] muted-text flex-shrink-0">${escapeHtml(formatDateShort(h.date))}</span>
-                            </div>
-                        `).join("")}
-                    </div>
-                </section>
-            </div>
-        </div>
-    `;
-}
-
-// ============================================================================
-// TAB 4: MONOGRAPH / MONDAY.COM / HUBSTAFF REDESIGNED SHIFTS & CALLS
-// ============================================================================
-
-function renderWorkScheduleTab(scheduleItems, ptoPrefs) {
-    const meetings = scheduleItems
-        .filter((s) => s.scheduleType === "meeting")
+    const weeklyBlocks = filteredAll.filter((s) => !s.dueDate);
+    const datedSessions = filteredAll
+        .filter((s) => Boolean(s.dueDate))
         .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || (a.startTime || "").localeCompare(b.startTime || ""));
-    const shifts = scheduleItems.filter((s) => s.scheduleType !== "meeting");
 
     const dayMinutes = {};
     let totalWeeklyMins = 0;
+    let billableWeeklyMins = 0;
     WEEKDAYS.forEach((d) => { dayMinutes[d] = 0; });
 
-    shifts.forEach((b) => {
+    scheduleItems.filter((s) => !s.dueDate).forEach((b) => {
         const calc = calcTimeRangeDuration(b.startTime, b.endTime);
         const mins = calc.valid ? calc.mins : 0;
-        if (b.dayOfWeek && dayMinutes[b.dayOfWeek] !== undefined) {
-            dayMinutes[b.dayOfWeek] += mins;
-        }
-        totalWeeklyMins += mins;
+        const days = getShiftDays(b);
+        days.forEach((d) => {
+            if (dayMinutes[d] !== undefined) dayMinutes[d] += mins;
+            totalWeeklyMins += mins;
+            if (b.billable !== false) billableWeeklyMins += mins;
+        });
     });
 
-    const targetMins = Math.max(60, (ptoPrefs.weeklyTargetHours || 40) * 60);
+    const targetMins = Math.max(60, weeklyTargetHours * 60);
     const capPct = Math.min(100, Math.round((totalWeeklyMins / targetMins) * 100));
+    const billablePct = totalWeeklyMins > 0 ? Math.round((billableWeeklyMins / totalWeeklyMins) * 100) : 0;
     const todayWeekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date().getDay()];
     const nowMins = new Date().getHours() * 60 + new Date().getMinutes();
 
-    const todayShifts = shifts.filter((s) => s.dayOfWeek === todayWeekday);
-    const onShiftNow = todayShifts.some((s) => {
+    const todayBlocks = scheduleItems.filter((s) => !s.dueDate && getShiftDays(s).includes(todayWeekday));
+    const onShiftNow = todayBlocks.some((s) => {
         const st = parseTimeToMins(s.startTime);
         const en = parseTimeToMins(s.endTime);
         return st !== null && en !== null && nowMins >= st && nowMins <= en;
     });
 
+    const dailyGoalMins = Math.round(targetMins / 5);
+
     return `
         <div class="space-y-6">
-            <!-- Monograph / Hubstaff Capacity Cockpit -->
+            <!-- Resource Capacity Cockpit (Monograph + Hubstaff Style) -->
             <section class="surface-card rounded-3xl p-5 space-y-4" style="background: linear-gradient(135deg, rgba(13,148,136,0.14), rgba(99,102,241,0.12), rgba(236,72,153,0.08));">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div class="flex items-center gap-3">
                         ${renderKawaiiDeskBuddy(onShiftNow)}
                         <div>
                             <div class="flex flex-wrap items-center gap-1.5">
-                                <h2 class="font-display font-extrabold text-lg">Weekly Shift Board</h2>
+                                <h2 class="font-display font-extrabold text-lg">Resource Schedule &amp; Client Sessions</h2>
                                 <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${onShiftNow ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300" : "app-pill"}">
-                                    ${onShiftNow ? "● Live On Shift" : todayShifts.length > 0 ? "✨ Shift Today" : "☕ Cozy Off-Duty"}
+                                    ${onShiftNow ? "● Active Session Now" : todayBlocks.length > 0 ? `✨ ${todayBlocks.length} Block${todayBlocks.length === 1 ? "" : "s"} Today` : "☕ Open Schedule"}
                                 </span>
                             </div>
-                            <p class="text-xs muted-text mt-0.5">Duplicate shifts across any weekday in one tap, or launch the stopwatch straight from a block.</p>
+                            <p class="text-xs muted-text mt-0.5">Plan project-linked weekly blocks, site visits &amp; client meetings—click any status pill to update live.</p>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" id="wk-tab-add-sched" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ New Shift</button>
-                        <button type="button" id="wk-add-meeting-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold">+ Client / Team Call</button>
+                        <button type="button" id="wk-manage-types-btn" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">⚙️ Target &amp; Types</button>
+                        <button type="button" id="wk-tab-add-sched" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ Weekly Block</button>
+                        <button type="button" id="wk-add-meeting-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold">+ Dated Session</button>
                     </div>
                 </div>
 
-                <!-- Capacity Meter -->
+                <!-- Utilization & Billable Mix Bar -->
                 <div class="subtle-card p-3.5 space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
-                        <span>📊 Weekly Capacity: <span class="text-teal-600 dark:text-teal-300">${fmtDecimalHours(totalWeeklyMins)}</span> / ${ptoPrefs.weeklyTargetHours}h target</span>
-                        <span class="px-2.5 py-0.5 rounded-full app-pill">${capPct}% booked</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span>📊 Weekly Allocation: <span class="text-teal-600 dark:text-teal-300">${fmtDecimalHours(totalWeeklyMins)}</span> / ${weeklyTargetHours}h</span>
+                            <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-700 dark:text-emerald-300">${billablePct}% Billable</span>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full app-pill">${capPct}% capacity</span>
                     </div>
                     <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                         <div class="h-full rounded-full transition-all" style="width:${capPct}%; background: linear-gradient(90deg, #14b8a6, #6366f1, #ec4899);"></div>
                     </div>
                 </div>
 
-                <!-- 7-Day Visual Shift Columns -->
+                <!-- Workstream & Status Filter Toolbar (Monday.com Style) -->
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" data-sched-stream="all" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${schedStreamFilter === "all" ? "app-pill" : "btn-secondary"}">All Types</button>
+                        ${scheduleTypes.map((st) => `
+                            <button type="button" data-sched-stream="${escapeHtml(st.id)}" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${schedStreamFilter === st.id ? "btn-primary" : "btn-secondary"}">
+                                ${escapeHtml(st.icon)} ${escapeHtml(st.label)}
+                            </button>
+                        `).join("")}
+                    </div>
+                    <select id="wk-sched-status-filter" class="app-input px-3 py-1.5 rounded-full text-[11px] font-semibold">
+                        <option value="all" ${schedStatusFilter === "all" ? "selected" : ""}>All Statuses</option>
+                        ${SESSION_STATUS_ORDER.map((sid) => `<option value="${sid}" ${schedStatusFilter === sid ? "selected" : ""}>${SESSION_STATUS_META[sid].icon} ${SESSION_STATUS_META[sid].label}</option>`).join("")}
+                    </select>
+                </div>
+
+                <!-- 7-Day Visual Resource Allocation Grid -->
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-2.5 items-stretch">
                     ${WEEKDAYS.map((day) => {
-                        const blocks = shifts.filter((b) => b.dayOfWeek === day).sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
+                        const blocks = weeklyBlocks
+                            .filter((b) => getShiftDays(b).includes(day))
+                            .sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
                         const dMins = dayMinutes[day] || 0;
+                        const dayFillPct = Math.min(100, Math.round((dMins / Math.max(60, dailyGoalMins)) * 100));
                         const isTodayCol = day === todayWeekday;
                         return `
-                            <div class="subtle-card rounded-2xl p-3 space-y-2.5 min-h-[175px] h-full flex flex-col ${isTodayCol ? "ring-2 ring-teal-400/70" : ""}">
-                                <div class="flex items-center justify-between pb-1.5 border-b app-border">
-                                    <span class="text-xs font-extrabold uppercase tracking-wider ${isTodayCol ? "text-teal-600 dark:text-teal-300" : "muted-text"}">${WEEKDAY_SHORT[day]}${isTodayCol ? " ●" : ""}</span>
-                                    <span class="text-[10px] font-mono font-extrabold px-2 py-0.2 rounded-full ${dMins > 0 ? "app-pill" : "muted-text opacity-50"}">${dMins > 0 ? fmtDecimalHours(dMins) : "Off"}</span>
+                            <div class="subtle-card rounded-2xl p-3 space-y-2.5 min-h-[190px] h-full flex flex-col ${isTodayCol ? "ring-2 ring-teal-400/70" : ""}">
+                                <div class="space-y-1.5 pb-1.5 border-b app-border">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-extrabold uppercase tracking-wider ${isTodayCol ? "text-teal-600 dark:text-teal-300" : "muted-text"}">${WEEKDAY_SHORT[day]}${isTodayCol ? " ●" : ""}</span>
+                                        <span class="text-[10px] font-mono font-extrabold px-2 py-0.2 rounded-full ${dMins > 0 ? "app-pill" : "muted-text opacity-50"}">${dMins > 0 ? fmtDecimalHours(dMins) : "Open"}</span>
+                                    </div>
+                                    <div class="w-full h-1 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                        <div class="h-full rounded-full" style="width:${dayFillPct}%; background: ${dayFillPct >= 100 ? "#f59e0b" : "#14b8a6"};"></div>
+                                    </div>
                                 </div>
 
                                 <div class="space-y-2 flex-1">
@@ -1984,23 +1542,30 @@ function renderWorkScheduleTab(scheduleItems, ptoPrefs) {
                                             + Add ${WEEKDAY_SHORT[day]}
                                         </button>
                                     ` : blocks.map((b) => {
-                                        const stStyle = SHIFT_MODE_STYLES[b.shiftMode || "office"] || SHIFT_MODE_STYLES.office;
+                                        const ws = resolveWorkstreamMeta(b, scheduleTypes);
+                                        const stMeta = SESSION_STATUS_META[b.status || "scheduled"] || SESSION_STATUS_META.scheduled;
                                         const dur = calcTimeRangeDuration(b.startTime, b.endTime);
                                         return `
-                                            <div data-work-card="${escapeHtml(b.id)}" class="shift-pill-card p-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/75 border app-border text-xs space-y-1.5" style="border-top: 3.5px solid ${stStyle.color};">
+                                            <div data-work-card="${escapeHtml(b.id)}" class="shift-pill-card p-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/75 border app-border text-xs space-y-1.5" style="border-top: 3.5px solid ${escapeHtml(ws.color)};">
                                                 <div class="flex items-center justify-between gap-1">
-                                                    <span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full" style="background:${stStyle.bg}; color:${stStyle.color};">${stStyle.icon} ${stStyle.label}</span>
-                                                    ${dur.valid ? `<span class="text-[10px] font-mono font-extrabold muted-text">${fmtDurationHuman(dur.mins)}</span>` : ""}
+                                                    <span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full truncate" style="background:${escapeHtml(ws.color)}22; color:${escapeHtml(ws.color)};">${escapeHtml(ws.icon)} ${escapeHtml(ws.label)}</span>
+                                                    ${dur.valid ? `<span class="text-[10px] font-mono font-extrabold muted-text flex-shrink-0">${fmtDurationHuman(dur.mins)}</span>` : ""}
                                                 </div>
 
                                                 <p class="font-display font-bold leading-snug break-words">${escapeHtml(b.title)}</p>
+                                                ${(b.projectName || b.client) ? `<p class="text-[10px] font-semibold secondary-text truncate">📁 ${escapeHtml([b.projectName, b.client].filter(Boolean).join(" • "))}</p>` : ""}
                                                 ${b.startTime ? `<p class="text-[10px] font-mono muted-text">${escapeHtml(formatTime12h(b.startTime))}${b.endTime ? ` – ${escapeHtml(formatTime12h(b.endTime))}` : ""}</p>` : ""}
                                                 ${b.location ? `<div class="text-[10px]">${renderLocationLinkHtml(b.location)}</div>` : ""}
 
+                                                <div class="flex items-center justify-between gap-1 pt-1">
+                                                    <button type="button" class="wk-cycle-status text-[9.5px] font-extrabold px-2 py-0.5 rounded-full border cursor-pointer ${stMeta.cls}" data-wk-id="${escapeHtml(b.id)}" title="Click to advance status">${stMeta.icon} ${stMeta.label}</button>
+                                                    ${b.billable !== false ? `<span class="text-[9px] font-extrabold text-emerald-600 dark:text-emerald-300">$</span>` : ""}
+                                                </div>
+
                                                 <div class="flex items-center justify-between gap-1 pt-1.5 border-t app-border">
-                                                    <button type="button" class="wk-shift-launch-timer text-[10px] font-extrabold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer" data-wk-id="${escapeHtml(b.id)}" title="Start stopwatch for this shift">▶ Track</button>
+                                                    <button type="button" class="wk-shift-launch-timer text-[10px] font-extrabold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer" data-wk-id="${escapeHtml(b.id)}" title="Start stopwatch for this session">▶ Track</button>
                                                     <div class="flex items-center gap-0.5">
-                                                        <button type="button" class="wk-dup-shift icon-btn w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Duplicate shift to other days">⧉</button>
+                                                        <button type="button" class="wk-dup-shift icon-btn w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Duplicate to other days">⧉</button>
                                                         <button type="button" class="wk-edit-sched icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Edit">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
                                                         <button type="button" class="wk-del-sw icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Delete">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
                                                     </div>
@@ -2015,26 +1580,28 @@ function renderWorkScheduleTab(scheduleItems, ptoPrefs) {
                 </div>
             </section>
 
-            <!-- Client & Team Calls Hub -->
+            <!-- Dated Client Meetings, Site Walkthroughs & City Hearings (Houzz Pro Style) -->
             <section class="surface-card rounded-3xl p-5 space-y-3.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h2 class="font-display font-bold text-base">📞 Client &amp; Team Calls (${meetings.length})</h2>
-                        <p class="text-xs muted-text">Synced with Calendar &amp; My Day with live countdown chips.</p>
+                        <h2 class="font-display font-bold text-base">🤝 Dated Client Meetings, Site Visits &amp; Hearings (${datedSessions.length})</h2>
+                        <p class="text-xs muted-text">One-time appointments linked to projects, site addresses, agendas &amp; live status badges.</p>
                     </div>
-                    <button type="button" id="wk-add-meeting-btn-2" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Schedule Call</button>
+                    <button type="button" id="wk-add-meeting-btn-2" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Schedule Session</button>
                 </div>
 
-                ${meetings.length === 0 ? `
-                    <div class="subtle-card p-6 text-center text-xs muted-text">No work or client calls scheduled yet. Add Zoom/Meet links or site walkthroughs here!</div>
+                ${datedSessions.length === 0 ? `
+                    <div class="subtle-card p-6 text-center text-xs muted-text">No dated client meetings or site visits scheduled. Add Zoom/Meet calls, site measurements, or city hearings here!</div>
                 ` : `
-                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                        ${meetings.map((m) => {
-                            const dLeft = m.dueDate ? getDaysFromToday(m.dueDate) : null;
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                        ${datedSessions.map((m) => {
+                            const ws = resolveWorkstreamMeta(m, scheduleTypes);
+                            const stMeta = SESSION_STATUS_META[m.status || "scheduled"] || SESSION_STATUS_META.scheduled;
+                            const dLeft = getDaysFromToday(m.dueDate);
                             const chip = dLeft === null
-                                ? `🔁 ${m.dayOfWeek || "Weekly"}`
+                                ? "Scheduled"
                                 : dLeft < 0
-                                    ? "Past"
+                                    ? `${Math.abs(dLeft)}d ago`
                                     : dLeft === 0
                                         ? "🔥 Today"
                                         : dLeft === 1
@@ -2046,22 +1613,36 @@ function renderWorkScheduleTab(scheduleItems, ptoPrefs) {
                                     ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                                     : "app-pill";
                             return `
-                                <div data-work-card="${escapeHtml(m.id)}" class="shift-pill-card subtle-card p-4 space-y-2 border-l-4 border-indigo-500">
+                                <article data-work-card="${escapeHtml(m.id)}" class="shift-pill-card subtle-card p-4 space-y-2.5" style="border-left: 4px solid ${escapeHtml(ws.color)};">
                                     <div class="flex items-start justify-between gap-2">
-                                        <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${chipCls}">${escapeHtml(chip)}</span>
-                                        <div class="flex items-center gap-0.5">
-                                            <button type="button" class="wk-dup-shift icon-btn w-6 h-6 rounded-full text-[11px] font-bold" data-wk-id="${escapeHtml(m.id)}" title="Duplicate">⧉</button>
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full" style="background:${escapeHtml(ws.color)}22; color:${escapeHtml(ws.color)};">${escapeHtml(ws.icon)} ${escapeHtml(ws.label)}</span>
+                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${chipCls}">${escapeHtml(chip)}</span>
+                                        </div>
+                                        <div class="flex items-center gap-0.5 flex-shrink-0">
                                             <button type="button" class="wk-edit-sched icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(m.id)}">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
                                             <button type="button" class="wk-del-sw icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(m.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
                                         </div>
                                     </div>
-                                    <p class="font-display font-bold text-sm break-words">${escapeHtml(m.title)}</p>
+
+                                    <div>
+                                        <p class="font-display font-bold text-sm break-words">${escapeHtml(m.title)}</p>
+                                        ${(m.projectName || m.client) ? `<p class="text-[11px] font-semibold secondary-text mt-0.5">📁 ${escapeHtml([m.projectName, m.client].filter(Boolean).join(" • "))}</p>` : ""}
+                                    </div>
+
                                     <p class="text-xs font-mono muted-text">
-                                        ${m.dueDate ? escapeHtml(formatDateShort(m.dueDate)) : escapeHtml(m.dayOfWeek || "")}
+                                        📅 ${escapeHtml(formatDateShort(m.dueDate))}
                                         ${m.startTime ? ` • ${escapeHtml(formatTime12h(m.startTime))}${m.endTime ? `–${escapeHtml(formatTime12h(m.endTime))}` : ""}` : ""}
                                     </p>
-                                    ${m.location ? `<div class="text-xs pt-0.5">${renderLocationLinkHtml(m.location)}</div>` : ""}
-                                </div>
+
+                                    ${m.location ? `<div class="text-xs">${renderLocationLinkHtml(m.location)}</div>` : ""}
+                                    ${m.notes ? `<p class="text-[11px] secondary-text whitespace-pre-wrap line-clamp-2">${escapeHtml(m.notes)}</p>` : ""}
+
+                                    <div class="flex items-center justify-between gap-2 pt-2 border-t app-border">
+                                        <button type="button" class="wk-cycle-status text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border cursor-pointer ${stMeta.cls}" data-wk-id="${escapeHtml(m.id)}" title="Click to update status">${stMeta.icon} ${stMeta.label}</button>
+                                        <button type="button" class="wk-shift-launch-timer text-[11px] font-extrabold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer" data-wk-id="${escapeHtml(m.id)}">▶ Track Time</button>
+                                    </div>
+                                </article>
                             `;
                         }).join("")}
                     </div>
@@ -2072,7 +1653,7 @@ function renderWorkScheduleTab(scheduleItems, ptoPrefs) {
 }
 
 // ============================================================================
-// TAB 5 & 6: DEADLINES + GOALS & GEAR
+// TAB 4 & 5: DEADLINES + GOALS & GEAR
 // ============================================================================
 
 function renderDeadlinesTab(deadlines) {
@@ -2091,7 +1672,7 @@ function renderDeadlinesTab(deadlines) {
             </div>
 
             ${filtered.length === 0 ? `
-                <div class="surface-card rounded-3xl p-8 text-center text-xs muted-text">No work deadlines here—everything stays synced with My Day, Calendar &amp; PTO Conflict Checker!</div>
+                <div class="surface-card rounded-3xl p-8 text-center text-xs muted-text">No work deadlines here—everything stays synced with My Day, Calendar &amp; Alerts!</div>
             ` : `
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     ${filtered.map((item) => {
@@ -2178,115 +1759,92 @@ function renderGoalsAndGearTab(workGoals, gearItems) {
 }
 
 // ============================================================================
-// MODALS (PTO SETTINGS, DUPLICATE SHIFT, TRELLO CARD, BOARD LIST, SHIFT, TIME)
+// MODALS (CUSTOM SCHEDULE TYPES, SCHEDULE & MEETING, DUPLICATE, TRELLO, TIME)
 // ============================================================================
 
-function openPtoSettingsModal(onSaved) {
-    const prefs = getPtoPreferences();
-    let companyHolidays = prefs.companyHolidays.map((h) => ({ ...h }));
-    let officeClosures = prefs.officeClosures.map((c) => ({ ...c }));
+function openScheduleSettingsModal(scheduleTypes, weeklyTargetHours, onSaved) {
+    let customTypes = scheduleTypes.filter((t) => t.isCustom).map((t) => ({ id: t.id, label: t.label, icon: t.icon, color: t.color }));
+    let pickedColor = "#0ea5e9";
 
-    openModal("⚙️ PTO Bank, Company Holidays & Office Closures", `
+    openModal("⚙️ Weekly Capacity & Custom Workstreams", `
         <div class="space-y-4">
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Annual PTO Allowance (Days)</label>
-                    <input type="number" id="pto-set-allowance" min="0" max="90" value="${prefs.annualAllowance}" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-bold">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Weekly Shift Target (Hours)</label>
-                    <input type="number" id="pto-set-target-hrs" min="5" max="80" value="${prefs.weeklyTargetHours}" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-bold">
-                </div>
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Weekly Capacity Target (Hours)</label>
+                <input type="number" id="wk-set-target-hrs" min="5" max="80" value="${weeklyTargetHours}" class="app-input w-full px-3.5 py-2 rounded-2xl text-sm font-bold">
             </div>
 
             <div class="subtle-card p-3.5 space-y-2.5">
-                <p class="text-xs font-extrabold uppercase tracking-wider muted-text">🏢 Company Holidays (Single Days)</p>
-                <div id="pto-comp-list" class="space-y-1.5"></div>
-                <div class="grid grid-cols-12 gap-1.5">
-                    <input id="pto-comp-name" class="app-input col-span-6 px-2.5 py-1.5 rounded-xl text-xs" placeholder="e.g., Day After Thanksgiving">
-                    <input type="date" id="pto-comp-date" class="app-input col-span-4 px-2 py-1.5 rounded-xl text-xs">
-                    <button type="button" id="pto-comp-add" class="btn-secondary col-span-2 rounded-xl text-xs font-bold">+ Add</button>
+                <p class="text-xs font-extrabold uppercase tracking-wider muted-text">Built-In Studio Types</p>
+                <div class="flex flex-wrap gap-1.5">
+                    ${DEFAULT_WORKSTREAMS.map((d) => `<span class="text-[11px] font-bold px-2.5 py-1 rounded-full" style="background:${d.color}22; color:${d.color};">${d.icon} ${escapeHtml(d.label)}</span>`).join("")}
                 </div>
             </div>
 
-            <div class="subtle-card p-3.5 space-y-2.5">
-                <p class="text-xs font-extrabold uppercase tracking-wider muted-text">🔒 Office Closure Ranges (e.g., Winter Shutdown)</p>
-                <div id="pto-close-list" class="space-y-1.5"></div>
+            <div class="subtle-card p-3.5 space-y-3">
+                <p class="text-xs font-extrabold uppercase tracking-wider muted-text">✨ Your Custom Types</p>
+                <div id="wk-custom-types-list" class="space-y-1.5"></div>
                 <div class="grid grid-cols-12 gap-1.5">
-                    <input id="pto-close-name" class="app-input col-span-4 px-2.5 py-1.5 rounded-xl text-xs" placeholder="Winter Break">
-                    <input type="date" id="pto-close-start" class="app-input col-span-3 px-1.5 py-1.5 rounded-xl text-[11px]">
-                    <input type="date" id="pto-close-end" class="app-input col-span-3 px-1.5 py-1.5 rounded-xl text-[11px]">
-                    <button type="button" id="pto-close-add" class="btn-secondary col-span-2 rounded-xl text-xs font-bold">+ Add</button>
+                    <input id="wk-new-type-icon" value="⭐" class="app-input col-span-2 px-2 py-1.5 rounded-xl text-center text-sm">
+                    <input id="wk-new-type-label" class="app-input col-span-7 px-3 py-1.5 rounded-xl text-xs" placeholder="e.g., Permit Expediting, 3D Rendering">
+                    <button type="button" id="wk-add-custom-type-btn" class="btn-secondary col-span-3 rounded-xl text-xs font-bold">+ Add</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[10.5px] muted-text font-semibold mr-1">Color:</span>
+                    ${LIST_COLOR_SWATCHES.map((hex) => `<button type="button" data-type-color="${hex}" class="w-5 h-5 rounded-full border-2 ${pickedColor === hex ? "border-white scale-110 ring-2 ring-teal-400" : "border-white/40"}" style="background:${hex};"></button>`).join("")}
                 </div>
             </div>
 
             <div class="flex gap-2.5 pt-1">
-                <button type="button" id="pto-set-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="button" id="pto-set-save" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Settings</button>
+                <button type="button" id="wk-set-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="button" id="wk-set-save" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Preferences</button>
             </div>
         </div>
     `, {
-        maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
-            const renderLists = () => {
-                const cEl = bodyEl.querySelector("#pto-comp-list");
-                const clEl = bodyEl.querySelector("#pto-close-list");
-                if (cEl) {
-                    cEl.innerHTML = companyHolidays.length === 0
-                        ? `<p class="text-[11px] muted-text">None added yet (US Federal Holidays are already included automatically).</p>`
-                        : companyHolidays.map((h, i) => `
-                            <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-white/50 dark:bg-black/20 text-xs">
-                                <span class="truncate font-semibold">${escapeHtml(h.name)} (${escapeHtml(h.date)})</span>
-                                <button type="button" class="pto-rm-comp text-rose-500 font-bold px-1" data-i="${i}">✕</button>
-                            </div>
-                        `).join("");
-                    cEl.querySelectorAll(".pto-rm-comp").forEach((b) => b.addEventListener("click", () => { companyHolidays.splice(Number(b.dataset.i), 1); renderLists(); }));
-                }
-                if (clEl) {
-                    clEl.innerHTML = officeClosures.length === 0
-                        ? `<p class="text-[11px] muted-text">No office closure ranges added.</p>`
-                        : officeClosures.map((c, i) => `
-                            <div class="flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-white/50 dark:bg-black/20 text-xs">
-                                <span class="truncate font-semibold">${escapeHtml(c.name)} (${escapeHtml(c.startDate)} → ${escapeHtml(c.endDate)})</span>
-                                <button type="button" class="pto-rm-close text-rose-500 font-bold px-1" data-i="${i}">✕</button>
-                            </div>
-                        `).join("");
-                    clEl.querySelectorAll(".pto-rm-close").forEach((b) => b.addEventListener("click", () => { officeClosures.splice(Number(b.dataset.i), 1); renderLists(); }));
-                }
+            const renderCustomList = () => {
+                const el = bodyEl.querySelector("#wk-custom-types-list");
+                if (!el) return;
+                el.innerHTML = customTypes.length === 0
+                    ? `<p class="text-[11px] muted-text">Add custom workstreams tailored to your workflow (e.g., Structural Review, Rendering, Vendor Call).</p>`
+                    : customTypes.map((ct, idx) => `
+                        <div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-white/50 dark:bg-black/20 text-xs">
+                            <span class="font-bold" style="color:${escapeHtml(ct.color)};">${escapeHtml(ct.icon)} ${escapeHtml(ct.label)}</span>
+                            <button type="button" class="wk-rm-ctype text-rose-500 font-bold px-1" data-idx="${idx}">✕</button>
+                        </div>
+                    `).join("");
+                el.querySelectorAll(".wk-rm-ctype").forEach((b) => b.addEventListener("click", () => {
+                    customTypes.splice(Number(b.dataset.idx), 1);
+                    renderCustomList();
+                }));
             };
-            renderLists();
+            renderCustomList();
 
-            bodyEl.querySelector("#pto-comp-add")?.addEventListener("click", () => {
-                const name = String(bodyEl.querySelector("#pto-comp-name")?.value || "").trim();
-                const date = String(bodyEl.querySelector("#pto-comp-date")?.value || "").trim();
-                if (!name || !date) { showToast("Enter holiday name & date.", "warning"); return; }
-                companyHolidays.push({ name, date });
-                bodyEl.querySelector("#pto-comp-name").value = "";
-                bodyEl.querySelector("#pto-comp-date").value = "";
-                renderLists();
+            bodyEl.querySelectorAll("[data-type-color]").forEach((btn) => btn.addEventListener("click", () => {
+                pickedColor = btn.dataset.typeColor;
+                bodyEl.querySelectorAll("[data-type-color]").forEach((b) => {
+                    b.classList.toggle("ring-2", b.dataset.typeColor === pickedColor);
+                    b.classList.toggle("ring-teal-400", b.dataset.typeColor === pickedColor);
+                });
+            }));
+
+            bodyEl.querySelector("#wk-add-custom-type-btn")?.addEventListener("click", () => {
+                const label = String(bodyEl.querySelector("#wk-new-type-label")?.value || "").trim();
+                const icon = String(bodyEl.querySelector("#wk-new-type-icon")?.value || "⭐").trim();
+                if (!label) { showToast("Enter a workstream name.", "warning"); return; }
+                customTypes.push({ id: `ws_${Date.now().toString(36)}`, label, icon, color: pickedColor });
+                bodyEl.querySelector("#wk-new-type-label").value = "";
+                renderCustomList();
             });
 
-            bodyEl.querySelector("#pto-close-add")?.addEventListener("click", () => {
-                const name = String(bodyEl.querySelector("#pto-close-name")?.value || "").trim() || "Office Closure";
-                const startDate = String(bodyEl.querySelector("#pto-close-start")?.value || "").trim();
-                const endDate = String(bodyEl.querySelector("#pto-close-end")?.value || "").trim() || startDate;
-                if (!startDate) { showToast("Choose closure start date.", "warning"); return; }
-                officeClosures.push({ name, startDate, endDate: endDate < startDate ? startDate : endDate });
-                bodyEl.querySelector("#pto-close-name").value = "";
-                bodyEl.querySelector("#pto-close-start").value = "";
-                bodyEl.querySelector("#pto-close-end").value = "";
-                renderLists();
-            });
-
-            bodyEl.querySelector("#pto-set-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#pto-set-save")?.addEventListener("click", async () => {
-                const annualAllowance = Math.max(0, Number(bodyEl.querySelector("#pto-set-allowance")?.value) || 0);
-                const weeklyTargetHours = Math.max(1, Number(bodyEl.querySelector("#pto-set-target-hrs")?.value) || 40);
+            bodyEl.querySelector("#wk-set-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wk-set-save")?.addEventListener("click", async () => {
+                const targetHrs = Math.max(5, Number(bodyEl.querySelector("#wk-set-target-hrs")?.value) || 40);
                 await saveUserPrefs({
-                    workPtoConfig: { annualAllowance, weeklyTargetHours, companyHolidays, officeClosures }
+                    workWeeklyTargetHours: targetHrs,
+                    workScheduleTypes: customTypes
                 });
                 closeModal();
-                showToast("PTO & holiday calendar updated!", "success");
+                showToast("Schedule settings saved!", "success");
                 if (typeof onSaved === "function") onSaved();
             });
         }
@@ -2295,7 +1853,8 @@ function openPtoSettingsModal(onSaved) {
 
 function openDuplicateShiftModal(sourceShift) {
     if (!sourceShift) return;
-    const pickedDays = new Set(WEEKDAYS.filter((d) => d !== sourceShift.dayOfWeek && ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].includes(d)));
+    const currentDays = new Set(getShiftDays(sourceShift));
+    const pickedDays = new Set(WEEKDAYS.filter((d) => !currentDays.has(d) && ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].includes(d)));
 
     openModal(`⧉ Duplicate "${sourceShift.title}"`, `
         <form id="wk-dup-shift-form" class="space-y-4">
@@ -2303,7 +1862,7 @@ function openDuplicateShiftModal(sourceShift) {
             <div class="flex flex-wrap gap-2">
                 ${WEEKDAYS.map((d) => `
                     <button type="button" data-dup-day="${d}" class="px-3.5 py-2 rounded-full text-xs font-bold transition-all ${pickedDays.has(d) ? "btn-primary" : "btn-secondary"}">
-                        ${WEEKDAY_SHORT[d]}${d === sourceShift.dayOfWeek ? " (Current)" : ""}
+                        ${WEEKDAY_SHORT[d]}${currentDays.has(d) ? " (Has)" : ""}
                     </button>
                 `).join("")}
             </div>
@@ -2333,13 +1892,20 @@ function openDuplicateShiftModal(sourceShift) {
                 await Promise.all(targetDays.map((dayName) => addDoc(householdCol(state.householdId, "schoolWork"), {
                     kind: "schedule",
                     scheduleType: sourceShift.scheduleType || "work",
-                    shiftMode: sourceShift.shiftMode || "office",
+                    workstream: sourceShift.workstream || sourceShift.shiftMode || "office",
+                    shiftMode: sourceShift.workstream || sourceShift.shiftMode || "office",
+                    status: sourceShift.status || "scheduled",
+                    billable: sourceShift.billable !== false,
+                    projectName: sourceShift.projectName || "",
+                    client: sourceShift.client || "",
                     meetingScope: "work",
-                    title: sourceShift.title || "Work Shift",
+                    title: sourceShift.title || "Work Session",
                     dayOfWeek: dayName,
+                    daysOfWeek: [dayName],
                     startTime: sourceShift.startTime || "",
                     endTime: sourceShift.endTime || "",
                     location: sourceShift.location || "",
+                    notes: sourceShift.notes || "",
                     dueDate: "",
                     profileId: sourceShift.profileId || state.activeProfileId || "all",
                     createdBy: state.userId,
@@ -2347,6 +1913,155 @@ function openDuplicateShiftModal(sourceShift) {
                 })));
                 closeModal();
                 showToast(`Duplicated onto ${targetDays.length} day${targetDays.length === 1 ? "" : "s"} & synced!`, "success");
+            });
+        }
+    });
+}
+
+function openWorkScheduleModal({ defaultType = "work", existing = null, defaultDay = "Monday", projects = [], scheduleTypes = DEFAULT_WORKSTREAMS } = {}) {
+    const isEdit = Boolean(existing);
+    const isDatedDefault = defaultType === "meeting";
+    const s = existing || {
+        scheduleType: defaultType,
+        workstream: isDatedDefault ? "client" : "office",
+        status: "scheduled",
+        billable: true,
+        projectName: "",
+        client: "",
+        title: "",
+        daysOfWeek: [defaultDay],
+        dayOfWeek: defaultDay,
+        startTime: "09:00",
+        endTime: isDatedDefault ? "10:00" : "17:00",
+        location: "",
+        dueDate: isDatedDefault ? getTodayISO() : "",
+        notes: ""
+    };
+
+    const currentWs = resolveWorkstreamMeta(s, scheduleTypes).id;
+    const pickedDays = new Set(getShiftDays(s).length > 0 ? getShiftDays(s) : [defaultDay]);
+    const projectTitles = Array.from(new Set(projects.map((p) => p.title).filter(Boolean)));
+
+    openModal(isEdit ? "Edit Schedule Block / Session" : (isDatedDefault ? "Schedule Client Meeting / Site Visit" : "Add Weekly Resource Block"), `
+        <form id="wk-sched-form" class="space-y-3.5">
+            <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="e.g., ADU Plan Check Revisions, Site Measure, Client Kickoff">
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[10.5px] font-semibold muted-text mb-1">Workstream / Type</label>
+                    <select name="workstream" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        ${scheduleTypes.map((ws) => `<option value="${escapeHtml(ws.id)}" ${currentWs === ws.id ? "selected" : ""}>${escapeHtml(ws.icon)} ${escapeHtml(ws.label)}</option>`).join("")}
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-[10.5px] font-semibold muted-text mb-1">Status</label>
+                    <select name="status" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                        ${SESSION_STATUS_ORDER.map((sid) => `<option value="${sid}" ${(s.status || "scheduled") === sid ? "selected" : ""}>${SESSION_STATUS_META[sid].icon} ${SESSION_STATUS_META[sid].label}</option>`).join("")}
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[10.5px] font-semibold muted-text mb-1">Linked Project (Optional)</label>
+                    <input name="projectName" list="wk-sched-proj-datalist" value="${escapeHtml(s.projectName || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Link a Trello project...">
+                    <datalist id="wk-sched-proj-datalist">
+                        ${projectTitles.map((pt) => `<option value="${escapeHtml(pt)}"></option>`).join("")}
+                    </datalist>
+                </div>
+                <div>
+                    <label class="block text-[10.5px] font-semibold muted-text mb-1">Client / Jurisdiction</label>
+                    <input name="client" value="${escapeHtml(s.client || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Client, City, or Team">
+                </div>
+            </div>
+
+            <div class="subtle-card p-3 space-y-2.5">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[10.5px] font-semibold muted-text mb-1">One-Time Date (Leave blank = Weekly)</label>
+                        <input type="date" name="dueDate" id="wk-sched-duedate" value="${escapeHtml(s.dueDate || "")}" class="app-input w-full px-3 py-2 rounded-xl text-xs">
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <div><label class="block text-[10.5px] font-semibold muted-text mb-1">Start</label><input type="time" name="startTime" value="${escapeHtml(s.startTime || "")}" class="app-input w-full px-2 py-2 rounded-xl text-xs"></div>
+                        <div><label class="block text-[10.5px] font-semibold muted-text mb-1">End</label><input type="time" name="endTime" value="${escapeHtml(s.endTime || "")}" class="app-input w-full px-2 py-2 rounded-xl text-xs"></div>
+                    </div>
+                </div>
+
+                <div id="wk-sched-days-wrap" class="${s.dueDate ? "hidden" : ""}">
+                    <p class="text-[10.5px] font-semibold muted-text mb-1.5">Repeating Weekdays (Multi-Select)</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${WEEKDAYS.map((d) => `<button type="button" data-wk-day="${d}" class="px-2.5 py-1 rounded-full text-xs font-bold ${pickedDays.has(d) ? "btn-primary" : "btn-secondary"}">${WEEKDAY_SHORT[d]}</button>`).join("")}
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-12 gap-2.5 items-center">
+                <input name="location" value="${escapeHtml(s.location || "")}" class="app-input col-span-8 px-3 py-2 rounded-2xl text-xs" placeholder="Site Address, Office, or Zoom / Meet URL">
+                <label class="col-span-4 flex items-center gap-2 text-xs font-bold cursor-pointer justify-end">
+                    <input type="checkbox" name="billable" class="app-checkbox" ${s.billable !== false ? "checked" : ""}>
+                    <span>Billable ($)</span>
+                </label>
+            </div>
+
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Agenda, deliverables, or site notes...">${escapeHtml(s.notes || "")}</textarea>
+
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="wk-m-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${isEdit ? "Save Changes" : "Save &amp; Sync"}</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-lg",
+        onMount: (bodyEl) => {
+            const dateInp = bodyEl.querySelector("#wk-sched-duedate");
+            const daysWrap = bodyEl.querySelector("#wk-sched-days-wrap");
+            dateInp?.addEventListener("input", () => {
+                daysWrap?.classList.toggle("hidden", Boolean(dateInp.value));
+            });
+
+            bodyEl.querySelectorAll("[data-wk-day]").forEach((btn) => btn.addEventListener("click", () => {
+                const d = btn.dataset.wkDay;
+                if (pickedDays.has(d)) pickedDays.delete(d);
+                else pickedDays.add(d);
+                btn.className = `px-2.5 py-1 rounded-full text-xs font-bold ${pickedDays.has(d) ? "btn-primary" : "btn-secondary"}`;
+            }));
+
+            bodyEl.querySelector("#wk-m-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wk-sched-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const fd = new FormData(e.target);
+                const dueDate = String(fd.get("dueDate") || "").trim();
+                const workstream = String(fd.get("workstream") || "office");
+                const daysArr = Array.from(pickedDays);
+                const scheduleType = (dueDate || workstream === "client") ? "meeting" : "work";
+
+                const payload = {
+                    kind: "schedule",
+                    scheduleType,
+                    workstream,
+                    shiftMode: workstream,
+                    status: fd.get("status") || "scheduled",
+                    billable: fd.get("billable") === "on",
+                    projectName: (fd.get("projectName") || "").trim(),
+                    client: (fd.get("client") || "").trim(),
+                    meetingScope: "work",
+                    title: fd.get("title").trim(),
+                    dayOfWeek: daysArr[0] || defaultDay,
+                    daysOfWeek: daysArr.length > 0 ? daysArr : [defaultDay],
+                    startTime: fd.get("startTime") || "",
+                    endTime: fd.get("endTime") || "",
+                    location: (fd.get("location") || "").trim(),
+                    notes: (fd.get("notes") || "").trim(),
+                    dueDate,
+                    profileId: state.activeProfileId || "all",
+                    updatedAt: serverTimestamp()
+                };
+
+                if (isEdit) await updateDoc(householdDocRef(state.householdId, "schoolWork", s.id), payload);
+                else await addDoc(householdCol(state.householdId, "schoolWork"), { ...payload, createdBy: state.userId, createdAt: serverTimestamp() });
+                closeModal();
+                showToast("Synced with My Day & Calendar!", "success");
             });
         }
     });
@@ -2654,66 +2369,6 @@ function openWorkDeadlineModal(existing = null) {
     });
 }
 
-function openWorkScheduleModal(defaultType = "work", existing = null, defaultDay = "Monday") {
-    const isEdit = Boolean(existing);
-    const s = existing || { scheduleType: defaultType, shiftMode: "office", title: "", dayOfWeek: defaultDay, startTime: "09:00", endTime: "17:00", location: "", dueDate: "" };
-    openModal(isEdit ? "Edit Shift / Call" : "Add Work Shift or Meeting", `
-        <form id="wk-sched-form" class="space-y-3">
-            <div class="grid grid-cols-2 gap-2.5">
-                <select name="scheduleType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${Object.entries(WORK_SCHEDULE_META).map(([k, m]) => `<option value="${k}" ${s.scheduleType === k ? "selected" : ""}>${m.label}</option>`).join("")}
-                </select>
-                <select name="shiftMode" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${Object.entries(SHIFT_MODE_STYLES).map(([k, m]) => `<option value="${k}" ${(s.shiftMode || "office") === k ? "selected" : ""}>${m.icon} ${m.label}</option>`).join("")}
-                </select>
-            </div>
-            <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Studio Hours, Site Walkthrough, Design Review">
-            <div class="grid grid-cols-3 gap-2">
-                <select name="dayOfWeek" class="app-input px-2.5 py-2 rounded-2xl text-xs font-semibold">
-                    ${WEEKDAYS.map((d) => `<option value="${d}" ${s.dayOfWeek === d ? "selected" : ""}>${d}</option>`).join("")}
-                </select>
-                <input type="time" name="startTime" value="${escapeHtml(s.startTime || "")}" class="app-input px-2.5 py-2 rounded-2xl text-xs">
-                <input type="time" name="endTime" value="${escapeHtml(s.endTime || "")}" class="app-input px-2.5 py-2 rounded-2xl text-xs">
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <input name="location" value="${escapeHtml(s.location || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Address, Office, or Zoom Link">
-                <input type="date" name="dueDate" value="${escapeHtml(s.dueDate || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" title="One-time date (leave blank for weekly shift)">
-            </div>
-            <div class="flex gap-2.5 pt-1">
-                <button type="button" id="wk-m-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "Save"}</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#wk-m-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#wk-sched-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const fd = new FormData(e.target);
-                const payload = {
-                    kind: "schedule",
-                    scheduleType: fd.get("scheduleType"),
-                    shiftMode: fd.get("shiftMode") || "office",
-                    meetingScope: "work",
-                    title: fd.get("title").trim(),
-                    dayOfWeek: fd.get("dayOfWeek"),
-                    startTime: fd.get("startTime") || "",
-                    endTime: fd.get("endTime") || "",
-                    location: (fd.get("location") || "").trim(),
-                    dueDate: fd.get("dueDate") || "",
-                    profileId: state.activeProfileId || "all",
-                    updatedAt: serverTimestamp()
-                };
-                if (isEdit) await updateDoc(householdDocRef(state.householdId, "schoolWork", s.id), payload);
-                else await addDoc(householdCol(state.householdId, "schoolWork"), { ...payload, createdBy: state.userId, createdAt: serverTimestamp() });
-                closeModal();
-                showToast("Synced with My Day & Calendar!", "success");
-            });
-        }
-    });
-}
-
 function openEditTimeLogModal(item) {
     if (!item) return;
     const modalStart = item.startTime || "09:00";
@@ -2781,10 +2436,10 @@ function openEditTimeLogModal(item) {
 // EVENT BINDINGS
 // ============================================================================
 
-function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, weekEarnings, boardLists, yearPtoCtx }) {
+function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, weekEarnings, boardLists, projects, scheduleTypes, weeklyTargetHours }) {
     container.querySelectorAll("[data-wk-tab], [data-wk-tab-jump]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            activeWorkTab = btn.dataset.wkTab || btn.dataset.wkTabJump || "timetracker";
+            activeWorkTab = btn.dataset.wkTab || btn.dataset.wkTabJump || "projects";
             renderWork(container, navigate, { animate: false });
         });
     });
@@ -2792,13 +2447,55 @@ function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, wee
     container.querySelector("#wk-add-deadline-btn")?.addEventListener("click", () => openWorkDeadlineModal(null));
     container.querySelector("#wk-tab-add-deadline")?.addEventListener("click", () => openWorkDeadlineModal(null));
     container.querySelector("#wk-add-project-btn")?.addEventListener("click", () => openTrelloCardModal(null, boardLists));
-    container.querySelector("#wk-add-sched-btn")?.addEventListener("click", () => openWorkScheduleModal("work", null));
-    container.querySelector("#wk-tab-add-sched")?.addEventListener("click", () => openWorkScheduleModal("work", null));
-    container.querySelector("#wk-add-meeting-btn")?.addEventListener("click", () => openWorkScheduleModal("meeting", null));
-    container.querySelector("#wk-add-meeting-btn-2")?.addEventListener("click", () => openWorkScheduleModal("meeting", null));
+
+    const openSched = (type, existing = null, day = "Monday") => openWorkScheduleModal({
+        defaultType: type,
+        existing,
+        defaultDay: day,
+        projects,
+        scheduleTypes
+    });
+    container.querySelector("#wk-add-sched-btn")?.addEventListener("click", () => openSched("work"));
+    container.querySelector("#wk-tab-add-sched")?.addEventListener("click", () => openSched("work"));
+    container.querySelector("#wk-add-meeting-btn")?.addEventListener("click", () => openSched("meeting"));
+    container.querySelector("#wk-add-meeting-btn-2")?.addEventListener("click", () => openSched("meeting"));
+    container.querySelector("#wk-manage-types-btn")?.addEventListener("click", () => openScheduleSettingsModal(scheduleTypes, weeklyTargetHours, () => renderWork(container, navigate, { animate: false })));
 
     container.querySelectorAll("[data-wk-quick-day-shift]").forEach((btn) => {
-        btn.addEventListener("click", () => openWorkScheduleModal("work", null, btn.dataset.wkQuickDayShift || "Monday"));
+        btn.addEventListener("click", () => openSched("work", null, btn.dataset.wkQuickDayShift || "Monday"));
+    });
+
+    container.querySelectorAll("[data-sched-stream]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            schedStreamFilter = btn.dataset.schedStream || "all";
+            renderWork(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelector("#wk-sched-status-filter")?.addEventListener("change", (e) => {
+        schedStatusFilter = e.target.value || "all";
+        renderWork(container, navigate, { animate: false });
+    });
+
+    // 1-Click Monday.com Status Cycle
+    container.querySelectorAll(".wk-cycle-status").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (!state.householdId) return;
+            const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
+            if (!item) return;
+            const curIdx = SESSION_STATUS_ORDER.indexOf(item.status || "scheduled");
+            const nextStatus = SESSION_STATUS_ORDER[(curIdx + 1) % SESSION_STATUS_ORDER.length];
+            await updateDoc(householdDocRef(state.householdId, "schoolWork", item.id), {
+                status: nextStatus,
+                updatedAt: serverTimestamp()
+            });
+            if (nextStatus === "completed") {
+                const rect = e.currentTarget.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            }
+            showToast(`Status → ${SESSION_STATUS_META[nextStatus].label}`, "info");
+        });
     });
 
     container.querySelectorAll(".wk-dup-shift").forEach((btn) => {
@@ -2849,91 +2546,6 @@ function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, wee
         showToast(`Logged ${formatCurrency(weekEarnings)} to Money Income!`, "success");
     });
 
-    // --- PTO Planner Bindings ---
-    const bookPtoSpan = async ({ title, startDate, endDate, ptoDates, ptoCount, totalDaysOff }) => {
-        if (!state.householdId || !ptoDates || ptoDates.length === 0) return;
-        await addDoc(householdCol(state.householdId, "schoolWork"), {
-            kind: "work_pto",
-            title: title || `PTO (${formatDateShort(startDate)} → ${formatDateShort(endDate)})`,
-            startDate,
-            endDate,
-            ptoDates,
-            ptoCount,
-            totalDaysOff,
-            profileId: state.activeProfileId || "all",
-            createdBy: state.userId,
-            createdAt: serverTimestamp()
-        });
-        await Promise.all(ptoDates.map((iso) => addDoc(householdCol(state.householdId, "tasks"), {
-            title: `🌴 PTO: ${title || "Day Off"}`,
-            date: iso,
-            time: "",
-            category: "Work",
-            priority: "low",
-            profileId: state.activeProfileId || "all",
-            completed: false,
-            notes: `Part of ${totalDaysOff}-day break (${formatDateShort(startDate)} → ${formatDateShort(endDate)})`,
-            createdBy: state.userId,
-            createdAt: serverTimestamp()
-        })));
-        showToast(`Scheduled ${ptoCount} PTO day${ptoCount === 1 ? "" : "s"} (${totalDaysOff} consecutive days off) to Calendar!`, "success");
-    };
-
-    container.querySelectorAll("[data-pto-year]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            ptoSelectedYear = Number(btn.dataset.ptoYear) || new Date().getFullYear();
-            renderWork(container, navigate, { animate: false });
-        });
-    });
-
-    container.querySelectorAll("[data-pto-filter]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            ptoFilterMode = btn.dataset.ptoFilter || "all";
-            renderWork(container, navigate, { animate: false });
-        });
-    });
-
-    const openPtoConfig = () => openPtoSettingsModal(() => renderWork(container, navigate, { animate: false }));
-    container.querySelector("#wk-pto-settings-btn")?.addEventListener("click", openPtoConfig);
-    container.querySelector("#wk-pto-add-holiday-btn")?.addEventListener("click", openPtoConfig);
-
-    if (yearPtoCtx) {
-        const activeRecs = computePtoRecommendations(yearPtoCtx, ptoSelectedYear).filter((r) => {
-            if (ptoFilterMode === "short") return r.ptoCount <= 2;
-            if (ptoFilterMode === "long") return r.totalDaysOff >= 7;
-            if (ptoFilterMode === "clean") return r.conflicts.length === 0;
-            return true;
-        });
-
-        container.querySelectorAll("[data-pto-book-idx]").forEach((btn) => {
-            btn.addEventListener("click", async (e) => {
-                const rec = activeRecs[Number(btn.dataset.ptoBookIdx)];
-                if (!rec) return;
-                const label = rec.anchorHolidays[0]?.name ? `${rec.anchorHolidays[0].name} Bridge` : "PTO Break";
-                await bookPtoSpan({ title: label, ...rec });
-                const rect = e.currentTarget.getBoundingClientRect();
-                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-            });
-        });
-
-        container.querySelector("#wk-pto-sim-start")?.addEventListener("change", (e) => {
-            ptoSimStart = e.target.value;
-            if (!ptoSimEnd || ptoSimEnd < ptoSimStart) ptoSimEnd = ptoSimStart;
-            renderWork(container, navigate, { animate: false });
-        });
-        container.querySelector("#wk-pto-sim-end")?.addEventListener("change", (e) => {
-            ptoSimEnd = e.target.value;
-            renderWork(container, navigate, { animate: false });
-        });
-        container.querySelector("#wk-pto-book-custom-btn")?.addEventListener("click", async () => {
-            const sim = evaluateCustomPtoSpan(ptoSimStart, ptoSimEnd, yearPtoCtx);
-            if (!sim || sim.ptoCount <= 0) return;
-            await bookPtoSpan({ title: "Custom PTO Vacation", ...sim });
-            ptoSimStart = "";
-            ptoSimEnd = "";
-        });
-    }
-
     // --- Fixed Trello Board Bindings (Edge Auto-Scroll + Wheel Scroll + ◀/▶ Move) ---
     container.querySelectorAll("[data-wk-proj-view]").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2970,7 +2582,6 @@ function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, wee
             boardScroller.scrollBy({ left: 310, behavior: "smooth" });
         });
 
-        // Smooth horizontal scroll when using mouse wheel over the Trello board
         boardScroller.addEventListener("wheel", (e) => {
             if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && boardScroller.scrollWidth > boardScroller.clientWidth) {
                 e.preventDefault();
@@ -2978,7 +2589,6 @@ function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, wee
             }
         }, { passive: false });
 
-        // Edge auto-scroll while dragging a card left or right
         const runEdgeScroll = () => {
             if (!boardAutoScrollSpeed || !boardScroller) {
                 boardAutoScrollRaf = null;
@@ -3069,7 +2679,6 @@ function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, wee
         });
     };
 
-    // 1-Tap ◀ / ▶ card buttons
     container.querySelectorAll(".wk-card-shift").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
@@ -3136,8 +2745,11 @@ function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, wee
             e.stopPropagation();
             const shift = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
             if (!shift) return;
-            ttLabelInput = shift.title || "Work Shift";
-            ttCategory = shift.shiftMode === "focus" ? "Deep Focus" : shift.shiftMode === "client" ? "Client Call" : "Work";
+            ttLabelInput = shift.projectName ? `${shift.projectName} — ${shift.title}` : (shift.title || "Work Session");
+            ttClientInput = shift.client || "";
+            ttBillable = shift.billable !== false;
+            const ws = shift.workstream || shift.shiftMode || "office";
+            ttCategory = ws === "focus" ? "Deep Focus" : (ws === "client" || ws === "remote") ? "Client Call" : ws === "office" ? "Design / Build" : "Work";
             activeWorkTab = "timetracker";
             if (!ttRunning) startStopwatchLoop();
             showToast(`Clocked in for "${ttLabelInput}"!`, "success");
@@ -3288,7 +2900,7 @@ function bindWorkEvents(container, navigate, { timeLogs, weekLogs, weekDays, wee
     container.querySelectorAll(".wk-edit-sched").forEach((btn) => btn.addEventListener("click", (e) => {
         e.stopPropagation();
         const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
-        if (item) openWorkScheduleModal(item.scheduleType || "work", item);
+        if (item) openSched(item.scheduleType || "work", item, item.dayOfWeek || "Monday");
     }));
     container.querySelectorAll(".wk-del-sw").forEach((btn) => btn.addEventListener("click", async (e) => {
         e.stopPropagation();

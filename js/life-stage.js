@@ -30,8 +30,7 @@ export const SCHOOL_TRACKER_IDS = [
 export const WORK_TRACKER_IDS = [
     "work_schedule",
     "work_time",
-    "work_projects",
-    "work_pto"
+    "work_projects"
 ];
 
 export const SCHOOL_WORK_TRACKER_IDS = [
@@ -129,7 +128,6 @@ export const TRACKER_DESTINATIONS = {
     work_schedule:       { view: "work",      label: "Work",           icon: "💼" },
     work_time:           { view: "work",      label: "Work",           icon: "⏱️" },
     work_projects:       { view: "work",      label: "Work",           icon: "🗂️" },
-    work_pto:            { view: "work",      label: "Work (PTO)",     icon: "🌴" },
     finance_budget:      { view: "money",     label: "Money",          icon: "🐷" },
     allowance_budget:    { view: "money",     label: "Money (Jars)",   icon: "🪙" },
     chores:              { view: "household", label: "Home & Chores",  icon: "🫧" },

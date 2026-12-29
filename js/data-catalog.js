@@ -364,8 +364,8 @@ export const LIFE_STAGES = {
         id: "adult",
         label: "Adult / Professional",
         icon: "💼",
-        recommendedModules: ["work_schedule", "work_time", "work_projects", "work_pto", "finance_budget", "health_wellness", "household_chores", "personal_goals", "habits"],
-        trackers: ["Work, PTO & Time Tracker", "Projects Board", "Budgets & Bills", "Health & Fitness", "Household Tasks", "Habits & Goals"]
+        recommendedModules: ["work_schedule", "work_time", "work_projects", "finance_budget", "health_wellness", "household_chores", "personal_goals", "habits"],
+        trackers: ["Projects Board (Trello)", "Work Schedule & Time Tracker", "Budgets & Bills", "Health & Fitness", "Household Tasks", "Habits & Goals"]
     },
     pregnant: {
         id: "pregnant",
@@ -438,10 +438,9 @@ export const TRACKABLE_MODULES = [
     { id: "school_calendar",     label: "Semester Classes & Timetable",    icon: "📅", group: "School" },
     { id: "extracurriculars",    label: "Clubs, Sports & Lessons",         icon: "⚽", group: "School" },
     { id: "school_study",        label: "Study Timer & Supplies",          icon: "⏱️", group: "School" },
-    { id: "work_schedule",       label: "Work Shifts & Deadlines",         icon: "💼", group: "Work & Focus" },
-    { id: "work_time",           label: "Time Tracker & Timesheet",        icon: "⏱️", group: "Work & Focus" },
     { id: "work_projects",       label: "Work Projects Board (Trello)",    icon: "🗂️", group: "Work & Focus" },
-    { id: "work_pto",            label: "PTO & Holiday Optimizer",         icon: "🌴", group: "Work & Focus" },
+    { id: "work_time",           label: "Time Tracker & Timesheet",        icon: "⏱️", group: "Work & Focus" },
+    { id: "work_schedule",       label: "Schedule, Meetings & Deadlines",  icon: "💼", group: "Work & Focus" },
     { id: "finance_budget",      label: "Budget & Finance",                icon: "🐷", group: "Money & Home" },
     { id: "allowance_budget",    label: "Allowance & Teen Spending",       icon: "🪙", group: "Money & Home" },
     { id: "chores",              label: "Chores & Responsibilities",       icon: "🫧", group: "Money & Home" },
