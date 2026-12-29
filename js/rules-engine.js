@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
 // Zero AI: 100% predictable rules, lookup tables, and user-defined triggers.
-// Split School & Work Routing • Time Tracker Search -> Work • Exact Deep-Links
+// Split School & Work Routing • Child Development & PTO Search • Exact Deep-Links
 // ============================================================================
 
 import {
@@ -36,7 +36,7 @@ import {
 
 function isWorkSchoolWorkEntry(item) {
     if (!item) return false;
-    if (["work_deadline", "work_project", "work_gear", "work_goal"].includes(item.kind)) {
+    if (["work_deadline", "work_project", "work_pto", "work_gear", "work_goal"].includes(item.kind)) {
         return true;
     }
     if (item.kind === "schedule") {
@@ -135,7 +135,7 @@ const REMINDER_LEAD_MAP = REMINDER_TYPES.reduce((acc, r) => {
 
 /**
  * Recomputes all deterministic alerts across tasks, reminders, profiles,
- * pantry items, school assignments, work deadlines, bills/subscriptions, and home warranties.
+ * pantry items, school assignments, work deadlines, upcoming PTO, bills, and home warranties.
  */
 export function computeAllNotifications() {
     const alerts = [];
@@ -240,7 +240,7 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- D. Student Homework, Exams, Projects & Play Quests Due Soon ---
+    // --- D. Student Homework, Exams & Projects Due Soon ---
     state.schoolWork.forEach((item) => {
         if (item.completed || !item.dueDate) return;
         if (!["homework", "exam", "project", "skill"].includes(item.kind)) return;
@@ -270,7 +270,7 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- D2. Work Deadlines & Work Projects Due Soon ---
+    // --- D2. Work Deadlines & Trello Project Due Dates ---
     state.schoolWork.forEach((item) => {
         if (item.completed || item.stage === "done" || !item.dueDate) return;
         if (!["work_deadline", "work_project"].includes(item.kind)) return;
@@ -294,6 +294,31 @@ export function computeAllNotifications() {
             targetSubtab: item.kind,
             targetItemId: item.id,
             targetDate: item.dueDate,
+            targetKind: "work",
+            profileId: item.profileId || "all"
+        });
+    });
+
+    // --- D3. Upcoming Scheduled PTO Breaks (7-Day Heads-Up) ---
+    state.schoolWork.forEach((item) => {
+        if (item.kind !== "work_pto" || !item.startDate) return;
+        const daysLeft = getDaysFromToday(item.startDate);
+        if (daysLeft === null || daysLeft < 0 || daysLeft > 7) return;
+
+        alerts.push({
+            id: `pto_${item.id}`,
+            title: `🌴 ${item.title || "Scheduled PTO"}`,
+            message: daysLeft === 0
+                ? `Starts TODAY (${item.totalDaysOff || item.ptoCount || 1} days off)`
+                : `Starts in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} (${item.ptoCount || 1} PTO → ${item.totalDaysOff || item.ptoCount || 1}d off)`,
+            icon: "🌴",
+            category: "Work PTO",
+            severity: daysLeft <= 1 ? "soon" : "info",
+            daysLeft,
+            targetView: "work",
+            targetSubtab: "pto",
+            targetItemId: item.id,
+            targetDate: item.startDate,
             targetKind: "work",
             profileId: item.profileId || "all"
         });
@@ -409,7 +434,6 @@ export function computeAllNotifications() {
         });
     });
 
-    // Filter dismissed alerts and sort most urgent / soonest first
     const visible = alerts
         .filter((a) => !state.dismissedNotificationIds.has(a.id))
         .sort((a, b) => a.daysLeft - b.daysLeft);
@@ -459,7 +483,6 @@ export function getWorkDeadlinesDueSoon(daysAhead = 3) {
 export function getUpcomingBirthdaysAndEvents(daysAhead = 45) {
     const events = [];
 
-    // Profile birthdays
     state.profiles.forEach((p) => {
         if (!p.dob) return;
         const nextDate = getNextAnnualDate(p.dob);
@@ -476,7 +499,6 @@ export function getUpcomingBirthdaysAndEvents(daysAhead = 45) {
         }
     });
 
-    // Reminders of type birthday / anniversary / family_event
     state.reminders.forEach((r) => {
         if (!["birthday", "anniversary", "family_event"].includes(r.type) || !r.date) return;
         const effectiveDate = r.recurring === "yearly" ? getNextAnnualDate(r.date) : r.date;
@@ -529,10 +551,6 @@ const DIET_CONFLICT_KEYWORDS = {
     "pregnancy-safe": ["raw fish", "sushi", "alcohol", "wine", "beer", "unpasteurized", "deli meat", "raw egg"]
 };
 
-/**
- * Checks a meal or recipe against target profile(s) allergies and dietary restrictions.
- * Returns an array of `{ severity: 'danger'|'warning', profileName, profileId, reason }`.
- */
 export function checkMealAllergiesAndDiet(mealOrRecipe, targetProfileId = "all") {
     if (!mealOrRecipe) return [];
     const targetProfiles = targetProfileId === "all"
@@ -593,9 +611,6 @@ export function checkMealAllergiesAndDiet(mealOrRecipe, targetProfileId = "all")
 // 5. BUILT-IN DETERMINISTIC AUTOMATION ACTIONS
 // ============================================================================
 
-/**
- * Rule: IF a pantry item is marked Low Stock, automatically add to Grocery List (no duplicates).
- */
 export async function syncLowStockToGrocery(pantryItem) {
     if (!state.householdId || !pantryItem?.name) return false;
     const lowerName = pantryItem.name.trim().toLowerCase();
@@ -617,10 +632,6 @@ export async function syncLowStockToGrocery(pantryItem) {
     return true;
 }
 
-/**
- * Rule: IF a medication reminder is completed, record its exact completion timestamp
- * in that profile's weekly health log document.
- */
 export async function recordMedicationCompletion(medName, profileId, notes = "") {
     if (!state.householdId || !medName) return null;
     const targetId = profileId && profileId !== "all"
@@ -656,10 +667,6 @@ export async function recordMedicationCompletion(medName, profileId, notes = "")
     return logEntry;
 }
 
-/**
- * Rule: IF a person updates their life stages, calculate newly suggested tracking modules
- * that are not yet enabled on their profile.
- */
 export function getLifeStageModuleDiff(oldStages = [], newStages = [], currentEnabled = []) {
     const recommended = getRecommendedModulesForStages(newStages);
     const enabledSet = new Set(currentEnabled);
@@ -676,10 +683,6 @@ export function getLifeStageModuleDiff(oldStages = [], newStages = [], currentEn
 // 6. CUSTOM USER-DEFINED RULE EVALUATOR (IF condition THEN action)
 // ============================================================================
 
-/**
- * Evaluates active custom rules saved in `state.rules` matching `triggerType`.
- * Payload shape varies by trigger: { title, category, amount, profileId, itemName, _fromRule }
- */
 export async function evaluateCustomRules(triggerType, payload = {}, onToast = null) {
     if (!state.householdId || payload._fromRule) return [];
     const matchingRules = state.rules.filter(
@@ -780,10 +783,6 @@ async function executeRuleAction(rule, payload, onToast) {
 // 7. UNIVERSAL CROSS-MODULE SEARCH ENGINE (WITH EXACT DEEP-LINK TARGETS)
 // ============================================================================
 
-/**
- * Searches across all loaded household + private collections instantaneously.
- * Returns up to 25 ranked results with `{ title, subtitle, icon, view, subtab, itemId, date, kind, badge }`.
- */
 export function runUniversalSearch(rawQuery) {
     const q = (rawQuery || "").trim().toLowerCase();
     if (!q || q.length < 2) return [];
@@ -865,21 +864,39 @@ export function runUniversalSearch(rawQuery) {
     });
 
     state.schoolWork.forEach((s) => {
+        // Skip retired reading/flashcard docs
+        if (s.kind === "reading" || s.kind === "flashcard") return;
+
         const isWork = isWorkSchoolWorkEntry(s);
         if (isWork) {
-            pushIfMatch(`${s.title || ""} ${s.client || ""} ${s.subject || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {
-                title: s.title || "Work Item",
-                subtitle: `${s.client || s.subject || (s.kind || "Work").replace("_", " ")} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
-                icon: "💼",
+            const isPto = s.kind === "work_pto";
+            pushIfMatch(`${s.title || ""} ${s.client || ""} ${s.permitNumber || ""} ${s.subject || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {
+                title: s.title || (isPto ? "Scheduled PTO" : "Work Item"),
+                subtitle: isPto
+                    ? `PTO • ${s.startDate || ""} → ${s.endDate || ""} (${s.ptoCount || 0}d PTO)`
+                    : `${s.permitNumber ? "#" + s.permitNumber + " • " : ""}${s.client || s.subject || (s.kind || "Work").replace("_", " ")} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
+                icon: isPto ? "🌴" : "💼",
                 view: "work",
-                subtab: s.kind === "schedule" ? "schedule" : (s.kind || ""),
+                subtab: s.kind === "schedule" ? "schedule" : isPto ? "pto" : (s.kind || ""),
                 itemId: s.id,
-                date: s.dueDate || "",
+                date: s.startDate || s.dueDate || "",
                 kind: "work",
-                badge: "Work"
+                badge: isPto ? "Work PTO" : s.kind === "work_project" ? "Project" : "Work"
+            });
+        } else if (s.kind === "dev_milestone") {
+            pushIfMatch(`${s.title || ""} ${s.domain || ""} ${s.notes || ""} ${s.status || ""} ${s.bracketId || ""}`, {
+                title: s.title || "Development Milestone",
+                subtitle: `Child Dev • ${(s.domain || "").replace("_", " ")} • ${(s.status || "tracked").replace("_", " ")}`,
+                icon: "🌱",
+                view: "school",
+                subtab: "development",
+                itemId: s.id,
+                date: s.achievedDate || "",
+                kind: "school",
+                badge: "Child Dev"
             });
         } else {
-            pushIfMatch(`${s.title || ""} ${s.subject || ""} ${s.courseCode || ""} ${s.instructor || ""} ${s.author || ""} ${s.front || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {
+            pushIfMatch(`${s.title || ""} ${s.subject || ""} ${s.courseCode || ""} ${s.instructor || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {
                 title: s.title || s.subject || "School Item",
                 subtitle: `${s.courseCode ? s.courseCode + " • " : ""}${s.subject || s.kind || "School"} ${s.dueDate ? "• Due " + s.dueDate : ""}`,
                 icon: "🎒",

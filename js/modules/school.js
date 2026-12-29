@@ -1,8 +1,9 @@
 // ============================================================================
-// NestKnot — School & Learning Specialist Studio (Standalone)
+// NestKnot — School & Child Development Tracking Studio (Standalone)
 // Exports: renderSchool(container, navigate, options), cleanupSchoolTimers()
-// Age/Grade/College-Adaptive • Semester Multi-Day Classes • Open Library Search
-// Expert Learning Hub • Pro Flip-Card Deck (Self-Quiz & Bulk Import)
+// Child Development & Performance Tracking (CDC-Style Milestones, 6 Domains,
+// Chart.js Radar & Monthly/Yearly Reports, Parent Tips, Pediatrician PDF)
+// + Assignments, Semester Multi-Day Classes, Grades/GPA, Study Timer & Supplies
 // Live-Synced with My Day & Calendar via state.schoolWork (Zero Duplicates)
 // ============================================================================
 
@@ -55,37 +56,31 @@ import {
     SCHOOL_LEVEL_OPTIONS,
     SCHOOL_GRADE_SUGGESTIONS,
     resolveSchoolLevel,
-    resolveSchoolTrackers
+    resolveSchoolTrackers,
+    getAgeInMonths
 } from "../life-stage.js";
 
 // --- Local Module UI State ---
-let activeSchoolTab = "assignments"; // 'assignments' | 'schedule' | 'grades' | 'reading' | 'study'
+let activeSchoolTab = "development"; // 'development' | 'assignments' | 'schedule' | 'grades' | 'study'
 let assignmentKindFilter = "all";    // 'all' | 'homework' | 'exam' | 'project' | 'skill'
 let showCompletedSchool = true;
 let showAllSchoolTabs = false;
-let levelPreviewOverride = "";       // Optional quick preview when viewing All Household
-let activityFilterCat = "all";
+let levelPreviewOverride = "";
 let gradeTermFilter = "all";
 
-// --- Open Library Live Search State ---
-let bookSearchQuery = "";
-let bookSearchResults = [];
-let bookSearchLoading = false;
-let bookSearchError = "";
+// --- Child Development Tracker State ---
+let devAgeBracketOverride = "";
+let devDomainFilter = "all";
+let devReportRange = "monthly"; // 'monthly' | 'yearly'
+let devReportMonth = getTodayISO().slice(0, 7); // YYYY-MM
+let devReportYear = new Date().getFullYear();
+let devRadarChart = null;
+let devTrendChart = null;
 
 // --- Final Grade Calculator State (College & Secondary) ---
 let finalCalcCurrent = "88";
 let finalCalcWeight = "30";
 let finalCalcTarget = "90";
-
-// --- Flashcard Flip Deck & Quiz State ---
-let flashSubjectFilter = "all";
-let flashCardIdx = 0;
-let flashIsFlipped = false;
-let flashQuizMode = false;
-let flashQuizScore = 0;
-let flashQuizAnswered = 0;
-let flashQuizFeedback = "";
 
 // --- Study Focus Timer State (Pomodoro) ---
 let studyTimerInterval = null;
@@ -111,7 +106,7 @@ const KIND_META = {
     homework: { label: "Homework / Task", kwIcon: "school",   badge: "bg-blue-500/15 text-blue-600 dark:text-blue-300" },
     exam:     { label: "Exam / Quiz",     kwIcon: "notes",    badge: "bg-rose-500/15 text-rose-600 dark:text-rose-300" },
     project:  { label: "Project / Paper", kwIcon: "goals",    badge: "bg-purple-500/15 text-purple-600 dark:text-purple-300" },
-    skill:    { label: "Play / Activity", kwIcon: "sparkles", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300" }
+    skill:    { label: "Task / Practice", kwIcon: "sparkles", badge: "bg-amber-500/15 text-amber-700 dark:text-amber-300" }
 };
 
 const SCHOOL_SCHEDULE_META = {
@@ -133,128 +128,538 @@ const ELEMENTARY_RUBRICS = [
     { id: "practice",  label: "Practicing", icon: "💪", score: 65, cls: "bg-pink-500/18 text-pink-600 dark:text-pink-300 border-pink-400/45" }
 ];
 
-// Expert Learning Platforms & Free Book Libraries by Stage
-const EXPERT_PLATFORMS_BY_LEVEL = {
-    preschool: [
-        { name: "Storyline Online", badge: "Read-Aloud", url: "https://storylineonline.net/", desc: "Actors read illustrated children's books aloud with captions." },
-        { name: "Unite for Literacy", badge: "Free Books", url: "https://www.uniteforliteracy.com/", desc: "Narration-rich picture books in dozens of languages." },
-        { name: "PBS KIDS", badge: "Play & Learn", url: "https://pbskids.org/", desc: "Early phonics, counting games & kindness videos." },
-        { name: "Open Library Kids", badge: "Borrow Free", url: "https://openlibrary.org/subjects/juvenile_fiction", desc: "Free digital library catalog for young readers." }
-    ],
-    elementary: [
-        { name: "Khan Academy Kids", badge: "K–5 Lessons", url: "https://www.khanacademy.org/math", desc: "Step-by-step math, reading & mastery quests." },
-        { name: "NASA Space Place", badge: "Science", url: "https://spaceplace.nasa.gov/", desc: "Interactive space missions, crafts & real missions." },
-        { name: "NatGeo Kids", badge: "Nature", url: "https://kids.nationalgeographic.com/", desc: "Animals, geography & science articles." },
-        { name: "Project Gutenberg", badge: "Classics", url: "https://www.gutenberg.org/", desc: "70,000+ free public-domain eBooks." }
-    ],
-    secondary: [
-        { name: "Khan Academy", badge: "AP & Core", url: "https://www.khanacademy.org/", desc: "Algebra, calculus, biology, history & SAT prep." },
-        { name: "PhET Simulations", badge: "Virtual Labs", url: "https://phet.colorado.edu/", desc: "Interactive physics, chemistry & math simulations." },
-        { name: "CrashCourse", badge: "Video Guides", url: "https://thecrashcourse.com/", desc: "Structured study guides & topic overviews." },
-        { name: "Open Library", badge: "Books", url: "https://openlibrary.org/", desc: "Search & borrow real editions online." }
-    ],
-    college: [
-        { name: "MIT OpenCourseWare", badge: "Lectures", url: "https://ocw.mit.edu/", desc: "Full university syllabi, lecture notes & exams." },
-        { name: "OpenStax", badge: "Textbooks", url: "https://openstax.org/", desc: "Free peer-reviewed college textbooks." },
-        { name: "Google Scholar", badge: "Research", url: "https://scholar.google.com/", desc: "Academic papers, theses & citations." },
-        { name: "ZoteroBib", badge: "Citations", url: "https://zbib.org/", desc: "Instant APA, MLA & Chicago citation generator." }
-    ]
-};
-
-// Curated Offline Activity Ideas (Zero AI)
-const AGE_ACTIVITY_IDEAS = {
-    preschool: [
-        { cat: "Sensory", title: "Color Treasure Hunt", mins: "15m", emoji: "🌈", desc: "Find 3 soft red, yellow, and blue toys around the room and sort them into bowls." },
-        { cat: "Craft",   title: "Paper Plate Animal Mask", mins: "20m", emoji: "🦁", desc: "Use crayons, safe glue, and scrap paper ears to make a friendly jungle mask." },
-        { cat: "Story",   title: "Puppet Show Retell", mins: "15m", emoji: "🧸", desc: "Use socks or plushies to act out your favorite bedtime picture book." },
-        { cat: "Math",    title: "Snack Counting Train", mins: "10m", emoji: "🚂", desc: "Line up crackers or berries by size and count out loud from 1 to 10." },
-        { cat: "Outdoor", title: "Leaf & Petal Walk", mins: "20m", emoji: "🍃", desc: "Collect 5 different leaves or flowers and notice big vs. tiny shapes." }
-    ],
-    elementary: [
-        { cat: "STEM",     title: "Paper Airplane Distance Lab", mins: "25m", emoji: "✈️", desc: "Fold 3 wing styles, measure flights with a tape, and chart which glides farthest." },
-        { cat: "Reading",  title: "Cozy Blanket Fort Read", mins: "20m", emoji: "⛺", desc: "Build a pillow fort and read 1 chapter aloud with funny character voices." },
-        { cat: "Math",     title: "Kitchen Fraction Chef", mins: "20m", emoji: "🧁", desc: "Practice halves, thirds, and quarters while measuring oats, fruit, or water." },
-        { cat: "Creative", title: "Comic Strip Storyboard", mins: "25m", emoji: "🎨", desc: "Draw a 4-panel comic summarizing today's reading or science topic." },
-        { cat: "Vocab",    title: "Spelling Rainbow Write", mins: "15m", emoji: "✨", desc: "Write each spelling word 3 times in different colors to boost visual memory." }
-    ],
-    secondary: [
-        { cat: "Recall",  title: "Feynman Teach-Back", mins: "20m", emoji: "🧠", desc: "Explain a tricky chapter out loud in 3 simple sentences without checking notes." },
-        { cat: "Recall",  title: "Blurting Brain Dump", mins: "15m", emoji: "📝", desc: "Set a 5-min timer, write everything you recall about a topic, then fill gaps in a second color." },
-        { cat: "Exam",    title: "Timed Mini-Quiz Drill", mins: "25m", emoji: "⏱️", desc: "Solve 5 practice problems under exam timing, then mark the exact step that slowed you down." },
-        { cat: "Writing", title: "Essay Outline Sprint", mins: "20m", emoji: "📚", desc: "Draft a sharp thesis + 3 topic sentences with one piece of evidence each." }
-    ],
-    college: [
-        { cat: "Recall",  title: "Active Recall Question Map", mins: "30m", emoji: "🎓", desc: "Turn lecture headings into exam-style questions and test yourself before re-reading slides." },
-        { cat: "Exam",    title: "Past-Paper Simulation", mins: "50m", emoji: "📊", desc: "Run a closed-notes sprint on old problem sets and log error patterns for office hours." },
-        { cat: "Writing", title: "Citation & Source Sprint", mins: "25m", emoji: "🔖", desc: "Gather 3 peer-reviewed sources, paste DOI links into Reading notes, and draft key quotes." },
-        { cat: "Focus",   title: "Weekly Syllabus Check-In", mins: "15m", emoji: "📅", desc: "Sync next week's lab, paper, and exam weights so nothing sneaks up before midterms." }
-    ]
-};
-
-const STARTER_BOOKS_BY_LEVEL = {
-    preschool: [
-        { title: "Goodnight Moon", author: "Margaret Wise Brown", totalPages: 32, genre: "Picture Book", readUrl: "https://openlibrary.org/" },
-        { title: "The Very Hungry Caterpillar", author: "Eric Carle", totalPages: 26, genre: "Counting & Nature", readUrl: "https://openlibrary.org/" },
-        { title: "The Velveteen Rabbit", author: "Margery Williams", totalPages: 48, genre: "Classic Story", readUrl: "https://www.gutenberg.org/ebooks/11757" }
-    ],
-    elementary: [
-        { title: "Alice's Adventures in Wonderland", author: "Lewis Carroll", totalPages: 192, genre: "Classic Fiction", readUrl: "https://www.gutenberg.org/ebooks/11" },
-        { title: "Peter Pan", author: "J.M. Barrie", totalPages: 224, genre: "Adventure", readUrl: "https://www.gutenberg.org/ebooks/16" },
-        { title: "Anne of Green Gables", author: "L.M. Montgomery", totalPages: 304, genre: "Fiction", readUrl: "https://www.gutenberg.org/ebooks/45" }
-    ],
-    secondary: [
-        { title: "Pride and Prejudice", author: "Jane Austen", totalPages: 279, genre: "Literature", readUrl: "https://www.gutenberg.org/ebooks/1342" },
-        { title: "Frankenstein", author: "Mary Shelley", totalPages: 280, genre: "Sci-Fi / Gothic", readUrl: "https://www.gutenberg.org/ebooks/84" },
-        { title: "The Time Machine", author: "H.G. Wells", totalPages: 118, genre: "Sci-Fi", readUrl: "https://www.gutenberg.org/ebooks/35" }
-    ],
-    college: [
-        { title: "Principles of Economics", author: "OpenStax", totalPages: 520, genre: "Textbook", readUrl: "https://openstax.org/details/books/principles-economics-3e" },
-        { title: "Introduction to Psychology", author: "OpenStax", totalPages: 480, genre: "Textbook", readUrl: "https://openstax.org/details/books/psychology-2e" },
-        { title: "The Art of War", author: "Sun Tzu", totalPages: 120, genre: "Strategy / History", readUrl: "https://www.gutenberg.org/ebooks/132" }
-    ]
-};
-
-const STARTER_FLASHCARDS_BY_LEVEL = {
-    preschool: [
-        { subject: "Colors", front: "Red + Yellow = ?", back: "Orange! 🧡" },
-        { subject: "Letters", front: "What sound does 'S' make?", back: "Ssss like a smiling snake! 🐍" },
-        { subject: "Numbers", front: "Count the fingers on one hand!", back: "1, 2, 3, 4, 5! ✋" }
-    ],
-    elementary: [
-        { subject: "Math", front: "7 × 8 = ?", back: "56! (Tip: 5-6-7-8)" },
-        { subject: "Science", front: "What do plants need for photosynthesis?", back: "Sunlight, water & carbon dioxide 🌱" },
-        { subject: "Grammar", front: "What is a noun?", back: "A person, place, thing, or idea!" }
-    ],
-    secondary: [
-        { subject: "Biology", front: "Powerhouse of the cell?", back: "Mitochondria — generates ATP energy!" },
-        { subject: "Algebra", front: "Slope-intercept form?", back: "y = mx + b (m = slope, b = y-intercept)" },
-        { subject: "History", front: "Why use active recall over re-reading?", back: "Retrieving info strengthens long-term memory pathways!" }
-    ],
-    college: [
-        { subject: "Study Skills", front: "What is spaced repetition?", back: "Reviewing material at expanding intervals right before forgetting." },
-        { subject: "Statistics", front: "What does a p-value < 0.05 indicate?", back: "Statistically significant evidence against the null hypothesis." },
-        { subject: "Writing", front: "Key parts of a strong thesis?", back: "Specific claim + reasoning/scope + debatable point." }
-    ]
-};
-
 const PRESCHOOL_SKILLS_TEMPLATE = [
     { title: "ABCs & Letter Sounds", icon: "🔤" },
     { title: "Counting 1–20",         icon: "🔢" },
     { title: "Colors & Shapes",       icon: "🎨" },
     { title: "Fine Motor & Drawing",  icon: "✂️" },
     { title: "Sharing & Kindness",    icon: "💛" },
-    { title: "Listening & Storytime", icon: "📖" }
+    { title: "Listening & Focus",     icon: "🌟" }
 ];
 
 // ============================================================================
-// HELPERS: CLASSIFICATION, SEMESTER MATH, GPA & STUDY BUDDY
+// CHILD DEVELOPMENT DOMAINS, CDC-STYLE MILESTONES & PARENT GUIDANCE
 // ============================================================================
+
+const DEV_DOMAINS = [
+    {
+        id: "cognitive",
+        label: "Cognitive Development",
+        short: "Cognitive",
+        icon: "🧠",
+        color: "#6366f1",
+        bg: "rgba(99, 102, 241, 0.14)",
+        border: "rgba(99, 102, 241, 0.35)",
+        benchmark: 78,
+        tipEarly: "Play peek-a-boo, sort safe household objects by color/size, and narrate cause-and-effect ('You pushed the button, it lit up!').",
+        tipMid:   "Ask open-ended 'Why do you think...?' questions, do age-matched puzzles, and play simple memory or pattern games together.",
+        tipOlder: "Encourage breaking multi-step school work into smaller checkpoints, estimating before solving, and explaining concepts back in their own words."
+    },
+    {
+        id: "language",
+        label: "Language & Communication",
+        short: "Language",
+        icon: "💬",
+        color: "#0ea5e9",
+        bg: "rgba(14, 165, 233, 0.14)",
+        border: "rgba(14, 165, 233, 0.35)",
+        benchmark: 78,
+        tipEarly: "Respond warmly to babbles and gestures, name everyday items slowly, and pause so your child has time to answer back.",
+        tipMid:   "Expand on short sentences naturally ('Red truck!' → 'Yes, a big red fire truck is driving fast!') and invite daily dinner-table chats.",
+        tipOlder: "Practice summarizing the best part of their day, discussing opinions respectfully, and checking in on listening and writing clarity."
+    },
+    {
+        id: "social_emotional",
+        label: "Social & Emotional",
+        short: "Social-Emot.",
+        icon: "💛",
+        color: "#ec4899",
+        bg: "rgba(236, 72, 153, 0.14)",
+        border: "rgba(236, 72, 153, 0.35)",
+        benchmark: 76,
+        tipEarly: "Mirror smiles, offer consistent soothing hugs, and name feelings gently ('You're frustrated because the block fell').",
+        tipMid:   "Practice taking turns during board games, role-play greeting friends, and build a calm-down breathing ritual for big feelings.",
+        tipOlder: "Validate stress without rushing to fix it, coach healthy friendship boundaries, and celebrate empathy and teamwork."
+    },
+    {
+        id: "physical_motor",
+        label: "Physical & Motor Skills",
+        short: "Physical",
+        icon: "🏃",
+        color: "#10b981",
+        bg: "rgba(16, 185, 129, 0.14)",
+        border: "rgba(16, 185, 129, 0.35)",
+        benchmark: 80,
+        tipEarly: "Offer supervised floor play, reaching/grasping soft toys, and safe climbing cushions to strengthen core and hand coordination.",
+        tipMid:   "Mix daily active play (hopping, throwing/catching, balance bike) with fine-motor fun like clay, beads, or child-safe scissors.",
+        tipOlder: "Support consistent active movement (sports, biking, swimming, stretching) and ergonomic posture during desk/screen sessions."
+    },
+    {
+        id: "creativity_problem",
+        label: "Creativity & Problem-Solving",
+        short: "Creativity",
+        icon: "🎨",
+        color: "#f59e0b",
+        bg: "rgba(245, 158, 11, 0.15)",
+        border: "rgba(245, 158, 11, 0.38)",
+        benchmark: 75,
+        tipEarly: "Provide open-ended toys like stacking cups, safe wooden blocks, and simple musical shakers that invite trial-and-error.",
+        tipMid:   "Wait a few extra seconds before stepping in when something is tricky—ask 'What's another way we could try?'",
+        tipOlder: "Encourage design challenges, music/art projects, coding or DIY builds, and brainstorming two backup plans when stuck."
+    },
+    {
+        id: "independence_habits",
+        label: "Independence & Daily Habits",
+        short: "Independence",
+        icon: "🌟",
+        color: "#14b8a6",
+        bg: "rgba(20, 184, 166, 0.14)",
+        border: "rgba(20, 184, 166, 0.35)",
+        benchmark: 75,
+        tipEarly: "Offer small two-choice moments ('Blue cup or yellow cup?') and let them help wipe spills or hold their spoon.",
+        tipMid:   "Use simple visual morning/bedtime checklists (brush teeth, shoes away, backpack ready) and praise effort over perfection.",
+        tipOlder: "Coach self-managed routines—packing school gear the night before, setting alarms, tracking chores, and budgeting allowance."
+    }
+];
+
+const DEV_STATUS_META = {
+    achieved:   { label: "Achieved",     short: "Done",     icon: "🌟", score: 1.0, cls: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400/50" },
+    practicing: { label: "Practicing",   short: "Growing",  icon: "🌱", score: 0.5, cls: "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400/50" },
+    not_yet:    { label: "Not Yet",      short: "Not Yet",  icon: "⏳", score: 0.0, cls: "subtle-card muted-text" },
+    ask_pro:    { label: "Ask Doctor",   short: "Ask Pro",  icon: "🩺", score: 0.0, cls: "bg-rose-500/20 text-rose-600 dark:text-rose-300 border-rose-400/50" }
+};
+
+const DEV_AGE_BRACKETS = [
+    { id: "6m",      label: "6 Months",     short: "6m",     maxMonths: 9,   tier: "early" },
+    { id: "12m",     label: "12 Months",    short: "12m",    maxMonths: 15,  tier: "early" },
+    { id: "18m",     label: "18 Months",    short: "18m",    maxMonths: 21,  tier: "early" },
+    { id: "2yr",     label: "2 Years",      short: "2y",     maxMonths: 30,  tier: "early" },
+    { id: "3yr",     label: "3 Years",      short: "3y",     maxMonths: 42,  tier: "mid"   },
+    { id: "4yr",     label: "4 Years",      short: "4y",     maxMonths: 54,  tier: "mid"   },
+    { id: "5yr",     label: "5 Years",      short: "5y",     maxMonths: 71,  tier: "mid"   },
+    { id: "6_8yr",   label: "Ages 6–8",     short: "6–8y",   maxMonths: 107, tier: "mid"   },
+    { id: "9_12yr",  label: "Ages 9–12",    short: "9–12y",  maxMonths: 155, tier: "older" },
+    { id: "13_17yr", label: "Ages 13–17",   short: "13–17y", maxMonths: 240, tier: "older" }
+];
+
+// Reliable, CDC/AAP-inspired age-appropriate developmental milestones across all 6 domains
+const DEV_MILESTONES_CATALOG = {
+    "6m": [
+        { id: "6m_cog_1", domain: "cognitive", title: "Reaches to grab a favorite toy nearby" },
+        { id: "6m_cog_2", domain: "cognitive", title: "Explores safe objects by looking closely and mouthing" },
+        { id: "6m_lan_1", domain: "language", title: "Takes turns making playful sounds with you" },
+        { id: "6m_lan_2", domain: "language", title: "Squeals, blows raspberries, or laughs happily" },
+        { id: "6m_soc_1", domain: "social_emotional", title: "Recognizes familiar family faces and smiles warmly" },
+        { id: "6m_soc_2", domain: "social_emotional", title: "Likes looking at themselves in a baby-safe mirror" },
+        { id: "6m_phy_1", domain: "physical_motor", title: "Rolls from tummy to back during floor play" },
+        { id: "6m_phy_2", domain: "physical_motor", title: "Pushes up with straight arms when on tummy" },
+        { id: "6m_cre_1", domain: "creativity_problem", title: "Shakes or taps toys to discover new sounds" },
+        { id: "6m_cre_2", domain: "creativity_problem", title: "Passes a soft toy smoothly from one hand to the other" },
+        { id: "6m_ind_1", domain: "independence_habits", title: "Closes lips to signal when full during feeding" },
+        { id: "6m_ind_2", domain: "independence_habits", title: "Leans on hands to sit briefly with cozy support" }
+    ],
+    "12m": [
+        { id: "12m_cog_1", domain: "cognitive", title: "Finds a hidden toy under a blanket or cup" },
+        { id: "12m_cog_2", domain: "cognitive", title: "Puts blocks or objects into a container" },
+        { id: "12m_lan_1", domain: "language", title: "Waves 'bye-bye' or uses simple gestures" },
+        { id: "12m_lan_2", domain: "language", title: "Says 'mama', 'dada', or 1–2 special words" },
+        { id: "12m_soc_1", domain: "social_emotional", title: "Plays interactive games like pat-a-cake or peek-a-boo" },
+        { id: "12m_soc_2", domain: "social_emotional", title: "Looks to trusted caregiver for reassurance in new spots" },
+        { id: "12m_phy_1", domain: "physical_motor", title: "Pulls up to stand and cruises along furniture" },
+        { id: "12m_phy_2", domain: "physical_motor", title: "Picks up small snacks using thumb and pointer finger" },
+        { id: "12m_cre_1", domain: "creativity_problem", title: "Bangs two cups or blocks together to make rhythms" },
+        { id: "12m_cre_2", domain: "creativity_problem", title: "Imitates playful actions like stirring or brushing hair" },
+        { id: "12m_ind_1", domain: "independence_habits", title: "Drinks from a cup held by an adult or trainer cup" },
+        { id: "12m_ind_2", domain: "independence_habits", title: "Holds out an arm or foot to help get dressed" }
+    ],
+    "18m": [
+        { id: "18m_cog_1", domain: "cognitive", title: "Copies simple household chores like sweeping or wiping" },
+        { id: "18m_cog_2", domain: "cognitive", title: "Plays with simple toys correctly (pushes toy car, stacks rings)" },
+        { id: "18m_lan_1", domain: "language", title: "Tries to say 3 or more words besides mama/dada" },
+        { id: "18m_lan_2", domain: "language", title: "Follows 1-step directions without gestures ('Give me the ball')" },
+        { id: "18m_soc_1", domain: "social_emotional", title: "Points to show you something exciting they spotted" },
+        { id: "18m_soc_2", domain: "social_emotional", title: "Moves away briefly to explore while checking back on you" },
+        { id: "18m_phy_1", domain: "physical_motor", title: "Walks independently without holding onto anyone" },
+        { id: "18m_phy_2", domain: "physical_motor", title: "Scribbles joyfully with a chunky crayon" },
+        { id: "18m_cre_1", domain: "creativity_problem", title: "Stacks 2–3 blocks and tries again when they tumble" },
+        { id: "18m_cre_2", domain: "creativity_problem", title: "Turns knobs, opens flaps, or tests how toys fit together" },
+        { id: "18m_ind_1", domain: "independence_habits", title: "Feeds self with fingers and tries using a spoon" },
+        { id: "18m_ind_2", domain: "independence_habits", title: "Drinks from an open cup with minimal spills" }
+    ],
+    "2yr": [
+        { id: "2yr_cog_1", domain: "cognitive", title: "Holds something in one hand while using the other (e.g., opens lid)" },
+        { id: "2yr_cog_2", domain: "cognitive", title: "Plays with more than one toy at once (puts toy food on plate)" },
+        { id: "2yr_lan_1", domain: "language", title: "Says at least two words together ('More milk', 'Big dog')" },
+        { id: "2yr_lan_2", domain: "language", title: "Points to familiar body parts or pictures when asked" },
+        { id: "2yr_soc_1", domain: "social_emotional", title: "Notices when someone is hurt or upset and pauses to look" },
+        { id: "2yr_soc_2", domain: "social_emotional", title: "Looks at your face to check how to react in a new situation" },
+        { id: "2yr_phy_1", domain: "physical_motor", title: "Runs steadily and kicks a ball forward" },
+        { id: "2yr_phy_2", domain: "physical_motor", title: "Walks up a few stairs with or without holding a hand" },
+        { id: "2yr_cre_1", domain: "creativity_problem", title: "Engages in early pretend play (feeds a doll or plushie)" },
+        { id: "2yr_cre_2", domain: "creativity_problem", title: "Matches basic shapes into a shape sorter" },
+        { id: "2yr_ind_1", domain: "independence_habits", title: "Eats independently with a spoon" },
+        { id: "2yr_ind_2", domain: "independence_habits", title: "Helps pull off socks or put toys into a bin" }
+    ],
+    "3yr": [
+        { id: "3yr_cog_1", domain: "cognitive", title: "Draws a simple circle when shown how" },
+        { id: "3yr_cog_2", domain: "cognitive", title: "Avoids hot or unsafe items when reminded" },
+        { id: "3yr_lan_1", domain: "language", title: "Has a back-and-forth conversation of 2+ exchanges" },
+        { id: "3yr_lan_2", domain: "language", title: "Asks 'Who?', 'What?', 'Where?', or 'Why?' questions" },
+        { id: "3yr_soc_1", domain: "social_emotional", title: "Calms down within ~10 minutes after drop-off or separation" },
+        { id: "3yr_soc_2", domain: "social_emotional", title: "Notices other children and joins them to play" },
+        { id: "3yr_phy_1", domain: "physical_motor", title: "Strings large beads or pasta onto yarn" },
+        { id: "3yr_phy_2", domain: "physical_motor", title: "Uses a fork and climbs playground ladders confidently" },
+        { id: "3yr_cre_1", domain: "creativity_problem", title: "Builds taller block towers and invents pretend scenarios" },
+        { id: "3yr_cre_2", domain: "creativity_problem", title: "Completes simple 4–6 piece wooden puzzles" },
+        { id: "3yr_ind_1", domain: "independence_habits", title: "Puts on loose clothing like pants or a jacket mostly solo" },
+        { id: "3yr_ind_2", domain: "independence_habits", title: "Washes and dries hands with gentle reminders" }
+    ],
+    "4yr": [
+        { id: "4yr_cog_1", domain: "cognitive", title: "Names several colors and remembers parts of favorite routines" },
+        { id: "4yr_cog_2", domain: "cognitive", title: "Draws a person with 3 or more body parts" },
+        { id: "4yr_lan_1", domain: "language", title: "Speaks in sentences of 4+ words clearly enough to understand" },
+        { id: "4yr_lan_2", domain: "language", title: "Answers simple questions like 'What is a coat for?'" },
+        { id: "4yr_soc_1", domain: "social_emotional", title: "Comforts a friend or family member who feels sad" },
+        { id: "4yr_soc_2", domain: "social_emotional", title: "Adapts behavior to setting (quiet voice indoors, active outside)" },
+        { id: "4yr_phy_1", domain: "physical_motor", title: "Catches a large bouncy ball most of the time" },
+        { id: "4yr_phy_2", domain: "physical_motor", title: "Holds a crayon or pencil between fingers and thumb (not fist)" },
+        { id: "4yr_cre_1", domain: "creativity_problem", title: "Pretends to be characters (teacher, chef, superhero) during play" },
+        { id: "4yr_cre_2", domain: "creativity_problem", title: "Predicts what might happen next in a playful situation" },
+        { id: "4yr_ind_1", domain: "independence_habits", title: "Serves self food or pours water with supervision" },
+        { id: "4yr_ind_2", domain: "independence_habits", title: "Unbuttons large buttons and follows bedtime steps" }
+    ],
+    "5yr": [
+        { id: "5yr_cog_1", domain: "cognitive", title: "Counts to 10+ and recognizes basic numbers or letters" },
+        { id: "5yr_cog_2", domain: "cognitive", title: "Pays attention to a single activity for 5–10 minutes" },
+        { id: "5yr_lan_1", domain: "language", title: "Uses simple rhymes and tells a short event in order" },
+        { id: "5yr_lan_2", domain: "language", title: "Understands words about time like 'yesterday' and 'tomorrow'" },
+        { id: "5yr_soc_1", domain: "social_emotional", title: "Follows rules and takes turns cleanly in group games" },
+        { id: "5yr_soc_2", domain: "social_emotional", title: "Expresses pride in accomplishments and enjoys helping" },
+        { id: "5yr_phy_1", domain: "physical_motor", title: "Hops on one foot and balances steadily" },
+        { id: "5yr_phy_2", domain: "physical_motor", title: "Writes some letters of their own name" },
+        { id: "5yr_cre_1", domain: "creativity_problem", title: "Sings, dances, or builds imaginative structures from scratch" },
+        { id: "5yr_cre_2", domain: "creativity_problem", title: "Tries 2+ approaches when a puzzle or craft doesn't fit" },
+        { id: "5yr_ind_1", domain: "independence_habits", title: "Buttons shirts and manages daytime bathroom routine independently" },
+        { id: "5yr_ind_2", domain: "independence_habits", title: "Helps with simple daily chores like clearing their plate" }
+    ],
+    "6_8yr": [
+        { id: "68_cog_1", domain: "cognitive", title: "Solves multi-step math/logic problems and tells time" },
+        { id: "68_cog_2", domain: "cognitive", title: "Stays focused on homework or tasks for 15–20 minutes" },
+        { id: "68_lan_1", domain: "language", title: "Explains thoughts clearly in complete paragraphs or conversations" },
+        { id: "68_lan_2", domain: "language", title: "Follows 3-step spoken or written directions accurately" },
+        { id: "68_soc_1", domain: "social_emotional", title: "Shows empathy for classmates and handles minor setbacks calmly" },
+        { id: "68_soc_2", domain: "social_emotional", title: "Cooperates in group projects and resolves small disagreements" },
+        { id: "68_phy_1", domain: "physical_motor", title: "Coordinates active skills (bike riding, swimming, or team games)" },
+        { id: "68_phy_2", domain: "physical_motor", title: "Writes legibly with steady spacing and ties shoelaces" },
+        { id: "68_cre_1", domain: "creativity_problem", title: "Plans creative builds, drawings, or experiments with details" },
+        { id: "68_cre_2", domain: "creativity_problem", title: "Asks thoughtful questions to troubleshoot mistakes" },
+        { id: "68_ind_1", domain: "independence_habits", title: "Completes morning & bedtime hygiene routines with minimal prompts" },
+        { id: "68_ind_2", domain: "independence_habits", title: "Keeps backpack, homework folder, and room tidy" }
+    ],
+    "9_12yr": [
+        { id: "912_cog_1", domain: "cognitive", title: "Plans multi-day school projects and checks work for accuracy" },
+        { id: "912_cog_2", domain: "cognitive", title: "Compares evidence and sees multiple viewpoints on a topic" },
+        { id: "912_lan_1", domain: "language", title: "Summarizes complex ideas clearly in speaking and writing" },
+        { id: "912_lan_2", domain: "language", title: "Asks teachers or adults clarifying questions when unsure" },
+        { id: "912_soc_1", domain: "social_emotional", title: "Maintains supportive friendships and handles peer pressure" },
+        { id: "912_soc_2", domain: "social_emotional", title: "Uses healthy coping strategies when stressed or frustrated" },
+        { id: "912_phy_1", domain: "physical_motor", title: "Stays consistently active (sports, cycling, dance, or fitness)" },
+        { id: "912_phy_2", domain: "physical_motor", title: "Balances healthy sleep, hydration, and ergonomic study posture" },
+        { id: "912_cre_1", domain: "creativity_problem", title: "Applies original ideas to STEM, art, music, or coding builds" },
+        { id: "912_cre_2", domain: "creativity_problem", title: "Evaluates pros & cons before making a decision" },
+        { id: "912_ind_1", domain: "independence_habits", title: "Manages homework schedule and packs gear independently" },
+        { id: "912_ind_2", domain: "independence_habits", title: "Helps with weekly household chores and simple meal prep" }
+    ],
+    "13_17yr": [
+        { id: "1317_cog_1", domain: "cognitive", title: "Uses abstract reasoning, study calendars & long-term goal planning" },
+        { id: "1317_cog_2", domain: "cognitive", title: "Critically evaluates sources and manages exam prep proactively" },
+        { id: "1317_lan_1", domain: "language", title: "Communicates professionally via email, presentations & essays" },
+        { id: "1317_lan_2", domain: "language", title: "Self-advocates with teachers, coaches, or advisors respectfully" },
+        { id: "1317_soc_1", domain: "social_emotional", title: "Navigates stress, boundaries & relationships with emotional maturity" },
+        { id: "1317_soc_2", domain: "social_emotional", title: "Demonstrates accountability, empathy & digital citizenship" },
+        { id: "1317_phy_1", domain: "physical_motor", title: "Maintains regular physical fitness and restorative sleep habits" },
+        { id: "1317_phy_2", domain: "physical_motor", title: "Practices balanced nutrition and screen-time boundaries" },
+        { id: "1317_cre_1", domain: "creativity_problem", title: "Designs independent creative, technical, or portfolio projects" },
+        { id: "1317_cre_2", domain: "creativity_problem", title: "Adapts flexibly when plans change or setbacks occur" },
+        { id: "1317_ind_1", domain: "independence_habits", title: "Wakes up on time, tracks deadlines & manages personal budget" },
+        { id: "1317_ind_2", domain: "independence_habits", title: "Handles laundry, basic cooking & life-admin responsibilities" }
+    ]
+};
+
+// ============================================================================
+// HELPERS: CHARTS, AGE BRACKETS, DEVELOPMENT ANALYSIS & PDF REPORT
+// ============================================================================
+
+function destroyDevCharts() {
+    if (devRadarChart) {
+        try { devRadarChart.destroy(); } catch (_) { /* ignore */ }
+        devRadarChart = null;
+    }
+    if (devTrendChart) {
+        try { devTrendChart.destroy(); } catch (_) { /* ignore */ }
+        devTrendChart = null;
+    }
+}
+
+export function cleanupSchoolTimers() {
+    if (studyTimerInterval) {
+        clearInterval(studyTimerInterval);
+        studyTimerInterval = null;
+        studyRunning = false;
+    }
+    destroyDevCharts();
+}
 
 function safeCssEscape(val) {
     const str = String(val || "");
     return typeof CSS !== "undefined" && typeof CSS.escape === "function"
         ? CSS.escape(str)
         : str.replace(/"/g, '\\"');
+}
+
+function resolveDevAgeBracket(profile) {
+    if (devAgeBracketOverride && DEV_MILESTONES_CATALOG[devAgeBracketOverride]) {
+        return devAgeBracketOverride;
+    }
+    const months = getAgeInMonths(profile?.dob);
+    if (months !== null) {
+        const match = DEV_AGE_BRACKETS.find((b) => months <= b.maxMonths);
+        return match ? match.id : "13_17yr";
+    }
+    const lv = resolveSchoolLevel(profile).id;
+    if (lv === "preschool") return "4yr";
+    if (lv === "elementary") return "6_8yr";
+    if (lv === "secondary") return "13_17yr";
+    return "6_8yr";
+}
+
+function getEffectiveDevRecords(bracketId, savedDevDocs) {
+    const templateList = DEV_MILESTONES_CATALOG[bracketId] || DEV_MILESTONES_CATALOG["4yr"];
+    const byKey = new Map();
+    savedDevDocs.forEach((doc) => {
+        if (doc.milestoneKey) byKey.set(doc.milestoneKey, doc);
+    });
+
+    const combined = templateList.map((tpl) => {
+        const saved = byKey.get(tpl.id);
+        return {
+            milestoneKey: tpl.id,
+            docId: saved?.id || null,
+            bracketId,
+            domain: tpl.domain,
+            title: tpl.title,
+            status: saved?.status || "not_yet",
+            achievedDate: saved?.achievedDate || "",
+            notes: saved?.notes || "",
+            isCustom: false,
+            profileId: saved?.profileId || state.activeProfileId || "all"
+        };
+    });
+
+    // Include parent-added custom milestones for this age bracket
+    savedDevDocs
+        .filter((d) => d.isCustom && (d.bracketId === bracketId || !d.bracketId))
+        .forEach((d) => {
+            combined.push({
+                milestoneKey: d.milestoneKey || d.id,
+                docId: d.id,
+                bracketId: d.bracketId || bracketId,
+                domain: d.domain || "cognitive",
+                title: d.title || "Custom Milestone",
+                status: d.status || "not_yet",
+                achievedDate: d.achievedDate || "",
+                notes: d.notes || "",
+                isCustom: true,
+                profileId: d.profileId || state.activeProfileId || "all"
+            });
+        });
+
+    return combined;
+}
+
+function computeDevelopmentAnalytics(records, bracketId, allSavedDevDocs) {
+    const bracketMeta = DEV_AGE_BRACKETS.find((b) => b.id === bracketId) || DEV_AGE_BRACKETS[4];
+    const domainStats = DEV_DOMAINS.map((dom) => {
+        const list = records.filter((r) => r.domain === dom.id);
+        const achieved = list.filter((r) => r.status === "achieved").length;
+        const practicing = list.filter((r) => r.status === "practicing").length;
+        const askPro = list.filter((r) => r.status === "ask_pro").length;
+        const notYet = list.filter((r) => r.status === "not_yet").length;
+        const points = list.reduce((s, r) => s + (DEV_STATUS_META[r.status]?.score ?? 0), 0);
+        const pct = list.length > 0 ? Math.round((points / list.length) * 100) : 0;
+        const deltaVsBench = pct - dom.benchmark;
+        const tip = bracketMeta.tier === "early"
+            ? dom.tipEarly
+            : bracketMeta.tier === "older"
+                ? dom.tipOlder
+                : dom.tipMid;
+
+        return {
+            ...dom,
+            total: list.length,
+            achieved,
+            practicing,
+            askPro,
+            notYet,
+            pct,
+            deltaVsBench,
+            tip
+        };
+    });
+
+    const totalCount = records.length;
+    const totalAchieved = records.filter((r) => r.status === "achieved").length;
+    const totalPracticing = records.filter((r) => r.status === "practicing").length;
+    const totalAskPro = records.filter((r) => r.status === "ask_pro").length;
+    const overallPct = domainStats.length > 0
+        ? Math.round(domainStats.reduce((s, d) => s + d.pct, 0) / domainStats.length)
+        : 0;
+    const avgBenchmark = Math.round(DEV_DOMAINS.reduce((s, d) => s + d.benchmark, 0) / DEV_DOMAINS.length);
+
+    const strengths = domainStats
+        .filter((d) => d.pct >= 70 && d.askPro === 0)
+        .sort((a, b) => b.pct - a.pct);
+
+    const attentionAreas = domainStats
+        .filter((d) => d.askPro > 0 || d.pct < 65)
+        .sort((a, b) => (b.askPro - a.askPro) || (a.pct - b.pct));
+
+    const checkupQuestions = records.filter((r) => r.status === "ask_pro");
+
+    // Monthly & Yearly report metrics (from achievedDate across all saved docs)
+    const achievedDocs = allSavedDevDocs.filter((d) => d.status === "achieved" && d.achievedDate);
+    const thisMonthCount = achievedDocs.filter((d) => String(d.achievedDate).startsWith(devReportMonth)).length;
+
+    const [rmY, rmM] = devReportMonth.split("-").map(Number);
+    const prevDate = new Date(rmY || new Date().getFullYear(), (rmM || 1) - 2, 1);
+    const prevMonthPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
+    const prevMonthCount = achievedDocs.filter((d) => String(d.achievedDate).startsWith(prevMonthPrefix)).length;
+
+    const monthlyByDomain = DEV_DOMAINS.map((dom) => ({
+        ...dom,
+        monthCount: achievedDocs.filter((d) => d.domain === dom.id && String(d.achievedDate).startsWith(devReportMonth)).length,
+        yearCount: achievedDocs.filter((d) => d.domain === dom.id && String(d.achievedDate).startsWith(`${devReportYear}-`)).length
+    }));
+
+    const yearlyMonthlyCounts = Array.from({ length: 12 }, (_, idx) => {
+        const prefix = `${devReportYear}-${String(idx + 1).padStart(2, "0")}`;
+        return achievedDocs.filter((d) => String(d.achievedDate).startsWith(prefix)).length;
+    });
+    const yearTotalAchieved = yearlyMonthlyCounts.reduce((s, n) => s + n, 0);
+
+    return {
+        bracketMeta,
+        domainStats,
+        totalCount,
+        totalAchieved,
+        totalPracticing,
+        totalAskPro,
+        overallPct,
+        avgBenchmark,
+        strengths,
+        attentionAreas,
+        checkupQuestions,
+        thisMonthCount,
+        prevMonthCount,
+        monthlyByDomain,
+        yearlyMonthlyCounts,
+        yearTotalAchieved
+    };
+}
+
+function exportDevelopmentReportPdf(childName, analytics, records) {
+    const jsPdfLib = window.jspdf?.jsPDF;
+    if (typeof jsPdfLib === "function") {
+        const doc = new jsPdfLib({ unit: "pt", format: "letter" });
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+        let y = 46;
+
+        doc.setFillColor(30, 41, 59);
+        doc.rect(0, 0, pageW, 84, "F");
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(17);
+        doc.text("CHILD DEVELOPMENT & MILESTONE REPORT", 40, 38);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.text(`Child: ${childName}  |  Stage: ${analytics.bracketMeta.label}  |  Generated: ${getTodayISO()}`, 40, 60);
+
+        y = 108;
+        doc.setTextColor(15, 23, 42);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(12);
+        doc.text(`Overall Progress: ${analytics.overallPct}% (${analytics.totalAchieved}/${analytics.totalCount} Achieved, ${analytics.totalPracticing} Practicing)`, 40, y);
+        y += 22;
+
+        doc.setFillColor(241, 245, 249);
+        doc.rect(40, y - 13, pageW - 80, 20, "F");
+        doc.setFontSize(9);
+        doc.text("DOMAIN", 48, y);
+        doc.text("PROGRESS", 260, y);
+        doc.text("AGE BENCHMARK", 355, y);
+        doc.text("STATUS", pageW - 48, y, { align: "right" });
+        y += 20;
+
+        doc.setFont("helvetica", "normal");
+        analytics.domainStats.forEach((d) => {
+            const st = d.askPro > 0 ? `${d.askPro} Flagged for Checkup` : d.pct >= d.benchmark ? "On / Above Track" : "Growing";
+            doc.text(d.label, 48, y);
+            doc.text(`${d.pct}% (${d.achieved}/${d.total})`, 260, y);
+            doc.text(`${d.benchmark}%`, 355, y);
+            doc.text(st, pageW - 48, y, { align: "right" });
+            doc.setDrawColor(226, 232, 240);
+            doc.line(40, y + 6, pageW - 40, y + 6);
+            y += 20;
+        });
+
+        if (analytics.checkupQuestions.length > 0) {
+            y += 14;
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(11);
+            doc.setTextColor(190, 18, 60);
+            doc.text("Questions to Discuss with Pediatrician / Teacher:", 40, y);
+            y += 16;
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(9.5);
+            doc.setTextColor(30, 41, 59);
+            analytics.checkupQuestions.forEach((q) => {
+                if (y > pageH - 60) { doc.addPage(); y = 48; }
+                doc.text(`• ${q.title}${q.notes ? ` — Note: ${q.notes}` : ""}`, 48, y);
+                y += 15;
+            });
+        }
+
+        const noted = records.filter((r) => r.notes);
+        if (noted.length > 0) {
+            y += 14;
+            if (y > pageH - 90) { doc.addPage(); y = 48; }
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(11);
+            doc.setTextColor(15, 23, 42);
+            doc.text("Parent Observation Notes:", 40, y);
+            y += 16;
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(9);
+            noted.slice(0, 12).forEach((n) => {
+                if (y > pageH - 55) { doc.addPage(); y = 48; }
+                doc.text(`• ${n.title}: ${n.notes.slice(0, 88)}`, 48, y);
+                y += 15;
+            });
+        }
+
+        y = Math.min(pageH - 36, y + 24);
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text("Note: This NestKnot summary supports everyday parent tracking and checkup discussions; it is not a medical diagnosis.", 40, y);
+
+        const safeName = childName.replace(/[^a-zA-Z0-9_-]/g, "") || "child";
+        doc.save(`nestknot-development-${safeName}-${getTodayISO()}.pdf`);
+        showToast("Downloaded Development Progress PDF!", "success");
+        return;
+    }
+
+    window.print();
 }
 
 function isSchoolScheduleBlock(item) {
@@ -271,7 +676,7 @@ function isSchoolScheduleBlock(item) {
 
 function isSchoolRecord(item) {
     if (!item) return false;
-    if (["homework", "exam", "project", "skill", "grade", "reading", "supply", "learning_goal", "course", "flashcard"].includes(item.kind)) {
+    if (["homework", "exam", "project", "skill", "grade", "supply", "learning_goal", "course", "dev_milestone"].includes(item.kind)) {
         return true;
     }
     return isSchoolScheduleBlock(item);
@@ -413,6 +818,8 @@ function renderKawaiiStudyBuddy(levelId = "elementary", running = false) {
             </defs>
             <ellipse cx="32" cy="59" rx="16" ry="3.6" fill="rgba(15,23,42,0.16)"/>
             <rect x="13" y="18" width="38" height="36" rx="17" fill="url(#schBuddyGrad_${escapeHtml(levelId)})" stroke="#ffffff" stroke-width="2.4"/>
+            <path d="M29 18 Q24 9 18 13 Q23 19 29 18 Z" fill="#4ade80" stroke="#15803d" stroke-width="1.2"/>
+            <path d="M35 18 Q40 9 46 13 Q41 19 35 18 Z" fill="#86efac" stroke="#15803d" stroke-width="1.2"/>
             ${running ? `
                 <path d="M22.5 36 Q25 32.5 27.5 36" fill="none" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round"/>
                 <path d="M36.5 36 Q39 32.5 41.5 36" fill="none" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round"/>
@@ -430,12 +837,19 @@ function renderKawaiiStudyBuddy(levelId = "elementary", running = false) {
     `;
 }
 
-export function cleanupSchoolTimers() {
-    if (studyTimerInterval) {
-        clearInterval(studyTimerInterval);
-        studyTimerInterval = null;
-        studyRunning = false;
-    }
+function renderProgressRingSVG(pct, color, icon) {
+    const r = 24;
+    const circ = 2 * Math.PI * r;
+    const offset = circ * (1 - Math.min(100, Math.max(0, pct)) / 100);
+    return `
+        <div class="relative w-14 h-14 flex items-center justify-center flex-shrink-0">
+            <svg viewBox="0 0 60 60" class="w-14 h-14 -rotate-90">
+                <circle cx="30" cy="30" r="${r}" fill="none" stroke="currentColor" class="opacity-10" stroke-width="5.5"/>
+                <circle cx="30" cy="30" r="${r}" fill="none" stroke="${escapeHtml(color)}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" style="transition: stroke-dashoffset 0.7s cubic-bezier(0.34,1.2,0.64,1);"/>
+            </svg>
+            <span class="absolute text-base leading-none">${icon}</span>
+        </div>
+    `;
 }
 
 // ============================================================================
@@ -444,6 +858,7 @@ export function cleanupSchoolTimers() {
 
 export function renderSchool(container, navigate, { animate = true } = {}) {
     if (!container) return;
+    destroyDevCharts();
 
     const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
         ? getProfileById(state.activeProfileId)
@@ -462,7 +877,9 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
     const deepLink = consumePendingDeepLink("school");
     if (deepLink) {
         const sub = deepLink.subtab || "";
-        if (["homework", "exam", "project", "skill", "assignments"].includes(sub)) {
+        if (["dev_milestone", "development", "reading"].includes(sub)) {
+            activeSchoolTab = "development";
+        } else if (["homework", "exam", "project", "skill", "assignments"].includes(sub)) {
             activeSchoolTab = "assignments";
             assignmentKindFilter = "all";
             showCompletedSchool = true;
@@ -470,21 +887,26 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
             activeSchoolTab = "schedule";
         } else if (["grade", "grades"].includes(sub)) {
             activeSchoolTab = "grades";
-        } else if (["reading", "book"].includes(sub)) {
-            activeSchoolTab = "reading";
-        } else if (["supply", "learning_goal", "flashcard", "study"].includes(sub)) {
+        } else if (["supply", "learning_goal", "study"].includes(sub)) {
             activeSchoolTab = "study";
         }
         if (!rawTrackers[activeSchoolTab]) showAllSchoolTabs = true;
     }
 
     const schoolTrackers = showAllSchoolTabs
-        ? { assignments: true, schedule: true, grades: true, reading: true, study: true, hiddenTabCount: 0 }
-        : rawTrackers;
+        ? { development: true, assignments: true, schedule: true, grades: true, study: true, hiddenTabCount: 0 }
+        : {
+            development: rawTrackers.development ?? rawTrackers.reading ?? true,
+            assignments: rawTrackers.assignments,
+            schedule: rawTrackers.schedule,
+            grades: rawTrackers.grades,
+            study: rawTrackers.study,
+            hiddenTabCount: rawTrackers.hiddenTabCount || 0
+        };
 
-    const tabOrder = ["assignments", "schedule", "grades", "reading", "study"];
+    const tabOrder = ["development", "assignments", "schedule", "grades", "study"];
     if (!schoolTrackers[activeSchoolTab]) {
-        activeSchoolTab = tabOrder.find((t) => schoolTrackers[t]) || "assignments";
+        activeSchoolTab = tabOrder.find((t) => schoolTrackers[t]) || "development";
     }
 
     const allItems = filterByActiveProfile(state.schoolWork || []).filter(isSchoolRecord);
@@ -492,28 +914,23 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
     const scheduleItems = allItems.filter(isSchoolScheduleBlock);
     const courseItems = allItems.filter((i) => i.kind === "course");
     const gradeItems = allItems.filter((i) => i.kind === "grade");
-    const readingItems = allItems.filter((i) => i.kind === "reading");
-    const flashcardItems = allItems.filter((i) => i.kind === "flashcard");
+    const devMilestoneDocs = allItems.filter((i) => i.kind === "dev_milestone");
     const supplyItems = allItems.filter((i) => i.kind === "supply");
     const learningGoals = allItems.filter((i) => i.kind === "learning_goal");
+
+    const activeBracketId = resolveDevAgeBracket(focusedProfile);
+    const devRecords = getEffectiveDevRecords(activeBracketId, devMilestoneDocs);
+    const devAnalytics = computeDevelopmentAnalytics(devRecords, activeBracketId, devMilestoneDocs);
 
     const openAssignments = assignmentItems.filter((a) => !a.completed);
     const overdueCount = openAssignments.filter((a) => a.dueDate && (getDaysFromToday(a.dueDate) ?? 99) < 0).length;
     const completedAssignments = assignmentItems.filter((a) => a.completed).length;
-    const finishedBooks = readingItems.filter((b) => b.completed).length;
-    const masteredCards = flashcardItems.filter((c) => c.mastered).length;
-    const totalStars = (completedAssignments * 2) + (finishedBooks * 5) + masteredCards + gradeItems.reduce((s, g) => s + (Number(g.stars) || 0), 0);
-
-    const nextExam = assignmentItems
-        .filter((a) => !a.completed && a.dueDate && (a.kind === "exam" || a.kind === "project") && (getDaysFromToday(a.dueDate) ?? -1) >= 0)
-        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))[0] || null;
-    const nextExamDays = nextExam?.dueDate ? getDaysFromToday(nextExam.dueDate) : null;
     const gpaInfo = calculateGPA(gradeItems);
 
     const studentProfiles = (state.profiles || []).filter((p) =>
         p.relationship !== "pet"
         && (
-            (p.lifeStages || []).some((s) => ["preschool", "school_age", "teenager", "young_adult"].includes(s))
+            (p.lifeStages || []).some((s) => ["newborn_baby", "toddler", "preschool", "school_age", "teenager", "young_adult"].includes(s))
             || (p.enabledModules || []).some((m) => SCHOOL_TRACKER_IDS.includes(m))
             || Boolean(p.schoolLevel || p.schoolGrade)
         )
@@ -527,17 +944,14 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
             @keyframes schBuddyBounce { 0%, 100% { transform: translateY(0px) scale(1); } 50% { transform: translateY(-5px) scale(1.06); } }
             .sch-buddy-float { animation: schBuddyFloat 3.4s ease-in-out infinite; }
             .sch-buddy-bounce { animation: schBuddyBounce 0.95s ease-in-out infinite; }
-            .sch-flashcard-scene { perspective: 1100px; }
-            .sch-flashcard-inner { position: relative; width: 100%; min-height: 185px; transform-style: preserve-3d; transition: transform 0.55s cubic-bezier(0.34, 1.45, 0.64, 1); cursor: pointer; }
-            .sch-flashcard-inner.is-flipped { transform: rotateY(180deg); }
-            .sch-flashcard-face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1.5rem; border-radius: 1.5rem; }
-            .sch-flashcard-back { transform: rotateY(180deg); }
+            .dev-domain-card { transition: transform 0.2s cubic-bezier(0.34,1.45,0.64,1), box-shadow 0.2s ease; }
+            .dev-domain-card:hover { transform: translateY(-2px); }
         </style>
 
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
             <!-- 1. HERO BANNER -->
-            <section class="module-banner surface-card gaze-target ${boxAnim} space-y-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(99,102,241,0.14), rgba(20,184,166,0.10));">
+            <section class="module-banner surface-card gaze-target ${boxAnim} space-y-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(168,85,247,0.14), rgba(16,185,129,0.12));">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div class="flex items-start sm:items-center gap-3.5 min-w-0">
                         ${renderKawaiiStudyBuddy(activeLevelId, studyRunning)}
@@ -551,29 +965,25 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">⇄ Synced to My Day &amp; Calendar</span>
                             </div>
                             <h1 class="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-                                ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s School Studio` : "School &amp; Learning Studio"}
+                                ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s School &amp; Growth Studio` : "School &amp; Child Development Studio"}
                             </h1>
                             <p class="text-xs sm:text-sm muted-text">
-                                Semester-aware multi-day classes, real Open Library books, expert learning hubs &amp; Anki/Quiz flashcards.
+                                CDC-style 6-domain developmental tracking, age milestone analysis, monthly/yearly reports, semester classes &amp; study tracker.
                             </p>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap gap-2 flex-shrink-0">
-                        ${isCollege ? `
-                            <button type="button" id="sch-add-course-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Course</button>
-                        ` : `
-                            <button type="button" id="sch-add-sched-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Class / Club</button>
-                        `}
+                        <button type="button" id="sch-dev-pdf-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">📄 Growth PDF</button>
                         <button type="button" id="sch-add-assign-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
-                            ${isPreschool ? "+ Play Activity" : isElementary ? "+ Homework Quest" : "+ Assignment / Exam"}
+                            + Assignment / Exam
                         </button>
                     </div>
                 </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t app-border">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text mr-1">Stage View:</span>
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text mr-1">Academic Stage:</span>
                         ${SCHOOL_LEVEL_OPTIONS.map((opt) => `
                             <button type="button" data-sch-level="${opt.id}" class="px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-all ${activeLevelId === opt.id ? "btn-primary shadow-sm" : "btn-secondary"}">
                                 <span>${opt.icon}</span><span>${escapeHtml(opt.shortLabel)}</span>
@@ -588,11 +998,11 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
                 </div>
             </section>
 
-            <!-- 2. STUDENT QUICK-SWITCH BAR -->
+            <!-- 2. CHILD / STUDENT QUICK-SWITCH BAR -->
             ${studentProfiles.length > 0 ? `
                 <section class="surface-card rounded-2xl p-3 flex flex-wrap items-center gap-2 ${boxAnim}" style="--stagger-i: 1;">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text mr-1">Learner:</span>
-                    <button type="button" data-sch-profile="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">All Students</button>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text mr-1">Child / Student:</span>
+                    <button type="button" data-sch-profile="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">All Learners</button>
                     ${studentProfiles.map((p) => {
                         const lv = resolveSchoolLevel(p);
                         return `
@@ -605,54 +1015,49 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
                 </section>
             ` : ""}
 
-            <!-- 3. 4 KPI ORBS -->
+            <!-- 3. 4 KPI BENTO CARDS -->
             <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-                <button type="button" data-sch-tab-jump="assignments" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
+                <button type="button" data-sch-tab-jump="development" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
                     <div class="flex items-center justify-between">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${isPreschool ? "Play Quests" : "Open Due"}</span>
-                        ${overdueCount > 0 ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-500">${overdueCount} late</span>` : `<span>📚</span>`}
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Dev Progress</span>
+                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(devAnalytics.bracketMeta.short)}</span>
+                    </div>
+                    <p class="font-display text-2xl font-extrabold text-emerald-600 dark:text-emerald-300">${devAnalytics.overallPct}%</p>
+                    <p class="text-[11px] muted-text">${devAnalytics.totalAchieved}/${devAnalytics.totalCount} achieved • ${devAnalytics.totalPracticing} growing</p>
+                </button>
+
+                <button type="button" data-sch-tab-jump="assignments" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 3;">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Open Due</span>
+                        ${overdueCount > 0 ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-500">${overdueCount} late</span>` : `<span>📝</span>`}
                     </div>
                     <p class="font-display text-2xl font-extrabold">${openAssignments.length}</p>
                     <p class="text-[11px] muted-text">${completedAssignments} completed total</p>
                 </button>
 
-                ${(isPreschool || isElementary) ? `
-                    <button type="button" data-sch-tab-jump="grades" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 3;">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Stars Earned</span>
-                        <p class="font-display text-2xl font-extrabold text-amber-500">${totalStars}</p>
-                        <p class="text-[11px] muted-text">${gradeItems.length} skill / rubric check${gradeItems.length === 1 ? "" : "s"}</p>
-                    </button>
-                ` : `
-                    <button type="button" data-sch-tab-jump="grades" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 3;">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${isSecondary ? "Weighted GPA" : "Semester GPA"}</span>
-                        <p class="font-display text-2xl font-extrabold accent-gradient-text">${isSecondary ? (gpaInfo.weightedGpa ?? "--") : (gpaInfo.gpa ?? "--")}</p>
-                        <p class="text-[11px] muted-text">${gpaInfo.avgPct !== null ? `${gpaInfo.avgPct}% avg • ${gpaInfo.totalCredits} cr` : "Log courses/grades"}</p>
-                    </button>
-                `}
-
-                <button type="button" data-sch-tab-jump="reading" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 4;">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${isPreschool ? "Storybooks" : "Reading Shelf"}</span>
-                    <p class="font-display text-2xl font-extrabold">${finishedBooks}/${readingItems.length}</p>
-                    <p class="text-[11px] muted-text">${readingItems.reduce((s, b) => s + (Number(b.currentPages) || 0), 0)} pages read</p>
+                <button type="button" data-sch-tab-jump="grades" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 4;">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${isPreschool || isElementary ? "Report Checks" : isSecondary ? "Weighted GPA" : "Semester GPA"}</span>
+                    <p class="font-display text-2xl font-extrabold accent-gradient-text">
+                        ${isPreschool || isElementary ? gradeItems.length : (isSecondary ? (gpaInfo.weightedGpa ?? "--") : (gpaInfo.gpa ?? "--"))}
+                    </p>
+                    <p class="text-[11px] muted-text">${gpaInfo.avgPct !== null ? `${gpaInfo.avgPct}% avg` : "Log report cards"}</p>
                 </button>
 
-                <button type="button" data-sch-tab-jump="${nextExam ? "assignments" : "study"}" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 5;">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${nextExam ? "Next Exam / Proj" : "Flashcards"}</span>
-                    <p class="font-display text-2xl font-extrabold ${nextExamDays !== null && nextExamDays <= 3 ? "text-rose-500" : ""}">
-                        ${nextExam ? (nextExamDays === 0 ? "Today!" : `${nextExamDays}d`) : `${masteredCards}/${flashcardItems.length}`}
-                    </p>
-                    <p class="text-[11px] muted-text truncate">${nextExam ? escapeHtml(nextExam.title) : "Mastered cards"}</p>
+                <button type="button" data-sch-tab-jump="study" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 5;">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Focus &amp; Supplies</span>
+                    <p class="font-display text-2xl font-extrabold">${supplyItems.filter((s) => !s.completed).length} left</p>
+                    <p class="text-[11px] muted-text">${completedFocusSessions} timer sessions • ${learningGoals.length} goals</p>
                 </button>
             </section>
 
             <!-- 4. SUBTAB BAR -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
                 <div class="subtab-bar">
-                    ${schoolTrackers.assignments ? `<button type="button" data-sch-tab="assignments" class="subtab-btn ${activeSchoolTab === "assignments" ? "active font-bold" : ""}">📝 ${isPreschool ? "Play & Quests" : "Assignments"} (${openAssignments.length})</button>` : ""}
+                    ${schoolTrackers.development ? `<button type="button" data-sch-tab="development" class="subtab-btn ${activeSchoolTab === "development" ? "active font-bold" : ""}">🌱 Child Development (${devAnalytics.overallPct}%)</button>` : ""}
+                    ${schoolTrackers.assignments ? `<button type="button" data-sch-tab="assignments" class="subtab-btn ${activeSchoolTab === "assignments" ? "active font-bold" : ""}">📝 Assignments (${openAssignments.length})</button>` : ""}
                     ${schoolTrackers.schedule ? `<button type="button" data-sch-tab="schedule" class="subtab-btn ${activeSchoolTab === "schedule" ? "active font-bold" : ""}">📅 ${isCollege ? "Courses & Semesters" : "Classes & Clubs"} (${scheduleItems.length + courseItems.length})</button>` : ""}
                     ${schoolTrackers.grades ? `<button type="button" data-sch-tab="grades" class="subtab-btn ${activeSchoolTab === "grades" ? "active font-bold" : ""}">🎓 ${isPreschool ? "Skill Stars" : isElementary ? "Report Card" : "Grades & GPA"}</button>` : ""}
-                    ${schoolTrackers.reading ? `<button type="button" data-sch-tab="reading" class="subtab-btn ${activeSchoolTab === "reading" ? "active font-bold" : ""}">📖 Reading (${readingItems.length})</button>` : ""}
-                    ${schoolTrackers.study ? `<button type="button" data-sch-tab="study" class="subtab-btn ${activeSchoolTab === "study" ? "active font-bold" : ""}">🧠 Study, Cards &amp; Hubs</button>` : ""}
+                    ${schoolTrackers.study ? `<button type="button" data-sch-tab="study" class="subtab-btn ${activeSchoolTab === "study" ? "active font-bold" : ""}">⏱️ Timer &amp; Supplies</button>` : ""}
                 </div>
                 ${(rawTrackers.hiddenTabCount > 0 || showAllSchoolTabs) ? `
                     <button type="button" id="sch-toggle-all-tabs-btn" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">
@@ -663,21 +1068,25 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
 
             <!-- 5. ACTIVE WORKSPACE -->
             <section id="school-workspace">
-                ${activeSchoolTab === "assignments"
-                    ? renderAssignmentsAndActivitiesTab(assignmentItems, activeLevelId)
-                    : activeSchoolTab === "schedule"
-                        ? renderCoursesAndScheduleTab(scheduleItems, courseItems, activeLevelId)
-                        : activeSchoolTab === "grades"
-                            ? renderGradesAndSkillsTab(gradeItems, activeLevelId)
-                            : activeSchoolTab === "reading"
-                                ? renderReadingShelfTab(readingItems, activeLevelId)
-                                : renderStudyCardsAndSuppliesTab(flashcardItems, learningGoals, supplyItems, activeLevelId)
+                ${activeSchoolTab === "development"
+                    ? renderChildDevelopmentTab(devRecords, devAnalytics, focusedProfile)
+                    : activeSchoolTab === "assignments"
+                        ? renderAssignmentsTab(assignmentItems, activeLevelId)
+                        : activeSchoolTab === "schedule"
+                            ? renderCoursesAndScheduleTab(scheduleItems, courseItems, activeLevelId)
+                            : activeSchoolTab === "grades"
+                                ? renderGradesAndSkillsTab(gradeItems, activeLevelId)
+                                : renderStudyTimerAndSuppliesTab(learningGoals, supplyItems, activeLevelId)
                 }
             </section>
         </div>
     `;
 
-    bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, flashcardItems });
+    bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, activeBracketId, devRecords, devAnalytics });
+
+    if (activeSchoolTab === "development") {
+        requestAnimationFrame(() => mountDevelopmentCharts(devAnalytics));
+    }
 
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
@@ -689,16 +1098,351 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
 }
 
 // ============================================================================
-// TAB 1: ASSIGNMENTS & ACTIVITY IDEAS
+// TAB 1 (FLAGSHIP): CHILD DEVELOPMENT & PERFORMANCE TRACKING (CDC-STYLE)
 // ============================================================================
 
-function renderAssignmentsAndActivitiesTab(items, levelId) {
-    const isPreschool = levelId === "preschool";
-    const isElementary = levelId === "elementary";
-    const ideas = AGE_ACTIVITY_IDEAS[levelId] || AGE_ACTIVITY_IDEAS.elementary;
-    const ideaCats = ["all", ...Array.from(new Set(ideas.map((i) => i.cat)))];
-    const shownIdeas = activityFilterCat === "all" ? ideas : ideas.filter((i) => i.cat === activityFilterCat);
+function renderChildDevelopmentTab(records, analytics, focusedProfile) {
+    const childLabel = focusedProfile?.name || "Your Child";
+    const visibleRecords = devDomainFilter === "all"
+        ? records
+        : records.filter((r) => r.domain === devDomainFilter);
 
+    const monthDelta = analytics.thisMonthCount - analytics.prevMonthCount;
+    const deltaLabel = monthDelta > 0 ? `+${monthDelta} vs last mo` : monthDelta < 0 ? `${monthDelta} vs last mo` : "Steady pace";
+    const curYr = new Date().getFullYear();
+
+    return `
+        <div class="space-y-6">
+            <!-- Age Bracket Selector & Top Summary -->
+            <section class="surface-card rounded-3xl p-5 space-y-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(56,189,248,0.10), rgba(168,85,247,0.08));">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="font-display font-extrabold text-lg">🌱 ${escapeHtml(childLabel)}'s Developmental Growth</h2>
+                            <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">Stage: ${escapeHtml(analytics.bracketMeta.label)}</span>
+                        </div>
+                        <p class="text-xs muted-text mt-0.5">Compare progress across all 6 core developmental domains against age-appropriate CDC/AAP-inspired benchmarks.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" id="sch-dev-add-custom-btn" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">+ Custom Milestone</button>
+                        <button type="button" id="sch-dev-export-pdf-2" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">📄 Parent / Doctor PDF</button>
+                    </div>
+                </div>
+
+                <!-- Age Bracket Pills -->
+                <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t app-border">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text mr-1">Age Milestone Set:</span>
+                    ${DEV_AGE_BRACKETS.map((b) => `
+                        <button
+                            type="button"
+                            data-dev-bracket="${b.id}"
+                            class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${analytics.bracketMeta.id === b.id ? "btn-primary shadow-sm" : "btn-secondary"}"
+                        >
+                            ${escapeHtml(b.short)}
+                        </button>
+                    `).join("")}
+                </div>
+
+                <!-- 6-Domain Animated Progress Ring Cards -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                    ${analytics.domainStats.map((d) => {
+                        const isSelected = devDomainFilter === d.id;
+                        const statusText = d.askPro > 0
+                            ? `🩺 ${d.askPro} to discuss`
+                            : d.pct >= d.benchmark
+                                ? `✨ On / Above benchmark (${d.benchmark}%)`
+                                : `🌱 Growing toward ${d.benchmark}%`;
+                        return `
+                            <button
+                                type="button"
+                                data-dev-domain="${d.id}"
+                                class="dev-domain-card subtle-card p-3.5 text-left flex items-center gap-3.5 border cursor-pointer ${isSelected ? "ring-2 ring-indigo-400" : ""}"
+                                style="background: ${d.bg}; border-color: ${d.border};"
+                            >
+                                ${renderProgressRingSVG(d.pct, d.color, d.icon)}
+                                <div class="min-w-0 flex-1 space-y-1">
+                                    <div class="flex items-center justify-between gap-1">
+                                        <p class="font-display font-extrabold text-xs sm:text-sm truncate">${escapeHtml(d.label)}</p>
+                                        <span class="font-mono text-xs font-extrabold" style="color:${d.color};">${d.pct}%</span>
+                                    </div>
+                                    <p class="text-[10.5px] font-semibold secondary-text truncate">${escapeHtml(statusText)}</p>
+                                    <div class="flex items-center gap-1.5 text-[10px] font-bold muted-text">
+                                        <span>🌟 ${d.achieved}/${d.total}</span>
+                                        <span>• 🌱 ${d.practicing}</span>
+                                    </div>
+                                </div>
+                            </button>
+                        `;
+                    }).join("")}
+                </div>
+            </section>
+
+            <!-- Analysis Dashboard: Radar Chart + Strengths / Areas Needing Support -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <section class="surface-card rounded-3xl p-5 lg:col-span-6 flex flex-col justify-between gap-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-display font-bold text-base">📊 Age-Based Milestone Comparison</h3>
+                            <p class="text-[11px] muted-text">Solid fill = ${escapeHtml(childLabel)} • Dashed line = typical ${escapeHtml(analytics.bracketMeta.label)} benchmark</p>
+                        </div>
+                        <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${analytics.overallPct}% vs ${analytics.avgBenchmark}%</span>
+                    </div>
+                    <div class="relative w-full h-64 flex items-center justify-center">
+                        <canvas id="sch-dev-radar-canvas"></canvas>
+                    </div>
+                </section>
+
+                <section class="surface-card rounded-3xl p-5 lg:col-span-6 flex flex-col justify-between gap-4">
+                    <div class="space-y-3">
+                        <h3 class="font-display font-bold text-base">✨ Strengths &amp; Gentle Support Areas</h3>
+
+                        <!-- Shining Strengths -->
+                        <div class="subtle-card p-3.5 space-y-1.5 border border-emerald-400/35" style="background: rgba(16,185,129,0.08);">
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">🌟 Shining Strengths</p>
+                            ${analytics.strengths.length === 0 ? `
+                                <p class="text-xs muted-text">Tap milestones below as <strong>Achieved</strong> or <strong>Practicing</strong> to light up ${escapeHtml(childLabel)}'s top strengths!</p>
+                            ` : `
+                                <div class="flex flex-wrap gap-1.5">
+                                    ${analytics.strengths.map((s) => `
+                                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                                            ${s.icon} ${escapeHtml(s.short)} (${s.pct}%)
+                                        </span>
+                                    `).join("")}
+                                </div>
+                            `}
+                        </div>
+
+                        <!-- Areas Needing Attention / Gentle Support -->
+                        <div class="subtle-card p-3.5 space-y-1.5 border border-amber-400/35" style="background: rgba(245,158,11,0.08);">
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">🌱 Areas to Nurture Next</p>
+                            ${analytics.attentionAreas.length === 0 ? `
+                                <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-300">Wonderful balance across all 6 developmental domains!</p>
+                            ` : `
+                                <div class="space-y-1.5">
+                                    ${analytics.attentionAreas.slice(0, 3).map((a) => `
+                                        <div class="text-xs space-y-0.5">
+                                            <p class="font-bold">${a.icon} ${escapeHtml(a.label)} <span class="font-mono text-[11px] muted-text">(${a.pct}%${a.askPro > 0 ? ` • 🩺 ${a.askPro} flagged` : ""})</span></p>
+                                            <p class="text-[11px] secondary-text leading-snug">${escapeHtml(a.tip)}</p>
+                                        </div>
+                                    `).join("")}
+                                </div>
+                            `}
+                        </div>
+                    </div>
+
+                    ${analytics.checkupQuestions.length > 0 ? `
+                        <div class="rounded-2xl p-3 bg-rose-500/12 border border-rose-400/35 space-y-1">
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-300">🩺 Questions for Your Next Pediatrician / Teacher Visit (${analytics.checkupQuestions.length})</p>
+                            ${analytics.checkupQuestions.slice(0, 3).map((q) => `<p class="text-[11px] font-semibold truncate">• ${escapeHtml(q.title)}</p>`).join("")}
+                        </div>
+                    ` : `
+                        <p class="text-[10.5px] muted-text leading-snug">ℹ️ Developmental milestones vary widely from child to child. This tracker is designed to celebrate growth and help prepare checkup notes—not to provide a medical diagnosis.</p>
+                    `}
+                </section>
+            </div>
+
+            <!-- Interactive Milestone Checklist (CDC Milestone Tracker Experience) -->
+            <section class="surface-card rounded-3xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-display font-bold text-base">📋 ${escapeHtml(analytics.bracketMeta.label)} Milestone Checklist (${visibleRecords.length})</h3>
+                        <p class="text-xs muted-text">Tap a status pill to update live—click 📝 on any item to record parent observation notes.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                        <button type="button" data-dev-domain="all" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${devDomainFilter === "all" ? "app-pill" : "btn-secondary"}">All 6</button>
+                        ${DEV_DOMAINS.map((d) => `
+                            <button type="button" data-dev-domain="${d.id}" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${devDomainFilter === d.id ? "app-pill" : "btn-secondary"}">${d.icon} ${escapeHtml(d.short)}</button>
+                        `).join("")}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    ${visibleRecords.map((rec) => {
+                        const dom = DEV_DOMAINS.find((d) => d.id === rec.domain) || DEV_DOMAINS[0];
+                        return `
+                            <article data-school-card="${escapeHtml(rec.docId || rec.milestoneKey)}" class="subtle-card p-3.5 space-y-2.5" style="border-left: 4px solid ${dom.color};">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0 flex-1 space-y-1">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-[10px] font-extrabold px-2 py-0.2 rounded-full" style="background:${dom.bg}; color:${dom.color};">${dom.icon} ${escapeHtml(dom.short)}</span>
+                                            ${rec.achievedDate && rec.status === "achieved" ? `<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-300">✓ ${escapeHtml(formatDateShort(rec.achievedDate))}</span>` : ""}
+                                            ${rec.isCustom ? `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full subtle-card">Custom</span>` : ""}
+                                        </div>
+                                        <p class="font-bold text-xs sm:text-sm leading-snug break-words">${escapeHtml(rec.title)}</p>
+                                        ${rec.notes ? `<p class="text-[11px] italic secondary-text bg-white/40 dark:bg-black/20 rounded-xl px-2.5 py-1.5">📝 "${escapeHtml(rec.notes)}"</p>` : ""}
+                                    </div>
+                                    <div class="flex items-center gap-1 flex-shrink-0">
+                                        <button type="button" class="dev-note-btn icon-btn w-7 h-7 rounded-full text-xs flex items-center justify-center" data-mkey="${escapeHtml(rec.milestoneKey)}" title="Add parent observation note">📝</button>
+                                        ${rec.isCustom && rec.docId ? `<button type="button" class="sch-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sch-id="${escapeHtml(rec.docId)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>` : ""}
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-4 gap-1.5 pt-1">
+                                    ${Object.entries(DEV_STATUS_META).map(([stId, stMeta]) => {
+                                        const active = rec.status === stId;
+                                        return `
+                                            <button
+                                                type="button"
+                                                data-dev-set-status="${stId}"
+                                                data-mkey="${escapeHtml(rec.milestoneKey)}"
+                                                class="py-1.5 px-1.5 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer truncate ${active ? `${stMeta.cls} ring-1 ring-current` : "bg-white/35 dark:bg-white/5 border-transparent muted-text hover:text-current"}"
+                                                title="${escapeHtml(stMeta.label)}"
+                                            >
+                                                ${stMeta.icon} ${escapeHtml(stMeta.short)}
+                                            </button>
+                                        `;
+                                    }).join("")}
+                                </div>
+                            </article>
+                        `;
+                    }).join("")}
+                </div>
+            </section>
+
+            <!-- Monthly & Yearly Progress Reports -->
+            <section class="surface-card rounded-3xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="font-display font-bold text-base">📈 Monthly &amp; Yearly Progress Reports</h3>
+                        <p class="text-xs muted-text">Track growth momentum month-by-month and across the entire year.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="subtle-card p-1 rounded-full inline-flex gap-1">
+                            <button type="button" data-dev-rep-mode="monthly" class="px-3 py-1 rounded-full text-xs font-bold ${devReportRange === "monthly" ? "btn-primary" : "muted-text"}">Monthly</button>
+                            <button type="button" data-dev-rep-mode="yearly" class="px-3 py-1 rounded-full text-xs font-bold ${devReportRange === "yearly" ? "btn-primary" : "muted-text"}">Yearly</button>
+                        </div>
+                        ${devReportRange === "monthly" ? `
+                            <input type="month" id="dev-rep-month-picker" value="${escapeHtml(devReportMonth)}" class="app-input px-3 py-1.5 rounded-full text-xs font-bold">
+                        ` : `
+                            <div class="subtle-card p-1 rounded-full inline-flex gap-1">
+                                ${[curYr - 1, curYr, curYr + 1].map((y) => `<button type="button" data-dev-rep-year="${y}" class="px-2.5 py-1 rounded-full text-xs font-bold ${devReportYear === y ? "app-pill" : "muted-text"}">${y}</button>`).join("")}
+                            </div>
+                        `}
+                    </div>
+                </div>
+
+                ${devReportRange === "monthly" ? `
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                        <div class="md:col-span-4 subtle-card p-4 text-center space-y-1">
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Milestones Achieved (${escapeHtml(devReportMonth)})</p>
+                            <p class="font-display text-4xl font-extrabold text-emerald-600 dark:text-emerald-300">${analytics.thisMonthCount}</p>
+                            <p class="text-xs font-bold muted-text">${escapeHtml(deltaLabel)}</p>
+                        </div>
+                        <div class="md:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            ${analytics.monthlyByDomain.map((d) => `
+                                <div class="subtle-card p-3 space-y-1">
+                                    <p class="text-[11px] font-bold truncate">${d.icon} ${escapeHtml(d.short)}</p>
+                                    <p class="font-display text-lg font-extrabold" style="color:${d.color};">+${d.monthCount}</p>
+                                    <p class="text-[10px] muted-text">achieved this month</p>
+                                </div>
+                            `).join("")}
+                        </div>
+                    </div>
+                ` : `
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                            <span>Yearly Milestones Achieved in ${devReportYear}: <strong class="text-emerald-600 dark:text-emerald-300">${analytics.yearTotalAchieved}</strong></span>
+                            <span class="muted-text">Jan – Dec monthly velocity</span>
+                        </div>
+                        <div class="relative w-full h-56">
+                            <canvas id="sch-dev-trend-canvas"></canvas>
+                        </div>
+                    </div>
+                `}
+            </section>
+        </div>
+    `;
+}
+
+function mountDevelopmentCharts(analytics) {
+    const ChartLib = window.Chart;
+    if (typeof ChartLib !== "function") return;
+    const isDark = document.documentElement.getAttribute("data-mode") === "dark";
+    const gridCol = isDark ? "rgba(255,255,255,0.14)" : "rgba(15,23,42,0.10)";
+    const textCol = isDark ? "#e2e8f0" : "#334155";
+
+    const radarCanvas = document.getElementById("sch-dev-radar-canvas");
+    if (radarCanvas) {
+        devRadarChart = new ChartLib(radarCanvas, {
+            type: "radar",
+            data: {
+                labels: analytics.domainStats.map((d) => d.short),
+                datasets: [
+                    {
+                        label: "Child Progress (%)",
+                        data: analytics.domainStats.map((d) => d.pct),
+                        backgroundColor: "rgba(16, 185, 129, 0.24)",
+                        borderColor: "#10b981",
+                        pointBackgroundColor: analytics.domainStats.map((d) => d.color),
+                        pointRadius: 4,
+                        borderWidth: 2.5
+                    },
+                    {
+                        label: "Age Benchmark (%)",
+                        data: analytics.domainStats.map((d) => d.benchmark),
+                        backgroundColor: "rgba(99, 102, 241, 0.08)",
+                        borderColor: "#6366f1",
+                        borderDash: [5, 4],
+                        pointRadius: 2.5,
+                        borderWidth: 1.8
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        min: 0,
+                        max: 100,
+                        ticks: { display: false, stepSize: 25 },
+                        grid: { color: gridCol },
+                        angleLines: { color: gridCol },
+                        pointLabels: { color: textCol, font: { size: 11, weight: "700" } }
+                    }
+                },
+                plugins: {
+                    legend: { position: "bottom", labels: { color: textCol, boxWidth: 12, font: { size: 11 } } }
+                }
+            }
+        });
+    }
+
+    const trendCanvas = document.getElementById("sch-dev-trend-canvas");
+    if (trendCanvas) {
+        devTrendChart = new ChartLib(trendCanvas, {
+            type: "bar",
+            data: {
+                labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+                datasets: [{
+                    label: "Milestones Achieved",
+                    data: analytics.yearlyMonthlyCounts,
+                    backgroundColor: "rgba(16, 185, 129, 0.72)",
+                    borderRadius: 8,
+                    maxBarThickness: 28
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: textCol, font: { size: 11 } } },
+                    y: { beginAtZero: true, ticks: { stepSize: 1, color: textCol }, grid: { color: gridCol } }
+                },
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+    }
+}
+
+// ============================================================================
+// TAB 2: ASSIGNMENTS & EXAMS (PURE TRACKING — NO LEARNING ACTIVITY BANK)
+// ============================================================================
+
+function renderAssignmentsTab(items, levelId) {
+    const isPreschool = levelId === "preschool";
     const upcomingExams = items
         .filter((a) => !a.completed && a.dueDate && (a.kind === "exam" || a.kind === "project") && (getDaysFromToday(a.dueDate) ?? -1) >= 0)
         .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
@@ -747,7 +1491,8 @@ function renderAssignmentsAndActivitiesTab(items, levelId) {
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-8 text-center space-y-2">
                     <div class="flex justify-center">${renderKawaiiStudyBuddy(levelId, false)}</div>
-                    <h3 class="font-display font-bold text-lg">${isPreschool ? "Ready for a playful day!" : "All clear on assignments!"}</h3>
+                    <h3 class="font-display font-bold text-lg">All clear on tracked assignments!</h3>
+                    <p class="text-xs muted-text">Add homework, exams, or school projects—everything syncs automatically to My Day &amp; Calendar.</p>
                 </div>
             ` : `
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
@@ -787,36 +1532,12 @@ function renderAssignmentsAndActivitiesTab(items, levelId) {
                     }).join("")}
                 </div>
             `}
-
-            <section class="surface-card rounded-3xl p-5 space-y-3.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="font-display font-bold text-base">${isPreschool || isElementary ? "🎨 Curated Fun Learning &amp; Play Ideas" : "💡 Curated Active-Study Sprint Ideas"}</h2>
-                    <div class="flex flex-wrap gap-1">
-                        ${ideaCats.map((c) => `<button type="button" data-sch-idea-cat="${escapeHtml(c)}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${activityFilterCat === c ? "app-pill" : "btn-secondary"}">${c === "all" ? "All" : escapeHtml(c)}</button>`).join("")}
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                    ${shownIdeas.map((idea, idx) => `
-                        <div class="subtle-card p-3.5 flex flex-col justify-between gap-2.5">
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${idea.emoji} ${escapeHtml(idea.cat)}</span>
-                                    <span class="text-[10.5px] font-bold muted-text">⏱️ ${escapeHtml(idea.mins)}</span>
-                                </div>
-                                <p class="font-display font-bold text-sm">${escapeHtml(idea.title)}</p>
-                                <p class="text-[11.5px] secondary-text">${escapeHtml(idea.desc)}</p>
-                            </div>
-                            <button type="button" data-sch-plan-idea="${idx}" class="btn-secondary w-full py-1.5 rounded-full text-[11px] font-bold">+ Plan Today</button>
-                        </div>
-                    `).join("")}
-                </div>
-            </section>
         </div>
     `;
 }
 
 // ============================================================================
-// TAB 2: SEMESTER-AWARE COURSES & MULTI-DAY CLASSES
+// TAB 3: SEMESTER-AWARE COURSES & MULTI-DAY CLASSES
 // ============================================================================
 
 function renderCoursesAndScheduleTab(scheduleItems, courseItems, levelId) {
@@ -958,7 +1679,7 @@ function renderCoursesAndScheduleTab(scheduleItems, courseItems, levelId) {
 }
 
 // ============================================================================
-// TAB 3: GRADES, RUBRICS & FINAL EXAM CALCULATOR
+// TAB 4: GRADES, RUBRICS & FINAL EXAM CALCULATOR
 // ============================================================================
 
 function renderGradesAndSkillsTab(gradeItems, levelId) {
@@ -1067,283 +1788,183 @@ function renderGradesAndSkillsTab(gradeItems, levelId) {
 }
 
 // ============================================================================
-// TAB 4: READING SHELF + LIVE OPEN LIBRARY BOOK SEARCH
+// TAB 5: STUDY TIMER, GOALS & SUPPLIES CHECKLIST (KEPT CLEAN ALONGSIDE DEV)
 // ============================================================================
 
-function renderReadingShelfTab(readingItems, levelId) {
-    const starterBooks = STARTER_BOOKS_BY_LEVEL[levelId] || STARTER_BOOKS_BY_LEVEL.elementary;
-
+function renderStudyTimerAndSuppliesTab(learningGoals, supplyItems, levelId) {
     return `
-        <div class="space-y-5">
-            <!-- Live Open Library Book Search -->
-            <section class="surface-card rounded-3xl p-5 space-y-3.5" style="background: linear-gradient(135deg, rgba(14,165,233,0.12), rgba(99,102,241,0.08));">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h2 class="font-display font-bold text-base">🔎 Search Real Books (Open Library)</h2>
-                        <p class="text-xs muted-text">Find real titles, covers, page counts &amp; free borrow/read links—add straight to your shelf.</p>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <section class="surface-card rounded-3xl p-5 lg:col-span-6 text-center space-y-4">
+                <div class="flex items-center justify-between text-left">
+                    <div class="flex items-center gap-2.5">
+                        ${renderKawaiiStudyBuddy(levelId, studyRunning)}
+                        <div>
+                            <h2 class="font-display font-bold text-lg">Study Buddy Timer</h2>
+                            <p class="text-xs muted-text">Focus &amp; brain-break intervals.</p>
+                        </div>
                     </div>
-                    <button type="button" id="sch-add-book-btn" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ Manual Book</button>
+                    <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${completedFocusSessions} done</span>
                 </div>
-                <form id="sch-book-search-form" class="flex gap-2">
-                    <input type="search" id="sch-book-search-input" value="${escapeHtml(bookSearchQuery)}" class="app-input flex-1 px-4 py-2 rounded-full text-sm" placeholder="Search title, author, or topic (e.g., Atomic Habits, Calculus, Dinos)...">
-                    <button type="submit" class="btn-primary px-5 rounded-full text-xs font-bold">${bookSearchLoading ? "Searching..." : "Search"}</button>
-                </form>
-                ${bookSearchError ? `<p class="text-xs font-semibold text-rose-500">${escapeHtml(bookSearchError)}</p>` : ""}
-                ${bookSearchResults.length > 0 ? `
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                        ${bookSearchResults.map((bk, idx) => `
-                            <div class="subtle-card p-3 flex items-start gap-3">
-                                ${bk.coverUrl
-                                    ? `<img src="${escapeHtml(bk.coverUrl)}" alt="" class="w-12 h-16 object-cover rounded-lg flex-shrink-0 border app-border">`
-                                    : `<div class="w-12 h-16 rounded-lg subtle-card flex items-center justify-center text-lg flex-shrink-0">📖</div>`
-                                }
-                                <div class="min-w-0 flex-1 space-y-1">
-                                    <p class="font-bold text-xs sm:text-sm truncate">${escapeHtml(bk.title)}</p>
-                                    <p class="text-[11px] muted-text truncate">${escapeHtml(bk.author)}${bk.year ? ` • ${bk.year}` : ""} • ${bk.totalPages}p</p>
-                                    <div class="flex flex-wrap items-center gap-2 pt-1">
-                                        <button type="button" data-sch-import-lib="${idx}" class="btn-primary px-2.5 py-1 rounded-full text-[10.5px] font-bold">+ Add to Shelf</button>
-                                        <a href="${escapeHtml(bk.readUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:underline">Read / Borrow ↗</a>
-                                    </div>
+                <div class="subtle-card p-5 space-y-1.5">
+                    <span class="text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${studyMode === "focus" ? "bg-blue-500/15 text-blue-600 dark:text-blue-300" : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300"}">
+                        ${studyMode === "focus" ? "Focus Block" : "Brain Break"}
+                    </span>
+                    <p id="sch-timer-clock" class="font-mono text-5xl font-extrabold py-2">${fmtMMSS(studySecondsLeft)}</p>
+                </div>
+                <div class="flex flex-wrap justify-center gap-1.5">
+                    <button type="button" data-sch-pomo="10-2" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">10 / 2</button>
+                    <button type="button" data-sch-pomo="15-3" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">15 / 3</button>
+                    <button type="button" data-sch-pomo="25-5" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">25 / 5</button>
+                    <button type="button" data-sch-pomo="50-10" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">50 / 10</button>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" id="sch-timer-toggle" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${studyRunning ? "⏸ Pause" : "▶ Start Focus"}</button>
+                    <button type="button" id="sch-timer-reset" class="btn-secondary px-4 py-2.5 rounded-full text-sm font-bold">↺ Reset</button>
+                </div>
+            </section>
+
+            <div class="lg:col-span-6 space-y-5">
+                <section class="surface-card rounded-3xl p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h2 class="font-display font-bold text-base">🌟 Growth &amp; School Goals</h2>
+                        <button type="button" id="sch-add-lgoal-btn" class="btn-secondary px-3 py-1 rounded-full text-xs font-bold">+ Goal</button>
+                    </div>
+                    ${learningGoals.length === 0 ? `<p class="text-xs muted-text">Track personal school or habit milestones over the term.</p>` : learningGoals.map((lg) => `
+                        <div data-school-card="${escapeHtml(lg.id)}" class="subtle-card p-3 space-y-1.5">
+                            <div class="flex items-center justify-between text-xs font-bold gap-2">
+                                <span class="truncate">${escapeHtml(lg.title)}</span>
+                                <div class="flex items-center gap-1.5">
+                                    <span>${Number(lg.progress) || 0}%</span>
+                                    <button type="button" class="sch-del-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-sch-id="${escapeHtml(lg.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
                                 </div>
                             </div>
-                        `).join("")}
-                    </div>
-                ` : ""}
-            </section>
-
-            <!-- Saved Reading Shelf -->
-            <section class="surface-card rounded-3xl p-5 space-y-4">
-                <h2 class="font-display font-bold text-lg">📖 Your Reading Shelf (${readingItems.length})</h2>
-                ${readingItems.length === 0 ? `
-                    <div class="subtle-card p-6 text-center text-xs muted-text">Search Open Library above or add a starter book below.</div>
-                ` : `
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        ${readingItems.map((b) => {
-                            const cur = Number(b.currentPages) || 0;
-                            const tot = Math.max(1, Number(b.totalPages) || 100);
-                            const pct = Math.min(100, Math.round((cur / tot) * 100));
-                            return `
-                                <article data-school-card="${escapeHtml(b.id)}" class="subtle-card p-4 flex items-start gap-3">
-                                    ${b.coverUrl ? `<img src="${escapeHtml(b.coverUrl)}" alt="" class="w-12 h-16 object-cover rounded-lg flex-shrink-0 border app-border">` : ""}
-                                    <div class="min-w-0 flex-1 space-y-2">
-                                        <div class="flex items-start justify-between gap-2">
-                                            <div class="min-w-0">
-                                                <p class="font-display font-bold text-sm truncate">${escapeHtml(b.title)}</p>
-                                                <p class="text-[11px] muted-text truncate">${escapeHtml(b.author || "")}${b.genre ? ` • ${escapeHtml(b.genre)}` : ""}</p>
-                                            </div>
-                                            <button type="button" class="sch-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0" data-sch-id="${escapeHtml(b.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
-                                        </div>
-                                        <div>
-                                            <div class="flex justify-between text-[10.5px] font-semibold mb-1"><span>${cur}/${tot}p</span><span>${pct}%</span></div>
-                                            <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden"><div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div></div>
-                                        </div>
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <button type="button" class="sch-book-prog-btn btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-bold" data-sch-id="${escapeHtml(b.id)}" data-delta="15">+15p</button>
-                                            <button type="button" class="sch-book-prog-btn btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-bold" data-sch-id="${escapeHtml(b.id)}" data-finish="1">✓ Done</button>
-                                            ${b.readUrl ? `<a href="${escapeHtml(safeHref(b.readUrl))}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:underline ml-auto">Read ↗</a>` : ""}
-                                        </div>
-                                    </div>
-                                </article>
-                            `;
-                        }).join("")}
-                    </div>
-                `}
-            </section>
-
-            <!-- Starter Picks -->
-            <section class="surface-card rounded-3xl p-5 space-y-3">
-                <h3 class="font-display font-bold text-sm">✨ Free Starter Books for This Stage</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    ${starterBooks.map((bk, idx) => `
-                        <div class="subtle-card p-3.5 flex flex-col justify-between gap-2">
-                            <div>
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${escapeHtml(bk.genre)}</span>
-                                <p class="font-bold text-sm mt-1.5">${escapeHtml(bk.title)}</p>
-                                <p class="text-[11px] muted-text">${escapeHtml(bk.author)} • ${bk.totalPages}p</p>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <button type="button" data-sch-add-starter-book="${idx}" class="btn-secondary flex-1 py-1.5 rounded-full text-[11px] font-bold">+ Add</button>
-                                <a href="${escapeHtml(bk.readUrl)}" target="_blank" rel="noopener noreferrer" class="text-[11px] font-bold text-sky-600 dark:text-sky-400 hover:underline">Read ↗</a>
-                            </div>
+                            <input type="range" min="0" max="100" step="5" value="${Number(lg.progress) || 0}" class="sch-lgoal-slider w-full accent-blue-500" data-sch-id="${escapeHtml(lg.id)}">
                         </div>
                     `).join("")}
-                </div>
-            </section>
-        </div>
-    `;
-}
+                </section>
 
-// ============================================================================
-// TAB 5: STUDY TIMER, ANKI/QUIZ FLIP-CARDS, EXPERT LEARNING HUB & SUPPLIES
-// ============================================================================
-
-function renderStudyCardsAndSuppliesTab(flashcardItems, learningGoals, supplyItems, levelId) {
-    const platforms = EXPERT_PLATFORMS_BY_LEVEL[levelId] || EXPERT_PLATFORMS_BY_LEVEL.elementary;
-    const subjects = Array.from(new Set(flashcardItems.map((c) => c.subject || "General")));
-    const filteredCards = flashSubjectFilter === "all" ? flashcardItems : flashcardItems.filter((c) => (c.subject || "General") === flashSubjectFilter);
-    if (flashCardIdx >= filteredCards.length) flashCardIdx = 0;
-    const currentCard = filteredCards[flashCardIdx] || null;
-
-    const quizChoices = (flashQuizMode && currentCard && flashcardItems.length >= 2)
-        ? Array.from(new Set([
-            currentCard.back || "",
-            ...flashcardItems.filter((c) => c.id !== currentCard.id).map((c) => c.back || "").filter(Boolean)
-        ])).slice(0, 4).sort((a, b) => a.localeCompare(b))
-        : [];
-
-    return `
-        <div class="space-y-5">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <!-- Left: Pomodoro + Anki/Quiz Flip-Card Deck -->
-                <div class="lg:col-span-6 space-y-5">
-                    <section class="surface-card rounded-3xl p-5 text-center space-y-3.5">
-                        <div class="flex items-center justify-between text-left">
-                            <div class="flex items-center gap-2.5">
-                                ${renderKawaiiStudyBuddy(levelId, studyRunning)}
-                                <div>
-                                    <h2 class="font-display font-bold text-lg">Study Buddy Timer</h2>
-                                    <p class="text-xs muted-text">Focus &amp; brain-break intervals.</p>
-                                </div>
-                            </div>
-                            <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${completedFocusSessions} done</span>
-                        </div>
-                        <p id="sch-timer-clock" class="font-mono text-5xl font-extrabold py-1">${fmtMMSS(studySecondsLeft)}</p>
-                        <div class="flex flex-wrap justify-center gap-1.5">
-                            <button type="button" data-sch-pomo="15-3" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">15 / 3</button>
-                            <button type="button" data-sch-pomo="25-5" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">25 / 5</button>
-                            <button type="button" data-sch-pomo="50-10" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">50 / 10</button>
-                        </div>
-                        <div class="flex gap-2">
-                            <button type="button" id="sch-timer-toggle" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${studyRunning ? "⏸ Pause" : "▶ Start Focus"}</button>
-                            <button type="button" id="sch-timer-reset" class="btn-secondary px-4 py-2.5 rounded-full text-sm font-bold">↺ Reset</button>
-                        </div>
-                    </section>
-
-                    <section class="surface-card rounded-3xl p-5 space-y-3.5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <h2 class="font-display font-bold text-lg">🃏 Flip-Card Deck</h2>
-                            <div class="flex flex-wrap gap-1.5">
-                                <button type="button" id="sch-quiz-toggle-btn" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${flashQuizMode ? "app-pill" : "btn-secondary"}">${flashQuizMode ? "📝 Quiz On" : "📝 Self-Quiz"}</button>
-                                <button type="button" id="sch-bulk-import-btn" class="btn-secondary px-2.5 py-1 rounded-full text-[11px] font-bold">📋 Bulk Import</button>
-                                <button type="button" id="sch-add-card-btn" class="btn-primary px-3 py-1 rounded-full text-[11px] font-bold">+ Card</button>
-                            </div>
-                        </div>
-
-                        ${flashcardItems.length === 0 ? `<button type="button" id="sch-load-cards-btn" class="btn-secondary w-full py-2.5 rounded-2xl text-xs font-bold">✨ Load Starter Cards</button>` : ""}
-
-                        ${subjects.length > 1 ? `
-                            <select id="sch-flash-subject" class="app-input w-full px-3 py-1.5 rounded-full text-xs font-semibold">
-                                <option value="all">All Subjects (${flashcardItems.length})</option>
-                                ${subjects.map((sub) => `<option value="${escapeHtml(sub)}" ${flashSubjectFilter === sub ? "selected" : ""}>${escapeHtml(sub)}</option>`).join("")}
-                            </select>
-                        ` : ""}
-
-                        ${currentCard ? `
-                            <div data-school-card="${escapeHtml(currentCard.id)}" class="sch-flashcard-scene">
-                                <div id="sch-active-flashcard" class="sch-flashcard-inner ${flashIsFlipped ? "is-flipped" : ""}">
-                                    <div class="sch-flashcard-face subtle-card border-indigo-400/35">
-                                        <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full app-pill mb-2">${escapeHtml(currentCard.subject || "Study")}</span>
-                                        <p class="font-display font-bold text-lg">${escapeHtml(currentCard.front || currentCard.title)}</p>
-                                        <span class="text-[10.5px] muted-text mt-3">Tap to flip ✨</span>
-                                    </div>
-                                    <div class="sch-flashcard-face sch-flashcard-back subtle-card border-emerald-400/45">
-                                        <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 mb-2">Answer</span>
-                                        <p class="font-display font-bold text-lg">${escapeHtml(currentCard.back || "")}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            ${flashQuizMode && quizChoices.length >= 2 ? `
-                                <div class="space-y-1.5 pt-1">
-                                    <p class="text-[10.5px] font-extrabold muted-text">Quiz Score: ${flashQuizScore}/${flashQuizAnswered}${flashQuizFeedback ? ` • ${escapeHtml(flashQuizFeedback)}` : ""}</p>
-                                    <div class="grid grid-cols-1 gap-1.5">
-                                        ${quizChoices.map((ch) => `<button type="button" data-sch-quiz-pick="${escapeHtml(ch)}" class="btn-secondary w-full text-left px-3 py-2 rounded-xl text-xs font-semibold">${escapeHtml(ch)}</button>`).join("")}
-                                    </div>
-                                </div>
-                            ` : ""}
-
-                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button" id="sch-card-prev" class="icon-btn w-8 h-8 rounded-full font-bold text-xs">‹</button>
-                                    <span class="text-xs font-extrabold tabular-nums">${flashCardIdx + 1} / ${filteredCards.length}</span>
-                                    <button type="button" id="sch-card-next" class="icon-btn w-8 h-8 rounded-full font-bold text-xs">›</button>
-                                </div>
-                                <div class="flex items-center gap-1">
-                                    <button type="button" class="sch-recall-btn btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold" data-sch-id="${escapeHtml(currentCard.id)}" data-mastered="false">Again</button>
-                                    <button type="button" class="sch-recall-btn px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-500/20 text-emerald-700 dark:text-emerald-300" data-sch-id="${escapeHtml(currentCard.id)}" data-mastered="true">${currentCard.mastered ? "✓ Mastered" : "Got It"}</button>
-                                    <button type="button" class="sch-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sch-id="${escapeHtml(currentCard.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
-                                </div>
-                            </div>
-                        ` : ""}
-                    </section>
-                </div>
-
-                <!-- Right: Expert Learning Hub + Goals + Supplies -->
-                <div class="lg:col-span-6 space-y-5">
-                    <section class="surface-card rounded-3xl p-5 space-y-3">
-                        <h2 class="font-display font-bold text-base">🎓 Expert Learning Hub &amp; Tools</h2>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            ${platforms.map((pl) => `
-                                <a href="${escapeHtml(pl.url)}" target="_blank" rel="noopener noreferrer" class="subtle-card p-3 space-y-1 hover:border-blue-400 transition-all block">
-                                    <div class="flex items-center justify-between gap-1">
-                                        <span class="font-bold text-xs sm:text-sm">${escapeHtml(pl.name)}</span>
-                                        <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(pl.badge)}</span>
-                                    </div>
-                                    <p class="text-[11px] muted-text leading-snug">${escapeHtml(pl.desc)}</p>
-                                </a>
-                            `).join("")}
-                        </div>
-                    </section>
-
-                    <section class="surface-card rounded-3xl p-5 space-y-3">
-                        <div class="flex items-center justify-between">
-                            <h2 class="font-display font-bold text-base">🌟 Learning Goals</h2>
-                            <button type="button" id="sch-add-lgoal-btn" class="btn-secondary px-3 py-1 rounded-full text-xs font-bold">+ Goal</button>
-                        </div>
-                        ${learningGoals.map((lg) => `
-                            <div data-school-card="${escapeHtml(lg.id)}" class="subtle-card p-3 space-y-1.5">
-                                <div class="flex items-center justify-between text-xs font-bold">
-                                    <span class="truncate">${escapeHtml(lg.title)}</span>
-                                    <span>${Number(lg.progress) || 0}%</span>
-                                </div>
-                                <input type="range" min="0" max="100" step="5" value="${Number(lg.progress) || 0}" class="sch-lgoal-slider w-full accent-blue-500" data-sch-id="${escapeHtml(lg.id)}">
+                <section class="surface-card rounded-3xl p-5 space-y-3">
+                    <h2 class="font-display font-bold text-base">🎒 Backpack &amp; Supplies Checklist</h2>
+                    <form id="sch-supply-form" class="flex gap-2">
+                        <input name="title" required class="app-input flex-1 px-4 py-2 rounded-full text-xs" placeholder="Add supply (calculator, art smock, uniform)...">
+                        <button type="submit" class="btn-primary px-4 rounded-full text-xs font-bold">Add</button>
+                    </form>
+                    <div class="space-y-1.5">
+                        ${supplyItems.length === 0 ? `<p class="text-xs muted-text">Track needed school supplies and send missing items right to Shopping!</p>` : supplyItems.map((sup) => `
+                            <div data-school-card="${escapeHtml(sup.id)}" class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                                    <input type="checkbox" class="app-checkbox sch-toggle-cb" data-sch-id="${escapeHtml(sup.id)}" ${sup.completed ? "checked" : ""}>
+                                    <span class="truncate ${sup.completed ? "line-through opacity-60" : "font-semibold"}">${escapeHtml(sup.title)}</span>
+                                </label>
+                                <button type="button" class="sch-supply-shop-btn icon-btn w-6 h-6 rounded-full text-[11px]" data-sch-id="${escapeHtml(sup.id)}" title="Send to Shopping">🛒</button>
+                                <button type="button" class="sch-del-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-sch-id="${escapeHtml(sup.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
                             </div>
                         `).join("")}
-                    </section>
-
-                    <section class="surface-card rounded-3xl p-5 space-y-3">
-                        <h2 class="font-display font-bold text-base">🎒 Supplies</h2>
-                        <form id="sch-supply-form" class="flex gap-2">
-                            <input name="title" required class="app-input flex-1 px-4 py-2 rounded-full text-xs" placeholder="Add supply (calculator, lab goggles)...">
-                            <button type="submit" class="btn-primary px-4 rounded-full text-xs font-bold">Add</button>
-                        </form>
-                        <div class="space-y-1.5">
-                            ${supplyItems.map((sup) => `
-                                <div data-school-card="${escapeHtml(sup.id)}" class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                                    <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
-                                        <input type="checkbox" class="app-checkbox sch-toggle-cb" data-sch-id="${escapeHtml(sup.id)}" ${sup.completed ? "checked" : ""}>
-                                        <span class="truncate ${sup.completed ? "line-through opacity-60" : "font-semibold"}">${escapeHtml(sup.title)}</span>
-                                    </label>
-                                    <button type="button" class="sch-supply-shop-btn icon-btn w-6 h-6 rounded-full text-[11px]" data-sch-id="${escapeHtml(sup.id)}" title="Send to Shopping">🛒</button>
-                                    <button type="button" class="sch-del-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-sch-id="${escapeHtml(sup.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
-                                </div>
-                            `).join("")}
-                        </div>
-                    </section>
-                </div>
+                    </div>
+                </section>
             </div>
         </div>
     `;
 }
 
 // ============================================================================
-// MODALS (ASSIGNMENT, COURSE, SEMESTER MULTI-DAY CLASS, GRADE, BOOK, BULK CARDS)
+// MODALS (CUSTOM MILESTONE, OBSERVATION NOTE, ASSIGNMENT, COURSE, CLASS, GRADE)
 // ============================================================================
+
+function openCustomMilestoneModal(bracketId) {
+    openModal("🌱 Add Custom Developmental Milestone", `
+        <form id="dev-custom-m-form" class="space-y-3">
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Domain</label>
+                <select name="domain" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                    ${DEV_DOMAINS.map((d) => `<option value="${d.id}">${d.icon} ${escapeHtml(d.label)}</option>`).join("")}
+                </select>
+            </div>
+            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Rides balance bike uphill, Says 'please' unprompted">
+            <select name="status" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                ${Object.entries(DEV_STATUS_META).map(([k, m]) => `<option value="${k}">${m.icon} ${escapeHtml(m.label)}</option>`).join("")}
+            </select>
+            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Parent observation note (optional)..."></textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="dev-m-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Milestone</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#dev-m-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#dev-custom-m-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const fd = new FormData(e.target);
+                const status = fd.get("status") || "practicing";
+                await addDoc(householdCol(state.householdId, "schoolWork"), {
+                    kind: "dev_milestone",
+                    isCustom: true,
+                    milestoneKey: `custom_${Date.now().toString(36)}`,
+                    bracketId,
+                    domain: fd.get("domain") || "cognitive",
+                    title: fd.get("title").trim(),
+                    status,
+                    achievedDate: status === "achieved" ? getTodayISO() : "",
+                    notes: (fd.get("notes") || "").trim(),
+                    profileId: state.activeProfileId || "all",
+                    createdBy: state.userId,
+                    createdAt: serverTimestamp()
+                });
+                closeModal();
+                showToast("Custom milestone added!", "success");
+            });
+        }
+    });
+}
+
+function openMilestoneNoteModal(rec, bracketId) {
+    openModal("📝 Parent Observation Note", `
+        <form id="dev-note-form" class="space-y-3">
+            <p class="text-xs font-bold">${escapeHtml(rec.title)}</p>
+            <textarea name="notes" rows="3" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Record what you noticed, date details, or a question for your doctor/teacher...">${escapeHtml(rec.notes || "")}</textarea>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="dev-note-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Note</button>
+            </div>
+        </form>
+    `, {
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#dev-note-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#dev-note-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                if (!state.householdId) return;
+                const notes = String(new FormData(e.target).get("notes") || "").trim();
+                if (rec.docId) {
+                    await updateDoc(householdDocRef(state.householdId, "schoolWork", rec.docId), { notes, updatedAt: serverTimestamp() });
+                } else {
+                    await addDoc(householdCol(state.householdId, "schoolWork"), {
+                        kind: "dev_milestone",
+                        milestoneKey: rec.milestoneKey,
+                        bracketId,
+                        domain: rec.domain,
+                        title: rec.title,
+                        status: rec.status || "not_yet",
+                        achievedDate: rec.achievedDate || "",
+                        notes,
+                        isCustom: false,
+                        profileId: state.activeProfileId || "all",
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                }
+                closeModal();
+                showToast("Observation note saved!", "success");
+            });
+        }
+    });
+}
 
 function openAssignmentModal(existing = null, defaultKind = "homework") {
     const isEdit = Boolean(existing);
     const a = existing || { kind: defaultKind, title: "", subject: "", dueDate: getTodayISO(), profileId: state.activeProfileId || "all", notes: "" };
-    openModal(isEdit ? "Edit School Item" : "Add Homework, Exam or Activity", `
+    openModal(isEdit ? "Edit School Item" : "Add Homework, Exam or Project", `
         <form id="sch-assign-form" class="space-y-3">
             <div class="grid grid-cols-2 gap-2.5">
                 <select name="kind" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${Object.entries(KIND_META).map(([k, m]) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${m.label}</option>`).join("")}</select>
@@ -1419,22 +2040,7 @@ function openCourseModal(existing = null) {
                 e.preventDefault();
                 if (!state.householdId) return;
                 const fd = new FormData(e.target);
-                const payload = {
-                    kind: "course",
-                    title: fd.get("title").trim(),
-                    courseCode: (fd.get("courseCode") || "").trim(),
-                    credits: Number(fd.get("credits")) || 3,
-                    term: (fd.get("term") || "Current Term").trim(),
-                    startDate: fd.get("startDate") || "",
-                    endDate: fd.get("endDate") || "",
-                    instructor: (fd.get("instructor") || "").trim(),
-                    instructorEmail: (fd.get("instructorEmail") || "").trim(),
-                    officeHours: (fd.get("officeHours") || "").trim(),
-                    location: (fd.get("location") || "").trim(),
-                    syllabusUrl: (fd.get("syllabusUrl") || "").trim(),
-                    profileId: fd.get("profileId") || "all",
-                    updatedAt: serverTimestamp()
-                };
+                const payload = { kind: "course", title: fd.get("title").trim(), courseCode: (fd.get("courseCode") || "").trim(), credits: Number(fd.get("credits")) || 3, term: (fd.get("term") || "Current Term").trim(), startDate: fd.get("startDate") || "", endDate: fd.get("endDate") || "", instructor: (fd.get("instructor") || "").trim(), instructorEmail: (fd.get("instructorEmail") || "").trim(), officeHours: (fd.get("officeHours") || "").trim(), location: (fd.get("location") || "").trim(), syllabusUrl: (fd.get("syllabusUrl") || "").trim(), profileId: fd.get("profileId") || "all", updatedAt: serverTimestamp() };
                 if (isEdit) await updateDoc(householdDocRef(state.householdId, "schoolWork", c.id), payload);
                 else await addDoc(householdCol(state.householdId, "schoolWork"), { ...payload, createdBy: state.userId, createdAt: serverTimestamp() });
                 closeModal();
@@ -1446,7 +2052,7 @@ function openCourseModal(existing = null) {
 
 function openSchoolScheduleModal(defaultType = "class", existing = null) {
     const isEdit = Boolean(existing);
-    const s = existing || { scheduleType: defaultType, profileId: state.activeProfileId || "all", title: "", daysOfWeek: ["Monday", "Wednesday"], startTime: "09:00", endTime: "10:15", startDate: "", endDate: "", location: "", dueDate: "" };
+    const s = existing || { scheduleType: defaultType, profileId: state.activeProfileId || "all", title: "", daysOfWeek: ["Monday", "Wednesday"], startTime: "09:00", endTime: "10:15", startDate: "", endDate: "", location: "" };
     const pickedDays = new Set(getScheduleDaysList(s));
 
     openModal(isEdit ? "Edit Class / Club" : "Add Semester Class / Multi-Day Block", `
@@ -1455,7 +2061,7 @@ function openSchoolScheduleModal(defaultType = "class", existing = null) {
                 <select name="scheduleType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${Object.entries(SCHOOL_SCHEDULE_META).map(([k, m]) => `<option value="${k}" ${s.scheduleType === k ? "selected" : ""}>${m.label}</option>`).join("")}</select>
                 <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(s.profileId || "all", true)}</select>
             </div>
-            <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Architecture Studio, Calculus II, Piano">
+            <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Preschool Circle, Math, Soccer Practice">
             <div>
                 <p class="text-[11px] font-semibold muted-text mb-1.5">Days of Week (Multi-Select)</p>
                 <div class="flex flex-wrap gap-1.5">
@@ -1478,36 +2084,19 @@ function openSchoolScheduleModal(defaultType = "class", existing = null) {
         </form>
     `, {
         onMount: (bodyEl) => {
-            bodyEl.querySelectorAll("[data-sch-day]").forEach((btn) => {
-                btn.addEventListener("click", () => {
-                    const d = btn.dataset.schDay;
-                    if (pickedDays.has(d)) pickedDays.delete(d);
-                    else pickedDays.add(d);
-                    btn.className = `px-2.5 py-1 rounded-full text-xs font-bold ${pickedDays.has(d) ? "btn-primary" : "btn-secondary"}`;
-                });
-            });
+            bodyEl.querySelectorAll("[data-sch-day]").forEach((btn) => btn.addEventListener("click", () => {
+                const d = btn.dataset.schDay;
+                if (pickedDays.has(d)) pickedDays.delete(d);
+                else pickedDays.add(d);
+                btn.className = `px-2.5 py-1 rounded-full text-xs font-bold ${pickedDays.has(d) ? "btn-primary" : "btn-secondary"}`;
+            }));
             bodyEl.querySelector("#sch-sched-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#sch-sched-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 if (!state.householdId) return;
                 const fd = new FormData(e.target);
                 const daysArr = Array.from(pickedDays);
-                const payload = {
-                    kind: "schedule",
-                    scheduleType: fd.get("scheduleType"),
-                    meetingScope: "school",
-                    profileId: fd.get("profileId") || "all",
-                    title: fd.get("title").trim(),
-                    dayOfWeek: daysArr[0] || "Monday",
-                    daysOfWeek: daysArr.length > 0 ? daysArr : ["Monday"],
-                    startTime: fd.get("startTime") || "",
-                    endTime: fd.get("endTime") || "",
-                    startDate: fd.get("startDate") || "",
-                    endDate: fd.get("endDate") || "",
-                    location: (fd.get("location") || "").trim(),
-                    dueDate: "",
-                    updatedAt: serverTimestamp()
-                };
+                const payload = { kind: "schedule", scheduleType: fd.get("scheduleType"), meetingScope: "school", profileId: fd.get("profileId") || "all", title: fd.get("title").trim(), dayOfWeek: daysArr[0] || "Monday", daysOfWeek: daysArr.length > 0 ? daysArr : ["Monday"], startTime: fd.get("startTime") || "", endTime: fd.get("endTime") || "", startDate: fd.get("startDate") || "", endDate: fd.get("endDate") || "", location: (fd.get("location") || "").trim(), dueDate: "", updatedAt: serverTimestamp() };
                 if (isEdit) await updateDoc(householdDocRef(state.householdId, "schoolWork", s.id), payload);
                 else await addDoc(householdCol(state.householdId, "schoolWork"), { ...payload, createdBy: state.userId, createdAt: serverTimestamp() });
                 closeModal();
@@ -1560,110 +2149,10 @@ function openGradeModal(existing = null, levelId = "secondary") {
     });
 }
 
-function openBookModal(existing = null) {
-    const b = existing || { title: "", author: "", genre: "", currentPages: 0, totalPages: 200, readUrl: "", profileId: state.activeProfileId || "all" };
-    openModal("Add Book", `
-        <form id="sch-book-form" class="space-y-3">
-            <input name="title" required value="${escapeHtml(b.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Book Title">
-            <div class="grid grid-cols-2 gap-2">
-                <input name="author" value="${escapeHtml(b.author || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Author">
-                <input name="genre" value="${escapeHtml(b.genre || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Genre">
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <input type="number" name="currentPages" min="0" value="${escapeHtml(String(b.currentPages || 0))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Current Page">
-                <input type="number" name="totalPages" min="1" required value="${escapeHtml(String(b.totalPages || 200))}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Total Pages">
-            </div>
-            <input type="url" name="readUrl" value="${escapeHtml(b.readUrl || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Read / Borrow Link (optional)">
-            <div class="flex gap-2.5 pt-1">
-                <button type="button" id="sch-book-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Book</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#sch-book-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#sch-book-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const fd = new FormData(e.target);
-                const cur = Math.max(0, Number(fd.get("currentPages")) || 0);
-                const tot = Math.max(1, Number(fd.get("totalPages")) || 100);
-                await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "reading", title: fd.get("title").trim(), author: (fd.get("author") || "").trim(), genre: (fd.get("genre") || "").trim(), readUrl: (fd.get("readUrl") || "").trim(), currentPages: Math.min(cur, tot), totalPages: tot, completed: cur >= tot, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
-                closeModal();
-                showToast("Added to Reading Shelf!", "success");
-            });
-        }
-    });
-}
-
-function openFlashcardModal() {
-    openModal("Add Flashcard", `
-        <form id="sch-card-form" class="space-y-3">
-            <input name="subject" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Subject (e.g., Biology, Spanish)">
-            <textarea name="front" rows="2" required class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="Front / Question..."></textarea>
-            <textarea name="back" rows="2" required class="app-input w-full px-3.5 py-2 rounded-2xl text-sm" placeholder="Back / Answer..."></textarea>
-            <div class="flex gap-2.5 pt-1">
-                <button type="button" id="sch-card-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Card</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#sch-card-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#sch-card-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const fd = new FormData(e.target);
-                const front = fd.get("front").trim();
-                await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "flashcard", title: front, front, back: fd.get("back").trim(), subject: (fd.get("subject") || "General").trim(), mastered: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
-                closeModal();
-                showToast("Flashcard added!", "success");
-            });
-        }
-    });
-}
-
-function openBulkImportCardsModal() {
-    openModal("📋 Bulk Import Flashcards", `
-        <form id="sch-bulk-form" class="space-y-3">
-            <p class="text-xs muted-text">Paste one card per line using <strong>-</strong> or <strong>|</strong> between Front and Back (great for Quizlet/study guide exports).</p>
-            <input name="subject" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Subject (e.g., Anatomy, Vocab)">
-            <textarea name="lines" rows="6" required class="app-input w-full px-3.5 py-2 rounded-2xl text-xs font-mono" placeholder="Osmosis - Movement of water across a membrane&#10;Mitosis - Cell division producing two identical cells"></textarea>
-            <div class="flex gap-2.5 pt-1">
-                <button type="button" id="sch-bulk-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Import Deck</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#sch-bulk-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#sch-bulk-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const fd = new FormData(e.target);
-                const sub = (fd.get("subject") || "General").trim();
-                const lines = String(fd.get("lines") || "").split("\n").map((l) => l.trim()).filter(Boolean);
-                let count = 0;
-                for (const line of lines) {
-                    const sep = line.includes(" | ") ? " | " : line.includes(" - ") ? " - " : null;
-                    if (!sep) continue;
-                    const [front, ...rest] = line.split(sep);
-                    const back = rest.join(sep).trim();
-                    if (!front.trim() || !back) continue;
-                    await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "flashcard", title: front.trim(), front: front.trim(), back, subject: sub, mastered: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
-                    count++;
-                }
-                closeModal();
-                showToast(count > 0 ? `Imported ${count} flashcard(s)!` : "Use 'Front - Back' format per line.", count > 0 ? "success" : "warning");
-            });
-        }
-    });
-}
-
 function openLearningGoalModal() {
-    openModal("New Learning Goal", `
+    openModal("New Growth / School Goal", `
         <form id="sch-lgoal-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Master Multiplication, Finish Thesis">
+            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Pack backpack nightly, Master multiplication">
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="sch-lgoal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Goal</button>
@@ -1677,7 +2166,7 @@ function openLearningGoalModal() {
                 if (!state.householdId) return;
                 await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "learning_goal", title: new FormData(e.target).get("title").trim(), progress: 0, completed: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
                 closeModal();
-                showToast("Learning goal saved!", "success");
+                showToast("Goal saved!", "success");
             });
         }
     });
@@ -1687,22 +2176,109 @@ function openLearningGoalModal() {
 // EVENT BINDINGS
 // ============================================================================
 
-function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, flashcardItems }) {
+function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, activeBracketId, devRecords, devAnalytics }) {
     const defKind = activeLevelId === "preschool" ? "skill" : "homework";
 
     container.querySelector("#sch-add-assign-btn")?.addEventListener("click", () => openAssignmentModal(null, defKind));
-    container.querySelector("#sch-add-course-btn")?.addEventListener("click", () => openCourseModal(null));
     container.querySelector("#sch-tab-add-course-btn")?.addEventListener("click", () => openCourseModal(null));
-    container.querySelector("#sch-add-sched-btn")?.addEventListener("click", () => openSchoolScheduleModal("class", null));
     container.querySelector("#sch-tab-add-sched-btn")?.addEventListener("click", () => openSchoolScheduleModal("class", null));
     container.querySelector("#sch-add-meeting-btn")?.addEventListener("click", () => openSchoolScheduleModal("meeting", null));
     container.querySelector("#sch-add-grade-btn")?.addEventListener("click", () => openGradeModal(null, activeLevelId));
-    container.querySelector("#sch-add-book-btn")?.addEventListener("click", () => openBookModal(null));
-    container.querySelector("#sch-add-card-btn")?.addEventListener("click", () => openFlashcardModal());
-    container.querySelector("#sch-bulk-import-btn")?.addEventListener("click", () => openBulkImportCardsModal());
     container.querySelector("#sch-add-lgoal-btn")?.addEventListener("click", () => openLearningGoalModal());
 
-    container.querySelectorAll("[data-sch-level]").forEach((btn) => btn.addEventListener("click", () => { levelPreviewOverride = btn.dataset.schLevel || ""; renderSchool(container, navigate, { animate: false }); }));
+    const runPdfExport = () => exportDevelopmentReportPdf(focusedProfile?.name || "Child", devAnalytics, devRecords);
+    container.querySelector("#sch-dev-pdf-btn")?.addEventListener("click", runPdfExport);
+    container.querySelector("#sch-dev-export-pdf-2")?.addEventListener("click", runPdfExport);
+    container.querySelector("#sch-dev-add-custom-btn")?.addEventListener("click", () => openCustomMilestoneModal(activeBracketId));
+
+    // Development Controls
+    container.querySelectorAll("[data-dev-bracket]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            devAgeBracketOverride = btn.dataset.devBracket || "";
+            renderSchool(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelectorAll("[data-dev-domain]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const next = btn.dataset.devDomain || "all";
+            devDomainFilter = (devDomainFilter === next && next !== "all") ? "all" : next;
+            renderSchool(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelectorAll("[data-dev-rep-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            devReportRange = btn.dataset.devRepMode || "monthly";
+            renderSchool(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelector("#dev-rep-month-picker")?.addEventListener("change", (e) => {
+        if (e.target.value) {
+            devReportMonth = e.target.value;
+            renderSchool(container, navigate, { animate: false });
+        }
+    });
+
+    container.querySelectorAll("[data-dev-rep-year]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            devReportYear = Number(btn.dataset.devRepYear) || new Date().getFullYear();
+            renderSchool(container, navigate, { animate: false });
+        });
+    });
+
+    container.querySelectorAll("[data-dev-set-status]").forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+            if (!state.householdId) return;
+            const status = btn.dataset.devSetStatus;
+            const mkey = btn.dataset.mkey;
+            const rec = devRecords.find((r) => r.milestoneKey === mkey);
+            if (!rec) return;
+
+            const achievedDate = status === "achieved" ? (rec.achievedDate || getTodayISO()) : "";
+            if (rec.docId) {
+                await updateDoc(householdDocRef(state.householdId, "schoolWork", rec.docId), {
+                    status,
+                    achievedDate,
+                    updatedAt: serverTimestamp()
+                });
+            } else {
+                await addDoc(householdCol(state.householdId, "schoolWork"), {
+                    kind: "dev_milestone",
+                    milestoneKey: rec.milestoneKey,
+                    bracketId: activeBracketId,
+                    domain: rec.domain,
+                    title: rec.title,
+                    status,
+                    achievedDate,
+                    notes: rec.notes || "",
+                    isCustom: false,
+                    profileId: state.activeProfileId || "all",
+                    createdBy: state.userId,
+                    createdAt: serverTimestamp()
+                });
+            }
+            if (status === "achieved") {
+                const rect = e.currentTarget.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                showToast("Milestone celebrated! 🌟", "success");
+            }
+        });
+    });
+
+    container.querySelectorAll(".dev-note-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const rec = devRecords.find((r) => r.milestoneKey === btn.dataset.mkey);
+            if (rec) openMilestoneNoteModal(rec, activeBracketId);
+        });
+    });
+
+    // Stage & Profile Switching
+    container.querySelectorAll("[data-sch-level]").forEach((btn) => btn.addEventListener("click", () => {
+        levelPreviewOverride = btn.dataset.schLevel || "";
+        renderSchool(container, navigate, { animate: false });
+    }));
     container.querySelector("#sch-save-level-btn")?.addEventListener("click", async () => {
         if (!focusedProfile || !state.householdId || !levelPreviewOverride) return;
         const suggested = (SCHOOL_GRADE_SUGGESTIONS[levelPreviewOverride] || [])[0] || "";
@@ -1710,123 +2286,30 @@ function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, 
         levelPreviewOverride = "";
         showToast(`Saved stage to ${focusedProfile.name}'s profile!`, "success");
     });
-
-    container.querySelectorAll("[data-sch-profile]").forEach((btn) => btn.addEventListener("click", () => { levelPreviewOverride = ""; setActiveProfile(btn.dataset.schProfile); }));
-    container.querySelector("#sch-toggle-all-tabs-btn")?.addEventListener("click", () => { showAllSchoolTabs = !showAllSchoolTabs; renderSchool(container, navigate, { animate: false }); });
-    container.querySelectorAll("[data-sch-tab], [data-sch-tab-jump]").forEach((btn) => btn.addEventListener("click", () => { activeSchoolTab = btn.dataset.schTab || btn.dataset.schTabJump || "assignments"; renderSchool(container, navigate, { animate: false }); }));
+    container.querySelectorAll("[data-sch-profile]").forEach((btn) => btn.addEventListener("click", () => {
+        levelPreviewOverride = "";
+        devAgeBracketOverride = "";
+        setActiveProfile(btn.dataset.schProfile);
+    }));
+    container.querySelector("#sch-toggle-all-tabs-btn")?.addEventListener("click", () => {
+        showAllSchoolTabs = !showAllSchoolTabs;
+        renderSchool(container, navigate, { animate: false });
+    });
+    container.querySelectorAll("[data-sch-tab], [data-sch-tab-jump]").forEach((btn) => btn.addEventListener("click", () => {
+        activeSchoolTab = btn.dataset.schTab || btn.dataset.schTabJump || "development";
+        renderSchool(container, navigate, { animate: false });
+    }));
 
     container.querySelectorAll("[data-sch-kind]").forEach((btn) => btn.addEventListener("click", () => { assignmentKindFilter = btn.dataset.schKind; renderSchool(container, navigate, { animate: false }); }));
     container.querySelector("#sch-show-completed")?.addEventListener("change", (e) => { showCompletedSchool = e.target.checked; renderSchool(container, navigate, { animate: false }); });
-    container.querySelectorAll("[data-sch-idea-cat]").forEach((btn) => btn.addEventListener("click", () => { activityFilterCat = btn.dataset.schIdeaCat || "all"; renderSchool(container, navigate, { animate: false }); }));
+    container.querySelector("#sch-grade-term-filter")?.addEventListener("change", (e) => { gradeTermFilter = e.target.value || "all"; renderSchool(container, navigate, { animate: false }); });
 
-    container.querySelectorAll("[data-sch-plan-idea]").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-            if (!state.householdId) return;
-            const ideas = AGE_ACTIVITY_IDEAS[activeLevelId] || AGE_ACTIVITY_IDEAS.elementary;
-            const list = activityFilterCat === "all" ? ideas : ideas.filter((i) => i.cat === activityFilterCat);
-            const idea = list[Number(btn.dataset.schPlanIdea)];
-            if (!idea) return;
-            await addDoc(householdCol(state.householdId, "schoolWork"), { kind: activeLevelId === "preschool" ? "skill" : "homework", title: `${idea.emoji} ${idea.title}`, subject: idea.cat, dueDate: getTodayISO(), profileId: state.activeProfileId || "all", notes: `${idea.mins} — ${idea.desc}`, completed: false, createdBy: state.userId, createdAt: serverTimestamp() });
-            const rect = e.currentTarget.getBoundingClientRect();
-            createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-            showToast(`Planned "${idea.title}" for today!`, "success");
-        });
-    });
-
-    // Open Library Live Search
-    container.querySelector("#sch-book-search-form")?.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const q = String(container.querySelector("#sch-book-search-input")?.value || "").trim();
-        bookSearchQuery = q;
-        if (!q) return;
-        bookSearchLoading = true;
-        bookSearchError = "";
-        renderSchool(container, navigate, { animate: false });
-        try {
-            const res = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=6`);
-            if (!res.ok) throw new Error("Search failed");
-            const data = await res.json();
-            bookSearchResults = (data.docs || []).map((d) => ({
-                title: d.title || "Untitled",
-                author: (d.author_name && d.author_name[0]) || "Unknown Author",
-                year: d.first_publish_year || "",
-                totalPages: Number(d.number_of_pages_median) || 200,
-                genre: (d.subject && d.subject[0]) || "Library",
-                coverUrl: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : "",
-                readUrl: d.key ? `https://openlibrary.org${d.key}` : "https://openlibrary.org/"
-            }));
-        } catch (_) {
-            bookSearchError = "Could not reach Open Library right now. Try starter books below.";
-            bookSearchResults = [];
-        }
-        bookSearchLoading = false;
-        renderSchool(container, navigate, { animate: false });
-    });
-
-    container.querySelectorAll("[data-sch-import-lib]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            if (!state.householdId) return;
-            const bk = bookSearchResults[Number(btn.dataset.schImportLib)];
-            if (!bk) return;
-            await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "reading", title: bk.title, author: bk.author, genre: bk.genre, coverUrl: bk.coverUrl, readUrl: bk.readUrl, currentPages: 0, totalPages: bk.totalPages, completed: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
-            showToast(`Added "${bk.title}" to shelf!`, "success");
-        });
-    });
-
-    container.querySelectorAll("[data-sch-add-starter-book]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            if (!state.householdId) return;
-            const bk = (STARTER_BOOKS_BY_LEVEL[activeLevelId] || STARTER_BOOKS_BY_LEVEL.elementary)[Number(btn.dataset.schAddStarterBook)];
-            if (!bk) return;
-            await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "reading", title: bk.title, author: bk.author, genre: bk.genre, readUrl: bk.readUrl, currentPages: 0, totalPages: bk.totalPages, completed: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
-            showToast(`Added "${bk.title}"!`, "success");
-        });
-    });
-
-    container.querySelectorAll(".sch-book-prog-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const book = state.schoolWork.find((x) => x.id === btn.dataset.schId);
-            if (!book || !state.householdId) return;
-            const tot = Math.max(1, Number(book.totalPages) || 100);
-            const nextPages = btn.dataset.finish ? tot : Math.min(tot, (Number(book.currentPages) || 0) + (Number(btn.dataset.delta) || 15));
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", book.id), { currentPages: nextPages, completed: nextPages >= tot });
-        });
-    });
-
-    // Flashcard Controls + Quiz Mode
-    container.querySelector("#sch-load-cards-btn")?.addEventListener("click", async () => {
+    container.querySelector("#sch-load-skills-btn")?.addEventListener("click", async () => {
         if (!state.householdId) return;
-        for (const c of (STARTER_FLASHCARDS_BY_LEVEL[activeLevelId] || STARTER_FLASHCARDS_BY_LEVEL.elementary)) {
-            await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "flashcard", title: c.front, front: c.front, back: c.back, subject: c.subject, mastered: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
+        for (const sk of PRESCHOOL_SKILLS_TEMPLATE) {
+            await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "grade", title: `${sk.icon} ${sk.title}`, subject: `${sk.icon} ${sk.title}`, stars: 3, score: 60, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
         }
-        showToast("Starter cards loaded!", "success");
-    });
-    container.querySelector("#sch-quiz-toggle-btn")?.addEventListener("click", () => { flashQuizMode = !flashQuizMode; flashQuizFeedback = ""; renderSchool(container, navigate, { animate: false }); });
-    container.querySelector("#sch-flash-subject")?.addEventListener("change", (e) => { flashSubjectFilter = e.target.value || "all"; flashCardIdx = 0; flashIsFlipped = false; renderSchool(container, navigate, { animate: false }); });
-    container.querySelector("#sch-active-flashcard")?.addEventListener("click", (e) => { flashIsFlipped = !flashIsFlipped; e.currentTarget.classList.toggle("is-flipped", flashIsFlipped); });
-    container.querySelector("#sch-card-prev")?.addEventListener("click", () => { const len = flashcardItems.length || 1; flashCardIdx = (flashCardIdx - 1 + len) % len; flashIsFlipped = false; flashQuizFeedback = ""; renderSchool(container, navigate, { animate: false }); });
-    container.querySelector("#sch-card-next")?.addEventListener("click", () => { const len = flashcardItems.length || 1; flashCardIdx = (flashCardIdx + 1) % len; flashIsFlipped = false; flashQuizFeedback = ""; renderSchool(container, navigate, { animate: false }); });
-    container.querySelectorAll("[data-sch-quiz-pick]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const card = flashcardItems[flashCardIdx];
-            if (!card) return;
-            flashQuizAnswered++;
-            if (btn.dataset.schQuizPick === (card.back || "")) {
-                flashQuizScore++;
-                flashQuizFeedback = "Correct! 🎉";
-            } else {
-                flashQuizFeedback = `Answer: ${card.back || ""}`;
-            }
-            renderSchool(container, navigate, { animate: false });
-        });
-    });
-    container.querySelectorAll(".sch-recall-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            if (!state.householdId) return;
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", btn.dataset.schId), { mastered: btn.dataset.mastered === "true" });
-            flashCardIdx = (flashCardIdx + 1) % Math.max(1, flashcardItems.length);
-            flashIsFlipped = false;
-        });
+        showToast("Starter skills added! 🌟", "success");
     });
 
     // Final Calc
@@ -1853,11 +2336,11 @@ function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, 
     container.querySelectorAll(".sch-edit-grade-btn").forEach((btn) => btn.addEventListener("click", () => { const it = state.schoolWork.find((x) => x.id === btn.dataset.schId); if (it) openGradeModal(it, activeLevelId); }));
     container.querySelectorAll("[data-sch-skill-star]").forEach((btn) => btn.addEventListener("click", async () => { if (!state.householdId) return; const n = Number(btn.dataset.schSkillStar) || 1; await updateDoc(householdDocRef(state.householdId, "schoolWork", btn.dataset.schId), { stars: n, score: n * 20 }); }));
     container.querySelectorAll(".sch-supply-shop-btn").forEach((btn) => btn.addEventListener("click", async () => { const it = state.schoolWork.find((x) => x.id === btn.dataset.schId); if (!it) return; const ok = await syncLowStockToGrocery({ name: it.title, category: "School Supplies" }); showToast(ok ? `Sent "${it.title}" to Shopping!` : "Already in Shopping.", "success"); }));
-    container.querySelectorAll(".sch-del-btn").forEach((btn) => btn.addEventListener("click", async () => { const it = state.schoolWork.find((x) => x.id === btn.dataset.schId); const ok = await confirmDeleteModal({ title: "Delete school item?", itemName: it?.title || "Item" }); if (!ok || !state.householdId) return; await deleteDoc(householdDocRef(state.householdId, "schoolWork", btn.dataset.schId)); showToast("Removed.", "info"); }));
+    container.querySelectorAll(".sch-del-btn").forEach((btn) => btn.addEventListener("click", async () => { const it = state.schoolWork.find((x) => x.id === btn.dataset.schId); const ok = await confirmDeleteModal({ title: "Delete item?", itemName: it?.title || "Item" }); if (!ok || !state.householdId) return; await deleteDoc(householdDocRef(state.householdId, "schoolWork", btn.dataset.schId)); showToast("Removed.", "info"); }));
     container.querySelectorAll(".sch-lgoal-slider").forEach((sl) => sl.addEventListener("change", async () => { if (!state.householdId) return; const val = Number(sl.value) || 0; await updateDoc(householdDocRef(state.householdId, "schoolWork", sl.dataset.schId), { progress: val, completed: val >= 100 }); }));
     container.querySelector("#sch-supply-form")?.addEventListener("submit", async (e) => { e.preventDefault(); if (!state.householdId) return; const title = new FormData(e.target).get("title").trim(); if (!title) return; await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "supply", title, profileId: state.activeProfileId || "all", completed: false, createdBy: state.userId, createdAt: serverTimestamp() }); e.target.reset(); });
 
-    // Pomodoro
+    // Pomodoro Timer
     const syncTimerDOM = () => {
         const clk = container.querySelector("#sch-timer-clock");
         const btn = container.querySelector("#sch-timer-toggle");
@@ -1872,7 +2355,13 @@ function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, 
             syncTimerDOM();
             studyTimerInterval = setInterval(() => {
                 studySecondsLeft--;
-                if (studySecondsLeft <= 0) { cleanupSchoolTimers(); if (studyMode === "focus") { completedFocusSessions++; studyMode = "break"; studySecondsLeft = studyBreakMins * 60; } else { studyMode = "focus"; studySecondsLeft = studyFocusMins * 60; } renderSchool(container, navigate, { animate: false }); return; }
+                if (studySecondsLeft <= 0) {
+                    cleanupSchoolTimers();
+                    if (studyMode === "focus") { completedFocusSessions++; studyMode = "break"; studySecondsLeft = studyBreakMins * 60; }
+                    else { studyMode = "focus"; studySecondsLeft = studyFocusMins * 60; }
+                    renderSchool(container, navigate, { animate: false });
+                    return;
+                }
                 syncTimerDOM();
             }, 1000);
         }

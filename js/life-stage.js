@@ -17,19 +17,22 @@ export const PET_CARE_TRACKER_IDS = [
 ];
 
 export const SCHOOL_TRACKER_IDS = [
+    "child_development",
+    "baby_milestones",
     "school_homework",
     "school_exams",
     "school_grades",
     "school_calendar",
     "extracurriculars",
-    "reading",
-    "toddler_learning"
+    "toddler_learning",
+    "reading"
 ];
 
 export const WORK_TRACKER_IDS = [
     "work_schedule",
     "work_time",
-    "work_projects"
+    "work_projects",
+    "work_pto"
 ];
 
 export const SCHOOL_WORK_TRACKER_IDS = [
@@ -38,10 +41,10 @@ export const SCHOOL_WORK_TRACKER_IDS = [
 ];
 
 export const SCHOOL_LEVEL_OPTIONS = [
-    { id: "preschool",  label: "Preschool & Early Learning", shortLabel: "Pre-K",      icon: "🧸", ageHint: "Ages 3–5 • Play, storytime & sticker stars" },
-    { id: "elementary", label: "Elementary School",          shortLabel: "Elementary", icon: "🎒", ageHint: "Grades K–5 • Quests, flip-cards & rubric badges" },
-    { id: "secondary",  label: "Middle & High School",       shortLabel: "Mid / High", icon: "📚", ageHint: "Grades 6–12 • Weighted GPA & exam countdowns" },
-    { id: "college",    label: "College & University",       shortLabel: "College",    icon: "🎓", ageHint: "Undergrad, Grad & Trade • Course hub & final calc" }
+    { id: "preschool",  label: "Preschool & Early Learning", shortLabel: "Pre-K",      icon: "🧸", ageHint: "Ages 0–5 • CDC milestones, skill stars & daily habits" },
+    { id: "elementary", label: "Elementary School",          shortLabel: "Elementary", icon: "🎒", ageHint: "Grades K–5 • Child development, homework & rubric badges" },
+    { id: "secondary",  label: "Middle & High School",       shortLabel: "Mid / High", icon: "📚", ageHint: "Grades 6–12 • Weighted GPA, exam countdowns & growth" },
+    { id: "college",    label: "College & University",       shortLabel: "College",    icon: "🎓", ageHint: "Undergrad, Grad & Trade • Semester courses & final calc" }
 ];
 
 export const SCHOOL_GRADE_SUGGESTIONS = {
@@ -97,49 +100,51 @@ export const MEALS_TRACKER_IDS = [
 ];
 
 export const TRACKER_DESTINATIONS = {
-    baby_feeding:        { view: "baby-care", label: "Baby Care",     icon: "🍼" },
-    baby_diapers:        { view: "baby-care", label: "Baby Care",     icon: "🧷" },
-    baby_sleep:          { view: "baby-care", label: "Baby & Health", icon: "🌙" },
-    baby_milestones:     { view: "health",    label: "Health & Baby", icon: "📏" },
-    baby_vaccines:       { view: "health",    label: "Health",        icon: "💉" },
-    toddler_meals:       { view: "meals",     label: "Meals",         icon: "🍓" },
-    allergen_watch:      { view: "baby-care", label: "Baby Care",     icon: "🥜" },
-    toddler_potty:       { view: "baby-care", label: "Baby Care",     icon: "⭐" },
-    toddler_learning:    { view: "school",    label: "School",        icon: "🧩" },
-    pregnancy_tracker:   { view: "health",    label: "Health",        icon: "🤰" },
-    health_wellness:     { view: "health",    label: "Health",        icon: "💖" },
-    health_fitness:      { view: "health",    label: "Health",        icon: "🏃" },
-    medications:         { view: "health",    label: "Health",        icon: "💊" },
-    health_appointments: { view: "health",    label: "Health & Cal",  icon: "🩺" },
-    health_records:      { view: "health",    label: "Health",        icon: "📋" },
-    calm_space:          { view: "health",    label: "Health",        icon: "🪷" },
-    pillbox_4time:       { view: "health",    label: "Health",        icon: "💊" },
-    elder_mobility:      { view: "health",    label: "Health",        icon: "🚶" },
-    care_routines:       { view: "health",    label: "Health",        icon: "🌤️" },
-    care_coordination:   { view: "health",    label: "Health",        icon: "🫶" },
-    school_homework:     { view: "school",    label: "School",        icon: "📚" },
-    school_exams:        { view: "school",    label: "School",        icon: "📝" },
-    school_grades:       { view: "school",    label: "School",        icon: "🎓" },
-    school_calendar:     { view: "school",    label: "School",        icon: "📅" },
-    extracurriculars:    { view: "school",    label: "School",        icon: "⚽" },
-    reading:             { view: "school",    label: "School",        icon: "📖" },
-    work_schedule:       { view: "work",      label: "Work",          icon: "💼" },
-    work_time:           { view: "work",      label: "Work",          icon: "⏱️" },
-    work_projects:       { view: "work",      label: "Work",          icon: "🗂️" },
-    finance_budget:      { view: "money",     label: "Money",         icon: "🐷" },
-    allowance_budget:    { view: "money",     label: "Money (Jars)",  icon: "🪙" },
-    chores:              { view: "household", label: "Home & Chores", icon: "🫧" },
-    household_chores:    { view: "household", label: "Home & Chores", icon: "🪴" },
-    meal_planning:       { view: "meals",     label: "Meals",         icon: "🍓" },
-    family_coordination: { view: "home",      label: "Home Hub",      icon: "🧸" },
-    personal_goals:      { view: "goals",     label: "Goals & Habits",icon: "🌟" },
-    habits:              { view: "goals",     label: "Goals & Habits",icon: "🔥" },
-    travel_hobbies:      { view: "more",      label: "More Modules",  icon: "✈️" },
-    reminders:           { view: "calendar",  label: "Calendar",      icon: "🔔" },
-    pet_feeding:         { view: "pet-care",  label: "Pet Care",      icon: "🥣" },
-    pet_vet:             { view: "pet-care",  label: "Pet Care",      icon: "🩺" },
-    pet_meds:            { view: "pet-care",  label: "Pet Care",      icon: "💊" },
-    pet_grooming:        { view: "pet-care",  label: "Pet Care",      icon: "🐾" }
+    baby_feeding:        { view: "baby-care", label: "Baby Care",      icon: "🍼" },
+    baby_diapers:        { view: "baby-care", label: "Baby Care",      icon: "🧷" },
+    baby_sleep:          { view: "baby-care", label: "Baby & Health",  icon: "🌙" },
+    baby_milestones:     { view: "health",    label: "Health & Dev",   icon: "📏" },
+    baby_vaccines:       { view: "health",    label: "Health",         icon: "💉" },
+    toddler_meals:       { view: "meals",     label: "Meals",          icon: "🍓" },
+    allergen_watch:      { view: "baby-care", label: "Baby Care",      icon: "🥜" },
+    toddler_potty:       { view: "baby-care", label: "Baby Care",      icon: "⭐" },
+    toddler_learning:    { view: "school",    label: "School (Dev)",   icon: "🌱" },
+    child_development:   { view: "school",    label: "School (Dev)",   icon: "🌱" },
+    pregnancy_tracker:   { view: "health",    label: "Health",         icon: "🤰" },
+    health_wellness:     { view: "health",    label: "Health",         icon: "💖" },
+    health_fitness:      { view: "health",    label: "Health",         icon: "🏃" },
+    medications:         { view: "health",    label: "Health",         icon: "💊" },
+    health_appointments: { view: "health",    label: "Health & Cal",   icon: "🩺" },
+    health_records:      { view: "health",    label: "Health",         icon: "📋" },
+    calm_space:          { view: "health",    label: "Health",         icon: "🪷" },
+    pillbox_4time:       { view: "health",    label: "Health",         icon: "💊" },
+    elder_mobility:      { view: "health",    label: "Health",         icon: "🚶" },
+    care_routines:       { view: "health",    label: "Health",         icon: "🌤️" },
+    care_coordination:   { view: "health",    label: "Health",         icon: "🫶" },
+    school_homework:     { view: "school",    label: "School",         icon: "📚" },
+    school_exams:        { view: "school",    label: "School",         icon: "📝" },
+    school_grades:       { view: "school",    label: "School",         icon: "🎓" },
+    school_calendar:     { view: "school",    label: "School",         icon: "📅" },
+    extracurriculars:    { view: "school",    label: "School",         icon: "⚽" },
+    reading:             { view: "school",    label: "School (Dev)",   icon: "🌱" },
+    work_schedule:       { view: "work",      label: "Work",           icon: "💼" },
+    work_time:           { view: "work",      label: "Work",           icon: "⏱️" },
+    work_projects:       { view: "work",      label: "Work",           icon: "🗂️" },
+    work_pto:            { view: "work",      label: "Work (PTO)",     icon: "🌴" },
+    finance_budget:      { view: "money",     label: "Money",          icon: "🐷" },
+    allowance_budget:    { view: "money",     label: "Money (Jars)",   icon: "🪙" },
+    chores:              { view: "household", label: "Home & Chores",  icon: "🫧" },
+    household_chores:    { view: "household", label: "Home & Chores",  icon: "🪴" },
+    meal_planning:       { view: "meals",     label: "Meals",          icon: "🍓" },
+    family_coordination: { view: "home",      label: "Home Hub",       icon: "🧸" },
+    personal_goals:      { view: "goals",     label: "Goals & Habits", icon: "🌟" },
+    habits:              { view: "goals",     label: "Goals & Habits", icon: "🔥" },
+    travel_hobbies:      { view: "more",      label: "More Modules",   icon: "✈️" },
+    reminders:           { view: "calendar",  label: "Calendar",       icon: "🔔" },
+    pet_feeding:         { view: "pet-care",  label: "Pet Care",       icon: "🥣" },
+    pet_vet:             { view: "pet-care",  label: "Pet Care",       icon: "🩺" },
+    pet_meds:            { view: "pet-care",  label: "Pet Care",       icon: "💊" },
+    pet_grooming:        { view: "pet-care",  label: "Pet Care",       icon: "🐾" }
 };
 
 export function getTrackerDestination(trackerId) {
@@ -678,12 +683,12 @@ export function resolveProfileTrackers(profile) {
     const petGrooming = hasCustom ? hasExplicit(["pet_grooming"]) : stage.isPet;
     const hasPetCare = stage.isPet || petFeeding || petVet || petMeds || petGrooming;
 
-    // Cross-App Modules (Split School & Work)
+    // Cross-App Modules (Split School/Child Dev & Work)
     const hasHealth = hasCustom ? hasExplicit(HEALTH_TRACKER_IDS) : true;
     const hasMeals = hasCustom ? hasExplicit(MEALS_TRACKER_IDS) : !stage.isPet;
     const hasSchool = hasCustom
         ? (hasExplicit(SCHOOL_TRACKER_IDS) || Boolean(profile?.schoolLevel || profile?.schoolGrade))
-        : (!["baby", "toddler", "pet", "senior"].includes(stage.tier) || stages.includes("preschool"));
+        : !["pet", "senior"].includes(stage.tier);
     const hasWork = hasCustom
         ? hasExplicit(WORK_TRACKER_IDS)
         : (!["baby", "toddler", "kid", "pet"].includes(stage.tier) && !stages.includes("retired"));
@@ -820,42 +825,43 @@ export function shouldShowNavView(viewId, profiles = [], activeProfileId = "all"
 export function resolveSchoolTrackers(profiles = [], activeProfileId = "all") {
     const scoped = getScopedProfiles(profiles, activeProfileId);
     if (scoped.length === 0) {
-        return { assignments: true, schedule: true, grades: true, reading: true, study: true, hiddenTabCount: 0 };
+        return { development: true, assignments: true, schedule: true, grades: true, study: true, reading: true, hiddenTabCount: 0 };
     }
 
     let anyCustom = false;
+    let development = false;
     let assignments = false;
     let schedule = false;
     let grades = false;
-    let reading = false;
     let study = false;
 
     scoped.forEach((p) => {
         const mods = Array.isArray(p?.enabledModules) ? p.enabledModules : [];
         if (mods.length === 0) {
-            assignments = schedule = grades = reading = study = true;
+            development = assignments = schedule = grades = study = true;
             return;
         }
         anyCustom = true;
         const has = (ids) => ids.some((id) => mods.includes(id));
+        if (has(["child_development", "baby_milestones", "toddler_learning", "reading", "school_homework", "school_grades"])) development = true;
         if (has(["school_homework", "school_exams", "toddler_learning"])) assignments = true;
         if (has(["school_calendar", "extracurriculars", "toddler_learning"])) schedule = true;
         if (has(["school_grades", "toddler_learning"])) grades = true;
-        if (has(["reading", "toddler_learning"])) reading = true;
-        if (has(["school_exams", "school_homework", "reading", "toddler_learning"])) study = true;
+        if (has(["school_exams", "school_homework", "toddler_learning", "child_development", "reading"])) study = true;
     });
 
-    if (!anyCustom || (!assignments && !schedule && !grades && !reading && !study)) {
-        return { assignments: true, schedule: true, grades: true, reading: true, study: true, hiddenTabCount: 0 };
+    if (!anyCustom || (!development && !assignments && !schedule && !grades && !study)) {
+        return { development: true, assignments: true, schedule: true, grades: true, study: true, reading: true, hiddenTabCount: 0 };
     }
 
-    const visibleCount = [assignments, schedule, grades, reading, study].filter(Boolean).length;
+    const visibleCount = [development, assignments, schedule, grades, study].filter(Boolean).length;
     return {
+        development,
         assignments,
         schedule,
         grades,
-        reading,
         study,
+        reading: development,
         hiddenTabCount: 5 - visibleCount
     };
 }
@@ -863,9 +869,10 @@ export function resolveSchoolTrackers(profiles = [], activeProfileId = "all") {
 export function resolveSchoolWorkTrackers(profiles = [], activeProfileId = "all") {
     const s = resolveSchoolTrackers(profiles, activeProfileId);
     return {
+        development: s.development,
         assignments: s.assignments,
         schedule: s.schedule,
-        grades: s.grades || s.reading,
+        grades: s.grades || s.development,
         study: s.study,
         hiddenTabCount: s.hiddenTabCount,
         isWorkOnly: false
