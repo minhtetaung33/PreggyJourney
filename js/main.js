@@ -18,7 +18,7 @@ import { renderHealth, cleanupHealthTimers } from "./modules/health.js";
 import { renderBabyCare, cleanupBabyCareTimers } from "./modules/baby-care/baby-care.js";
 import { renderMeals } from "./modules/meals.js";
 import { renderSchool, cleanupSchoolTimers } from "./modules/school.js";
-import { renderWork, cleanupWorkTimers } from "./modules/work.js";
+import { renderWork, cleanupWorkTimers } from "./modules/work/work.js";
 import { renderMoney, cleanupMoneyCharts } from "./modules/money.js";
 import { renderHomeManager } from "./modules/home-manager.js";
 import { renderNotes, renderGoals } from "./modules/notes-goals.js";
@@ -85,7 +85,7 @@ const VIEW_DEPENDENCIES = {
     "health":    new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "healthLogs", "mealPlans", "recipes", "tasks"]),
     "meals":     new Set(["all", "listenersReady", "activeProfileId", "profiles", "mealPlans", "healthLogs", "recipes", "pantry", "groceries"]),
     "school":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork", "extras"]),
-    "work":      new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork", "extras"]),
+    "work":      new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "schoolWork", "extras"]),
     "money":     new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "finance"]),
     "household": new Set(["all", "listenersReady", "household", "activeProfileId", "profiles", "homeItems"]),
     "notes":     new Set(["all", "listenersReady", "household", "activeProfileId", "profiles", "notes", "timeline", "goals", "extras"]),
