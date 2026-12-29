@@ -69,8 +69,13 @@ export const dashStore = {
     lastWeatherFetchKey: "",
     isForecastExpanded: false,
     weatherSvgCounter: 0,
-    activeWalletPassIdx: 0,      // 0: Safe-to-Spend | 1: Bills & Subs | 2: Savings & Runway
-    activeBabyWheelIdx: 0,       // 0: Milk | 1: Sleep & SweetSpot | 2: Diapers | 3: Liquid Gold
+    activeWalletPassIdx: 0,       // 0: Safe-to-Spend | 1: Bills & Subs | 2: Savings & Runway
+    activeBabyWheelIdx: 0,        // 0: Milk | 1: Sleep & SweetSpot | 2: Diapers | 3: Liquid Gold
+    activeWorkSlideIdx: 0,        // 0: Weekly Hours & Breaks | 1: Active Projects | 2: Schedule & Deadlines
+    workSlidePaused: false,
+    schoolStageMode: "auto",      // "auto" | "preschool" | "elementary" | "secondary" | "college"
+    schoolAutoStageIdx: 0,        // cycles 0..3 across stages when schoolStageMode === "auto"
+    schoolSpotlightPaused: false,
     memoryRotateOffset: 0,
     noteRotateOffset: 0,
     scrapbookPaused: false,
@@ -85,6 +90,9 @@ export const ALL_LITTLE_CATALOG = [...LITTLE_MENU_CATALOG.baby, ...LITTLE_MENU_C
 export const DAYS_ORDER = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 export const DAY_SHORT_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const MOOD_TO_SCORE = { "😣": 1, "😐": 2, "🙂": 3, "😊": 4, "🥰": 5 };
+
+export const SCHOOL_STAGE_CYCLE = ["preschool", "elementary", "secondary", "college"];
+export const VALID_SCHOOL_STAGE_MODES = new Set(["auto", ...SCHOOL_STAGE_CYCLE]);
 
 export const WIDGET_SIZE_OPTIONS = [
     { id: "compact",  label: "Compact (1/3)",  short: "1/3",  cols: 4,  desc: "3 per row on desktop" },
@@ -446,6 +454,11 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
     if (!container) return;
     stopDashTimersAndDrag();
 
+    const savedSchoolStage = state.userPrefs?.dashSchoolStageMode;
+    if (savedSchoolStage && VALID_SCHOOL_STAGE_MODES.has(savedSchoolStage)) {
+        dashStore.schoolStageMode = savedSchoolStage;
+    }
+
     const now = new Date();
     const todayISO = getTodayISO(now);
     const hr = now.getHours();
@@ -588,7 +601,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 boxAnimClass
             }) : ""}
 
-            <!-- PRESET SWITCHER, LOCK LAYOUT & EXPERT CUSTOMIZE BENTO -->
+            <!-- PRESET SWITCHER, LOCK LAYOUT & CUSTOMIZE BENTO -->
             <section class="flex flex-wrap items-center justify-between gap-3 ${boxAnimClass}" style="--stagger-i: 4;">
                 <div class="subtab-bar">
                     ${Object.entries(DASHBOARD_PRESETS).map(([presetKey, preset]) => {

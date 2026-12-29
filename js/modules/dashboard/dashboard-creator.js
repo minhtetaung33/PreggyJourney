@@ -60,6 +60,7 @@ import {
 
 import {
     dashStore,
+    SCHOOL_STAGE_CYCLE,
     WIDGET_SIZE_OPTIONS,
     WIDGET_TINT_OPTIONS,
     COLS_BY_SIZE,
@@ -78,14 +79,15 @@ import {
     renderWeatherCardContent,
     renderSevenDayForecastStrip,
     renderKawaiiLocationPinIcon,
-    renderScrapbookInnerMarkup
+    renderScrapbookInnerMarkup,
+    renderWorkLiveInnerMarkup,
+    renderSchoolSpotlightInnerMarkup
 } from "./dashboard-detail.js";
 
 let dashNapTickerInterval = null;
 let dashScrapbookInterval = null;
-let dashKitchenMarqueeRaf = null;
-let dashKitchenVisibilityObserver = null;
-let dashKitchenResizeObserver = null;
+let dashWorkSlideInterval = null;
+let dashSchoolSpotlightInterval = null;
 let dashDragAbortController = null;
 
 // ============================================================================
@@ -101,17 +103,13 @@ export function stopDashTimersAndDrag() {
         clearInterval(dashScrapbookInterval);
         dashScrapbookInterval = null;
     }
-    if (dashKitchenMarqueeRaf !== null) {
-        cancelAnimationFrame(dashKitchenMarqueeRaf);
-        dashKitchenMarqueeRaf = null;
+    if (dashWorkSlideInterval) {
+        clearInterval(dashWorkSlideInterval);
+        dashWorkSlideInterval = null;
     }
-    if (dashKitchenVisibilityObserver) {
-        dashKitchenVisibilityObserver.disconnect();
-        dashKitchenVisibilityObserver = null;
-    }
-    if (dashKitchenResizeObserver) {
-        dashKitchenResizeObserver.disconnect();
-        dashKitchenResizeObserver = null;
+    if (dashSchoolSpotlightInterval) {
+        clearInterval(dashSchoolSpotlightInterval);
+        dashSchoolSpotlightInterval = null;
     }
     if (dashDragAbortController) {
         dashDragAbortController.abort();
@@ -541,192 +539,6 @@ function bindWeatherCardButtons(container, navigate) {
 }
 
 // ============================================================================
-// KITCHEN PULSE RIGHT-TO-LEFT LIVE GLIDE (MOBILE GPU-SAFE & OFFSCREEN PAUSE)
-// ============================================================================
-
-function initKitchenPulseMarquee(container) {
-    const root = container.querySelector("#dash-kitchen-pulse-root");
-    if (!root) return;
-
-    const viewports = Array.from(root.querySelectorAll("[data-kitchen-marquee]"));
-    if (viewports.length === 0) return;
-
-    let isKitchenInView = true;
-
-    const tracks = viewports.map((vp) => {
-        const setA = vp.querySelector('[data-marquee-set="a"]');
-        const setB = vp.querySelector('[data-marquee-set="b"]');
-        const speed = Math.max(0.2, parseFloat(vp.dataset.marqueeSpeed) || 0.48);
-        const startScroll = vp.scrollLeft || 0;
-
-        const meta = {
-            vp,
-            setA,
-            hasLoop: Boolean(setB),
-            speed,
-            hovered: false,
-            dragging: false,
-            manualPauseUntil: 0,
-            pos: startScroll,
-            lastWrittenPx: Math.round(startScroll),
-            loopWidth: 0,
-            maxScroll: 0,
-            dragStartX: 0,
-            dragStartScroll: 0,
-            movedDuringDrag: false
-        };
-
-        vp.addEventListener("mouseenter", () => { meta.hovered = true; });
-        vp.addEventListener("mouseleave", () => { meta.hovered = false; });
-
-        vp.addEventListener("touchstart", () => {
-            meta.dragging = true;
-            meta.manualPauseUntil = Date.now() + 2600;
-        }, { passive: true });
-
-        vp.addEventListener("touchend", () => {
-            meta.dragging = false;
-            meta.pos = vp.scrollLeft;
-            meta.lastWrittenPx = Math.round(meta.pos);
-            meta.manualPauseUntil = Date.now() + 2200;
-        }, { passive: true });
-
-        vp.addEventListener("wheel", () => {
-            meta.pos = vp.scrollLeft;
-            meta.lastWrittenPx = Math.round(meta.pos);
-            meta.manualPauseUntil = Date.now() + 2000;
-        }, { passive: true });
-
-        vp.addEventListener("pointerdown", (e) => {
-            if (e.pointerType !== "mouse" || e.button !== 0) return;
-            meta.dragging = true;
-            meta.movedDuringDrag = false;
-            meta.dragStartX = e.clientX;
-            meta.dragStartScroll = vp.scrollLeft;
-            vp.classList.add("is-sliding");
-        });
-
-        vp.addEventListener("pointermove", (e) => {
-            if (!meta.dragging || e.pointerType !== "mouse") return;
-            const dx = e.clientX - meta.dragStartX;
-            if (Math.abs(dx) > 5) {
-                meta.movedDuringDrag = true;
-            }
-            const nextLeft = Math.round(meta.dragStartScroll - dx);
-            vp.scrollLeft = nextLeft;
-            meta.pos = nextLeft;
-            meta.lastWrittenPx = nextLeft;
-        });
-
-        const endMouseDrag = () => {
-            if (!meta.dragging) return;
-            meta.dragging = false;
-            vp.classList.remove("is-sliding");
-            meta.pos = vp.scrollLeft;
-            meta.lastWrittenPx = Math.round(meta.pos);
-            meta.manualPauseUntil = Date.now() + 1800;
-            if (meta.movedDuringDrag) {
-                setTimeout(() => { meta.movedDuringDrag = false; }, 120);
-            }
-        };
-
-        vp.addEventListener("pointerup", endMouseDrag);
-        vp.addEventListener("pointercancel", endMouseDrag);
-        vp.addEventListener("pointerleave", endMouseDrag);
-
-        vp.addEventListener("click", (e) => {
-            if (meta.movedDuringDrag) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-            }
-        }, true);
-
-        return meta;
-    });
-
-    const measureTracks = () => {
-        for (const t of tracks) {
-            t.loopWidth = t.setA ? t.setA.offsetWidth : 0;
-            t.maxScroll = Math.max(0, t.vp.scrollWidth - t.vp.clientWidth);
-        }
-    };
-    measureTracks();
-
-    if (typeof ResizeObserver !== "undefined") {
-        dashKitchenResizeObserver = new ResizeObserver(() => measureTracks());
-        dashKitchenResizeObserver.observe(root);
-        tracks.forEach((t) => dashKitchenResizeObserver.observe(t.vp));
-    }
-
-    if (typeof IntersectionObserver !== "undefined") {
-        dashKitchenVisibilityObserver = new IntersectionObserver((entries) => {
-            const entry = entries[0];
-            if (!entry) return;
-            isKitchenInView = entry.isIntersecting;
-            if (isKitchenInView) {
-                measureTracks();
-            }
-        }, { threshold: 0.05 });
-        dashKitchenVisibilityObserver.observe(root);
-    }
-
-    const toggleBtn = root.querySelector("#dash-kitchen-marquee-toggle");
-    toggleBtn?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        dashStore.kitchenMarqueePaused = !dashStore.kitchenMarqueePaused;
-        toggleBtn.innerHTML = `
-            <span class="w-1.5 h-1.5 rounded-full ${dashStore.kitchenMarqueePaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
-            <span>${dashStore.kitchenMarqueePaused ? "Paused" : "Live Glide"}</span>
-        `;
-    });
-
-    let lastStepTs = performance.now();
-    const tick = (now) => {
-        if (state.activeView !== "home" || !document.body.contains(root)) {
-            dashKitchenMarqueeRaf = null;
-            return;
-        }
-
-        const isMobile = window.innerWidth <= 768;
-        const minFrameMs = isMobile ? 32 : 16;
-        const elapsed = now - lastStepTs;
-
-        if (elapsed >= minFrameMs) {
-            const dt = Math.min(64, elapsed);
-            lastStepTs = now;
-
-            if (isKitchenInView && !document.hidden && !dashStore.kitchenMarqueePaused) {
-                const nowMs = Date.now();
-                for (const t of tracks) {
-                    if (t.hovered || t.dragging || nowMs < t.manualPauseUntil) continue;
-                    if (t.maxScroll <= 6) continue;
-
-                    t.pos += t.speed * (dt / 16.67);
-                    if (t.hasLoop && t.loopWidth > 0) {
-                        const gapOffset = t.vp.classList.contains("kitchen-nextup-viewport") ? 8 : 10;
-                        if (t.pos >= t.loopWidth + gapOffset) {
-                            t.pos -= (t.loopWidth + gapOffset);
-                        }
-                    } else if (t.pos >= t.maxScroll) {
-                        t.pos = 0;
-                    }
-
-                    const intPx = Math.floor(t.pos);
-                    if (intPx !== t.lastWrittenPx) {
-                        t.vp.scrollLeft = intPx;
-                        t.lastWrittenPx = intPx;
-                    }
-                }
-            }
-        }
-
-        dashKitchenMarqueeRaf = requestAnimationFrame(tick);
-    };
-
-    dashKitchenMarqueeRaf = requestAnimationFrame(tick);
-}
-
-// ============================================================================
 // LONG-PRESS DRAG & DROP REORDERING FOR BENTO DASHBOARD CARDS (LOCK-AWARE)
 // ============================================================================
 
@@ -943,7 +755,7 @@ function initDashboardBentoDrag(container) {
     grid.addEventListener("pointerdown", (e) => {
         if (state.userPrefs.layoutLocked) return;
         if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
-        if (e.target.closest("input, textarea, select, option, a, [data-kitchen-marquee]")) return;
+        if (e.target.closest("input, textarea, select, option, a")) return;
         const card = e.target.closest(".dash-widget-card[data-widget-id]");
         if (!card || card.parentElement !== grid) return;
 
@@ -1008,7 +820,7 @@ function initDashboardBentoDrag(container) {
 }
 
 // ============================================================================
-// EXPERT CUSTOMIZE SPATIAL BENTO GRID MODAL
+// CUSTOMIZE SPATIAL BENTO GRID MODAL
 // ============================================================================
 
 function openCustomizeDashboardModal(container, navigate) {
@@ -1274,7 +1086,7 @@ function openCustomizeDashboardModal(container, navigate) {
 }
 
 // ============================================================================
-// INTERACTIVE WIDGET STATE SYNCERS & MASTER EVENT BINDINGS
+// INTERACTIVE WIDGET STATE SYNCERS & REUSABLE INNER BINDERS
 // ============================================================================
 
 function syncWalletDeckDOM(root) {
@@ -1308,6 +1120,56 @@ function syncBabyWheelDOM(root) {
     });
 }
 
+function bindNavButtonsInScope(scopeEl, navigate) {
+    if (!scopeEl) return;
+    scopeEl.querySelectorAll("[data-dash-nav]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            if (e.target.closest("#dash-quick-water-plus")) return;
+            e.stopPropagation();
+            const alertId = btn.dataset.dashAlertId;
+            if (alertId) {
+                const alertObj = (state.notifications || []).find((n) => n.id === alertId);
+                const targetView = alertObj?.targetView || btn.dataset.dashNav || "home";
+                if (alertObj) {
+                    setPendingDeepLink({
+                        view: targetView,
+                        subtab: alertObj.targetSubtab || "",
+                        itemId: alertObj.targetItemId || "",
+                        date: alertObj.targetDate || "",
+                        kind: alertObj.targetKind || ""
+                    });
+                }
+                navigate(targetView);
+                return;
+            }
+            navigate(btn.dataset.dashNav);
+        });
+    });
+}
+
+function bindSwToggleCheckboxesInScope(scopeEl) {
+    if (!scopeEl) return;
+    scopeEl.querySelectorAll(".dash-sw-toggle").forEach((cb) => {
+        cb.addEventListener("change", async (e) => {
+            const id = cb.dataset.swId;
+            if (!id || !state.householdId) return;
+            await updateDoc(householdDocRef(state.householdId, "schoolWork", id), {
+                completed: cb.checked,
+                updatedAt: serverTimestamp()
+            });
+            if (cb.checked) {
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 8, rect.top + 8);
+                showToast("Completed! ⭐", "success");
+            }
+        });
+    });
+}
+
+// ============================================================================
+// MASTER EVENT BINDINGS
+// ============================================================================
+
 export function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, primaryProfile, waterGoal, babyProfile, activeNap }) {
     // 1. Lock / Unlock Toggle (Locks BOTH Dashboard cards & Left Sidebar order)
     container.querySelector("#toggle-layout-lock-btn")?.addEventListener("click", async () => {
@@ -1325,8 +1187,18 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
     // 2. Long-Press Drag & Drop Reorder for Dashboard Bento Cards (blocked when locked)
     initDashboardBentoDrag(container);
 
-    // 3. Kitchen Pulse Right-to-Left Auto-Glide + Manual Slide (GPU-safe)
-    initKitchenPulseMarquee(container);
+    // 3. Kitchen Pulse GPU CSS Live Glide Toggle
+    const kitchenRoot = container.querySelector("#dash-kitchen-pulse-root");
+    const kitchenToggleBtn = kitchenRoot?.querySelector("#dash-kitchen-marquee-toggle");
+    kitchenToggleBtn?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        dashStore.kitchenMarqueePaused = !dashStore.kitchenMarqueePaused;
+        kitchenRoot?.classList.toggle("is-glide-paused", dashStore.kitchenMarqueePaused);
+        kitchenToggleBtn.innerHTML = `
+            <span class="w-1.5 h-1.5 rounded-full ${dashStore.kitchenMarqueePaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
+            <span>${dashStore.kitchenMarqueePaused ? "Paused" : "Live Glide"}</span>
+        `;
+    });
 
     // 4. Live Nap Timer Ticker on Hero Banner while on Home
     if (babyProfile && activeNap?.running) {
@@ -1346,15 +1218,17 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
     // 5. Live Rotating 2+2 Memories & Pinned Notes Scrapbook
     const scrapbookRoot = container.querySelector("#dash-scrapbook-root");
     const scrapbookStage = container.querySelector("#dash-scrapbook-stage");
+    let scrapbookHovered = false;
+
+    if (scrapbookRoot) {
+        scrapbookRoot.addEventListener("mouseenter", () => { scrapbookHovered = true; });
+        scrapbookRoot.addEventListener("mouseleave", () => { scrapbookHovered = false; });
+    }
+
     const refreshScrapbookStage = (animateSwap = true) => {
         if (!scrapbookStage) return;
         scrapbookStage.innerHTML = renderScrapbookInnerMarkup({ animateSwap });
-        scrapbookStage.querySelectorAll("[data-dash-nav]").forEach((btn) => {
-            btn.addEventListener("click", (e) => {
-                e.stopPropagation();
-                navigate(btn.dataset.dashNav);
-            });
-        });
+        bindNavButtonsInScope(scrapbookStage, navigate);
     };
 
     const stepScrapbook = (delta) => {
@@ -1382,13 +1256,122 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         const { memories, notes } = getScrapbookPools();
         if (memories.length > 2 || notes.length > 2) {
             dashScrapbookInterval = setInterval(() => {
-                if (state.activeView !== "home") {
-                    stopDashTimersAndDrag();
+                if (state.activeView !== "home" || !document.body.contains(scrapbookStage)) {
+                    clearInterval(dashScrapbookInterval);
+                    dashScrapbookInterval = null;
                     return;
                 }
-                if (document.hidden || dashStore.scrapbookPaused) return;
+                if (document.hidden || dashStore.scrapbookPaused || scrapbookHovered) return;
                 stepScrapbook(1);
             }, 5800);
+        }
+    }
+
+    // 5B. Live Rotating 3-Slide Work Time & Projects Cockpit
+    const workLiveRoot = container.querySelector("#dash-work-live-root");
+    const workLiveStage = container.querySelector("#dash-work-live-stage");
+    let workHovered = false;
+
+    if (workLiveRoot && workLiveStage) {
+        workLiveRoot.addEventListener("mouseenter", () => { workHovered = true; });
+        workLiveRoot.addEventListener("mouseleave", () => { workHovered = false; });
+
+        const refreshWorkStage = (animateSwap = true) => {
+            const activeIdx = ((dashStore.activeWorkSlideIdx || 0) % 3 + 3) % 3;
+            workLiveStage.innerHTML = renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap });
+            workLiveRoot.querySelectorAll("[data-work-slide]").forEach((b) => {
+                const isAct = Number(b.dataset.workSlide) === activeIdx;
+                b.className = `px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold transition-all cursor-pointer ${isAct ? "btn-primary" : "muted-text hover:text-current"}`;
+            });
+            bindNavButtonsInScope(workLiveStage, navigate);
+            bindSwToggleCheckboxesInScope(workLiveStage);
+        };
+
+        const stepWorkSlide = (delta) => {
+            dashStore.activeWorkSlideIdx = ((dashStore.activeWorkSlideIdx || 0) + delta + 3) % 3;
+            refreshWorkStage(true);
+        };
+
+        workLiveRoot.querySelectorAll("[data-work-slide]").forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                dashStore.activeWorkSlideIdx = Number(btn.dataset.workSlide) || 0;
+                refreshWorkStage(true);
+            });
+        });
+        workLiveRoot.querySelector("#dash-work-prev")?.addEventListener("click", () => stepWorkSlide(-1));
+        workLiveRoot.querySelector("#dash-work-next")?.addEventListener("click", () => stepWorkSlide(1));
+        workLiveRoot.querySelector("#dash-work-toggle-live")?.addEventListener("click", (e) => {
+            dashStore.workSlidePaused = !dashStore.workSlidePaused;
+            e.currentTarget.innerHTML = `
+                <span class="w-1.5 h-1.5 rounded-full ${dashStore.workSlidePaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
+                <span>${dashStore.workSlidePaused ? "Paused" : "Live"}</span>
+            `;
+        });
+
+        dashWorkSlideInterval = setInterval(() => {
+            if (state.activeView !== "home" || !document.body.contains(workLiveStage)) {
+                clearInterval(dashWorkSlideInterval);
+                dashWorkSlideInterval = null;
+                return;
+            }
+            if (document.hidden || dashStore.workSlidePaused || workHovered) return;
+            stepWorkSlide(1);
+        }, 6200);
+    }
+
+    // 5C. Auto-Rotating + Stage-Selectable School Spotlight Card
+    const schoolRoot = container.querySelector("#dash-school-spotlight-root");
+    const schoolStage = container.querySelector("#dash-school-spotlight-stage");
+    let schoolHovered = false;
+
+    if (schoolRoot && schoolStage) {
+        schoolRoot.addEventListener("mouseenter", () => { schoolHovered = true; });
+        schoolRoot.addEventListener("mouseleave", () => { schoolHovered = false; });
+
+        const refreshSchoolStage = (animateSwap = true) => {
+            schoolStage.innerHTML = renderSchoolSpotlightInnerMarkup({ todayISO }, { animateSwap });
+            bindNavButtonsInScope(schoolStage, navigate);
+            bindSwToggleCheckboxesInScope(schoolStage);
+        };
+
+        const stepSchoolStage = (delta) => {
+            const len = SCHOOL_STAGE_CYCLE.length;
+            dashStore.schoolAutoStageIdx = ((dashStore.schoolAutoStageIdx || 0) + delta + len) % len;
+            refreshSchoolStage(true);
+        };
+
+        schoolRoot.querySelectorAll("[data-school-stage-pick]").forEach((btn) => {
+            btn.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                const nextMode = btn.dataset.schoolStagePick || "auto";
+                if (dashStore.schoolStageMode === nextMode) return;
+                dashStore.schoolStageMode = nextMode;
+                await saveUserPrefs({ dashSchoolStageMode: nextMode });
+                renderDashboard(container, navigate, { animate: false });
+            });
+        });
+
+        schoolRoot.querySelector("#dash-school-prev")?.addEventListener("click", () => stepSchoolStage(-1));
+        schoolRoot.querySelector("#dash-school-next")?.addEventListener("click", () => stepSchoolStage(1));
+        schoolRoot.querySelector("#dash-school-toggle-live")?.addEventListener("click", (e) => {
+            dashStore.schoolSpotlightPaused = !dashStore.schoolSpotlightPaused;
+            e.currentTarget.innerHTML = `
+                <span class="w-1.5 h-1.5 rounded-full ${dashStore.schoolSpotlightPaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
+                <span>${dashStore.schoolSpotlightPaused ? "Paused" : "Live"}</span>
+            `;
+        });
+
+        if ((dashStore.schoolStageMode || "auto") === "auto") {
+            dashSchoolSpotlightInterval = setInterval(() => {
+                if (state.activeView !== "home" || !document.body.contains(schoolStage)) {
+                    clearInterval(dashSchoolSpotlightInterval);
+                    dashSchoolSpotlightInterval = null;
+                    return;
+                }
+                if (document.hidden || dashStore.schoolSpotlightPaused || schoolHovered || dashStore.schoolStageMode !== "auto") return;
+                stepSchoolStage(1);
+            }, 5600);
         }
     }
 
@@ -1403,7 +1386,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         renderDashboard(container, navigate, { animate: false });
     });
 
-    // 7. Apple Wallet Stacked Money Deck Interactions
+    // 7. Stacked Money Wallet Deck Interactions
     const walletRoot = container.querySelector("#dash-money-wallet-root");
     walletRoot?.querySelectorAll("[data-wallet-pass]").forEach((el) => {
         el.addEventListener("click", (e) => {
@@ -1507,22 +1490,8 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         });
     });
 
-    // 10B. School Spotlight Inline Homework / Exam Quick Check-off
-    container.querySelectorAll(".dash-sw-toggle").forEach((cb) => {
-        cb.addEventListener("change", async (e) => {
-            const id = cb.dataset.swId;
-            if (!id || !state.householdId) return;
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", id), {
-                completed: cb.checked,
-                updatedAt: serverTimestamp()
-            });
-            if (cb.checked) {
-                const rect = e.target.getBoundingClientRect();
-                createSparkleAnimation(rect.left + 8, rect.top + 8);
-                showToast("School item completed! ⭐", "success");
-            }
-        });
-    });
+    // 10B. School Spotlight & Work Deadlines Inline Quick Check-offs
+    bindSwToggleCheckboxesInScope(container);
 
     // 11. Preset Switcher (Preserves Each Preset's Saved Custom Layout!)
     container.querySelectorAll("[data-preset-key]").forEach((btn) => {
@@ -1561,29 +1530,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
     });
 
     // 12. Core Navigation & Controls (with exact alert deep-linking)
-    container.querySelectorAll("[data-dash-nav]").forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-            if (e.target.closest("#dash-quick-water-plus")) return;
-            e.stopPropagation();
-            const alertId = btn.dataset.dashAlertId;
-            if (alertId) {
-                const alertObj = (state.notifications || []).find((n) => n.id === alertId);
-                const targetView = alertObj?.targetView || btn.dataset.dashNav || "home";
-                if (alertObj) {
-                    setPendingDeepLink({
-                        view: targetView,
-                        subtab: alertObj.targetSubtab || "",
-                        itemId: alertObj.targetItemId || "",
-                        date: alertObj.targetDate || "",
-                        kind: alertObj.targetKind || ""
-                    });
-                }
-                navigate(targetView);
-                return;
-            }
-            navigate(btn.dataset.dashNav);
-        });
-    });
+    bindNavButtonsInScope(container, navigate);
 
     container.querySelectorAll("[data-dash-drawer]").forEach((btn) => {
         btn.addEventListener("click", (e) => {

@@ -2,7 +2,8 @@
 // NestKnot — Home Dashboard Visuals, Hero, Weather & Category Bento Cards
 // Exports: renderHeroSection, renderTopMetricsSection, renderWidgetShell,
 //          renderWeatherCardContent, renderSevenDayForecastStrip,
-//          renderKawaiiLocationPinIcon, renderScrapbookInnerMarkup
+//          renderKawaiiLocationPinIcon, renderScrapbookInnerMarkup,
+//          renderWorkLiveInnerMarkup, renderSchoolSpotlightInnerMarkup
 // ============================================================================
 
 import {
@@ -44,10 +45,10 @@ import {
 } from "../../appointments.js";
 
 import {
+    SCHOOL_LEVEL_OPTIONS,
     BREAST_MILK_CATEGORY,
     PILLBOX_SLOTS,
     resolveLifeStage,
-    resolveSchoolLevel,
     resolveMealPlanSlot,
     computeBabyFeedsNutrition,
     computeNextNapEstimate,
@@ -79,6 +80,7 @@ import {
     DAYS_ORDER,
     DAY_SHORT_LABELS,
     MOOD_TO_SCORE,
+    SCHOOL_STAGE_CYCLE,
     WIDGET_KW_ICON,
     calcSleepHours,
     getPetProfilesForDash,
@@ -105,6 +107,67 @@ export function renderHeroSection({
     now
 }) {
     return `
+        <style id="dash-futuristic-motion-styles">
+            @keyframes nkKitchenGlide {
+                0%   { transform: translate3d(0, 0, 0); }
+                100% { transform: translate3d(-50%, 0, 0); }
+            }
+            @keyframes nkLiveCardSwap {
+                0%   { opacity: 0; transform: translateY(7px) scale(0.985); }
+                100% { opacity: 1; transform: translateY(0) scale(1); }
+            }
+            @keyframes nkPrismBreath {
+                0%, 100% { transform: translateY(0px) rotate(-1deg); }
+                50%      { transform: translateY(-3px) rotate(1.5deg); }
+            }
+            .nk-glide-viewport {
+                overflow: hidden;
+                position: relative;
+                width: 100%;
+                mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+                -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+            }
+            .nk-glide-track {
+                display: flex;
+                align-items: stretch;
+                width: max-content;
+                gap: 0;
+                will-change: transform;
+                transform: translate3d(0, 0, 0);
+            }
+            .nk-glide-track.is-animating {
+                animation: nkKitchenGlide var(--glide-dur, 24s) linear infinite;
+            }
+            .nk-glide-viewport:hover .nk-glide-track.is-animating,
+            .is-glide-paused .nk-glide-track.is-animating {
+                animation-play-state: paused;
+            }
+            .nk-glide-set {
+                display: flex;
+                align-items: stretch;
+                flex-shrink: 0;
+                gap: 10px;
+                padding-right: 10px;
+            }
+            .nk-glide-set-chips {
+                display: flex;
+                align-items: center;
+                flex-shrink: 0;
+                gap: 8px;
+                padding-right: 8px;
+            }
+            .nk-live-swap-in {
+                animation: nkLiveCardSwap 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+            }
+            .nk-prism-float {
+                animation: nkPrismBreath 3.8s ease-in-out infinite;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .nk-glide-track.is-animating { animation: none; }
+                .nk-glide-viewport { overflow-x: auto; mask-image: none; -webkit-mask-image: none; }
+            }
+        </style>
+
         <div class="hero-stage-perspective">
             <section
                 id="dash-daily-hero"
@@ -1027,7 +1090,7 @@ export function renderWidgetShell(widgetCfg, ctx) {
             actionLink = { label: "Pantry & Shop →", view: "meals" };
             break;
         case "time_projects":
-            contentHtml = renderTimeProjectsMonographWidget(ctx);
+            contentHtml = renderWorkLiveDeckWidget(ctx);
             actionLink = { label: "Work Studio →", view: "work" };
             break;
         case "school_pulse":
@@ -1114,7 +1177,7 @@ export function renderWidgetShell(widgetCfg, ctx) {
 }
 
 // ============================================================================
-// SIGNATURE CARD 1: MONEY — FROSTED SPATIAL GLASS APPLE WALLET DECK
+// SIGNATURE CARD 1: MONEY — FROSTED SPATIAL GLASS WALLET DECK
 // ============================================================================
 
 function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
@@ -1297,7 +1360,7 @@ function renderMoneyWalletDeckWidget({ canSeeFinance, moneySummary }) {
 }
 
 // ============================================================================
-// SIGNATURE CARD 2: BABY & LITTLE LIVE CARE — SINGLE HEADER + 3D CAROUSEL
+// SIGNATURE CARD 2: BABY & LITTLE LIVE CARE — 3D CAROUSEL
 // ============================================================================
 
 function renderBaby3DCarouselWidget({ babyProfile, weekId, dayKey, activeNap }) {
@@ -1551,7 +1614,7 @@ function renderHealthPulseCockpitWidget({ primaryProfile, primaryStage, weekId, 
 }
 
 // ============================================================================
-// SIGNATURE CARD 4: KITCHEN PULSE — MOVING RIGHT-TO-LEFT SHELF + 1-LINE NEXT UP
+// SIGNATURE CARD 4: KITCHEN PULSE — SILKY GPU CSS LIVE GLIDE (ZERO HITCH)
 // ============================================================================
 
 function renderKitchenPulseShelfWidget() {
@@ -1594,6 +1657,11 @@ function renderKitchenPulseShelfWidget() {
     const expiringCount = scoredPantry.filter((x) => x.urgent).length;
     const isPaused = dashStore.kitchenMarqueePaused;
 
+    const pantryAnim = scoredPantry.length >= 2;
+    const pantryDurSec = Math.max(14, scoredPantry.length * 3.6);
+    const groceryAnim = unboughtGroceries.length >= 2;
+    const groceryDurSec = Math.max(12, unboughtGroceries.length * 3.2);
+
     const renderPantryCards = (list) => list.map(({ item, badge, badgeCls }) => `
         <button type="button" data-dash-nav="meals" class="kitchen-shelf-item subtle-card p-2.5 text-center flex flex-col items-center gap-1.5 cursor-pointer flex-shrink-0">
             ${renderProductIcon(item.productIcon || item.name, { category: item.category, size: "md" })}
@@ -1611,7 +1679,7 @@ function renderKitchenPulseShelfWidget() {
     `).join("");
 
     return `
-        <div class="space-y-3" id="dash-kitchen-pulse-root">
+        <div class="space-y-3 ${isPaused ? "is-glide-paused" : ""}" id="dash-kitchen-pulse-root">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="px-2.5 py-0.5 rounded-full font-extrabold ${expiringCount > 0 ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-emerald-500/18 text-emerald-600 dark:text-emerald-300"}">
@@ -1622,12 +1690,12 @@ function renderKitchenPulseShelfWidget() {
                     </span>
                 </div>
 
-                ${(scoredPantry.length > 1 || unboughtGroceries.length > 1) ? `
+                ${(pantryAnim || groceryAnim) ? `
                     <button
                         type="button"
                         id="dash-kitchen-marquee-toggle"
                         class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full subtle-card text-[10px] font-extrabold cursor-pointer"
-                        title="${isPaused ? "Resume right-to-left motion" : "Pause right-to-left motion (you can always swipe manually)"}"
+                        title="${isPaused ? "Resume smooth right-to-left glide" : "Pause glide (hovering also pauses automatically)"}"
                     >
                         <span class="w-1.5 h-1.5 rounded-full ${isPaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
                         <span>${isPaused ? "Paused" : "Live Glide"}</span>
@@ -1640,13 +1708,13 @@ function renderKitchenPulseShelfWidget() {
                     Add food items in Meals → Food Inventory to see your Kawaii Pantry Shelf here.
                 </div>
             ` : `
-                <div class="kitchen-marquee-viewport" data-kitchen-marquee="pantry" data-marquee-speed="0.52">
-                    <div class="kitchen-marquee-track">
-                        <div class="kitchen-marquee-set" data-marquee-set="a">
+                <div class="nk-glide-viewport">
+                    <div class="nk-glide-track ${pantryAnim ? "is-animating" : ""}" style="--glide-dur: ${pantryDurSec.toFixed(1)}s;">
+                        <div class="nk-glide-set">
                             ${renderPantryCards(scoredPantry)}
                         </div>
-                        ${scoredPantry.length >= 2 ? `
-                            <div class="kitchen-marquee-set" data-marquee-set="b" aria-hidden="true">
+                        ${pantryAnim ? `
+                            <div class="nk-glide-set" aria-hidden="true">
                                 ${renderPantryCards(scoredPantry)}
                             </div>
                         ` : ""}
@@ -1657,13 +1725,13 @@ function renderKitchenPulseShelfWidget() {
             ${unboughtGroceries.length > 0 ? `
                 <div class="flex items-center gap-2 pt-2 border-t app-border min-w-0">
                     <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text whitespace-nowrap flex-shrink-0">Next Up:</span>
-                    <div class="kitchen-nextup-viewport flex-1 min-w-0" data-kitchen-marquee="groceries" data-marquee-speed="0.44">
-                        <div class="kitchen-marquee-track">
-                            <div class="kitchen-marquee-set" data-marquee-set="a">
+                    <div class="nk-glide-viewport flex-1 min-w-0">
+                        <div class="nk-glide-track ${groceryAnim ? "is-animating" : ""}" style="--glide-dur: ${groceryDurSec.toFixed(1)}s;">
+                            <div class="nk-glide-set-chips">
                                 ${renderGroceryChips(unboughtGroceries)}
                             </div>
-                            ${unboughtGroceries.length >= 2 ? `
-                                <div class="kitchen-marquee-set" data-marquee-set="b" aria-hidden="true">
+                            ${groceryAnim ? `
+                                <div class="nk-glide-set-chips" aria-hidden="true">
                                     ${renderGroceryChips(unboughtGroceries)}
                                 </div>
                             ` : ""}
@@ -1676,7 +1744,7 @@ function renderKitchenPulseShelfWidget() {
 }
 
 // ============================================================================
-// SIGNATURE CARD 5: WORK TIME & PROJECTS — MONOGRAPH MINI-GRID
+// SIGNATURE CARD 5: WORK TIME & PROJECTS — LIVE ROTATING 3-SLIDE COCKPIT
 // ============================================================================
 
 const STAGE_PROGRESS_MAP = {
@@ -1693,114 +1761,245 @@ const STAGE_PROGRESS_MAP = {
     done: 100
 };
 
-function renderTimeProjectsMonographWidget({ weekId }) {
+const WORK_SLIDE_META = [
+    { idx: 0, label: "Weekly Hours", icon: "⏱️" },
+    { idx: 1, label: "Projects",     icon: "🗂️" },
+    { idx: 2, label: "Schedule",     icon: "📅" }
+];
+
+export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = false } = {}) {
     const extras = filterByActiveProfile(state.extras || []);
     const schoolWork = filterByActiveProfile(state.schoolWork || []);
+    const swapCls = animateSwap ? "nk-live-swap-in" : "";
+    const slideIdx = ((dashStore.activeWorkSlideIdx || 0) % 3 + 3) % 3;
 
-    const monday = new Date(weekId + "T00:00:00");
-    const weekDates = [];
-    for (let i = 0; i < 7; i++) {
-        const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-        weekDates.push(getTodayISO(dt));
+    // --- SLIDE 0: WEEKLY HOURS & BREAKS ---
+    if (slideIdx === 0) {
+        const monday = new Date(weekId + "T00:00:00");
+        const weekDates = [];
+        for (let i = 0; i < 7; i++) {
+            const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+            weekDates.push(getTodayISO(dt));
+        }
+
+        const timeEntries = extras.filter((e) =>
+            e.moduleType === "time_tracker"
+            || e.recordType === "time"
+            || e.moduleType === "time"
+            || e.kind === "time"
+            || e.type === "time"
+        );
+
+        let weekBillableMins = 0;
+        let weekBreakMins = 0;
+        let weekTotalMins = 0;
+
+        const hoursByDay = weekDates.map((iso) => {
+            const dayEntries = timeEntries.filter((t) => ((t.dueDate || t.date || "").slice(0, 10) === iso));
+            const mins = dayEntries.reduce((sum, t) => {
+                const m = Number(t.durationMins) > 0
+                    ? Number(t.durationMins)
+                    : Number(t.hours) > 0
+                        ? Number(t.hours) * 60
+                        : Number(t.minutes) || 0;
+                if (t.billable !== false) weekBillableMins += m;
+                weekBreakMins += Number(t.breakMins) || 0;
+                return sum + m;
+            }, 0);
+            weekTotalMins += mins;
+            return Math.round((mins / 60) * 10) / 10;
+        });
+
+        const totalWeekHrs = (weekTotalMins / 60).toFixed(1);
+        const billPct = weekTotalMins > 0 ? Math.round((weekBillableMins / weekTotalMins) * 100) : 0;
+        const maxDayHrs = Math.max(4, ...hoursByDay);
+
+        return `
+            <div class="space-y-3 ${swapCls}">
+                <div class="subtle-card p-3.5 space-y-2.5" style="background: linear-gradient(145deg, rgba(13,148,136,0.13), rgba(99,102,241,0.09));">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">⏱️ Net Hours (Mon–Sun)</span>
+                        <div class="flex items-center gap-1.5">
+                            ${weekBreakMins > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/18 text-amber-700 dark:text-amber-300">☕ ${weekBreakMins}m</span>` : ""}
+                            <span class="font-display text-sm font-extrabold text-teal-600 dark:text-teal-300">${totalWeekHrs}h • ${billPct}% billable</span>
+                        </div>
+                    </div>
+                    <div class="mono-bars-wrap">
+                        ${weekDates.map((iso, i) => {
+                            const h = hoursByDay[i];
+                            const pct = h > 0 ? Math.max(14, Math.min(100, Math.round((h / maxDayHrs) * 100))) : 8;
+                            const isToday = iso === todayISO;
+                            return `
+                                <div class="mono-bar-col">
+                                    <span class="text-[9px] font-extrabold ${isToday ? "text-teal-500" : "muted-text"}">${h > 0 ? `${h}h` : ""}</span>
+                                    <div class="mono-bar-track">
+                                        <div class="mono-bar-fill ${isToday ? "is-today" : ""}" style="height:${pct}%;"></div>
+                                    </div>
+                                    <span class="text-[9.5px] font-extrabold ${isToday ? "text-teal-500" : "muted-text"}">${DAY_SHORT_LABELS[i]}</span>
+                                </div>
+                            `;
+                        }).join("")}
+                    </div>
+                </div>
+            </div>
+        `;
     }
 
-    const timeEntries = extras.filter((e) =>
-        e.moduleType === "time_tracker"
-        || e.recordType === "time"
-        || e.moduleType === "time"
-        || e.kind === "time"
-        || e.type === "time"
-    );
+    // --- SLIDE 1: ACTIVE PROJECTS PIPELINE ---
+    if (slideIdx === 1) {
+        const savedLists = Array.isArray(state.userPrefs?.workBoardLists) && state.userPrefs.workBoardLists.length > 0
+            ? state.userPrefs.workBoardLists
+            : [];
+        const stageLabelOf = (stageId) => {
+            const match = savedLists.find((l) => l.id === stageId);
+            if (match) return `${match.icon || "📌"} ${match.label}`;
+            return String(stageId || "Active").replace(/_/g, " ");
+        };
 
-    const hoursByDay = weekDates.map((iso) => {
-        const hrs = timeEntries
-            .filter((t) => ((t.dueDate || t.date || "").slice(0, 10) === iso))
-            .reduce((sum, t) => {
-                if (Number(t.hours) > 0) return sum + Number(t.hours);
-                if (Number(t.durationMins) > 0) return sum + Number(t.durationMins) / 60;
-                if (Number(t.minutes) > 0) return sum + Number(t.minutes) / 60;
-                return sum;
-            }, 0);
-        return Math.round(hrs * 10) / 10;
-    });
+        const activeCards = schoolWork
+            .filter((s) => s.kind === "work_project" && !s.completed && s.stage !== "done")
+            .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
+            .slice(0, 3);
 
-    const totalWeekHrs = Math.round(hoursByDay.reduce((s, h) => s + h, 0) * 10) / 10;
-    const maxDayHrs = Math.max(4, ...hoursByDay);
-    const todayISO = getTodayISO();
+        if (activeCards.length === 0) {
+            return `
+                <div class="subtle-card p-5 text-center space-y-1.5 ${swapCls}">
+                    <p class="text-sm font-bold">🗂️ Ready for your next project</p>
+                    <p class="text-xs muted-text">Add cards in Work → Board View to watch live stage &amp; checklist progress here.</p>
+                </div>
+            `;
+        }
 
-    const workProjects = schoolWork
-        .filter((s) => s.kind === "work_project" && !s.completed && s.stage !== "done")
-        .map((p) => ({
-            title: p.title || "Work Project",
-            progress: Number(p.progress) > 0 ? Number(p.progress) : (STAGE_PROGRESS_MAP[p.stage] || 20)
-        }));
+        return `
+            <div class="space-y-2.5 ${swapCls}">
+                ${activeCards.map((p) => {
+                    const cl = Array.isArray(p.checklist) ? p.checklist : [];
+                    const clDone = cl.filter((c) => c.done).length;
+                    const pct = cl.length > 0
+                        ? Math.round((clDone / cl.length) * 100)
+                        : (Number(p.progress) > 0 ? Number(p.progress) : (STAGE_PROGRESS_MAP[p.stage] || 25));
+                    return `
+                        <button type="button" data-dash-nav="work" class="subtle-card w-full text-left p-3 space-y-1.5 hover:brightness-105 transition-all cursor-pointer" style="border-left: 3.5px solid ${escapeHtml(p.coverColor || "#6366f1")};">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="font-display font-bold text-xs sm:text-sm truncate">${escapeHtml(p.title)}</p>
+                                <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0 truncate max-w-[125px]">${escapeHtml(stageLabelOf(p.stage))}</span>
+                            </div>
+                            <div class="flex items-center justify-between text-[10.5px] muted-text">
+                                <span class="truncate">${p.permitNumber ? `#${escapeHtml(p.permitNumber)} • ` : ""}${escapeHtml(p.client || "Studio Project")}</span>
+                                <span class="font-bold flex-shrink-0">${cl.length > 0 ? `☑️ ${clDone}/${cl.length}` : `${pct}%`}</span>
+                            </div>
+                            <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                <div class="h-full rounded-full" style="width:${pct}%; background: linear-gradient(90deg, #14b8a6, #6366f1, #ec4899);"></div>
+                            </div>
+                        </button>
+                    `;
+                }).join("")}
+            </div>
+        `;
+    }
 
-    const otherProjects = [
-        ...extras.filter((e) => e.recordType === "project" || e.moduleType === "project"),
-        ...(state.homeItems || []).filter((h) => h.recordType === "project")
-    ]
-        .filter((p) => !p.completed && (Number(p.progress) || 0) < 100)
-        .map((p) => ({
-            title: p.title || p.name || "Project",
-            progress: Math.min(100, Math.max(0, Number(p.progress) || 0))
-        }));
+    // --- SLIDE 2: SCHEDULE & DEADLINES PULSE ---
+    const upcomingSched = schoolWork
+        .filter((s) => s.kind === "schedule" && (s.scheduleType === "work" || s.meetingScope === "work") && s.dueDate && String(s.dueDate).slice(0, 10) >= todayISO)
+        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || (a.startTime || "").localeCompare(b.startTime || ""))
+        .slice(0, 2);
 
-    const activeProjects = [...workProjects, ...otherProjects].slice(0, 3);
+    const openDeadlines = schoolWork
+        .filter((s) => s.kind === "work_deadline" && !s.completed)
+        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
+        .slice(0, 2);
+
+    if (upcomingSched.length === 0 && openDeadlines.length === 0) {
+        return `
+            <div class="subtle-card p-5 text-center space-y-1.5 ${swapCls}">
+                <p class="text-sm font-bold">📅 Schedule &amp; deadlines are wide open!</p>
+                <p class="text-xs muted-text">Add independent schedule blocks or deadlines in Work Studio to see them live here.</p>
+            </div>
+        `;
+    }
 
     return `
-        <div class="space-y-3.5">
-            <div class="subtle-card p-3.5 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">⏱️ Week Hours (Mon–Sun)</span>
-                    <span class="font-display text-sm font-extrabold text-indigo-600 dark:text-indigo-300">${totalWeekHrs}h logged</span>
+        <div class="space-y-2 ${swapCls}">
+            ${upcomingSched.map((s) => `
+                <button type="button" data-dash-nav="work" class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs hover:brightness-105 cursor-pointer" style="border-left: 3.5px solid #0d9488;">
+                    <div class="min-w-0">
+                        <p class="font-bold truncate">📅 ${escapeHtml(s.title)}</p>
+                        <p class="text-[10px] font-mono muted-text truncate">${escapeHtml(formatDateShort(s.dueDate))}${s.startTime ? ` • ${escapeHtml(formatTime12h(s.startTime))}` : ""}</p>
+                    </div>
+                    <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(String(s.status || "scheduled").replace(/_/g, " "))}</span>
+                </button>
+            `).join("")}
+
+            ${openDeadlines.map((d) => {
+                const daysLeft = getDaysFromToday(d.dueDate);
+                const urgent = daysLeft !== null && daysLeft <= 1;
+                return `
+                    <div class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs" style="border-left: 3.5px solid ${urgent ? "#f43f5e" : "#6366f1"};">
+                        <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                            <input type="checkbox" class="app-checkbox dash-sw-toggle !w-4 !h-4 flex-shrink-0" data-sw-id="${escapeHtml(d.id)}">
+                            <span class="font-bold truncate">${escapeHtml(d.title)}</span>
+                        </label>
+                        ${d.dueDate ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${urgent ? "bg-rose-500/20 text-rose-500" : "app-pill"}">${daysLeft === 0 ? "Today" : daysLeft < 0 ? `Late ${Math.abs(daysLeft)}d` : formatDateShort(d.dueDate).split(",")[0]}</span>` : ""}
+                    </div>
+                `;
+            }).join("")}
+        </div>
+    `;
+}
+
+function renderWorkLiveDeckWidget({ weekId, todayISO }) {
+    const activeIdx = ((dashStore.activeWorkSlideIdx || 0) % 3 + 3) % 3;
+
+    return `
+        <div class="space-y-3" id="dash-work-live-root">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="inline-flex items-center gap-1 p-1 rounded-full subtle-card">
+                    ${WORK_SLIDE_META.map((sl) => `
+                        <button
+                            type="button"
+                            data-work-slide="${sl.idx}"
+                            class="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold transition-all cursor-pointer ${sl.idx === activeIdx ? "btn-primary" : "muted-text hover:text-current"}"
+                        >${sl.icon} ${escapeHtml(sl.label)}</button>
+                    `).join("")}
                 </div>
-                <div class="mono-bars-wrap">
-                    ${weekDates.map((iso, i) => {
-                        const h = hoursByDay[i];
-                        const pct = h > 0 ? Math.max(14, Math.min(100, Math.round((h / maxDayHrs) * 100))) : 8;
-                        const isToday = iso === todayISO;
-                        return `
-                            <div class="mono-bar-col">
-                                <span class="text-[9px] font-extrabold ${isToday ? "text-indigo-500" : "muted-text"}">${h > 0 ? `${h}h` : ""}</span>
-                                <div class="mono-bar-track">
-                                    <div class="mono-bar-fill ${isToday ? "is-today" : ""}" style="height:${pct}%;"></div>
-                                </div>
-                                <span class="text-[9.5px] font-extrabold ${isToday ? "text-indigo-500" : "muted-text"}">${DAY_SHORT_LABELS[i]}</span>
-                            </div>
-                        `;
-                    }).join("")}
+
+                <div class="flex items-center gap-1">
+                    <button
+                        type="button"
+                        id="dash-work-toggle-live"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card text-[10px] font-extrabold cursor-pointer"
+                        title="${dashStore.workSlidePaused ? "Resume live rotation" : "Pause live rotation"}"
+                    >
+                        <span class="w-1.5 h-1.5 rounded-full ${dashStore.workSlidePaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
+                        <span>${dashStore.workSlidePaused ? "Paused" : "Live"}</span>
+                    </button>
+                    <button type="button" id="dash-work-prev" class="icon-btn w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center" title="Previous view">‹</button>
+                    <button type="button" id="dash-work-next" class="icon-btn w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center" title="Next view">›</button>
                 </div>
             </div>
 
-            ${activeProjects.length > 0 ? `
-                <div class="space-y-2">
-                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🛠️ Active Projects (${activeProjects.length})</p>
-                    ${activeProjects.map((p) => `
-                        <div class="space-y-1">
-                            <div class="flex justify-between text-xs font-bold">
-                                <span class="truncate pr-2">${escapeHtml(p.title)}</span>
-                                <span class="muted-text">${p.progress}%</span>
-                            </div>
-                            <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                <div class="h-full rounded-full" style="width:${p.progress}%; background: linear-gradient(90deg, #14b8a6, #6366f1);"></div>
-                            </div>
-                        </div>
-                    `).join("")}
-                </div>
-            ` : `
-                <p class="text-[11px] muted-text text-center">Track hours, PDF invoices &amp; Trello boards inside <strong>Work Studio</strong>.</p>
-            `}
+            <div id="dash-work-live-stage">
+                ${renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap: false })}
+            </div>
         </div>
     `;
 }
 
 // ============================================================================
-// SIGNATURE CARD 5B: SCHOOL SPOTLIGHT — STANDALONE 3D ACADEMIC PRISM CARD
+// SIGNATURE CARD 5B: SCHOOL SPOTLIGHT — AUTO-ROTATING + STAGE-SELECTABLE 3D CARD
 // ============================================================================
 
+const SCHOOL_STAGE_THEMES = {
+    preschool:  { bg: "linear-gradient(140deg, rgba(251,191,36,0.18), rgba(244,114,182,0.14), rgba(56,189,248,0.08))", pill: "text-amber-700 dark:text-amber-300", bar: "linear-gradient(90deg, #fbbf24, #fb7185, #a855f7)", focusTag: "Stars & Early Quests" },
+    elementary: { bg: "linear-gradient(140deg, rgba(56,189,248,0.18), rgba(129,140,248,0.14), rgba(52,211,153,0.08))", pill: "text-sky-600 dark:text-sky-300",   bar: "linear-gradient(90deg, #38bdf8, #6366f1, #34d399)", focusTag: "Homework & Rubric Badges" },
+    secondary:  { bg: "linear-gradient(140deg, rgba(129,140,248,0.18), rgba(236,72,153,0.14), rgba(244,63,94,0.08))", pill: "text-indigo-600 dark:text-indigo-300", bar: "linear-gradient(90deg, #818cf8, #ec4899, #f43f5e)", focusTag: "Weighted GPA & Exams" },
+    college:    { bg: "linear-gradient(140deg, rgba(20,184,166,0.18), rgba(99,102,241,0.14), rgba(56,189,248,0.08))", pill: "text-teal-600 dark:text-teal-300",  bar: "linear-gradient(90deg, #14b8a6, #6366f1, #38bdf8)", focusTag: "Semester GPA & Courses" }
+};
+
 function computeDashSchoolGpa(grades) {
-    if (!grades || grades.length === 0) return { gpa: null, avgPct: null };
+    if (!grades || grades.length === 0) return { gpa: null, weightedGpa: null, avgPct: null };
     let pts = 0;
+    let wPts = 0;
     let crSum = 0;
     let pctSum = 0;
     grades.forEach((g) => {
@@ -1818,22 +2017,31 @@ function computeDashSchoolGpa(grades) {
         else if (s >= 70) p = 1.7;
         else if (s >= 67) p = 1.3;
         else if (s >= 63) p = 1.0;
+        const boost = g.courseLevel === "ap_ib" ? 1.0 : g.courseLevel === "honors" ? 0.5 : 0;
         pts += p * cr;
+        wPts += (p > 0 ? Math.min(5.0, p + boost) : 0) * cr;
         crSum += cr;
         pctSum += s;
     });
     return {
         gpa: crSum > 0 ? (pts / crSum).toFixed(2) : null,
+        weightedGpa: crSum > 0 ? (wPts / crSum).toFixed(2) : null,
         avgPct: grades.length > 0 ? Math.round(pctSum / grades.length) : null
     };
 }
 
-function renderSchoolSpotlightWidget({ todayISO }) {
-    const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
-        ? getProfileById(state.activeProfileId)
-        : null;
-    const schoolLevel = resolveSchoolLevel(focusedProfile);
-    const isYoung = schoolLevel.id === "preschool" || schoolLevel.id === "elementary";
+export function renderSchoolSpotlightInnerMarkup({ todayISO }, { animateSwap = false } = {}) {
+    const mode = dashStore.schoolStageMode || "auto";
+    const resolvedStageId = mode === "auto"
+        ? SCHOOL_STAGE_CYCLE[(dashStore.schoolAutoStageIdx || 0) % SCHOOL_STAGE_CYCLE.length]
+        : mode;
+
+    const stageOpt = SCHOOL_LEVEL_OPTIONS.find((o) => o.id === resolvedStageId) || SCHOOL_LEVEL_OPTIONS[1];
+    const theme = SCHOOL_STAGE_THEMES[resolvedStageId] || SCHOOL_STAGE_THEMES.elementary;
+    const isYoung = resolvedStageId === "preschool" || resolvedStageId === "elementary";
+    const isSecondary = resolvedStageId === "secondary";
+    const isCollege = resolvedStageId === "college";
+    const swapCls = animateSwap ? "nk-live-swap-in" : "";
 
     const scoped = filterByActiveProfile(state.schoolWork || []);
     const assignments = scoped.filter((i) => ["homework", "exam", "project", "skill"].includes(i.kind));
@@ -1844,6 +2052,7 @@ function renderSchoolSpotlightWidget({ todayISO }) {
     const completionPct = assignments.length > 0 ? Math.round((doneCount / assignments.length) * 100) : 100;
 
     const grades = scoped.filter((i) => i.kind === "grade");
+    const courses = scoped.filter((i) => i.kind === "course");
     const gpaInfo = computeDashSchoolGpa(grades);
     const totalStars = (doneCount * 2) + grades.reduce((s, g) => s + (Number(g.stars) || 0), 0);
 
@@ -1872,21 +2081,26 @@ function renderSchoolSpotlightWidget({ todayISO }) {
         })
         .sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
 
+    let headlineMetric = `${completionPct}% Ready`;
+    if (isYoung) headlineMetric = `⭐ ${totalStars} Stars`;
+    else if (isSecondary) headlineMetric = gpaInfo.weightedGpa ? `${gpaInfo.weightedGpa} W-GPA` : `${completionPct}% Ready`;
+    else if (isCollege) headlineMetric = gpaInfo.gpa ? `${gpaInfo.gpa} GPA` : `${courses.length} Courses`;
+
     return `
-        <div class="space-y-3">
+        <div class="space-y-3 ${swapCls}">
             <!-- 3D Academic Prism Hero Strip -->
-            <div class="bc-3d-card subtle-card p-3.5 flex items-center gap-3.5" style="background: linear-gradient(140deg, rgba(59,130,246,0.16), rgba(99,102,241,0.12), rgba(56,189,248,0.08));">
-                <div class="flex-shrink-0">
+            <div class="bc-3d-card subtle-card p-3.5 flex items-center gap-3.5" style="background: ${theme.bg};">
+                <div class="flex-shrink-0 nk-prism-float">
                     ${render3DSchoolPrismSVG(completionPct)}
                 </div>
                 <div class="min-w-0 flex-1 space-y-1">
                     <div class="flex flex-wrap items-center justify-between gap-1.5">
-                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">
-                            ${schoolLevel.icon} ${escapeHtml(schoolLevel.shortLabel)}${schoolLevel.gradeLabel ? ` • ${escapeHtml(schoolLevel.gradeLabel)}` : ""}
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider ${theme.pill}">
+                            ${stageOpt.icon} ${escapeHtml(stageOpt.shortLabel)} • ${escapeHtml(theme.focusTag)}
                         </span>
                         ${nextExam ? `
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${nextExamDays <= 2 ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "app-pill"}">
-                                ⏳ ${nextExamDays === 0 ? "Today!" : `${nextExamDays}d`} • ${escapeHtml(nextExam.title.slice(0, 14))}
+                                ⏳ ${nextExamDays === 0 ? "Today!" : `${nextExamDays}d`} • ${escapeHtml(nextExam.title.slice(0, 12))}
                             </span>
                         ` : `
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-700 dark:text-emerald-300">
@@ -1895,17 +2109,13 @@ function renderSchoolSpotlightWidget({ todayISO }) {
                         `}
                     </div>
                     <div class="flex items-baseline justify-between gap-2">
-                        <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate">
-                            ${isYoung
-                                ? `⭐ ${totalStars} Stars`
-                                : (gpaInfo.gpa ? `${gpaInfo.gpa} GPA` : `${completionPct}% Ready`)}
-                        </p>
+                        <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate">${escapeHtml(headlineMetric)}</p>
                         <span class="text-[11px] font-bold muted-text flex-shrink-0">
                             ${openAssign.length} open • ${todayClasses.length} class${todayClasses.length === 1 ? "" : "es"}
                         </span>
                     </div>
                     <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
-                        <div class="h-full rounded-full transition-all" style="width:${completionPct}%; background: linear-gradient(90deg, #38bdf8, #6366f1, #ec4899);"></div>
+                        <div class="h-full rounded-full transition-all" style="width:${completionPct}%; background: ${theme.bar};"></div>
                     </div>
                 </div>
             </div>
@@ -1963,6 +2173,52 @@ function renderSchoolSpotlightWidget({ todayISO }) {
                     }).join("")}
                 </div>
             `}
+        </div>
+    `;
+}
+
+function renderSchoolSpotlightWidget({ todayISO }) {
+    const mode = dashStore.schoolStageMode || "auto";
+    const stagePills = [
+        { id: "auto",       label: "✨ Auto" },
+        { id: "preschool",  label: "Pre-K" },
+        { id: "elementary", label: "Elem" },
+        { id: "secondary",  label: "Mid/High" },
+        { id: "college",    label: "College" }
+    ];
+
+    return `
+        <div class="space-y-2.5" id="dash-school-spotlight-root">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-full subtle-card">
+                    ${stagePills.map((sp) => `
+                        <button
+                            type="button"
+                            data-school-stage-pick="${sp.id}"
+                            class="px-2 py-0.5 rounded-full text-[10px] font-extrabold transition-all cursor-pointer ${mode === sp.id ? "btn-primary" : "muted-text hover:text-current"}"
+                        >${sp.label}</button>
+                    `).join("")}
+                </div>
+                ${mode === "auto" ? `
+                    <div class="flex items-center gap-1">
+                        <button
+                            type="button"
+                            id="dash-school-toggle-live"
+                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full subtle-card text-[10px] font-extrabold cursor-pointer"
+                            title="${dashStore.schoolSpotlightPaused ? "Resume auto-rotation" : "Pause auto-rotation"}"
+                        >
+                            <span class="w-1.5 h-1.5 rounded-full ${dashStore.schoolSpotlightPaused ? "bg-amber-400" : "bg-emerald-400 animate-pulse"}"></span>
+                            <span>${dashStore.schoolSpotlightPaused ? "Paused" : "Live"}</span>
+                        </button>
+                        <button type="button" id="dash-school-prev" class="icon-btn w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center" title="Previous stage">‹</button>
+                        <button type="button" id="dash-school-next" class="icon-btn w-6 h-6 rounded-full text-xs font-extrabold flex items-center justify-center" title="Next stage">›</button>
+                    </div>
+                ` : ""}
+            </div>
+
+            <div id="dash-school-spotlight-stage">
+                ${renderSchoolSpotlightInnerMarkup({ todayISO }, { animateSwap: false })}
+            </div>
         </div>
     `;
 }

@@ -75,7 +75,7 @@ export const SPATIAL_ENVIRONMENTS = [
 
 export const GLASS_CLARITY_LEVELS = [
     { id: "clear",    label: "Crystal Clear", desc: "Light blur, strong room passthrough" },
-    { id: "balanced", label: "Spatial Glass", desc: "Authentic visionOS frosted depth" },
+    { id: "balanced", label: "Spatial Glass", desc: "Balanced frosted glass depth" },
     { id: "frosted",  label: "Deep Frost",    desc: "Extra blur for maximum contrast" }
 ];
 
@@ -365,7 +365,7 @@ export const LIFE_STAGES = {
         label: "Adult / Professional",
         icon: "💼",
         recommendedModules: ["work_schedule", "work_time", "work_projects", "finance_budget", "health_wellness", "household_chores", "personal_goals", "habits"],
-        trackers: ["Projects Board (Trello)", "Work Schedule & Time Tracker", "Budgets & Bills", "Health & Fitness", "Household Tasks", "Habits & Goals"]
+        trackers: ["Visual Projects Board", "Work Schedule & Time Tracker", "Budgets & Bills", "Health & Fitness", "Household Tasks", "Habits & Goals"]
     },
     pregnant: {
         id: "pregnant",
@@ -438,8 +438,8 @@ export const TRACKABLE_MODULES = [
     { id: "school_calendar",     label: "Semester Classes & Timetable",    icon: "📅", group: "School" },
     { id: "extracurriculars",    label: "Clubs, Sports & Lessons",         icon: "⚽", group: "School" },
     { id: "school_study",        label: "Study Timer & Supplies",          icon: "⏱️", group: "School" },
-    { id: "work_projects",       label: "Work Projects Board (Trello)",    icon: "🗂️", group: "Work & Focus" },
-    { id: "work_time",           label: "Time Tracker & Timesheet",        icon: "⏱️", group: "Work & Focus" },
+    { id: "work_projects",       label: "Visual Projects Board",           icon: "🗂️", group: "Work & Focus" },
+    { id: "work_time",           label: "Time & Break Tracker",            icon: "⏱️", group: "Work & Focus" },
     { id: "work_schedule",       label: "Schedule, Meetings & Deadlines",  icon: "💼", group: "Work & Focus" },
     { id: "finance_budget",      label: "Budget & Finance",                icon: "🐷", group: "Money & Home" },
     { id: "allowance_budget",    label: "Allowance & Teen Spending",       icon: "🪙", group: "Money & Home" },
@@ -1295,10 +1295,10 @@ export const DASHBOARD_WIDGETS = [
     { id: "schedule",       title: "Today's Schedule & Timeline",        icon: "🌤️", defaultSize: "standard", styleTag: "Timeline",      desc: "Today's timed activities, appointments & wrap-up shortcuts." },
     { id: "tasks",          title: "Priority & Overdue Tasks",           icon: "🌸", defaultSize: "standard", styleTag: "Checklist",     desc: "Overdue alerts and upcoming high-priority tasks to check off." },
     { id: "health_pulse",   title: "Health & Meds Pulse",                icon: "💖", defaultSize: "standard", styleTag: "Split Cockpit", desc: "Body Readiness dial, sleep, active mins & 1-tap Meds/Pillbox." },
-    { id: "kitchen_pulse",  title: "Kitchen Pulse (Pantry & Groceries)", icon: "🥑", defaultSize: "standard", styleTag: "Kawaii Shelf",  desc: "Expiring Food Inventory icons & next-up Grocery items." },
+    { id: "kitchen_pulse",  title: "Kitchen Pulse (Pantry & Groceries)", icon: "🥑", defaultSize: "standard", styleTag: "Live Glide",    desc: "Silky live-gliding Food Inventory icons & next-up Grocery items." },
     { id: "meals",          title: "Today's Meals & Nutrition",          icon: "🍓", defaultSize: "standard", styleTag: "Meal Grid",     desc: "Breakfast, Lunch, Snack & Dinner with 1-tap Mark as Eaten." },
-    { id: "time_projects",  title: "Work Time & Projects",               icon: "⏱️", defaultSize: "standard", styleTag: "Monograph",     desc: "Mon–Sun weekly hour bars & active work projects." },
-    { id: "school_pulse",   title: "School Spotlight",                   icon: "🎒", defaultSize: "standard", styleTag: "3D Prism",      desc: "3D academic prism, GPA/stars, today's semester classes & 1-tap homework." },
+    { id: "time_projects",  title: "Work Time & Projects",               icon: "⏱️", defaultSize: "standard", styleTag: "Live 3-Slide",  desc: "Live rotating weekly hours, active project pipeline & schedule pulse." },
+    { id: "school_pulse",   title: "School Spotlight",                   icon: "🎒", defaultSize: "standard", styleTag: "3D Live Deck",  desc: "Auto-rotating 3D academic prism, GPA/stars, semester classes & homework." },
     { id: "family",         title: "Family Activity Hub",                icon: "🧸", defaultSize: "standard", styleTag: "Family Hub",    desc: "Live Chibi family roster, household momentum bar & 1-tap shared chores." },
     { id: "home_vehicle",   title: "Home & Vehicle Watch",               icon: "🚗", defaultSize: "standard", styleTag: "Status Board",  desc: "1-tap Household Chores beside Vehicle & Home maintenance." },
     { id: "pet_studio",     title: "Pet Care Pass",                      icon: "🐾", defaultSize: "compact",  styleTag: "Paw Pass",      desc: "Chibi pet avatar with daily care tasks & vet reminders." },
