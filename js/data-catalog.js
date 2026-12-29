@@ -330,42 +330,42 @@ export const LIFE_STAGES = {
         label: "Infant / Toddler",
         icon: "🧸",
         recommendedModules: ["toddler_meals", "allergen_watch", "toddler_potty", "baby_sleep", "baby_milestones", "toddler_learning", "baby_vaccines"],
-        trackers: ["Little Menu & Snacks", "Allergen Watch", "Nap Routines", "Potty Training", "Development Milestones", "Play & Learning"]
+        trackers: ["Little Menu & Snacks", "Allergen Watch", "Nap Routines", "Potty Training", "Growth Milestones", "Early School Routines"]
     },
     preschool: {
         id: "preschool",
         label: "Preschool Child",
         icon: "🎨",
-        recommendedModules: ["toddler_meals", "toddler_learning", "chores", "health_wellness", "reading"],
-        trackers: ["Preschool Routines", "Early Reading", "Learning Activities", "Simple Chores", "Nutrition & Sleep"]
+        recommendedModules: ["toddler_meals", "toddler_learning", "school_calendar", "chores", "health_wellness"],
+        trackers: ["Preschool Routines", "School Overview & Stars", "Class Schedule", "Simple Chores", "Nutrition & Sleep"]
     },
     school_age: {
         id: "school_age",
         label: "School-Age Child",
         icon: "🎒",
-        recommendedModules: ["school_homework", "school_grades", "school_calendar", "extracurriculars", "reading", "chores"],
-        trackers: ["Homework & Assignments", "Grades", "School Calendar", "Extracurriculars", "Reading Log", "Chores"]
+        recommendedModules: ["school_homework", "school_grades", "school_calendar", "extracurriculars", "school_study", "chores"],
+        trackers: ["Homework & Assignments", "Report Card & Grades", "School Timetable", "Extracurriculars", "Study Timer & Supplies", "Chores"]
     },
     teenager: {
         id: "teenager",
         label: "Teenager",
         icon: "🎧",
-        recommendedModules: ["school_homework", "school_exams", "school_grades", "personal_goals", "allowance_budget", "health_fitness", "chores"],
-        trackers: ["Exams & Projects", "Homework & GPA", "Allowance & Spending", "Fitness & Sports", "Personal Goals", "Deadlines"]
+        recommendedModules: ["school_homework", "school_exams", "school_grades", "school_study", "personal_goals", "allowance_budget", "health_fitness", "chores"],
+        trackers: ["Exams & Projects", "Homework & Weighted GPA", "Allowance & Spending", "Fitness & Sports", "Personal Goals", "Study Timer"]
     },
     young_adult: {
         id: "young_adult",
         label: "Young Adult / Student",
         icon: "🎓",
-        recommendedModules: ["school_homework", "school_grades", "work_schedule", "work_time", "finance_budget", "health_wellness", "personal_goals", "habits"],
-        trackers: ["Courses & GPA", "Work & Time Tracker", "Personal Budget", "Fitness & Meals", "Habits & Goals", "Important Documents"]
+        recommendedModules: ["school_homework", "school_grades", "school_calendar", "school_study", "work_schedule", "work_time", "finance_budget", "health_wellness", "personal_goals", "habits"],
+        trackers: ["Courses, Semesters & GPA", "Work & Time Tracker", "Personal Budget", "Fitness & Meals", "Habits & Goals", "Important Documents"]
     },
     adult: {
         id: "adult",
         label: "Adult / Professional",
         icon: "💼",
-        recommendedModules: ["work_schedule", "work_time", "work_projects", "finance_budget", "health_wellness", "household_chores", "personal_goals", "habits"],
-        trackers: ["Work & Time Tracker", "Budgets & Bills", "Health & Fitness", "Household Tasks", "Habits & Goals"]
+        recommendedModules: ["work_schedule", "work_time", "work_projects", "work_pto", "finance_budget", "health_wellness", "household_chores", "personal_goals", "habits"],
+        trackers: ["Work, PTO & Time Tracker", "Projects Board", "Budgets & Bills", "Health & Fitness", "Household Tasks", "Habits & Goals"]
     },
     pregnant: {
         id: "pregnant",
@@ -420,7 +420,7 @@ export const TRACKABLE_MODULES = [
     { id: "toddler_meals",       label: "Toddler Little Menu & Snacks",    icon: "🍓", group: "Early Childhood" },
     { id: "allergen_watch",      label: "First Foods & Top-9 Allergens",   icon: "🥜", group: "Early Childhood" },
     { id: "toddler_potty",       label: "Potty Training Log",              icon: "⭐", group: "Early Childhood" },
-    { id: "toddler_learning",    label: "Play & Learning Activities",      icon: "🧩", group: "Early Childhood" },
+    { id: "toddler_learning",    label: "Preschool & Early Stars",         icon: "🧩", group: "Early Childhood" },
     { id: "pregnancy_tracker",   label: "Pregnancy Week & Trimester",      icon: "🤰", group: "Health & Care" },
     { id: "health_wellness",     label: "Daily Health & Hydration",        icon: "💖", group: "Health & Care" },
     { id: "health_fitness",      label: "Exercise & Activity",             icon: "🏃", group: "Health & Care" },
@@ -432,15 +432,16 @@ export const TRACKABLE_MODULES = [
     { id: "elder_mobility",      label: "Gentle Mobility & Balance",       icon: "🚶", group: "Care & Senior" },
     { id: "care_routines",       label: "Daily Care Routines",             icon: "🌤️", group: "Care & Senior" },
     { id: "care_coordination",   label: "Caregiver Coordination",          icon: "🫶", group: "Care & Senior" },
-    { id: "school_homework",     label: "Homework & Assignments",          icon: "📚", group: "School & Learning" },
-    { id: "school_exams",        label: "Exams & Study Planner",           icon: "📝", group: "School & Learning" },
-    { id: "school_grades",       label: "Grades, GPA & Courses",           icon: "🎓", group: "School & Learning" },
-    { id: "school_calendar",     label: "School Timetable",                icon: "📅", group: "School & Learning" },
-    { id: "extracurriculars",    label: "Clubs, Sports & Lessons",         icon: "⚽", group: "School & Learning" },
-    { id: "reading",             label: "Reading & Storytime Shelf",       icon: "📖", group: "School & Learning" },
+    { id: "school_homework",     label: "Homework & Assignments",          icon: "📚", group: "School" },
+    { id: "school_exams",        label: "Exams & Countdowns",              icon: "📝", group: "School" },
+    { id: "school_grades",       label: "Grades, GPA & Courses",           icon: "🎓", group: "School" },
+    { id: "school_calendar",     label: "Semester Classes & Timetable",    icon: "📅", group: "School" },
+    { id: "extracurriculars",    label: "Clubs, Sports & Lessons",         icon: "⚽", group: "School" },
+    { id: "school_study",        label: "Study Timer & Supplies",          icon: "⏱️", group: "School" },
     { id: "work_schedule",       label: "Work Shifts & Deadlines",         icon: "💼", group: "Work & Focus" },
     { id: "work_time",           label: "Time Tracker & Timesheet",        icon: "⏱️", group: "Work & Focus" },
-    { id: "work_projects",       label: "Work Projects & Freelance",       icon: "🗂️", group: "Work & Focus" },
+    { id: "work_projects",       label: "Work Projects Board (Trello)",    icon: "🗂️", group: "Work & Focus" },
+    { id: "work_pto",            label: "PTO & Holiday Optimizer",         icon: "🌴", group: "Work & Focus" },
     { id: "finance_budget",      label: "Budget & Finance",                icon: "🐷", group: "Money & Home" },
     { id: "allowance_budget",    label: "Allowance & Teen Spending",       icon: "🪙", group: "Money & Home" },
     { id: "chores",              label: "Chores & Responsibilities",       icon: "🫧", group: "Money & Home" },
@@ -1298,11 +1299,12 @@ export const DASHBOARD_WIDGETS = [
     { id: "kitchen_pulse",  title: "Kitchen Pulse (Pantry & Groceries)", icon: "🥑", defaultSize: "standard", styleTag: "Kawaii Shelf",  desc: "Expiring Food Inventory icons & next-up Grocery items." },
     { id: "meals",          title: "Today's Meals & Nutrition",          icon: "🍓", defaultSize: "standard", styleTag: "Meal Grid",     desc: "Breakfast, Lunch, Snack & Dinner with 1-tap Mark as Eaten." },
     { id: "time_projects",  title: "Work Time & Projects",               icon: "⏱️", defaultSize: "standard", styleTag: "Monograph",     desc: "Mon–Sun weekly hour bars & active work projects." },
+    { id: "school_pulse",   title: "School Spotlight",                   icon: "🎒", defaultSize: "standard", styleTag: "3D Prism",      desc: "3D academic prism, GPA/stars, today's semester classes & 1-tap homework." },
+    { id: "family",         title: "Family Activity Hub",                icon: "🧸", defaultSize: "standard", styleTag: "Family Hub",    desc: "Live Chibi family roster, household momentum bar & 1-tap shared chores." },
     { id: "home_vehicle",   title: "Home & Vehicle Watch",               icon: "🚗", defaultSize: "standard", styleTag: "Status Board",  desc: "1-tap Household Chores beside Vehicle & Home maintenance." },
     { id: "pet_studio",     title: "Pet Care Pass",                      icon: "🐾", defaultSize: "compact",  styleTag: "Paw Pass",      desc: "Chibi pet avatar with daily care tasks & vet reminders." },
     { id: "memories_notes", title: "Memories & Pinned Note",             icon: "📸", defaultSize: "compact",  styleTag: "Live Polaroid", desc: "Live rotating 2 Life Memories + 2 Pinned Notes scrapbook." },
     { id: "goals",          title: "Daily Goals & Habit Rings",          icon: "🌟", defaultSize: "compact",  styleTag: "Ring Tracker",  desc: "Habit completion ring with quick toggles & goal bars." },
-    { id: "family",         title: "Family Activity & School",           icon: "🧸", defaultSize: "standard", styleTag: "Family Hub",    desc: "Family avatars, homework due soon & shared chores." },
     { id: "reminders",      title: "Reminders & Expirations",            icon: "🔔", defaultSize: "compact",  styleTag: "Alert Feed",    desc: "Upcoming renewals, deadlines & smart rule alerts." },
     { id: "events",         title: "Birthdays & Special Dates",          icon: "🎂", defaultSize: "compact",  styleTag: "Countdowns",    desc: "Countdown pills for upcoming family birthdays & anniversaries." },
     { id: "inbox",          title: "Life Inbox Quick Triage",            icon: "💌", defaultSize: "compact",  styleTag: "Quick Capture", desc: "Instant thought & task capture synced to Life Inbox." }
@@ -1328,6 +1330,7 @@ export const DASHBOARD_PRESETS = {
             { id: "reminders",      visible: true,  size: "compact" },
             { id: "events",         visible: true,  size: "compact" },
             { id: "inbox",          visible: true,  size: "compact" },
+            { id: "school_pulse",   visible: false, size: "standard" },
             { id: "family",         visible: false, size: "standard" }
         ]
     },
@@ -1338,6 +1341,7 @@ export const DASHBOARD_PRESETS = {
             { id: "baby_studio",    visible: true,  size: "standard" },
             { id: "budget",         visible: true,  size: "standard" },
             { id: "family",         visible: true,  size: "standard" },
+            { id: "school_pulse",   visible: true,  size: "standard" },
             { id: "schedule",       visible: true,  size: "standard" },
             { id: "kitchen_pulse",  visible: true,  size: "standard" },
             { id: "meals",          visible: true,  size: "standard" },
@@ -1357,15 +1361,16 @@ export const DASHBOARD_PRESETS = {
         label: "Student",
         icon: "🎒",
         widgets: [
+            { id: "school_pulse",   visible: true,  size: "standard" },
             { id: "schedule",       visible: true,  size: "standard" },
             { id: "tasks",          visible: true,  size: "standard" },
-            { id: "time_projects",  visible: true,  size: "standard" },
             { id: "goals",          visible: true,  size: "standard" },
-            { id: "family",         visible: true,  size: "standard" },
+            { id: "time_projects",  visible: true,  size: "standard" },
             { id: "budget",         visible: true,  size: "standard" },
             { id: "memories_notes", visible: true,  size: "compact" },
             { id: "reminders",      visible: true,  size: "compact" },
             { id: "inbox",          visible: true,  size: "compact" },
+            { id: "family",         visible: false, size: "standard" },
             { id: "health_pulse",   visible: false, size: "standard" },
             { id: "kitchen_pulse",  visible: false, size: "standard" },
             { id: "baby_studio",    visible: false, size: "standard" },
@@ -1387,6 +1392,7 @@ export const DASHBOARD_PRESETS = {
             { id: "reminders",      visible: true,  size: "compact" },
             { id: "memories_notes", visible: true,  size: "compact" },
             { id: "goals",          visible: true,  size: "compact" },
+            { id: "school_pulse",   visible: false, size: "standard" },
             { id: "health_pulse",   visible: false, size: "standard" },
             { id: "kitchen_pulse",  visible: false, size: "standard" },
             { id: "baby_studio",    visible: false, size: "standard" },
@@ -1413,6 +1419,7 @@ export const DASHBOARD_PRESETS = {
             { id: "tasks",          visible: true,  size: "compact" },
             { id: "inbox",          visible: true,  size: "compact" },
             { id: "memories_notes", visible: true,  size: "compact" },
+            { id: "school_pulse",   visible: false, size: "standard" },
             { id: "health_pulse",   visible: false, size: "standard" },
             { id: "time_projects",  visible: false, size: "standard" },
             { id: "schedule",       visible: false, size: "compact" },

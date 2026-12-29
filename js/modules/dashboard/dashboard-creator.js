@@ -23,6 +23,7 @@ import {
 import {
     state,
     saveUserPrefs,
+    setActiveProfile,
     getProfileById,
     setPendingDeepLink,
     escapeHtml
@@ -596,7 +597,6 @@ function initKitchenPulseMarquee(container) {
             meta.manualPauseUntil = Date.now() + 2000;
         }, { passive: true });
 
-        // Desktop click-drag horizontal sliding
         vp.addEventListener("pointerdown", (e) => {
             if (e.pointerType !== "mouse" || e.button !== 0) return;
             meta.dragging = true;
@@ -644,7 +644,6 @@ function initKitchenPulseMarquee(container) {
         return meta;
     });
 
-    // Measure track geometry once outside the rAF loop to avoid per-frame layout thrashing
     const measureTracks = () => {
         for (const t of tracks) {
             t.loopWidth = t.setA ? t.setA.offsetWidth : 0;
@@ -689,7 +688,7 @@ function initKitchenPulseMarquee(container) {
         }
 
         const isMobile = window.innerWidth <= 768;
-        const minFrameMs = isMobile ? 32 : 16; // ~30fps on phones to protect GPU tile cache
+        const minFrameMs = isMobile ? 32 : 16;
         const elapsed = now - lastStepTs;
 
         if (elapsed >= minFrameMs) {
@@ -702,7 +701,6 @@ function initKitchenPulseMarquee(container) {
                     if (t.hovered || t.dragging || nowMs < t.manualPauseUntil) continue;
                     if (t.maxScroll <= 6) continue;
 
-                    // Moving items right-to-left means increasing scrollLeft
                     t.pos += t.speed * (dt / 16.67);
                     if (t.hasLoop && t.loopWidth > 0) {
                         const gapOffset = t.vp.classList.contains("kitchen-nextup-viewport") ? 8 : 10;
@@ -1492,7 +1490,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         });
     });
 
-    // 10. Home & Vehicle Watch Chore Quick Check-off
+    // 10. Home & Vehicle Watch + Family Activity Hub Chore Quick Check-off
     container.querySelectorAll(".dash-chore-toggle").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const id = cb.dataset.choreId;
@@ -1505,6 +1503,23 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
                 const rect = e.target.getBoundingClientRect();
                 createSparkleAnimation(rect.left + 8, rect.top + 8);
                 showToast("Chore completed! ✨", "success");
+            }
+        });
+    });
+
+    // 10B. School Spotlight Inline Homework / Exam Quick Check-off
+    container.querySelectorAll(".dash-sw-toggle").forEach((cb) => {
+        cb.addEventListener("change", async (e) => {
+            const id = cb.dataset.swId;
+            if (!id || !state.householdId) return;
+            await updateDoc(householdDocRef(state.householdId, "schoolWork", id), {
+                completed: cb.checked,
+                updatedAt: serverTimestamp()
+            });
+            if (cb.checked) {
+                const rect = e.target.getBoundingClientRect();
+                createSparkleAnimation(rect.left + 8, rect.top + 8);
+                showToast("School item completed! ⭐", "success");
             }
         });
     });
@@ -1664,7 +1679,24 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
     });
 
     container.querySelectorAll("[data-dash-profile]").forEach((btn) => {
-        btn.addEventListener("click", () => navigate("people"));
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const profId = btn.dataset.dashProfile;
+            if (!profId) {
+                navigate("people");
+                return;
+            }
+            const nextId = state.activeProfileId === profId ? "all" : profId;
+            setActiveProfile(nextId);
+            if (nextId !== "all") {
+                const prof = getProfileById(profId);
+                const rect = btn.getBoundingClientRect();
+                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                showToast(`Focused on ${prof?.name || "profile"}`, "success");
+            } else {
+                showToast("Showing All Household", "info");
+            }
+        });
     });
 
     container.querySelector("#dash-inbox-form")?.addEventListener("submit", async (e) => {

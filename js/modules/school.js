@@ -1,9 +1,9 @@
 // ============================================================================
-// NestKnot — School & Child Development Tracking Studio (Standalone)
+// NestKnot — School & Academic Analytics Studio (Standalone)
 // Exports: renderSchool(container, navigate, options), cleanupSchoolTimers()
-// Child Development & Performance Tracking (CDC-Style Milestones, 6 Domains,
-// Chart.js Radar & Monthly/Yearly Reports, Parent Tips, Pediatrician PDF)
-// + Assignments, Semester Multi-Day Classes, Grades/GPA, Study Timer & Supplies
+// 3D Animated School Overview Dashboard • Reactive Kawaii Study Buddy
+// Chart.js Subject Performance & 7-Day Workload Forecast • Summary PDF
+// Assignments • Semester Multi-Day Classes • Grades/GPA • Study Timer & Gear
 // Live-Synced with My Day & Calendar via state.schoolWork (Zero Duplicates)
 // ============================================================================
 
@@ -56,26 +56,20 @@ import {
     SCHOOL_LEVEL_OPTIONS,
     SCHOOL_GRADE_SUGGESTIONS,
     resolveSchoolLevel,
-    resolveSchoolTrackers,
-    getAgeInMonths
+    resolveSchoolTrackers
 } from "../life-stage.js";
 
 // --- Local Module UI State ---
-let activeSchoolTab = "development"; // 'development' | 'assignments' | 'schedule' | 'grades' | 'study'
-let assignmentKindFilter = "all";    // 'all' | 'homework' | 'exam' | 'project' | 'skill'
+let activeSchoolTab = "overview"; // 'overview' | 'assignments' | 'schedule' | 'grades' | 'study'
+let assignmentKindFilter = "all"; // 'all' | 'homework' | 'exam' | 'project' | 'skill'
 let showCompletedSchool = true;
 let showAllSchoolTabs = false;
 let levelPreviewOverride = "";
 let gradeTermFilter = "all";
 
-// --- Child Development Tracker State ---
-let devAgeBracketOverride = "";
-let devDomainFilter = "all";
-let devReportRange = "monthly"; // 'monthly' | 'yearly'
-let devReportMonth = getTodayISO().slice(0, 7); // YYYY-MM
-let devReportYear = new Date().getFullYear();
-let devRadarChart = null;
-let devTrendChart = null;
+// --- Overview Chart Instances ---
+let schoolSubjectChart = null;
+let schoolWorkloadChart = null;
 
 // --- Final Grade Calculator State (College & Secondary) ---
 let finalCalcCurrent = "88";
@@ -137,267 +131,22 @@ const PRESCHOOL_SKILLS_TEMPLATE = [
     { title: "Listening & Focus",     icon: "🌟" }
 ];
 
-// ============================================================================
-// CHILD DEVELOPMENT DOMAINS, CDC-STYLE MILESTONES & PARENT GUIDANCE
-// ============================================================================
-
-const DEV_DOMAINS = [
-    {
-        id: "cognitive",
-        label: "Cognitive Development",
-        short: "Cognitive",
-        icon: "🧠",
-        color: "#6366f1",
-        bg: "rgba(99, 102, 241, 0.14)",
-        border: "rgba(99, 102, 241, 0.35)",
-        benchmark: 78,
-        tipEarly: "Play peek-a-boo, sort safe household objects by color/size, and narrate cause-and-effect ('You pushed the button, it lit up!').",
-        tipMid:   "Ask open-ended 'Why do you think...?' questions, do age-matched puzzles, and play simple memory or pattern games together.",
-        tipOlder: "Encourage breaking multi-step school work into smaller checkpoints, estimating before solving, and explaining concepts back in their own words."
-    },
-    {
-        id: "language",
-        label: "Language & Communication",
-        short: "Language",
-        icon: "💬",
-        color: "#0ea5e9",
-        bg: "rgba(14, 165, 233, 0.14)",
-        border: "rgba(14, 165, 233, 0.35)",
-        benchmark: 78,
-        tipEarly: "Respond warmly to babbles and gestures, name everyday items slowly, and pause so your child has time to answer back.",
-        tipMid:   "Expand on short sentences naturally ('Red truck!' → 'Yes, a big red fire truck is driving fast!') and invite daily dinner-table chats.",
-        tipOlder: "Practice summarizing the best part of their day, discussing opinions respectfully, and checking in on listening and writing clarity."
-    },
-    {
-        id: "social_emotional",
-        label: "Social & Emotional",
-        short: "Social-Emot.",
-        icon: "💛",
-        color: "#ec4899",
-        bg: "rgba(236, 72, 153, 0.14)",
-        border: "rgba(236, 72, 153, 0.35)",
-        benchmark: 76,
-        tipEarly: "Mirror smiles, offer consistent soothing hugs, and name feelings gently ('You're frustrated because the block fell').",
-        tipMid:   "Practice taking turns during board games, role-play greeting friends, and build a calm-down breathing ritual for big feelings.",
-        tipOlder: "Validate stress without rushing to fix it, coach healthy friendship boundaries, and celebrate empathy and teamwork."
-    },
-    {
-        id: "physical_motor",
-        label: "Physical & Motor Skills",
-        short: "Physical",
-        icon: "🏃",
-        color: "#10b981",
-        bg: "rgba(16, 185, 129, 0.14)",
-        border: "rgba(16, 185, 129, 0.35)",
-        benchmark: 80,
-        tipEarly: "Offer supervised floor play, reaching/grasping soft toys, and safe climbing cushions to strengthen core and hand coordination.",
-        tipMid:   "Mix daily active play (hopping, throwing/catching, balance bike) with fine-motor fun like clay, beads, or child-safe scissors.",
-        tipOlder: "Support consistent active movement (sports, biking, swimming, stretching) and ergonomic posture during desk/screen sessions."
-    },
-    {
-        id: "creativity_problem",
-        label: "Creativity & Problem-Solving",
-        short: "Creativity",
-        icon: "🎨",
-        color: "#f59e0b",
-        bg: "rgba(245, 158, 11, 0.15)",
-        border: "rgba(245, 158, 11, 0.38)",
-        benchmark: 75,
-        tipEarly: "Provide open-ended toys like stacking cups, safe wooden blocks, and simple musical shakers that invite trial-and-error.",
-        tipMid:   "Wait a few extra seconds before stepping in when something is tricky—ask 'What's another way we could try?'",
-        tipOlder: "Encourage design challenges, music/art projects, coding or DIY builds, and brainstorming two backup plans when stuck."
-    },
-    {
-        id: "independence_habits",
-        label: "Independence & Daily Habits",
-        short: "Independence",
-        icon: "🌟",
-        color: "#14b8a6",
-        bg: "rgba(20, 184, 166, 0.14)",
-        border: "rgba(20, 184, 166, 0.35)",
-        benchmark: 75,
-        tipEarly: "Offer small two-choice moments ('Blue cup or yellow cup?') and let them help wipe spills or hold their spoon.",
-        tipMid:   "Use simple visual morning/bedtime checklists (brush teeth, shoes away, backpack ready) and praise effort over perfection.",
-        tipOlder: "Coach self-managed routines—packing school gear the night before, setting alarms, tracking chores, and budgeting allowance."
-    }
+const SUBJECT_BAR_PALETTE = [
+    "#38bdf8", "#818cf8", "#ec4899", "#34d399", "#fbbf24", "#a855f7", "#fb7185", "#14b8a6"
 ];
 
-const DEV_STATUS_META = {
-    achieved:   { label: "Achieved",     short: "Done",     icon: "🌟", score: 1.0, cls: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-400/50" },
-    practicing: { label: "Practicing",   short: "Growing",  icon: "🌱", score: 0.5, cls: "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-400/50" },
-    not_yet:    { label: "Not Yet",      short: "Not Yet",  icon: "⏳", score: 0.0, cls: "subtle-card muted-text" },
-    ask_pro:    { label: "Ask Doctor",   short: "Ask Pro",  icon: "🩺", score: 0.0, cls: "bg-rose-500/20 text-rose-600 dark:text-rose-300 border-rose-400/50" }
-};
-
-const DEV_AGE_BRACKETS = [
-    { id: "6m",      label: "6 Months",     short: "6m",     maxMonths: 9,   tier: "early" },
-    { id: "12m",     label: "12 Months",    short: "12m",    maxMonths: 15,  tier: "early" },
-    { id: "18m",     label: "18 Months",    short: "18m",    maxMonths: 21,  tier: "early" },
-    { id: "2yr",     label: "2 Years",      short: "2y",     maxMonths: 30,  tier: "early" },
-    { id: "3yr",     label: "3 Years",      short: "3y",     maxMonths: 42,  tier: "mid"   },
-    { id: "4yr",     label: "4 Years",      short: "4y",     maxMonths: 54,  tier: "mid"   },
-    { id: "5yr",     label: "5 Years",      short: "5y",     maxMonths: 71,  tier: "mid"   },
-    { id: "6_8yr",   label: "Ages 6–8",     short: "6–8y",   maxMonths: 107, tier: "mid"   },
-    { id: "9_12yr",  label: "Ages 9–12",    short: "9–12y",  maxMonths: 155, tier: "older" },
-    { id: "13_17yr", label: "Ages 13–17",   short: "13–17y", maxMonths: 240, tier: "older" }
-];
-
-// Reliable, CDC/AAP-inspired age-appropriate developmental milestones across all 6 domains
-const DEV_MILESTONES_CATALOG = {
-    "6m": [
-        { id: "6m_cog_1", domain: "cognitive", title: "Reaches to grab a favorite toy nearby" },
-        { id: "6m_cog_2", domain: "cognitive", title: "Explores safe objects by looking closely and mouthing" },
-        { id: "6m_lan_1", domain: "language", title: "Takes turns making playful sounds with you" },
-        { id: "6m_lan_2", domain: "language", title: "Squeals, blows raspberries, or laughs happily" },
-        { id: "6m_soc_1", domain: "social_emotional", title: "Recognizes familiar family faces and smiles warmly" },
-        { id: "6m_soc_2", domain: "social_emotional", title: "Likes looking at themselves in a baby-safe mirror" },
-        { id: "6m_phy_1", domain: "physical_motor", title: "Rolls from tummy to back during floor play" },
-        { id: "6m_phy_2", domain: "physical_motor", title: "Pushes up with straight arms when on tummy" },
-        { id: "6m_cre_1", domain: "creativity_problem", title: "Shakes or taps toys to discover new sounds" },
-        { id: "6m_cre_2", domain: "creativity_problem", title: "Passes a soft toy smoothly from one hand to the other" },
-        { id: "6m_ind_1", domain: "independence_habits", title: "Closes lips to signal when full during feeding" },
-        { id: "6m_ind_2", domain: "independence_habits", title: "Leans on hands to sit briefly with cozy support" }
-    ],
-    "12m": [
-        { id: "12m_cog_1", domain: "cognitive", title: "Finds a hidden toy under a blanket or cup" },
-        { id: "12m_cog_2", domain: "cognitive", title: "Puts blocks or objects into a container" },
-        { id: "12m_lan_1", domain: "language", title: "Waves 'bye-bye' or uses simple gestures" },
-        { id: "12m_lan_2", domain: "language", title: "Says 'mama', 'dada', or 1–2 special words" },
-        { id: "12m_soc_1", domain: "social_emotional", title: "Plays interactive games like pat-a-cake or peek-a-boo" },
-        { id: "12m_soc_2", domain: "social_emotional", title: "Looks to trusted caregiver for reassurance in new spots" },
-        { id: "12m_phy_1", domain: "physical_motor", title: "Pulls up to stand and cruises along furniture" },
-        { id: "12m_phy_2", domain: "physical_motor", title: "Picks up small snacks using thumb and pointer finger" },
-        { id: "12m_cre_1", domain: "creativity_problem", title: "Bangs two cups or blocks together to make rhythms" },
-        { id: "12m_cre_2", domain: "creativity_problem", title: "Imitates playful actions like stirring or brushing hair" },
-        { id: "12m_ind_1", domain: "independence_habits", title: "Drinks from a cup held by an adult or trainer cup" },
-        { id: "12m_ind_2", domain: "independence_habits", title: "Holds out an arm or foot to help get dressed" }
-    ],
-    "18m": [
-        { id: "18m_cog_1", domain: "cognitive", title: "Copies simple household chores like sweeping or wiping" },
-        { id: "18m_cog_2", domain: "cognitive", title: "Plays with simple toys correctly (pushes toy car, stacks rings)" },
-        { id: "18m_lan_1", domain: "language", title: "Tries to say 3 or more words besides mama/dada" },
-        { id: "18m_lan_2", domain: "language", title: "Follows 1-step directions without gestures ('Give me the ball')" },
-        { id: "18m_soc_1", domain: "social_emotional", title: "Points to show you something exciting they spotted" },
-        { id: "18m_soc_2", domain: "social_emotional", title: "Moves away briefly to explore while checking back on you" },
-        { id: "18m_phy_1", domain: "physical_motor", title: "Walks independently without holding onto anyone" },
-        { id: "18m_phy_2", domain: "physical_motor", title: "Scribbles joyfully with a chunky crayon" },
-        { id: "18m_cre_1", domain: "creativity_problem", title: "Stacks 2–3 blocks and tries again when they tumble" },
-        { id: "18m_cre_2", domain: "creativity_problem", title: "Turns knobs, opens flaps, or tests how toys fit together" },
-        { id: "18m_ind_1", domain: "independence_habits", title: "Feeds self with fingers and tries using a spoon" },
-        { id: "18m_ind_2", domain: "independence_habits", title: "Drinks from an open cup with minimal spills" }
-    ],
-    "2yr": [
-        { id: "2yr_cog_1", domain: "cognitive", title: "Holds something in one hand while using the other (e.g., opens lid)" },
-        { id: "2yr_cog_2", domain: "cognitive", title: "Plays with more than one toy at once (puts toy food on plate)" },
-        { id: "2yr_lan_1", domain: "language", title: "Says at least two words together ('More milk', 'Big dog')" },
-        { id: "2yr_lan_2", domain: "language", title: "Points to familiar body parts or pictures when asked" },
-        { id: "2yr_soc_1", domain: "social_emotional", title: "Notices when someone is hurt or upset and pauses to look" },
-        { id: "2yr_soc_2", domain: "social_emotional", title: "Looks at your face to check how to react in a new situation" },
-        { id: "2yr_phy_1", domain: "physical_motor", title: "Runs steadily and kicks a ball forward" },
-        { id: "2yr_phy_2", domain: "physical_motor", title: "Walks up a few stairs with or without holding a hand" },
-        { id: "2yr_cre_1", domain: "creativity_problem", title: "Engages in early pretend play (feeds a doll or plushie)" },
-        { id: "2yr_cre_2", domain: "creativity_problem", title: "Matches basic shapes into a shape sorter" },
-        { id: "2yr_ind_1", domain: "independence_habits", title: "Eats independently with a spoon" },
-        { id: "2yr_ind_2", domain: "independence_habits", title: "Helps pull off socks or put toys into a bin" }
-    ],
-    "3yr": [
-        { id: "3yr_cog_1", domain: "cognitive", title: "Draws a simple circle when shown how" },
-        { id: "3yr_cog_2", domain: "cognitive", title: "Avoids hot or unsafe items when reminded" },
-        { id: "3yr_lan_1", domain: "language", title: "Has a back-and-forth conversation of 2+ exchanges" },
-        { id: "3yr_lan_2", domain: "language", title: "Asks 'Who?', 'What?', 'Where?', or 'Why?' questions" },
-        { id: "3yr_soc_1", domain: "social_emotional", title: "Calms down within ~10 minutes after drop-off or separation" },
-        { id: "3yr_soc_2", domain: "social_emotional", title: "Notices other children and joins them to play" },
-        { id: "3yr_phy_1", domain: "physical_motor", title: "Strings large beads or pasta onto yarn" },
-        { id: "3yr_phy_2", domain: "physical_motor", title: "Uses a fork and climbs playground ladders confidently" },
-        { id: "3yr_cre_1", domain: "creativity_problem", title: "Builds taller block towers and invents pretend scenarios" },
-        { id: "3yr_cre_2", domain: "creativity_problem", title: "Completes simple 4–6 piece wooden puzzles" },
-        { id: "3yr_ind_1", domain: "independence_habits", title: "Puts on loose clothing like pants or a jacket mostly solo" },
-        { id: "3yr_ind_2", domain: "independence_habits", title: "Washes and dries hands with gentle reminders" }
-    ],
-    "4yr": [
-        { id: "4yr_cog_1", domain: "cognitive", title: "Names several colors and remembers parts of favorite routines" },
-        { id: "4yr_cog_2", domain: "cognitive", title: "Draws a person with 3 or more body parts" },
-        { id: "4yr_lan_1", domain: "language", title: "Speaks in sentences of 4+ words clearly enough to understand" },
-        { id: "4yr_lan_2", domain: "language", title: "Answers simple questions like 'What is a coat for?'" },
-        { id: "4yr_soc_1", domain: "social_emotional", title: "Comforts a friend or family member who feels sad" },
-        { id: "4yr_soc_2", domain: "social_emotional", title: "Adapts behavior to setting (quiet voice indoors, active outside)" },
-        { id: "4yr_phy_1", domain: "physical_motor", title: "Catches a large bouncy ball most of the time" },
-        { id: "4yr_phy_2", domain: "physical_motor", title: "Holds a crayon or pencil between fingers and thumb (not fist)" },
-        { id: "4yr_cre_1", domain: "creativity_problem", title: "Pretends to be characters (teacher, chef, superhero) during play" },
-        { id: "4yr_cre_2", domain: "creativity_problem", title: "Predicts what might happen next in a playful situation" },
-        { id: "4yr_ind_1", domain: "independence_habits", title: "Serves self food or pours water with supervision" },
-        { id: "4yr_ind_2", domain: "independence_habits", title: "Unbuttons large buttons and follows bedtime steps" }
-    ],
-    "5yr": [
-        { id: "5yr_cog_1", domain: "cognitive", title: "Counts to 10+ and recognizes basic numbers or letters" },
-        { id: "5yr_cog_2", domain: "cognitive", title: "Pays attention to a single activity for 5–10 minutes" },
-        { id: "5yr_lan_1", domain: "language", title: "Uses simple rhymes and tells a short event in order" },
-        { id: "5yr_lan_2", domain: "language", title: "Understands words about time like 'yesterday' and 'tomorrow'" },
-        { id: "5yr_soc_1", domain: "social_emotional", title: "Follows rules and takes turns cleanly in group games" },
-        { id: "5yr_soc_2", domain: "social_emotional", title: "Expresses pride in accomplishments and enjoys helping" },
-        { id: "5yr_phy_1", domain: "physical_motor", title: "Hops on one foot and balances steadily" },
-        { id: "5yr_phy_2", domain: "physical_motor", title: "Writes some letters of their own name" },
-        { id: "5yr_cre_1", domain: "creativity_problem", title: "Sings, dances, or builds imaginative structures from scratch" },
-        { id: "5yr_cre_2", domain: "creativity_problem", title: "Tries 2+ approaches when a puzzle or craft doesn't fit" },
-        { id: "5yr_ind_1", domain: "independence_habits", title: "Buttons shirts and manages daytime bathroom routine independently" },
-        { id: "5yr_ind_2", domain: "independence_habits", title: "Helps with simple daily chores like clearing their plate" }
-    ],
-    "6_8yr": [
-        { id: "68_cog_1", domain: "cognitive", title: "Solves multi-step math/logic problems and tells time" },
-        { id: "68_cog_2", domain: "cognitive", title: "Stays focused on homework or tasks for 15–20 minutes" },
-        { id: "68_lan_1", domain: "language", title: "Explains thoughts clearly in complete paragraphs or conversations" },
-        { id: "68_lan_2", domain: "language", title: "Follows 3-step spoken or written directions accurately" },
-        { id: "68_soc_1", domain: "social_emotional", title: "Shows empathy for classmates and handles minor setbacks calmly" },
-        { id: "68_soc_2", domain: "social_emotional", title: "Cooperates in group projects and resolves small disagreements" },
-        { id: "68_phy_1", domain: "physical_motor", title: "Coordinates active skills (bike riding, swimming, or team games)" },
-        { id: "68_phy_2", domain: "physical_motor", title: "Writes legibly with steady spacing and ties shoelaces" },
-        { id: "68_cre_1", domain: "creativity_problem", title: "Plans creative builds, drawings, or experiments with details" },
-        { id: "68_cre_2", domain: "creativity_problem", title: "Asks thoughtful questions to troubleshoot mistakes" },
-        { id: "68_ind_1", domain: "independence_habits", title: "Completes morning & bedtime hygiene routines with minimal prompts" },
-        { id: "68_ind_2", domain: "independence_habits", title: "Keeps backpack, homework folder, and room tidy" }
-    ],
-    "9_12yr": [
-        { id: "912_cog_1", domain: "cognitive", title: "Plans multi-day school projects and checks work for accuracy" },
-        { id: "912_cog_2", domain: "cognitive", title: "Compares evidence and sees multiple viewpoints on a topic" },
-        { id: "912_lan_1", domain: "language", title: "Summarizes complex ideas clearly in speaking and writing" },
-        { id: "912_lan_2", domain: "language", title: "Asks teachers or adults clarifying questions when unsure" },
-        { id: "912_soc_1", domain: "social_emotional", title: "Maintains supportive friendships and handles peer pressure" },
-        { id: "912_soc_2", domain: "social_emotional", title: "Uses healthy coping strategies when stressed or frustrated" },
-        { id: "912_phy_1", domain: "physical_motor", title: "Stays consistently active (sports, cycling, dance, or fitness)" },
-        { id: "912_phy_2", domain: "physical_motor", title: "Balances healthy sleep, hydration, and ergonomic study posture" },
-        { id: "912_cre_1", domain: "creativity_problem", title: "Applies original ideas to STEM, art, music, or coding builds" },
-        { id: "912_cre_2", domain: "creativity_problem", title: "Evaluates pros & cons before making a decision" },
-        { id: "912_ind_1", domain: "independence_habits", title: "Manages homework schedule and packs gear independently" },
-        { id: "912_ind_2", domain: "independence_habits", title: "Helps with weekly household chores and simple meal prep" }
-    ],
-    "13_17yr": [
-        { id: "1317_cog_1", domain: "cognitive", title: "Uses abstract reasoning, study calendars & long-term goal planning" },
-        { id: "1317_cog_2", domain: "cognitive", title: "Critically evaluates sources and manages exam prep proactively" },
-        { id: "1317_lan_1", domain: "language", title: "Communicates professionally via email, presentations & essays" },
-        { id: "1317_lan_2", domain: "language", title: "Self-advocates with teachers, coaches, or advisors respectfully" },
-        { id: "1317_soc_1", domain: "social_emotional", title: "Navigates stress, boundaries & relationships with emotional maturity" },
-        { id: "1317_soc_2", domain: "social_emotional", title: "Demonstrates accountability, empathy & digital citizenship" },
-        { id: "1317_phy_1", domain: "physical_motor", title: "Maintains regular physical fitness and restorative sleep habits" },
-        { id: "1317_phy_2", domain: "physical_motor", title: "Practices balanced nutrition and screen-time boundaries" },
-        { id: "1317_cre_1", domain: "creativity_problem", title: "Designs independent creative, technical, or portfolio projects" },
-        { id: "1317_cre_2", domain: "creativity_problem", title: "Adapts flexibly when plans change or setbacks occur" },
-        { id: "1317_ind_1", domain: "independence_habits", title: "Wakes up on time, tracks deadlines & manages personal budget" },
-        { id: "1317_ind_2", domain: "independence_habits", title: "Handles laundry, basic cooking & life-admin responsibilities" }
-    ]
-};
-
 // ============================================================================
-// HELPERS: CHARTS, AGE BRACKETS, DEVELOPMENT ANALYSIS & PDF REPORT
+// CLEANUP & GENERAL HELPERS
 // ============================================================================
 
-function destroyDevCharts() {
-    if (devRadarChart) {
-        try { devRadarChart.destroy(); } catch (_) { /* ignore */ }
-        devRadarChart = null;
+function destroyOverviewCharts() {
+    if (schoolSubjectChart) {
+        try { schoolSubjectChart.destroy(); } catch (_) { /* ignore */ }
+        schoolSubjectChart = null;
     }
-    if (devTrendChart) {
-        try { devTrendChart.destroy(); } catch (_) { /* ignore */ }
-        devTrendChart = null;
+    if (schoolWorkloadChart) {
+        try { schoolWorkloadChart.destroy(); } catch (_) { /* ignore */ }
+        schoolWorkloadChart = null;
     }
 }
 
@@ -407,7 +156,7 @@ export function cleanupSchoolTimers() {
         studyTimerInterval = null;
         studyRunning = false;
     }
-    destroyDevCharts();
+    destroyOverviewCharts();
 }
 
 function safeCssEscape(val) {
@@ -415,251 +164,6 @@ function safeCssEscape(val) {
     return typeof CSS !== "undefined" && typeof CSS.escape === "function"
         ? CSS.escape(str)
         : str.replace(/"/g, '\\"');
-}
-
-function resolveDevAgeBracket(profile) {
-    if (devAgeBracketOverride && DEV_MILESTONES_CATALOG[devAgeBracketOverride]) {
-        return devAgeBracketOverride;
-    }
-    const months = getAgeInMonths(profile?.dob);
-    if (months !== null) {
-        const match = DEV_AGE_BRACKETS.find((b) => months <= b.maxMonths);
-        return match ? match.id : "13_17yr";
-    }
-    const lv = resolveSchoolLevel(profile).id;
-    if (lv === "preschool") return "4yr";
-    if (lv === "elementary") return "6_8yr";
-    if (lv === "secondary") return "13_17yr";
-    return "6_8yr";
-}
-
-function getEffectiveDevRecords(bracketId, savedDevDocs) {
-    const templateList = DEV_MILESTONES_CATALOG[bracketId] || DEV_MILESTONES_CATALOG["4yr"];
-    const byKey = new Map();
-    savedDevDocs.forEach((doc) => {
-        if (doc.milestoneKey) byKey.set(doc.milestoneKey, doc);
-    });
-
-    const combined = templateList.map((tpl) => {
-        const saved = byKey.get(tpl.id);
-        return {
-            milestoneKey: tpl.id,
-            docId: saved?.id || null,
-            bracketId,
-            domain: tpl.domain,
-            title: tpl.title,
-            status: saved?.status || "not_yet",
-            achievedDate: saved?.achievedDate || "",
-            notes: saved?.notes || "",
-            isCustom: false,
-            profileId: saved?.profileId || state.activeProfileId || "all"
-        };
-    });
-
-    // Include parent-added custom milestones for this age bracket
-    savedDevDocs
-        .filter((d) => d.isCustom && (d.bracketId === bracketId || !d.bracketId))
-        .forEach((d) => {
-            combined.push({
-                milestoneKey: d.milestoneKey || d.id,
-                docId: d.id,
-                bracketId: d.bracketId || bracketId,
-                domain: d.domain || "cognitive",
-                title: d.title || "Custom Milestone",
-                status: d.status || "not_yet",
-                achievedDate: d.achievedDate || "",
-                notes: d.notes || "",
-                isCustom: true,
-                profileId: d.profileId || state.activeProfileId || "all"
-            });
-        });
-
-    return combined;
-}
-
-function computeDevelopmentAnalytics(records, bracketId, allSavedDevDocs) {
-    const bracketMeta = DEV_AGE_BRACKETS.find((b) => b.id === bracketId) || DEV_AGE_BRACKETS[4];
-    const domainStats = DEV_DOMAINS.map((dom) => {
-        const list = records.filter((r) => r.domain === dom.id);
-        const achieved = list.filter((r) => r.status === "achieved").length;
-        const practicing = list.filter((r) => r.status === "practicing").length;
-        const askPro = list.filter((r) => r.status === "ask_pro").length;
-        const notYet = list.filter((r) => r.status === "not_yet").length;
-        const points = list.reduce((s, r) => s + (DEV_STATUS_META[r.status]?.score ?? 0), 0);
-        const pct = list.length > 0 ? Math.round((points / list.length) * 100) : 0;
-        const deltaVsBench = pct - dom.benchmark;
-        const tip = bracketMeta.tier === "early"
-            ? dom.tipEarly
-            : bracketMeta.tier === "older"
-                ? dom.tipOlder
-                : dom.tipMid;
-
-        return {
-            ...dom,
-            total: list.length,
-            achieved,
-            practicing,
-            askPro,
-            notYet,
-            pct,
-            deltaVsBench,
-            tip
-        };
-    });
-
-    const totalCount = records.length;
-    const totalAchieved = records.filter((r) => r.status === "achieved").length;
-    const totalPracticing = records.filter((r) => r.status === "practicing").length;
-    const totalAskPro = records.filter((r) => r.status === "ask_pro").length;
-    const overallPct = domainStats.length > 0
-        ? Math.round(domainStats.reduce((s, d) => s + d.pct, 0) / domainStats.length)
-        : 0;
-    const avgBenchmark = Math.round(DEV_DOMAINS.reduce((s, d) => s + d.benchmark, 0) / DEV_DOMAINS.length);
-
-    const strengths = domainStats
-        .filter((d) => d.pct >= 70 && d.askPro === 0)
-        .sort((a, b) => b.pct - a.pct);
-
-    const attentionAreas = domainStats
-        .filter((d) => d.askPro > 0 || d.pct < 65)
-        .sort((a, b) => (b.askPro - a.askPro) || (a.pct - b.pct));
-
-    const checkupQuestions = records.filter((r) => r.status === "ask_pro");
-
-    // Monthly & Yearly report metrics (from achievedDate across all saved docs)
-    const achievedDocs = allSavedDevDocs.filter((d) => d.status === "achieved" && d.achievedDate);
-    const thisMonthCount = achievedDocs.filter((d) => String(d.achievedDate).startsWith(devReportMonth)).length;
-
-    const [rmY, rmM] = devReportMonth.split("-").map(Number);
-    const prevDate = new Date(rmY || new Date().getFullYear(), (rmM || 1) - 2, 1);
-    const prevMonthPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
-    const prevMonthCount = achievedDocs.filter((d) => String(d.achievedDate).startsWith(prevMonthPrefix)).length;
-
-    const monthlyByDomain = DEV_DOMAINS.map((dom) => ({
-        ...dom,
-        monthCount: achievedDocs.filter((d) => d.domain === dom.id && String(d.achievedDate).startsWith(devReportMonth)).length,
-        yearCount: achievedDocs.filter((d) => d.domain === dom.id && String(d.achievedDate).startsWith(`${devReportYear}-`)).length
-    }));
-
-    const yearlyMonthlyCounts = Array.from({ length: 12 }, (_, idx) => {
-        const prefix = `${devReportYear}-${String(idx + 1).padStart(2, "0")}`;
-        return achievedDocs.filter((d) => String(d.achievedDate).startsWith(prefix)).length;
-    });
-    const yearTotalAchieved = yearlyMonthlyCounts.reduce((s, n) => s + n, 0);
-
-    return {
-        bracketMeta,
-        domainStats,
-        totalCount,
-        totalAchieved,
-        totalPracticing,
-        totalAskPro,
-        overallPct,
-        avgBenchmark,
-        strengths,
-        attentionAreas,
-        checkupQuestions,
-        thisMonthCount,
-        prevMonthCount,
-        monthlyByDomain,
-        yearlyMonthlyCounts,
-        yearTotalAchieved
-    };
-}
-
-function exportDevelopmentReportPdf(childName, analytics, records) {
-    const jsPdfLib = window.jspdf?.jsPDF;
-    if (typeof jsPdfLib === "function") {
-        const doc = new jsPdfLib({ unit: "pt", format: "letter" });
-        const pageW = doc.internal.pageSize.getWidth();
-        const pageH = doc.internal.pageSize.getHeight();
-        let y = 46;
-
-        doc.setFillColor(30, 41, 59);
-        doc.rect(0, 0, pageW, 84, "F");
-        doc.setTextColor(255, 255, 255);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(17);
-        doc.text("CHILD DEVELOPMENT & MILESTONE REPORT", 40, 38);
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(10);
-        doc.text(`Child: ${childName}  |  Stage: ${analytics.bracketMeta.label}  |  Generated: ${getTodayISO()}`, 40, 60);
-
-        y = 108;
-        doc.setTextColor(15, 23, 42);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(12);
-        doc.text(`Overall Progress: ${analytics.overallPct}% (${analytics.totalAchieved}/${analytics.totalCount} Achieved, ${analytics.totalPracticing} Practicing)`, 40, y);
-        y += 22;
-
-        doc.setFillColor(241, 245, 249);
-        doc.rect(40, y - 13, pageW - 80, 20, "F");
-        doc.setFontSize(9);
-        doc.text("DOMAIN", 48, y);
-        doc.text("PROGRESS", 260, y);
-        doc.text("AGE BENCHMARK", 355, y);
-        doc.text("STATUS", pageW - 48, y, { align: "right" });
-        y += 20;
-
-        doc.setFont("helvetica", "normal");
-        analytics.domainStats.forEach((d) => {
-            const st = d.askPro > 0 ? `${d.askPro} Flagged for Checkup` : d.pct >= d.benchmark ? "On / Above Track" : "Growing";
-            doc.text(d.label, 48, y);
-            doc.text(`${d.pct}% (${d.achieved}/${d.total})`, 260, y);
-            doc.text(`${d.benchmark}%`, 355, y);
-            doc.text(st, pageW - 48, y, { align: "right" });
-            doc.setDrawColor(226, 232, 240);
-            doc.line(40, y + 6, pageW - 40, y + 6);
-            y += 20;
-        });
-
-        if (analytics.checkupQuestions.length > 0) {
-            y += 14;
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(11);
-            doc.setTextColor(190, 18, 60);
-            doc.text("Questions to Discuss with Pediatrician / Teacher:", 40, y);
-            y += 16;
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(9.5);
-            doc.setTextColor(30, 41, 59);
-            analytics.checkupQuestions.forEach((q) => {
-                if (y > pageH - 60) { doc.addPage(); y = 48; }
-                doc.text(`• ${q.title}${q.notes ? ` — Note: ${q.notes}` : ""}`, 48, y);
-                y += 15;
-            });
-        }
-
-        const noted = records.filter((r) => r.notes);
-        if (noted.length > 0) {
-            y += 14;
-            if (y > pageH - 90) { doc.addPage(); y = 48; }
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(11);
-            doc.setTextColor(15, 23, 42);
-            doc.text("Parent Observation Notes:", 40, y);
-            y += 16;
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(9);
-            noted.slice(0, 12).forEach((n) => {
-                if (y > pageH - 55) { doc.addPage(); y = 48; }
-                doc.text(`• ${n.title}: ${n.notes.slice(0, 88)}`, 48, y);
-                y += 15;
-            });
-        }
-
-        y = Math.min(pageH - 36, y + 24);
-        doc.setFontSize(8);
-        doc.setTextColor(100, 116, 139);
-        doc.text("Note: This NestKnot summary supports everyday parent tracking and checkup discussions; it is not a medical diagnosis.", 40, y);
-
-        const safeName = childName.replace(/[^a-zA-Z0-9_-]/g, "") || "child";
-        doc.save(`nestknot-development-${safeName}-${getTodayISO()}.pdf`);
-        showToast("Downloaded Development Progress PDF!", "success");
-        return;
-    }
-
-    window.print();
 }
 
 function isSchoolScheduleBlock(item) {
@@ -676,7 +180,7 @@ function isSchoolScheduleBlock(item) {
 
 function isSchoolRecord(item) {
     if (!item) return false;
-    if (["homework", "exam", "project", "skill", "grade", "supply", "learning_goal", "course", "dev_milestone"].includes(item.kind)) {
+    if (["homework", "exam", "project", "skill", "grade", "supply", "learning_goal", "course"].includes(item.kind)) {
         return true;
     }
     return isSchoolScheduleBlock(item);
@@ -699,7 +203,23 @@ function computeSemesterProgress(startDate, endDate) {
     const totalWeeks = Math.max(1, Math.round((e - s) / (7 * 86400000)));
     const curWeek = now < s ? 0 : Math.min(totalWeeks, Math.max(1, Math.ceil((now - s) / (7 * 86400000))));
     const status = now < s ? "Upcoming" : now > e ? "Completed" : `Wk ${curWeek}/${totalWeeks}`;
-    return { pct, status };
+    return { pct, status, curWeek, totalWeeks };
+}
+
+function getTodayActiveClasses(scheduleItems, todayISO) {
+    const todayWeekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${todayISO}T00:00:00`).getDay()];
+    return scheduleItems
+        .filter((b) => {
+            if (b.dueDate && String(b.dueDate).length >= 10) {
+                return String(b.dueDate).slice(0, 10) === todayISO;
+            }
+            const days = getScheduleDaysList(b);
+            if (!days.includes(todayWeekday)) return false;
+            if (b.startDate && todayISO < String(b.startDate).slice(0, 10)) return false;
+            if (b.endDate && todayISO > String(b.endDate).slice(0, 10)) return false;
+            return true;
+        })
+        .sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
 }
 
 function scoreToGradeInfo(scoreNum, courseLevel = "regular") {
@@ -799,57 +319,381 @@ function renderMiniPerson(person) {
     `;
 }
 
-function renderKawaiiStudyBuddy(levelId = "elementary", running = false) {
+// ============================================================================
+// 3D KAWAII GRAPHICS & REACTIVE STUDY BUDDY
+// ============================================================================
+
+function renderKawaiiStudyBuddy(levelId = "elementary", { running = false, mood = "happy" } = {}) {
     const accentByLevel = {
-        preschool:  { a: "#fde047", b: "#fb7185" },
-        elementary: { a: "#38bdf8", b: "#a855f7" },
-        secondary:  { a: "#818cf8", b: "#ec4899" },
-        college:    { a: "#6366f1", b: "#14b8a6" }
+        preschool:  { a: "#fde047", b: "#fb7185", hat: "star" },
+        elementary: { a: "#38bdf8", b: "#a855f7", hat: "ribbon" },
+        secondary:  { a: "#818cf8", b: "#ec4899", hat: "headphones" },
+        college:    { a: "#6366f1", b: "#14b8a6", hat: "grad" }
     };
     const theme = accentByLevel[levelId] || accentByLevel.elementary;
 
+    const hatSvg = theme.hat === "grad"
+        ? `
+            <polygon points="32,7 55,15 32,23 9,15" fill="#1e293b" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M21 18 L21 24 Q32 28 43 24 L43 18" fill="#334155"/>
+            <line x1="51" y1="16" x2="53" y2="27" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="53" cy="28" r="2.2" fill="#fde047"/>
+        `
+        : theme.hat === "headphones"
+            ? `
+                <path d="M12 34 C12 13 52 13 52 34" fill="none" stroke="#ec4899" stroke-width="4" stroke-linecap="round"/>
+                <rect x="7" y="29" width="7" height="13" rx="3.5" fill="#f472b6" stroke="#ffffff" stroke-width="1.4"/>
+                <rect x="50" y="29" width="7" height="13" rx="3.5" fill="#f472b6" stroke="#ffffff" stroke-width="1.4"/>
+            `
+            : theme.hat === "star"
+                ? `<path d="M32 6 L35 13 L42 14 L36.5 19 L38 26 L32 22.5 L26 26 L27.5 19 L22 14 L29 13 Z" fill="#fde047" stroke="#ffffff" stroke-width="1.3"/>`
+                : `<path d="M22 16 Q32 8 42 16 Q36 22 32 18 Q28 22 22 16 Z" fill="#fde047" stroke="#ffffff" stroke-width="1.4"/><circle cx="32" cy="15.5" r="2.5" fill="#fb7185"/>`;
+
+    const eyesSvg = (running || mood === "cheer")
+        ? `
+            <path d="M22 36 Q25 32 28 36" fill="none" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M36 36 Q39 32 42 36" fill="none" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round"/>
+        `
+        : `
+            <circle cx="25" cy="36" r="3.1" fill="#1e1b4b"/>
+            <circle cx="39" cy="36" r="3.1" fill="#1e1b4b"/>
+            <circle cx="26.1" cy="34.7" r="1.2" fill="#ffffff"/>
+            <circle cx="40.1" cy="34.7" r="1.2" fill="#ffffff"/>
+        `;
+
     return `
-        <svg viewBox="0 0 64 64" class="w-12 h-12 sm:w-14 sm:h-14 overflow-visible flex-shrink-0 ${running ? "sch-buddy-bounce" : "sch-buddy-float"}" aria-hidden="true">
+        <svg viewBox="0 0 64 64" class="w-14 h-14 sm:w-16 sm:h-16 overflow-visible flex-shrink-0 ${running ? "sch-buddy-bounce" : "sch-buddy-float"}" aria-hidden="true">
             <defs>
                 <linearGradient id="schBuddyGrad_${escapeHtml(levelId)}" x1="0%" y1="0%" x2="100%" y2="100%">
                     <stop offset="0%" stop-color="${theme.a}"/>
                     <stop offset="100%" stop-color="${theme.b}"/>
                 </linearGradient>
             </defs>
-            <ellipse cx="32" cy="59" rx="16" ry="3.6" fill="rgba(15,23,42,0.16)"/>
+            <ellipse cx="32" cy="59" rx="17" ry="3.8" fill="rgba(15,23,42,0.18)"/>
             <rect x="13" y="18" width="38" height="36" rx="17" fill="url(#schBuddyGrad_${escapeHtml(levelId)})" stroke="#ffffff" stroke-width="2.4"/>
-            <path d="M29 18 Q24 9 18 13 Q23 19 29 18 Z" fill="#4ade80" stroke="#15803d" stroke-width="1.2"/>
-            <path d="M35 18 Q40 9 46 13 Q41 19 35 18 Z" fill="#86efac" stroke="#15803d" stroke-width="1.2"/>
-            ${running ? `
-                <path d="M22.5 36 Q25 32.5 27.5 36" fill="none" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round"/>
-                <path d="M36.5 36 Q39 32.5 41.5 36" fill="none" stroke="#1e1b4b" stroke-width="2.4" stroke-linecap="round"/>
-            ` : `
-                <circle cx="25" cy="36" r="3" fill="#1e1b4b"/>
-                <circle cx="39" cy="36" r="3" fill="#1e1b4b"/>
-                <circle cx="26" cy="34.8" r="1.1" fill="#ffffff"/>
-                <circle cx="40" cy="34.8" r="1.1" fill="#ffffff"/>
-            `}
-            <ellipse cx="20.5" cy="41.5" rx="3" ry="1.7" fill="#fb7185" opacity="0.62"/>
-            <ellipse cx="43.5" cy="41.5" rx="3" ry="1.7" fill="#fb7185" opacity="0.62"/>
-            <path d="M28.5 41.5 Q32 45.5 35.5 41.5" fill="none" stroke="#1e1b4b" stroke-width="2.2" stroke-linecap="round"/>
-            <path d="M56 14 L57.5 10 L59 14 L63 15.5 L59 17 L57.5 21 L56 17 L52 15.5 Z" fill="#fef08a"/>
+            <ellipse cx="24" cy="26" rx="7" ry="2.8" fill="rgba(255,255,255,0.48)" transform="rotate(-18 24 26)"/>
+            ${hatSvg}
+            ${eyesSvg}
+            <ellipse cx="20" cy="41.5" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.65"/>
+            <ellipse cx="44" cy="41.5" rx="3.2" ry="1.8" fill="#fb7185" opacity="0.65"/>
+            <path d="${mood === "focus" ? "M29 42.5 Q32 44 35 42.5" : "M28 41.5 Q32 46 36 41.5"}" fill="none" stroke="#1e1b4b" stroke-width="2.2" stroke-linecap="round"/>
+            <path class="sch-sparkle-pop" d="M56 14 L57.5 10 L59 14 L63 15.5 L59 17 L57.5 21 L56 17 L52 15.5 Z" fill="#fef08a"/>
         </svg>
     `;
 }
 
-function renderProgressRingSVG(pct, color, icon) {
-    const r = 24;
-    const circ = 2 * Math.PI * r;
-    const offset = circ * (1 - Math.min(100, Math.max(0, pct)) / 100);
+function render3DTrophySVG(pct = 0) {
+    const fillH = Math.round((Math.min(100, Math.max(8, pct)) / 100) * 26);
+    const fillY = 42 - fillH;
     return `
-        <div class="relative w-14 h-14 flex items-center justify-center flex-shrink-0">
-            <svg viewBox="0 0 60 60" class="w-14 h-14 -rotate-90">
-                <circle cx="30" cy="30" r="${r}" fill="none" stroke="currentColor" class="opacity-10" stroke-width="5.5"/>
-                <circle cx="30" cy="30" r="${r}" fill="none" stroke="${escapeHtml(color)}" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" style="transition: stroke-dashoffset 0.7s cubic-bezier(0.34,1.2,0.64,1);"/>
-            </svg>
-            <span class="absolute text-base leading-none">${icon}</span>
-        </div>
+        <svg viewBox="0 0 64 64" class="w-14 h-14 overflow-visible sch-3d-float flex-shrink-0" aria-hidden="true">
+            <defs>
+                <linearGradient id="sch3dTrophyCup" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#fef08a"/>
+                    <stop offset="52%" stop-color="#f59e0b"/>
+                    <stop offset="100%" stop-color="#ea580c"/>
+                </linearGradient>
+                <linearGradient id="sch3dTrophyFill" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#34d399"/>
+                    <stop offset="100%" stop-color="#059669"/>
+                </linearGradient>
+                <clipPath id="schTrophyClip"><path d="M18 14 H46 V26 C46 35 40 42 32 42 C24 42 18 35 18 26 Z"/></clipPath>
+            </defs>
+            <ellipse cx="32" cy="58" rx="16" ry="3.6" fill="rgba(15,23,42,0.18)"/>
+            <path d="M18 18 C10 18 9 30 18 31 M46 18 C54 18 55 30 46 31" fill="none" stroke="#fbbf24" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M18 14 H46 V26 C46 35 40 42 32 42 C24 42 18 35 18 26 Z" fill="rgba(255,255,255,0.28)" stroke="#ffffff" stroke-width="2.2"/>
+            <rect x="16" y="${fillY}" width="32" height="${fillH + 4}" fill="url(#sch3dTrophyFill)" clip-path="url(#schTrophyClip)" opacity="0.88"/>
+            <path d="M18 14 H46 V26 C46 35 40 42 32 42 C24 42 18 35 18 26 Z" fill="url(#sch3dTrophyCup)" opacity="0.52" stroke="#ffffff" stroke-width="2"/>
+            <ellipse cx="25" cy="21" rx="3" ry="6" fill="rgba(255,255,255,0.52)" transform="rotate(-14 25 21)"/>
+            <rect x="28" y="42" width="8" height="7" rx="2" fill="#f59e0b"/>
+            <rect x="21" y="49" width="22" height="6" rx="3" fill="#d97706" stroke="#fef3c7" stroke-width="1.3"/>
+            <path class="sch-sparkle-pop" d="M51 8 L52.5 4 L54 8 L58 9.5 L54 11 L52.5 15 L51 11 L47 9.5 Z" fill="#fef08a"/>
+        </svg>
     `;
+}
+
+function render3DGemOrStarJarSVG(isYoung = false) {
+    if (isYoung) {
+        return `
+            <svg viewBox="0 0 64 64" class="w-14 h-14 overflow-visible sch-3d-float flex-shrink-0" style="animation-delay:-0.8s;" aria-hidden="true">
+                <defs>
+                    <linearGradient id="schStarJarGlass" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="rgba(254,249,195,0.92)"/>
+                        <stop offset="100%" stop-color="rgba(251,191,36,0.42)"/>
+                    </linearGradient>
+                </defs>
+                <ellipse cx="32" cy="58" rx="16" ry="3.5" fill="rgba(15,23,42,0.16)"/>
+                <rect x="21" y="10" width="22" height="7" rx="3.5" fill="#fb7185" stroke="#ffffff" stroke-width="1.8"/>
+                <rect x="15" y="17" width="34" height="37" rx="12" fill="url(#schStarJarGlass)" stroke="#ffffff" stroke-width="2.2"/>
+                <text x="24" y="34" font-size="13">⭐</text>
+                <text x="34" y="44" font-size="12">✨</text>
+                <text x="22" y="48" font-size="11">🌟</text>
+                <ellipse cx="22" cy="27" rx="2.8" ry="7" fill="rgba(255,255,255,0.55)" transform="rotate(-12 22 27)"/>
+            </svg>
+        `;
+    }
+    return `
+        <svg viewBox="0 0 64 64" class="w-14 h-14 overflow-visible sch-3d-float flex-shrink-0" style="animation-delay:-0.8s;" aria-hidden="true">
+            <defs>
+                <linearGradient id="sch3dGemA" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#c4b5fd"/>
+                    <stop offset="50%" stop-color="#6366f1"/>
+                    <stop offset="100%" stop-color="#ec4899"/>
+                </linearGradient>
+            </defs>
+            <ellipse cx="32" cy="58" rx="15" ry="3.5" fill="rgba(15,23,42,0.18)"/>
+            <polygon points="32,8 52,24 32,52 12,24" fill="url(#sch3dGemA)" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+            <polygon points="32,8 52,24 32,27" fill="rgba(255,255,255,0.34)"/>
+            <polygon points="32,8 12,24 32,27" fill="rgba(255,255,255,0.52)"/>
+            <polygon points="12,24 32,27 32,52" fill="rgba(15,23,42,0.16)"/>
+            <path class="sch-sparkle-pop" d="M51 11 L52.5 7 L54 11 L58 12.5 L54 14 L52.5 18 L51 14 L47 12.5 Z" fill="#fef08a"/>
+        </svg>
+    `;
+}
+
+function render3DHourglassSVG(urgent = false) {
+    return `
+        <svg viewBox="0 0 64 64" class="w-14 h-14 overflow-visible sch-3d-float flex-shrink-0" style="animation-delay:-1.5s;" aria-hidden="true">
+            <defs>
+                <linearGradient id="schSandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="${urgent ? "#fb7185" : "#38bdf8"}"/>
+                    <stop offset="100%" stop-color="${urgent ? "#e11d48" : "#6366f1"}"/>
+                </linearGradient>
+            </defs>
+            <ellipse cx="32" cy="58" rx="15" ry="3.4" fill="rgba(15,23,42,0.16)"/>
+            <rect x="16" y="10" width="32" height="5" rx="2.5" fill="#94a3b8" stroke="#ffffff" stroke-width="1.5"/>
+            <rect x="16" y="49" width="32" height="5" rx="2.5" fill="#94a3b8" stroke="#ffffff" stroke-width="1.5"/>
+            <path d="M20 15 H44 C44 26 35 30 35 32 C35 34 44 38 44 49 H20 C20 38 29 34 29 32 C29 30 20 26 20 15 Z" fill="rgba(255,255,255,0.45)" stroke="#ffffff" stroke-width="2"/>
+            <polygon points="24,19 40,19 32,29" fill="url(#schSandGrad)" opacity="0.88"/>
+            <polygon points="32,37 42,48 22,48" fill="url(#schSandGrad)"/>
+            <circle cx="32" cy="34" r="1.5" fill="${urgent ? "#fb7185" : "#38bdf8"}"/>
+        </svg>
+    `;
+}
+
+function render3DSemesterCapsuleSVG(pct = 0) {
+    const clamped = Math.min(100, Math.max(8, pct));
+    const fillW = Math.round((clamped / 100) * 34);
+    return `
+        <svg viewBox="0 0 64 64" class="w-14 h-14 overflow-visible sch-3d-float flex-shrink-0" style="animation-delay:-2.1s;" aria-hidden="true">
+            <defs>
+                <linearGradient id="schCapGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#14b8a6"/>
+                    <stop offset="100%" stop-color="#38bdf8"/>
+                </linearGradient>
+            </defs>
+            <ellipse cx="32" cy="56" rx="18" ry="3.4" fill="rgba(15,23,42,0.16)"/>
+            <rect x="10" y="18" width="44" height="28" rx="14" fill="rgba(255,255,255,0.38)" stroke="#ffffff" stroke-width="2.2"/>
+            <rect x="15" y="24" width="${fillW}" height="16" rx="8" fill="url(#schCapGrad)"/>
+            <ellipse cx="26" cy="23" rx="10" ry="2.6" fill="rgba(255,255,255,0.58)"/>
+            <path class="sch-sparkle-pop" d="M51 11 L52.5 7 L54 11 L58 12.5 L54 14 L52.5 18 L51 14 L47 12.5 Z" fill="#fef08a"/>
+        </svg>
+    `;
+}
+
+// ============================================================================
+// SCHOOL ANALYTICS ENGINE + SUMMARY PDF EXPORT
+// ============================================================================
+
+function computeSchoolAnalytics(assignmentItems, gradeItems, courseItems, scheduleItems, todayISO) {
+    const totalAssignments = assignmentItems.length;
+    const completedAssignments = assignmentItems.filter((a) => a.completed).length;
+    const openAssignments = assignmentItems
+        .filter((a) => !a.completed)
+        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+    const overdueCount = openAssignments.filter((a) => a.dueDate && (getDaysFromToday(a.dueDate) ?? 99) < 0).length;
+    const completionPct = totalAssignments > 0 ? Math.round((completedAssignments / totalAssignments) * 100) : 100;
+
+    const gpaInfo = calculateGPA(gradeItems);
+    const totalStars = (completedAssignments * 2) + gradeItems.reduce((s, g) => s + (Number(g.stars) || 0), 0);
+
+    const nextExam = openAssignments.find((a) =>
+        a.dueDate && (a.kind === "exam" || a.kind === "project") && (getDaysFromToday(a.dueDate) ?? -1) >= 0
+    ) || null;
+    const nextExamDays = nextExam?.dueDate ? getDaysFromToday(nextExam.dueDate) : null;
+
+    // Today's active semester classes
+    const todayClasses = getTodayActiveClasses(scheduleItems, todayISO);
+
+    // Average active semester progress across courses + semester-bounded classes
+    const semesterEntries = [...courseItems, ...scheduleItems]
+        .map((c) => computeSemesterProgress(c.startDate, c.endDate))
+        .filter(Boolean);
+    const semesterAvgPct = semesterEntries.length > 0
+        ? Math.round(semesterEntries.reduce((s, x) => s + x.pct, 0) / semesterEntries.length)
+        : 0;
+    const primarySem = semesterEntries[0] || null;
+
+    // Subject Performance Breakdown (Grades if available; otherwise Assignment completion %)
+    const usesGradesForSubjects = gradeItems.length > 0;
+    const subjectMap = new Map();
+    if (usesGradesForSubjects) {
+        gradeItems.forEach((g) => {
+            const sub = String(g.subject || g.title || "General").trim();
+            if (!subjectMap.has(sub)) subjectMap.set(sub, { sum: 0, count: 0 });
+            const entry = subjectMap.get(sub);
+            entry.sum += Number(g.score) || 0;
+            entry.count += 1;
+        });
+    } else {
+        assignmentItems.forEach((a) => {
+            const sub = String(a.subject || "General").trim();
+            if (!subjectMap.has(sub)) subjectMap.set(sub, { done: 0, total: 0 });
+            const entry = subjectMap.get(sub);
+            entry.total += 1;
+            if (a.completed) entry.done += 1;
+        });
+    }
+
+    const subjectMetrics = Array.from(subjectMap.entries())
+        .map(([subject, data]) => ({
+            subject,
+            value: usesGradesForSubjects
+                ? Math.round(data.sum / Math.max(1, data.count))
+                : Math.round((data.done / Math.max(1, data.total)) * 100),
+            count: usesGradesForSubjects ? data.count : data.total
+        }))
+        .sort((a, b) => b.value - a.value);
+
+    const strongestSubject = subjectMetrics[0] || null;
+    const focusSubject = subjectMetrics.length > 1 ? subjectMetrics[subjectMetrics.length - 1] : null;
+
+    // 7-Day Workload Forecast (Today through +6 days)
+    const todayDt = new Date(`${todayISO}T00:00:00`);
+    const forecastDays = [];
+    for (let i = 0; i < 7; i++) {
+        const d = new Date(todayDt);
+        d.setDate(todayDt.getDate() + i);
+        const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        const label = i === 0 ? "Today" : d.toLocaleDateString(undefined, { weekday: "short" });
+        const dayOpen = openAssignments.filter((a) => String(a.dueDate || "").slice(0, 10) === iso);
+        const hw = dayOpen.filter((a) => a.kind === "homework" || a.kind === "skill").length;
+        const exams = dayOpen.filter((a) => a.kind === "exam").length;
+        const projects = dayOpen.filter((a) => a.kind === "project").length;
+        forecastDays.push({ iso, label, hw, exams, projects, total: hw + exams + projects });
+    }
+    const busiestDay = forecastDays.slice().sort((a, b) => b.total - a.total)[0] || null;
+
+    // Reactive Study Buddy Mood & Quip
+    let buddyMood = "happy";
+    let buddyQuip = "Sparkle mode! Ready to rock today's classes ✨";
+    if (studyRunning) {
+        buddyMood = "focus";
+        buddyQuip = "Deep focus mode active — you've got this! 🎧";
+    } else if (overdueCount > 0) {
+        buddyMood = "focus";
+        buddyQuip = `${overdueCount} overdue item${overdueCount === 1 ? "" : "s"} — let's knock one out first! 💪`;
+    } else if (nextExam && nextExamDays !== null && nextExamDays <= 2) {
+        buddyMood = "focus";
+        buddyQuip = `${nextExam.title} is ${nextExamDays === 0 ? "today" : `in ${nextExamDays}d`} — quick review time! 🔥`;
+    } else if (openAssignments.length === 0) {
+        buddyMood = "cheer";
+        buddyQuip = "All caught up! High-five for staying ahead 🌟";
+    } else {
+        buddyMood = "happy";
+        buddyQuip = `${openAssignments.length} open task${openAssignments.length === 1 ? "" : "s"} & ${todayClasses.length} class${todayClasses.length === 1 ? "" : "es"} today! 🎒`;
+    }
+
+    return {
+        totalAssignments,
+        completedAssignments,
+        openAssignments,
+        overdueCount,
+        completionPct,
+        gpaInfo,
+        totalStars,
+        nextExam,
+        nextExamDays,
+        todayClasses,
+        semesterAvgPct,
+        primarySem,
+        usesGradesForSubjects,
+        subjectMetrics,
+        strongestSubject,
+        focusSubject,
+        forecastDays,
+        busiestDay,
+        buddyMood,
+        buddyQuip
+    };
+}
+
+function exportSchoolSummaryPdf(studentName, levelLabel, analytics, gradeItems, courseItems) {
+    const jsPdfLib = window.jspdf?.jsPDF;
+    if (typeof jsPdfLib === "function") {
+        const doc = new jsPdfLib({ unit: "pt", format: "letter" });
+        const pageW = doc.internal.pageSize.getWidth();
+        let y = 46;
+
+        doc.setFillColor(30, 58, 138);
+        doc.rect(0, 0, pageW, 84, "F");
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(17);
+        doc.text("SCHOOL PERFORMANCE & SEMESTER SUMMARY", 40, 38);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        doc.text(`Student: ${studentName}  |  Stage: ${levelLabel}  |  Date: ${getTodayISO()}`, 40, 60);
+
+        y = 112;
+        doc.setTextColor(15, 23, 42);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(11);
+        doc.text(
+            `Completion: ${analytics.completionPct}% (${analytics.completedAssignments}/${analytics.totalAssignments})   |   GPA: ${analytics.gpaInfo.gpa ?? "--"}   |   Avg: ${analytics.gpaInfo.avgPct !== null ? `${analytics.gpaInfo.avgPct}%` : "--"}`,
+            40,
+            y
+        );
+        y += 26;
+
+        if (gradeItems.length > 0) {
+            doc.setFontSize(11);
+            doc.text("Logged Grades & Subjects", 40, y);
+            y += 16;
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(9.5);
+            gradeItems.slice(0, 14).forEach((g) => {
+                const info = scoreToGradeInfo(g.score, g.courseLevel || "regular");
+                doc.text(`• ${g.subject || g.title}${g.assignmentName ? ` (${g.assignmentName})` : ""} — ${info.letter} (${g.score}%) [${g.term || "Current Term"}]`, 48, y);
+                y += 15;
+            });
+            y += 10;
+        }
+
+        if (courseItems.length > 0) {
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(11);
+            doc.text("Active Courses", 40, y);
+            y += 16;
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(9.5);
+            courseItems.slice(0, 10).forEach((c) => {
+                doc.text(`• ${c.courseCode ? `${c.courseCode} ` : ""}${c.title} (${c.credits || 3} cr)${c.startDate && c.endDate ? ` | ${c.startDate} to ${c.endDate}` : ""}`, 48, y);
+                y += 15;
+            });
+            y += 10;
+        }
+
+        if (analytics.openAssignments.length > 0) {
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(11);
+            doc.text("Upcoming Assignments & Exams", 40, y);
+            y += 16;
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(9.5);
+            analytics.openAssignments.slice(0, 12).forEach((a) => {
+                doc.text(`• [${a.kind}] ${a.title} (${a.subject || "General"}) — Due ${a.dueDate || "TBD"}`, 48, y);
+                y += 15;
+            });
+        }
+
+        const safe = studentName.replace(/[^a-zA-Z0-9_-]/g, "") || "student";
+        doc.save(`nestknot-school-summary-${safe}-${getTodayISO()}.pdf`);
+        showToast("Downloaded School Summary PDF!", "success");
+        return;
+    }
+
+    window.print();
 }
 
 // ============================================================================
@@ -858,7 +702,7 @@ function renderProgressRingSVG(pct, color, icon) {
 
 export function renderSchool(container, navigate, { animate = true } = {}) {
     if (!container) return;
-    destroyDevCharts();
+    destroyOverviewCharts();
 
     const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
         ? getProfileById(state.activeProfileId)
@@ -877,8 +721,8 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
     const deepLink = consumePendingDeepLink("school");
     if (deepLink) {
         const sub = deepLink.subtab || "";
-        if (["dev_milestone", "development", "reading"].includes(sub)) {
-            activeSchoolTab = "development";
+        if (sub === "overview") {
+            activeSchoolTab = "overview";
         } else if (["homework", "exam", "project", "skill", "assignments"].includes(sub)) {
             activeSchoolTab = "assignments";
             assignmentKindFilter = "all";
@@ -890,13 +734,15 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
         } else if (["supply", "learning_goal", "study"].includes(sub)) {
             activeSchoolTab = "study";
         }
-        if (!rawTrackers[activeSchoolTab]) showAllSchoolTabs = true;
+        if (activeSchoolTab !== "overview" && !rawTrackers[activeSchoolTab]) {
+            showAllSchoolTabs = true;
+        }
     }
 
     const schoolTrackers = showAllSchoolTabs
-        ? { development: true, assignments: true, schedule: true, grades: true, study: true, hiddenTabCount: 0 }
+        ? { overview: true, assignments: true, schedule: true, grades: true, study: true, hiddenTabCount: 0 }
         : {
-            development: rawTrackers.development ?? rawTrackers.reading ?? true,
+            overview: true,
             assignments: rawTrackers.assignments,
             schedule: rawTrackers.schedule,
             grades: rawTrackers.grades,
@@ -904,33 +750,26 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
             hiddenTabCount: rawTrackers.hiddenTabCount || 0
         };
 
-    const tabOrder = ["development", "assignments", "schedule", "grades", "study"];
+    const tabOrder = ["overview", "assignments", "schedule", "grades", "study"];
     if (!schoolTrackers[activeSchoolTab]) {
-        activeSchoolTab = tabOrder.find((t) => schoolTrackers[t]) || "development";
+        activeSchoolTab = tabOrder.find((t) => schoolTrackers[t]) || "overview";
     }
 
+    const todayISO = getTodayISO();
     const allItems = filterByActiveProfile(state.schoolWork || []).filter(isSchoolRecord);
     const assignmentItems = allItems.filter((i) => ["homework", "exam", "project", "skill"].includes(i.kind));
     const scheduleItems = allItems.filter(isSchoolScheduleBlock);
     const courseItems = allItems.filter((i) => i.kind === "course");
     const gradeItems = allItems.filter((i) => i.kind === "grade");
-    const devMilestoneDocs = allItems.filter((i) => i.kind === "dev_milestone");
     const supplyItems = allItems.filter((i) => i.kind === "supply");
     const learningGoals = allItems.filter((i) => i.kind === "learning_goal");
 
-    const activeBracketId = resolveDevAgeBracket(focusedProfile);
-    const devRecords = getEffectiveDevRecords(activeBracketId, devMilestoneDocs);
-    const devAnalytics = computeDevelopmentAnalytics(devRecords, activeBracketId, devMilestoneDocs);
-
-    const openAssignments = assignmentItems.filter((a) => !a.completed);
-    const overdueCount = openAssignments.filter((a) => a.dueDate && (getDaysFromToday(a.dueDate) ?? 99) < 0).length;
-    const completedAssignments = assignmentItems.filter((a) => a.completed).length;
-    const gpaInfo = calculateGPA(gradeItems);
+    const analytics = computeSchoolAnalytics(assignmentItems, gradeItems, courseItems, scheduleItems, todayISO);
 
     const studentProfiles = (state.profiles || []).filter((p) =>
         p.relationship !== "pet"
         && (
-            (p.lifeStages || []).some((s) => ["newborn_baby", "toddler", "preschool", "school_age", "teenager", "young_adult"].includes(s))
+            (p.lifeStages || []).some((s) => ["preschool", "school_age", "teenager", "young_adult"].includes(s))
             || (p.enabledModules || []).some((m) => SCHOOL_TRACKER_IDS.includes(m))
             || Boolean(p.schoolLevel || p.schoolGrade)
         )
@@ -940,22 +779,41 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
 
     container.innerHTML = `
         <style>
-            @keyframes schBuddyFloat { 0%, 100% { transform: translateY(0px) rotate(-1deg); } 50% { transform: translateY(-4px) rotate(1.5deg); } }
-            @keyframes schBuddyBounce { 0%, 100% { transform: translateY(0px) scale(1); } 50% { transform: translateY(-5px) scale(1.06); } }
-            .sch-buddy-float { animation: schBuddyFloat 3.4s ease-in-out infinite; }
+            @keyframes schBuddyFloat  { 0%, 100% { transform: translateY(0px) rotate(-1.5deg); } 50% { transform: translateY(-5px) rotate(1.5deg); } }
+            @keyframes schBuddyBounce { 0%, 100% { transform: translateY(0px) scale(1); } 50% { transform: translateY(-6px) scale(1.06); } }
+            @keyframes sch3dFloat     { 0%, 100% { transform: translateY(0px) rotateY(-4deg); } 50% { transform: translateY(-4px) rotateY(5deg); } }
+            @keyframes schSparklePop  { 0%, 100% { opacity: 0.65; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.18); } }
+            @keyframes schShimmerBar  { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+            .sch-buddy-float  { animation: schBuddyFloat 3.4s ease-in-out infinite; }
             .sch-buddy-bounce { animation: schBuddyBounce 0.95s ease-in-out infinite; }
-            .dev-domain-card { transition: transform 0.2s cubic-bezier(0.34,1.45,0.64,1), box-shadow 0.2s ease; }
-            .dev-domain-card:hover { transform: translateY(-2px); }
+            .sch-3d-float     { animation: sch3dFloat 4.2s ease-in-out infinite; transform-style: preserve-3d; }
+            .sch-sparkle-pop  { animation: schSparklePop 2.4s ease-in-out infinite; transform-origin: center; }
+            .sch-3d-stage     { perspective: 950px; }
+            .sch-3d-tile {
+                position: relative;
+                transform-style: preserve-3d;
+                transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.28s ease;
+                box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 12px 24px -16px rgba(15, 23, 42, 0.35);
+            }
+            .sch-3d-tile:hover {
+                transform: translateY(-4px) rotateX(3deg) rotateY(-2deg);
+                box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), 0 18px 30px -14px rgba(59, 130, 246, 0.38);
+            }
+            .sch-shimmer-fill {
+                background: linear-gradient(90deg, #38bdf8, #818cf8, #ec4899, #38bdf8);
+                background-size: 200% 100%;
+                animation: schShimmerBar 3.6s linear infinite;
+            }
         </style>
 
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <!-- 1. HERO BANNER -->
-            <section class="module-banner surface-card gaze-target ${boxAnim} space-y-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(56,189,248,0.18), rgba(168,85,247,0.14), rgba(16,185,129,0.12));">
+            <!-- 1. 3D PLAYFUL SCHOOL STUDIO HERO BANNER -->
+            <section class="module-banner surface-card gaze-target ${boxAnim} space-y-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(56,189,248,0.20), rgba(129,140,248,0.16), rgba(244,114,182,0.12));">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div class="flex items-start sm:items-center gap-3.5 min-w-0">
-                        ${renderKawaiiStudyBuddy(activeLevelId, studyRunning)}
-                        <div class="min-w-0 space-y-1">
+                        ${renderKawaiiStudyBuddy(activeLevelId, { running: studyRunning, mood: analytics.buddyMood })}
+                        <div class="min-w-0 space-y-1.5">
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">
                                     ${activeLevelOpt.icon} ${escapeHtml(activeLevelOpt.label)}
@@ -965,25 +823,31 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">⇄ Synced to My Day &amp; Calendar</span>
                             </div>
                             <h1 class="font-display text-2xl sm:text-3xl font-extrabold leading-tight">
-                                ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s School &amp; Growth Studio` : "School &amp; Child Development Studio"}
+                                ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s School Studio` : "School Analytics &amp; Study Studio"}
                             </h1>
-                            <p class="text-xs sm:text-sm muted-text">
-                                CDC-style 6-domain developmental tracking, age milestone analysis, monthly/yearly reports, semester classes &amp; study tracker.
+                            <p class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-white/55 dark:bg-black/25 border app-border max-w-full">
+                                <span class="truncate">${escapeHtml(analytics.buddyQuip)}</span>
                             </p>
                         </div>
                     </div>
 
                     <div class="flex flex-wrap gap-2 flex-shrink-0">
-                        <button type="button" id="sch-dev-pdf-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">📄 Growth PDF</button>
+                        <button type="button" id="sch-summary-pdf-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">📄 Summary PDF</button>
+                        ${isCollege ? `
+                            <button type="button" id="sch-add-course-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Course</button>
+                        ` : `
+                            <button type="button" id="sch-add-sched-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Class</button>
+                        `}
                         <button type="button" id="sch-add-assign-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">
                             + Assignment / Exam
                         </button>
                     </div>
                 </div>
 
+                <!-- Academic Stage Switcher -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t app-border">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text mr-1">Academic Stage:</span>
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text mr-1">Stage View:</span>
                         ${SCHOOL_LEVEL_OPTIONS.map((opt) => `
                             <button type="button" data-sch-level="${opt.id}" class="px-3 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-all ${activeLevelId === opt.id ? "btn-primary shadow-sm" : "btn-secondary"}">
                                 <span>${opt.icon}</span><span>${escapeHtml(opt.shortLabel)}</span>
@@ -998,11 +862,11 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
                 </div>
             </section>
 
-            <!-- 2. CHILD / STUDENT QUICK-SWITCH BAR -->
+            <!-- 2. STUDENT QUICK-SWITCH BAR -->
             ${studentProfiles.length > 0 ? `
                 <section class="surface-card rounded-2xl p-3 flex flex-wrap items-center gap-2 ${boxAnim}" style="--stagger-i: 1;">
-                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text mr-1">Child / Student:</span>
-                    <button type="button" data-sch-profile="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">All Learners</button>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider muted-text mr-1">Student:</span>
+                    <button type="button" data-sch-profile="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${state.activeProfileId === "all" ? "app-pill" : "btn-secondary"}">All Students</button>
                     ${studentProfiles.map((p) => {
                         const lv = resolveSchoolLevel(p);
                         return `
@@ -1015,46 +879,11 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
                 </section>
             ` : ""}
 
-            <!-- 3. 4 KPI BENTO CARDS -->
-            <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-                <button type="button" data-sch-tab-jump="development" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Dev Progress</span>
-                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(devAnalytics.bracketMeta.short)}</span>
-                    </div>
-                    <p class="font-display text-2xl font-extrabold text-emerald-600 dark:text-emerald-300">${devAnalytics.overallPct}%</p>
-                    <p class="text-[11px] muted-text">${devAnalytics.totalAchieved}/${devAnalytics.totalCount} achieved • ${devAnalytics.totalPracticing} growing</p>
-                </button>
-
-                <button type="button" data-sch-tab-jump="assignments" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 3;">
-                    <div class="flex items-center justify-between">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Open Due</span>
-                        ${overdueCount > 0 ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-500">${overdueCount} late</span>` : `<span>📝</span>`}
-                    </div>
-                    <p class="font-display text-2xl font-extrabold">${openAssignments.length}</p>
-                    <p class="text-[11px] muted-text">${completedAssignments} completed total</p>
-                </button>
-
-                <button type="button" data-sch-tab-jump="grades" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 4;">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">${isPreschool || isElementary ? "Report Checks" : isSecondary ? "Weighted GPA" : "Semester GPA"}</span>
-                    <p class="font-display text-2xl font-extrabold accent-gradient-text">
-                        ${isPreschool || isElementary ? gradeItems.length : (isSecondary ? (gpaInfo.weightedGpa ?? "--") : (gpaInfo.gpa ?? "--"))}
-                    </p>
-                    <p class="text-[11px] muted-text">${gpaInfo.avgPct !== null ? `${gpaInfo.avgPct}% avg` : "Log report cards"}</p>
-                </button>
-
-                <button type="button" data-sch-tab-jump="study" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 5;">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Focus &amp; Supplies</span>
-                    <p class="font-display text-2xl font-extrabold">${supplyItems.filter((s) => !s.completed).length} left</p>
-                    <p class="text-[11px] muted-text">${completedFocusSessions} timer sessions • ${learningGoals.length} goals</p>
-                </button>
-            </section>
-
-            <!-- 4. SUBTAB BAR -->
-            <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <!-- 3. SUBTAB BAR -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 ${boxAnim}" style="--stagger-i: 2;">
                 <div class="subtab-bar">
-                    ${schoolTrackers.development ? `<button type="button" data-sch-tab="development" class="subtab-btn ${activeSchoolTab === "development" ? "active font-bold" : ""}">🌱 Child Development (${devAnalytics.overallPct}%)</button>` : ""}
-                    ${schoolTrackers.assignments ? `<button type="button" data-sch-tab="assignments" class="subtab-btn ${activeSchoolTab === "assignments" ? "active font-bold" : ""}">📝 Assignments (${openAssignments.length})</button>` : ""}
+                    <button type="button" data-sch-tab="overview" class="subtab-btn ${activeSchoolTab === "overview" ? "active font-bold" : ""}">✨ Overview &amp; Analytics</button>
+                    ${schoolTrackers.assignments ? `<button type="button" data-sch-tab="assignments" class="subtab-btn ${activeSchoolTab === "assignments" ? "active font-bold" : ""}">📝 Assignments (${analytics.openAssignments.length})</button>` : ""}
                     ${schoolTrackers.schedule ? `<button type="button" data-sch-tab="schedule" class="subtab-btn ${activeSchoolTab === "schedule" ? "active font-bold" : ""}">📅 ${isCollege ? "Courses & Semesters" : "Classes & Clubs"} (${scheduleItems.length + courseItems.length})</button>` : ""}
                     ${schoolTrackers.grades ? `<button type="button" data-sch-tab="grades" class="subtab-btn ${activeSchoolTab === "grades" ? "active font-bold" : ""}">🎓 ${isPreschool ? "Skill Stars" : isElementary ? "Report Card" : "Grades & GPA"}</button>` : ""}
                     ${schoolTrackers.study ? `<button type="button" data-sch-tab="study" class="subtab-btn ${activeSchoolTab === "study" ? "active font-bold" : ""}">⏱️ Timer &amp; Supplies</button>` : ""}
@@ -1066,10 +895,10 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
                 ` : ""}
             </div>
 
-            <!-- 5. ACTIVE WORKSPACE -->
+            <!-- 4. ACTIVE WORKSPACE -->
             <section id="school-workspace">
-                ${activeSchoolTab === "development"
-                    ? renderChildDevelopmentTab(devRecords, devAnalytics, focusedProfile)
+                ${activeSchoolTab === "overview"
+                    ? renderSchoolOverviewDashboard(analytics, activeLevelId, courseItems, supplyItems, learningGoals)
                     : activeSchoolTab === "assignments"
                         ? renderAssignmentsTab(assignmentItems, activeLevelId)
                         : activeSchoolTab === "schedule"
@@ -1082,10 +911,10 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
         </div>
     `;
 
-    bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, activeBracketId, devRecords, devAnalytics });
+    bindSchoolEvents(container, navigate, { activeLevelId, activeLevelOpt, focusedProfile, analytics, gradeItems, courseItems });
 
-    if (activeSchoolTab === "development") {
-        requestAnimationFrame(() => mountDevelopmentCharts(devAnalytics));
+    if (activeSchoolTab === "overview") {
+        requestAnimationFrame(() => mountOverviewCharts(analytics));
     }
 
     if (deepLink?.itemId) {
@@ -1098,336 +927,272 @@ export function renderSchool(container, navigate, { animate = true } = {}) {
 }
 
 // ============================================================================
-// TAB 1 (FLAGSHIP): CHILD DEVELOPMENT & PERFORMANCE TRACKING (CDC-STYLE)
+// TAB 1: 3D ANIMATED SCHOOL OVERVIEW & ANALYTICS DASHBOARD
 // ============================================================================
 
-function renderChildDevelopmentTab(records, analytics, focusedProfile) {
-    const childLabel = focusedProfile?.name || "Your Child";
-    const visibleRecords = devDomainFilter === "all"
-        ? records
-        : records.filter((r) => r.domain === devDomainFilter);
+function renderSchoolOverviewDashboard(analytics, levelId, courseItems, supplyItems, learningGoals) {
+    const isYoung = levelId === "preschool" || levelId === "elementary";
+    const isSecondary = levelId === "secondary";
+    const {
+        completionPct,
+        completedAssignments,
+        totalAssignments,
+        openAssignments,
+        overdueCount,
+        gpaInfo,
+        totalStars,
+        nextExam,
+        nextExamDays,
+        todayClasses,
+        semesterAvgPct,
+        primarySem,
+        usesGradesForSubjects,
+        subjectMetrics,
+        strongestSubject,
+        focusSubject,
+        busiestDay
+    } = analytics;
 
-    const monthDelta = analytics.thisMonthCount - analytics.prevMonthCount;
-    const deltaLabel = monthDelta > 0 ? `+${monthDelta} vs last mo` : monthDelta < 0 ? `${monthDelta} vs last mo` : "Steady pace";
-    const curYr = new Date().getFullYear();
+    const openSupplies = supplyItems.filter((s) => !s.completed).length;
 
     return `
         <div class="space-y-6">
-            <!-- Age Bracket Selector & Top Summary -->
-            <section class="surface-card rounded-3xl p-5 space-y-4" style="background: linear-gradient(135deg, rgba(16,185,129,0.12), rgba(56,189,248,0.10), rgba(168,85,247,0.08));">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <h2 class="font-display font-extrabold text-lg">🌱 ${escapeHtml(childLabel)}'s Developmental Growth</h2>
-                            <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">Stage: ${escapeHtml(analytics.bracketMeta.label)}</span>
+            <!-- 3D Floating Bento KPI Stage -->
+            <section class="sch-3d-stage grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
+                <!-- Card 1: 3D Completion Trophy -->
+                <button type="button" data-sch-tab-jump="assignments" class="sch-3d-tile surface-card rounded-3xl p-4 text-left flex items-center gap-3.5 h-full cursor-pointer" style="background: linear-gradient(145deg, rgba(16,185,129,0.16), rgba(56,189,248,0.08));">
+                    ${render3DTrophySVG(completionPct)}
+                    <div class="min-w-0 flex-1 space-y-1.5">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Completion</span>
+                            ${overdueCount > 0
+                                ? `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-500">${overdueCount} late</span>`
+                                : `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">On Track</span>`}
                         </div>
-                        <p class="text-xs muted-text mt-0.5">Compare progress across all 6 core developmental domains against age-appropriate CDC/AAP-inspired benchmarks.</p>
+                        <p class="font-display text-2xl font-extrabold leading-none">${completionPct}%</p>
+                        <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                            <div class="h-full rounded-full sch-shimmer-fill" style="width:${completionPct}%;"></div>
+                        </div>
+                        <p class="text-[10.5px] muted-text truncate">${completedAssignments} of ${totalAssignments} done</p>
                     </div>
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" id="sch-dev-add-custom-btn" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">+ Custom Milestone</button>
-                        <button type="button" id="sch-dev-export-pdf-2" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">📄 Parent / Doctor PDF</button>
+                </button>
+
+                <!-- Card 2: 3D Grade Crystal / Star Jar -->
+                <button type="button" data-sch-tab-jump="grades" class="sch-3d-tile surface-card rounded-3xl p-4 text-left flex items-center gap-3.5 h-full cursor-pointer" style="background: linear-gradient(145deg, rgba(129,140,248,0.18), rgba(236,72,153,0.10));">
+                    ${render3DGemOrStarJarSVG(isYoung)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text block">${isYoung ? "Star Jar" : isSecondary ? "Weighted GPA" : "Semester GPA"}</span>
+                        <p class="font-display text-2xl font-extrabold leading-none accent-gradient-text">
+                            ${isYoung
+                                ? `${totalStars} ⭐`
+                                : (isSecondary ? (gpaInfo.weightedGpa ?? "--") : (gpaInfo.gpa ?? "--"))}
+                        </p>
+                        <p class="text-[11px] font-semibold secondary-text truncate">
+                            ${isYoung
+                                ? "Earned from tasks & stars"
+                                : (gpaInfo.avgPct !== null ? `${gpaInfo.avgPct}% avg • ${gpaInfo.totalCredits} cr` : "Log grades to compute")}
+                        </p>
                     </div>
-                </div>
+                </button>
 
-                <!-- Age Bracket Pills -->
-                <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t app-border">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text mr-1">Age Milestone Set:</span>
-                    ${DEV_AGE_BRACKETS.map((b) => `
-                        <button
-                            type="button"
-                            data-dev-bracket="${b.id}"
-                            class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${analytics.bracketMeta.id === b.id ? "btn-primary shadow-sm" : "btn-secondary"}"
-                        >
-                            ${escapeHtml(b.short)}
-                        </button>
-                    `).join("")}
-                </div>
+                <!-- Card 3: 3D Exam Hourglass -->
+                <button type="button" data-sch-tab-jump="assignments" class="sch-3d-tile surface-card rounded-3xl p-4 text-left flex items-center gap-3.5 h-full cursor-pointer" style="background: linear-gradient(145deg, rgba(244,63,94,0.14), rgba(251,146,60,0.09));">
+                    ${render3DHourglassSVG(nextExamDays !== null && nextExamDays <= 2)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text block">Next Exam / Proj</span>
+                        <p class="font-display text-2xl font-extrabold leading-none ${nextExamDays !== null && nextExamDays <= 2 ? "text-rose-500" : ""}">
+                            ${nextExam ? (nextExamDays === 0 ? "Today!" : `${nextExamDays}d`) : "Clear ✨"}
+                        </p>
+                        <p class="text-[11px] muted-text truncate">
+                            ${nextExam ? escapeHtml(nextExam.title) : "No upcoming exams"}
+                        </p>
+                    </div>
+                </button>
 
-                <!-- 6-Domain Animated Progress Ring Cards -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                    ${analytics.domainStats.map((d) => {
-                        const isSelected = devDomainFilter === d.id;
-                        const statusText = d.askPro > 0
-                            ? `🩺 ${d.askPro} to discuss`
-                            : d.pct >= d.benchmark
-                                ? `✨ On / Above benchmark (${d.benchmark}%)`
-                                : `🌱 Growing toward ${d.benchmark}%`;
-                        return `
-                            <button
-                                type="button"
-                                data-dev-domain="${d.id}"
-                                class="dev-domain-card subtle-card p-3.5 text-left flex items-center gap-3.5 border cursor-pointer ${isSelected ? "ring-2 ring-indigo-400" : ""}"
-                                style="background: ${d.bg}; border-color: ${d.border};"
-                            >
-                                ${renderProgressRingSVG(d.pct, d.color, d.icon)}
-                                <div class="min-w-0 flex-1 space-y-1">
-                                    <div class="flex items-center justify-between gap-1">
-                                        <p class="font-display font-extrabold text-xs sm:text-sm truncate">${escapeHtml(d.label)}</p>
-                                        <span class="font-mono text-xs font-extrabold" style="color:${d.color};">${d.pct}%</span>
-                                    </div>
-                                    <p class="text-[10.5px] font-semibold secondary-text truncate">${escapeHtml(statusText)}</p>
-                                    <div class="flex items-center gap-1.5 text-[10px] font-bold muted-text">
-                                        <span>🌟 ${d.achieved}/${d.total}</span>
-                                        <span>• 🌱 ${d.practicing}</span>
-                                    </div>
-                                </div>
-                            </button>
-                        `;
-                    }).join("")}
-                </div>
+                <!-- Card 4: 3D Semester Capsule -->
+                <button type="button" data-sch-tab-jump="schedule" class="sch-3d-tile surface-card rounded-3xl p-4 text-left flex items-center gap-3.5 h-full cursor-pointer" style="background: linear-gradient(145deg, rgba(20,184,166,0.16), rgba(56,189,248,0.10));">
+                    ${render3DSemesterCapsuleSVG(semesterAvgPct || 25)}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Semester Pulse</span>
+                            ${primarySem ? `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(primarySem.status)}</span>` : ""}
+                        </div>
+                        <p class="font-display text-2xl font-extrabold leading-none">${todayClasses.length} Today</p>
+                        <p class="text-[11px] muted-text truncate">
+                            ${primarySem ? `${semesterAvgPct}% through term` : `${courseItems.length} course${courseItems.length === 1 ? "" : "s"} tracked`}
+                        </p>
+                    </div>
+                </button>
             </section>
 
-            <!-- Analysis Dashboard: Radar Chart + Strengths / Areas Needing Support -->
+            <!-- Smart Deterministic Highlights Strip -->
+            <section class="flex flex-wrap items-center gap-2">
+                ${strongestSubject ? `
+                    <span class="subtle-card px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+                        <span>🏆</span>
+                        <span>Top Subject: <strong class="text-emerald-600 dark:text-emerald-300">${escapeHtml(strongestSubject.subject)} (${strongestSubject.value}%)</strong></span>
+                    </span>
+                ` : ""}
+                ${focusSubject ? `
+                    <span class="subtle-card px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+                        <span>🎯</span>
+                        <span>Extra Focus: <strong class="text-amber-600 dark:text-amber-300">${escapeHtml(focusSubject.subject)} (${focusSubject.value}%)</strong></span>
+                    </span>
+                ` : ""}
+                ${busiestDay && busiestDay.total > 0 ? `
+                    <span class="subtle-card px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+                        <span>📅</span>
+                        <span>Busiest Day: <strong>${escapeHtml(busiestDay.label)} (${busiestDay.total} due)</strong></span>
+                    </span>
+                ` : ""}
+                <span class="subtle-card px-3.5 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
+                    <span>🎒</span>
+                    <span>${openSupplies} supplies • ${learningGoals.length} goals • ${completedFocusSessions} focus sessions</span>
+                </span>
+            </section>
+
+            <!-- Interactive Chart.js Analytics Row -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                 <section class="surface-card rounded-3xl p-5 lg:col-span-6 flex flex-col justify-between gap-3">
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <h3 class="font-display font-bold text-base">📊 Age-Based Milestone Comparison</h3>
-                            <p class="text-[11px] muted-text">Solid fill = ${escapeHtml(childLabel)} • Dashed line = typical ${escapeHtml(analytics.bracketMeta.label)} benchmark</p>
+                            <h2 class="font-display font-bold text-base">📊 ${usesGradesForSubjects ? "Subject Grade Performance" : "Subject Completion Rate"}</h2>
+                            <p class="text-[11px] muted-text">${usesGradesForSubjects ? "Average percentage across logged grades by subject" : "Task completion rate per subject (log grades to switch to score averages)"}</p>
                         </div>
-                        <span class="text-xs font-extrabold px-2.5 py-1 rounded-full app-pill">${analytics.overallPct}% vs ${analytics.avgBenchmark}%</span>
+                        <span class="text-[10.5px] font-extrabold px-2.5 py-1 rounded-full app-pill">${subjectMetrics.length} subject${subjectMetrics.length === 1 ? "" : "s"}</span>
                     </div>
-                    <div class="relative w-full h-64 flex items-center justify-center">
-                        <canvas id="sch-dev-radar-canvas"></canvas>
-                    </div>
-                </section>
-
-                <section class="surface-card rounded-3xl p-5 lg:col-span-6 flex flex-col justify-between gap-4">
-                    <div class="space-y-3">
-                        <h3 class="font-display font-bold text-base">✨ Strengths &amp; Gentle Support Areas</h3>
-
-                        <!-- Shining Strengths -->
-                        <div class="subtle-card p-3.5 space-y-1.5 border border-emerald-400/35" style="background: rgba(16,185,129,0.08);">
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">🌟 Shining Strengths</p>
-                            ${analytics.strengths.length === 0 ? `
-                                <p class="text-xs muted-text">Tap milestones below as <strong>Achieved</strong> or <strong>Practicing</strong> to light up ${escapeHtml(childLabel)}'s top strengths!</p>
-                            ` : `
-                                <div class="flex flex-wrap gap-1.5">
-                                    ${analytics.strengths.map((s) => `
-                                        <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
-                                            ${s.icon} ${escapeHtml(s.short)} (${s.pct}%)
-                                        </span>
-                                    `).join("")}
-                                </div>
-                            `}
-                        </div>
-
-                        <!-- Areas Needing Attention / Gentle Support -->
-                        <div class="subtle-card p-3.5 space-y-1.5 border border-amber-400/35" style="background: rgba(245,158,11,0.08);">
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">🌱 Areas to Nurture Next</p>
-                            ${analytics.attentionAreas.length === 0 ? `
-                                <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-300">Wonderful balance across all 6 developmental domains!</p>
-                            ` : `
-                                <div class="space-y-1.5">
-                                    ${analytics.attentionAreas.slice(0, 3).map((a) => `
-                                        <div class="text-xs space-y-0.5">
-                                            <p class="font-bold">${a.icon} ${escapeHtml(a.label)} <span class="font-mono text-[11px] muted-text">(${a.pct}%${a.askPro > 0 ? ` • 🩺 ${a.askPro} flagged` : ""})</span></p>
-                                            <p class="text-[11px] secondary-text leading-snug">${escapeHtml(a.tip)}</p>
-                                        </div>
-                                    `).join("")}
-                                </div>
-                            `}
-                        </div>
-                    </div>
-
-                    ${analytics.checkupQuestions.length > 0 ? `
-                        <div class="rounded-2xl p-3 bg-rose-500/12 border border-rose-400/35 space-y-1">
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-300">🩺 Questions for Your Next Pediatrician / Teacher Visit (${analytics.checkupQuestions.length})</p>
-                            ${analytics.checkupQuestions.slice(0, 3).map((q) => `<p class="text-[11px] font-semibold truncate">• ${escapeHtml(q.title)}</p>`).join("")}
+                    ${subjectMetrics.length === 0 ? `
+                        <div class="subtle-card p-8 text-center text-xs muted-text my-auto">
+                            Add assignments or grades with a <strong>Subject</strong> name to light up your live subject performance chart!
                         </div>
                     ` : `
-                        <p class="text-[10.5px] muted-text leading-snug">ℹ️ Developmental milestones vary widely from child to child. This tracker is designed to celebrate growth and help prepare checkup notes—not to provide a medical diagnosis.</p>
+                        <div class="relative w-full h-56">
+                            <canvas id="sch-overview-subject-canvas"></canvas>
+                        </div>
                     `}
+                </section>
+
+                <section class="surface-card rounded-3xl p-5 lg:col-span-6 flex flex-col justify-between gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="font-display font-bold text-base">🗓️ 7-Day Workload Forecast</h2>
+                            <p class="text-[11px] muted-text">Spot upcoming crunch days across Homework, Exams &amp; Projects.</p>
+                        </div>
+                        <span class="text-[10.5px] font-extrabold px-2.5 py-1 rounded-full app-pill">${analytics.forecastDays.reduce((s, d) => s + d.total, 0)} due in 7d</span>
+                    </div>
+                    <div class="relative w-full h-56">
+                        <canvas id="sch-overview-workload-canvas"></canvas>
+                    </div>
                 </section>
             </div>
 
-            <!-- Interactive Milestone Checklist (CDC Milestone Tracker Experience) -->
-            <section class="surface-card rounded-3xl p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <h3 class="font-display font-bold text-base">📋 ${escapeHtml(analytics.bracketMeta.label)} Milestone Checklist (${visibleRecords.length})</h3>
-                        <p class="text-xs muted-text">Tap a status pill to update live—click 📝 on any item to record parent observation notes.</p>
+            <!-- Today's Live Launchpad (Classes + Priority Check-offs) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <section class="surface-card rounded-3xl p-5 lg:col-span-5 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-base">🏫 Today's Active Classes (${todayClasses.length})</h2>
+                        <button type="button" data-sch-tab-jump="schedule" class="text-xs font-bold accent-gradient-text hover:underline">Timetable →</button>
                     </div>
-                    <div class="flex flex-wrap gap-1">
-                        <button type="button" data-dev-domain="all" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${devDomainFilter === "all" ? "app-pill" : "btn-secondary"}">All 6</button>
-                        ${DEV_DOMAINS.map((d) => `
-                            <button type="button" data-dev-domain="${d.id}" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${devDomainFilter === d.id ? "app-pill" : "btn-secondary"}">${d.icon} ${escapeHtml(d.short)}</button>
-                        `).join("")}
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    ${visibleRecords.map((rec) => {
-                        const dom = DEV_DOMAINS.find((d) => d.id === rec.domain) || DEV_DOMAINS[0];
-                        return `
-                            <article data-school-card="${escapeHtml(rec.docId || rec.milestoneKey)}" class="subtle-card p-3.5 space-y-2.5" style="border-left: 4px solid ${dom.color};">
-                                <div class="flex items-start justify-between gap-2">
-                                    <div class="min-w-0 flex-1 space-y-1">
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <span class="text-[10px] font-extrabold px-2 py-0.2 rounded-full" style="background:${dom.bg}; color:${dom.color};">${dom.icon} ${escapeHtml(dom.short)}</span>
-                                            ${rec.achievedDate && rec.status === "achieved" ? `<span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-300">✓ ${escapeHtml(formatDateShort(rec.achievedDate))}</span>` : ""}
-                                            ${rec.isCustom ? `<span class="text-[9.5px] font-bold px-1.5 py-0.2 rounded-full subtle-card">Custom</span>` : ""}
+                    ${todayClasses.length === 0 ? `
+                        <div class="subtle-card p-6 text-center text-xs muted-text space-y-2">
+                            <p>No active semester classes scheduled for today.</p>
+                            <button type="button" id="sch-ov-add-class-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add Class Block</button>
+                        </div>
+                    ` : `
+                        <div class="space-y-2">
+                            ${todayClasses.map((cls) => {
+                                const meta = SCHOOL_SCHEDULE_META[cls.scheduleType] || SCHOOL_SCHEDULE_META.class;
+                                return `
+                                    <div class="subtle-card p-3 flex items-start justify-between gap-2.5" style="border-left: 4px solid ${meta.color};">
+                                        <div class="min-w-0 space-y-0.5">
+                                            <p class="font-bold text-sm truncate">${escapeHtml(cls.title)}</p>
+                                            ${cls.startTime ? `<p class="text-[11px] font-mono muted-text">${escapeHtml(formatTime12h(cls.startTime))}${cls.endTime ? ` – ${escapeHtml(formatTime12h(cls.endTime))}` : ""}</p>` : ""}
+                                            ${cls.location ? `<div class="text-[11px]">${renderLocationLinkHtml(cls.location)}</div>` : ""}
                                         </div>
-                                        <p class="font-bold text-xs sm:text-sm leading-snug break-words">${escapeHtml(rec.title)}</p>
-                                        ${rec.notes ? `<p class="text-[11px] italic secondary-text bg-white/40 dark:bg-black/20 rounded-xl px-2.5 py-1.5">📝 "${escapeHtml(rec.notes)}"</p>` : ""}
+                                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(meta.label.split(" / ")[0])}</span>
                                     </div>
-                                    <div class="flex items-center gap-1 flex-shrink-0">
-                                        <button type="button" class="dev-note-btn icon-btn w-7 h-7 rounded-full text-xs flex items-center justify-center" data-mkey="${escapeHtml(rec.milestoneKey)}" title="Add parent observation note">📝</button>
-                                        ${rec.isCustom && rec.docId ? `<button type="button" class="sch-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-sch-id="${escapeHtml(rec.docId)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>` : ""}
+                                `;
+                            }).join("")}
+                        </div>
+                    `}
+                </section>
+
+                <section class="surface-card rounded-3xl p-5 lg:col-span-7 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="font-display font-bold text-base">🚀 Priority Up Next (${openAssignments.length})</h2>
+                        <button type="button" data-sch-tab-jump="assignments" class="text-xs font-bold accent-gradient-text hover:underline">All Assignments →</button>
+                    </div>
+                    ${openAssignments.length === 0 ? `
+                        <div class="subtle-card p-6 text-center text-xs muted-text space-y-2">
+                            <p class="font-bold text-sm text-emerald-600 dark:text-emerald-300">🎉 Every assignment is checked off!</p>
+                            <button type="button" id="sch-ov-add-assign-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">+ Add Homework / Exam</button>
+                        </div>
+                    ` : `
+                        <div class="space-y-2">
+                            ${openAssignments.slice(0, 5).map((item) => {
+                                const meta = KIND_META[item.kind] || KIND_META.homework;
+                                const dLeft = getDaysFromToday(item.dueDate);
+                                const isLate = dLeft !== null && dLeft < 0;
+                                const person = getProfileById(item.profileId);
+                                return `
+                                    <div class="subtle-card px-3.5 py-2.5 flex items-center justify-between gap-3">
+                                        <label class="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                                            <input type="checkbox" class="app-checkbox sch-toggle-cb flex-shrink-0" data-sch-id="${escapeHtml(item.id)}">
+                                            <div class="min-w-0">
+                                                <p class="font-bold text-sm truncate">${escapeHtml(item.title)}</p>
+                                                <div class="flex items-center gap-1.5 text-[11px] muted-text">
+                                                    <span>${escapeHtml(item.subject || "General")}</span>
+                                                    ${person ? `<span>•</span>${renderMiniPerson(person)}` : ""}
+                                                </div>
+                                            </div>
+                                        </label>
+                                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${meta.badge} hidden sm:inline">${escapeHtml(meta.label.split(" / ")[0])}</span>
+                                            ${item.dueDate ? `
+                                                <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full ${isLate || dLeft === 0 ? "bg-rose-500/20 text-rose-500" : "app-pill"}">
+                                                    ${isLate ? `Late ${Math.abs(dLeft)}d` : dLeft === 0 ? "Today" : dLeft === 1 ? "Tomorrow" : formatDateShort(item.dueDate).split(",")[0]}
+                                                </span>
+                                            ` : ""}
+                                        </div>
                                     </div>
-                                </div>
-
-                                <div class="grid grid-cols-4 gap-1.5 pt-1">
-                                    ${Object.entries(DEV_STATUS_META).map(([stId, stMeta]) => {
-                                        const active = rec.status === stId;
-                                        return `
-                                            <button
-                                                type="button"
-                                                data-dev-set-status="${stId}"
-                                                data-mkey="${escapeHtml(rec.milestoneKey)}"
-                                                class="py-1.5 px-1.5 rounded-xl text-[10px] font-extrabold border transition-all cursor-pointer truncate ${active ? `${stMeta.cls} ring-1 ring-current` : "bg-white/35 dark:bg-white/5 border-transparent muted-text hover:text-current"}"
-                                                title="${escapeHtml(stMeta.label)}"
-                                            >
-                                                ${stMeta.icon} ${escapeHtml(stMeta.short)}
-                                            </button>
-                                        `;
-                                    }).join("")}
-                                </div>
-                            </article>
-                        `;
-                    }).join("")}
-                </div>
-            </section>
-
-            <!-- Monthly & Yearly Progress Reports -->
-            <section class="surface-card rounded-3xl p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h3 class="font-display font-bold text-base">📈 Monthly &amp; Yearly Progress Reports</h3>
-                        <p class="text-xs muted-text">Track growth momentum month-by-month and across the entire year.</p>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <div class="subtle-card p-1 rounded-full inline-flex gap-1">
-                            <button type="button" data-dev-rep-mode="monthly" class="px-3 py-1 rounded-full text-xs font-bold ${devReportRange === "monthly" ? "btn-primary" : "muted-text"}">Monthly</button>
-                            <button type="button" data-dev-rep-mode="yearly" class="px-3 py-1 rounded-full text-xs font-bold ${devReportRange === "yearly" ? "btn-primary" : "muted-text"}">Yearly</button>
+                                `;
+                            }).join("")}
                         </div>
-                        ${devReportRange === "monthly" ? `
-                            <input type="month" id="dev-rep-month-picker" value="${escapeHtml(devReportMonth)}" class="app-input px-3 py-1.5 rounded-full text-xs font-bold">
-                        ` : `
-                            <div class="subtle-card p-1 rounded-full inline-flex gap-1">
-                                ${[curYr - 1, curYr, curYr + 1].map((y) => `<button type="button" data-dev-rep-year="${y}" class="px-2.5 py-1 rounded-full text-xs font-bold ${devReportYear === y ? "app-pill" : "muted-text"}">${y}</button>`).join("")}
-                            </div>
-                        `}
-                    </div>
-                </div>
-
-                ${devReportRange === "monthly" ? `
-                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                        <div class="md:col-span-4 subtle-card p-4 text-center space-y-1">
-                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Milestones Achieved (${escapeHtml(devReportMonth)})</p>
-                            <p class="font-display text-4xl font-extrabold text-emerald-600 dark:text-emerald-300">${analytics.thisMonthCount}</p>
-                            <p class="text-xs font-bold muted-text">${escapeHtml(deltaLabel)}</p>
-                        </div>
-                        <div class="md:col-span-8 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                            ${analytics.monthlyByDomain.map((d) => `
-                                <div class="subtle-card p-3 space-y-1">
-                                    <p class="text-[11px] font-bold truncate">${d.icon} ${escapeHtml(d.short)}</p>
-                                    <p class="font-display text-lg font-extrabold" style="color:${d.color};">+${d.monthCount}</p>
-                                    <p class="text-[10px] muted-text">achieved this month</p>
-                                </div>
-                            `).join("")}
-                        </div>
-                    </div>
-                ` : `
-                    <div class="space-y-3">
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                            <span>Yearly Milestones Achieved in ${devReportYear}: <strong class="text-emerald-600 dark:text-emerald-300">${analytics.yearTotalAchieved}</strong></span>
-                            <span class="muted-text">Jan – Dec monthly velocity</span>
-                        </div>
-                        <div class="relative w-full h-56">
-                            <canvas id="sch-dev-trend-canvas"></canvas>
-                        </div>
-                    </div>
-                `}
-            </section>
+                    `}
+                </section>
+            </div>
         </div>
     `;
 }
 
-function mountDevelopmentCharts(analytics) {
+function mountOverviewCharts(analytics) {
     const ChartLib = window.Chart;
     if (typeof ChartLib !== "function") return;
     const isDark = document.documentElement.getAttribute("data-mode") === "dark";
-    const gridCol = isDark ? "rgba(255,255,255,0.14)" : "rgba(15,23,42,0.10)";
+    const gridCol = isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.08)";
     const textCol = isDark ? "#e2e8f0" : "#334155";
 
-    const radarCanvas = document.getElementById("sch-dev-radar-canvas");
-    if (radarCanvas) {
-        devRadarChart = new ChartLib(radarCanvas, {
-            type: "radar",
-            data: {
-                labels: analytics.domainStats.map((d) => d.short),
-                datasets: [
-                    {
-                        label: "Child Progress (%)",
-                        data: analytics.domainStats.map((d) => d.pct),
-                        backgroundColor: "rgba(16, 185, 129, 0.24)",
-                        borderColor: "#10b981",
-                        pointBackgroundColor: analytics.domainStats.map((d) => d.color),
-                        pointRadius: 4,
-                        borderWidth: 2.5
-                    },
-                    {
-                        label: "Age Benchmark (%)",
-                        data: analytics.domainStats.map((d) => d.benchmark),
-                        backgroundColor: "rgba(99, 102, 241, 0.08)",
-                        borderColor: "#6366f1",
-                        borderDash: [5, 4],
-                        pointRadius: 2.5,
-                        borderWidth: 1.8
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    r: {
-                        min: 0,
-                        max: 100,
-                        ticks: { display: false, stepSize: 25 },
-                        grid: { color: gridCol },
-                        angleLines: { color: gridCol },
-                        pointLabels: { color: textCol, font: { size: 11, weight: "700" } }
-                    }
-                },
-                plugins: {
-                    legend: { position: "bottom", labels: { color: textCol, boxWidth: 12, font: { size: 11 } } }
-                }
-            }
-        });
-    }
-
-    const trendCanvas = document.getElementById("sch-dev-trend-canvas");
-    if (trendCanvas) {
-        devTrendChart = new ChartLib(trendCanvas, {
+    const subCanvas = document.getElementById("sch-overview-subject-canvas");
+    if (subCanvas && analytics.subjectMetrics.length > 0) {
+        const shown = analytics.subjectMetrics.slice(0, 8);
+        schoolSubjectChart = new ChartLib(subCanvas, {
             type: "bar",
             data: {
-                labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+                labels: shown.map((m) => m.subject.length > 14 ? `${m.subject.slice(0, 13)}…` : m.subject),
                 datasets: [{
-                    label: "Milestones Achieved",
-                    data: analytics.yearlyMonthlyCounts,
-                    backgroundColor: "rgba(16, 185, 129, 0.72)",
-                    borderRadius: 8,
-                    maxBarThickness: 28
+                    label: analytics.usesGradesForSubjects ? "Avg Score (%)" : "Completion (%)",
+                    data: shown.map((m) => m.value),
+                    backgroundColor: shown.map((_, idx) => SUBJECT_BAR_PALETTE[idx % SUBJECT_BAR_PALETTE.length]),
+                    borderRadius: 10,
+                    maxBarThickness: 34
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 scales: {
-                    x: { grid: { display: false }, ticks: { color: textCol, font: { size: 11 } } },
-                    y: { beginAtZero: true, ticks: { stepSize: 1, color: textCol }, grid: { color: gridCol } }
+                    x: { grid: { display: false }, ticks: { color: textCol, font: { size: 11, weight: "700" } } },
+                    y: { beginAtZero: true, max: 100, grid: { color: gridCol }, ticks: { color: textCol, callback: (v) => `${v}%` } }
                 },
                 plugins: {
                     legend: { display: false }
@@ -1435,10 +1200,54 @@ function mountDevelopmentCharts(analytics) {
             }
         });
     }
+
+    const wlCanvas = document.getElementById("sch-overview-workload-canvas");
+    if (wlCanvas) {
+        schoolWorkloadChart = new ChartLib(wlCanvas, {
+            type: "bar",
+            data: {
+                labels: analytics.forecastDays.map((d) => d.label),
+                datasets: [
+                    {
+                        label: "Homework",
+                        data: analytics.forecastDays.map((d) => d.hw),
+                        backgroundColor: "rgba(56, 189, 248, 0.85)",
+                        borderRadius: 6,
+                        maxBarThickness: 28
+                    },
+                    {
+                        label: "Exams",
+                        data: analytics.forecastDays.map((d) => d.exams),
+                        backgroundColor: "rgba(244, 63, 94, 0.85)",
+                        borderRadius: 6,
+                        maxBarThickness: 28
+                    },
+                    {
+                        label: "Projects",
+                        data: analytics.forecastDays.map((d) => d.projects),
+                        backgroundColor: "rgba(168, 85, 247, 0.85)",
+                        borderRadius: 6,
+                        maxBarThickness: 28
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { stacked: true, grid: { display: false }, ticks: { color: textCol, font: { size: 11, weight: "700" } } },
+                    y: { stacked: true, beginAtZero: true, grid: { color: gridCol }, ticks: { stepSize: 1, color: textCol } }
+                },
+                plugins: {
+                    legend: { position: "bottom", labels: { color: textCol, boxWidth: 11, font: { size: 11 } } }
+                }
+            }
+        });
+    }
 }
 
 // ============================================================================
-// TAB 2: ASSIGNMENTS & EXAMS (PURE TRACKING — NO LEARNING ACTIVITY BANK)
+// TAB 2: ASSIGNMENTS & EXAMS
 // ============================================================================
 
 function renderAssignmentsTab(items, levelId) {
@@ -1490,7 +1299,7 @@ function renderAssignmentsTab(items, levelId) {
 
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-8 text-center space-y-2">
-                    <div class="flex justify-center">${renderKawaiiStudyBuddy(levelId, false)}</div>
+                    <div class="flex justify-center">${renderKawaiiStudyBuddy(levelId, { mood: "cheer" })}</div>
                     <h3 class="font-display font-bold text-lg">All clear on tracked assignments!</h3>
                     <p class="text-xs muted-text">Add homework, exams, or school projects—everything syncs automatically to My Day &amp; Calendar.</p>
                 </div>
@@ -1693,7 +1502,7 @@ function renderGradesAndSkillsTab(gradeItems, levelId) {
             <section class="surface-card rounded-3xl p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                        <h2 class="font-display font-bold text-lg">🌟 Early Learning Skill Stars</h2>
+                        <h2 class="font-display font-bold text-lg">🌟 Preschool Skill Stars</h2>
                         <p class="text-xs muted-text">Tap stars (1–5) to celebrate progress.</p>
                     </div>
                     <div class="flex gap-2">
@@ -1750,7 +1559,9 @@ function renderGradesAndSkillsTab(gradeItems, levelId) {
                     </div>
                 ` : ""}
                 <div class="space-y-2">
-                    ${filteredGrades.map((g) => {
+                    ${filteredGrades.length === 0 ? `
+                        <div class="subtle-card p-6 text-center text-xs muted-text">Log report cards, quizzes, or course scores to update GPA &amp; Overview charts!</div>
+                    ` : filteredGrades.map((g) => {
                         const info = scoreToGradeInfo(g.score, g.courseLevel || "regular");
                         const rubric = getRubricForScore(g.score);
                         return `
@@ -1788,7 +1599,7 @@ function renderGradesAndSkillsTab(gradeItems, levelId) {
 }
 
 // ============================================================================
-// TAB 5: STUDY TIMER, GOALS & SUPPLIES CHECKLIST (KEPT CLEAN ALONGSIDE DEV)
+// TAB 5: STUDY TIMER, GOALS & SUPPLIES CHECKLIST
 // ============================================================================
 
 function renderStudyTimerAndSuppliesTab(learningGoals, supplyItems, levelId) {
@@ -1797,7 +1608,7 @@ function renderStudyTimerAndSuppliesTab(learningGoals, supplyItems, levelId) {
             <section class="surface-card rounded-3xl p-5 lg:col-span-6 text-center space-y-4">
                 <div class="flex items-center justify-between text-left">
                     <div class="flex items-center gap-2.5">
-                        ${renderKawaiiStudyBuddy(levelId, studyRunning)}
+                        ${renderKawaiiStudyBuddy(levelId, { running: studyRunning, mood: studyRunning ? "focus" : "happy" })}
                         <div>
                             <h2 class="font-display font-bold text-lg">Study Buddy Timer</h2>
                             <p class="text-xs muted-text">Focus &amp; brain-break intervals.</p>
@@ -1826,10 +1637,10 @@ function renderStudyTimerAndSuppliesTab(learningGoals, supplyItems, levelId) {
             <div class="lg:col-span-6 space-y-5">
                 <section class="surface-card rounded-3xl p-5 space-y-3">
                     <div class="flex items-center justify-between">
-                        <h2 class="font-display font-bold text-base">🌟 Growth &amp; School Goals</h2>
+                        <h2 class="font-display font-bold text-base">🌟 Academic &amp; Study Goals</h2>
                         <button type="button" id="sch-add-lgoal-btn" class="btn-secondary px-3 py-1 rounded-full text-xs font-bold">+ Goal</button>
                     </div>
-                    ${learningGoals.length === 0 ? `<p class="text-xs muted-text">Track personal school or habit milestones over the term.</p>` : learningGoals.map((lg) => `
+                    ${learningGoals.length === 0 ? `<p class="text-xs muted-text">Track term goals like "A in Biology" or "Finish senior project".</p>` : learningGoals.map((lg) => `
                         <div data-school-card="${escapeHtml(lg.id)}" class="subtle-card p-3 space-y-1.5">
                             <div class="flex items-center justify-between text-xs font-bold gap-2">
                                 <span class="truncate">${escapeHtml(lg.title)}</span>
@@ -1846,7 +1657,7 @@ function renderStudyTimerAndSuppliesTab(learningGoals, supplyItems, levelId) {
                 <section class="surface-card rounded-3xl p-5 space-y-3">
                     <h2 class="font-display font-bold text-base">🎒 Backpack &amp; Supplies Checklist</h2>
                     <form id="sch-supply-form" class="flex gap-2">
-                        <input name="title" required class="app-input flex-1 px-4 py-2 rounded-full text-xs" placeholder="Add supply (calculator, art smock, uniform)...">
+                        <input name="title" required class="app-input flex-1 px-4 py-2 rounded-full text-xs" placeholder="Add supply (calculator, art smock, textbook)...">
                         <button type="submit" class="btn-primary px-4 rounded-full text-xs font-bold">Add</button>
                     </form>
                     <div class="space-y-1.5">
@@ -1868,98 +1679,8 @@ function renderStudyTimerAndSuppliesTab(learningGoals, supplyItems, levelId) {
 }
 
 // ============================================================================
-// MODALS (CUSTOM MILESTONE, OBSERVATION NOTE, ASSIGNMENT, COURSE, CLASS, GRADE)
+// MODALS (ASSIGNMENT, COURSE, SEMESTER MULTI-DAY CLASS, GRADE, GOAL)
 // ============================================================================
-
-function openCustomMilestoneModal(bracketId) {
-    openModal("🌱 Add Custom Developmental Milestone", `
-        <form id="dev-custom-m-form" class="space-y-3">
-            <div>
-                <label class="block text-xs font-semibold muted-text mb-1">Domain</label>
-                <select name="domain" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${DEV_DOMAINS.map((d) => `<option value="${d.id}">${d.icon} ${escapeHtml(d.label)}</option>`).join("")}
-                </select>
-            </div>
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Rides balance bike uphill, Says 'please' unprompted">
-            <select name="status" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                ${Object.entries(DEV_STATUS_META).map(([k, m]) => `<option value="${k}">${m.icon} ${escapeHtml(m.label)}</option>`).join("")}
-            </select>
-            <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Parent observation note (optional)..."></textarea>
-            <div class="flex gap-2.5 pt-1">
-                <button type="button" id="dev-m-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Milestone</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#dev-m-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#dev-custom-m-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const fd = new FormData(e.target);
-                const status = fd.get("status") || "practicing";
-                await addDoc(householdCol(state.householdId, "schoolWork"), {
-                    kind: "dev_milestone",
-                    isCustom: true,
-                    milestoneKey: `custom_${Date.now().toString(36)}`,
-                    bracketId,
-                    domain: fd.get("domain") || "cognitive",
-                    title: fd.get("title").trim(),
-                    status,
-                    achievedDate: status === "achieved" ? getTodayISO() : "",
-                    notes: (fd.get("notes") || "").trim(),
-                    profileId: state.activeProfileId || "all",
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
-                closeModal();
-                showToast("Custom milestone added!", "success");
-            });
-        }
-    });
-}
-
-function openMilestoneNoteModal(rec, bracketId) {
-    openModal("📝 Parent Observation Note", `
-        <form id="dev-note-form" class="space-y-3">
-            <p class="text-xs font-bold">${escapeHtml(rec.title)}</p>
-            <textarea name="notes" rows="3" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="Record what you noticed, date details, or a question for your doctor/teacher...">${escapeHtml(rec.notes || "")}</textarea>
-            <div class="flex gap-2.5 pt-1">
-                <button type="button" id="dev-note-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Note</button>
-            </div>
-        </form>
-    `, {
-        onMount: (bodyEl) => {
-            bodyEl.querySelector("#dev-note-cancel")?.addEventListener("click", closeModal);
-            bodyEl.querySelector("#dev-note-form")?.addEventListener("submit", async (e) => {
-                e.preventDefault();
-                if (!state.householdId) return;
-                const notes = String(new FormData(e.target).get("notes") || "").trim();
-                if (rec.docId) {
-                    await updateDoc(householdDocRef(state.householdId, "schoolWork", rec.docId), { notes, updatedAt: serverTimestamp() });
-                } else {
-                    await addDoc(householdCol(state.householdId, "schoolWork"), {
-                        kind: "dev_milestone",
-                        milestoneKey: rec.milestoneKey,
-                        bracketId,
-                        domain: rec.domain,
-                        title: rec.title,
-                        status: rec.status || "not_yet",
-                        achievedDate: rec.achievedDate || "",
-                        notes,
-                        isCustom: false,
-                        profileId: state.activeProfileId || "all",
-                        createdBy: state.userId,
-                        createdAt: serverTimestamp()
-                    });
-                }
-                closeModal();
-                showToast("Observation note saved!", "success");
-            });
-        }
-    });
-}
 
 function openAssignmentModal(existing = null, defaultKind = "homework") {
     const isEdit = Boolean(existing);
@@ -2061,7 +1782,7 @@ function openSchoolScheduleModal(defaultType = "class", existing = null) {
                 <select name="scheduleType" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${Object.entries(SCHOOL_SCHEDULE_META).map(([k, m]) => `<option value="${k}" ${s.scheduleType === k ? "selected" : ""}>${m.label}</option>`).join("")}</select>
                 <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(s.profileId || "all", true)}</select>
             </div>
-            <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Preschool Circle, Math, Soccer Practice">
+            <input name="title" required value="${escapeHtml(s.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Math, Architecture Studio, Soccer Practice">
             <div>
                 <p class="text-[11px] font-semibold muted-text mb-1.5">Days of Week (Multi-Select)</p>
                 <div class="flex flex-wrap gap-1.5">
@@ -2150,9 +1871,9 @@ function openGradeModal(existing = null, levelId = "secondary") {
 }
 
 function openLearningGoalModal() {
-    openModal("New Growth / School Goal", `
+    openModal("New Academic / Study Goal", `
         <form id="sch-lgoal-form" class="space-y-3">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Pack backpack nightly, Master multiplication">
+            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Earn an A in Geometry, Finish term paper early">
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="sch-lgoal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">Save Goal</button>
@@ -2176,102 +1897,22 @@ function openLearningGoalModal() {
 // EVENT BINDINGS
 // ============================================================================
 
-function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, activeBracketId, devRecords, devAnalytics }) {
+function bindSchoolEvents(container, navigate, { activeLevelId, activeLevelOpt, focusedProfile, analytics, gradeItems, courseItems }) {
     const defKind = activeLevelId === "preschool" ? "skill" : "homework";
 
     container.querySelector("#sch-add-assign-btn")?.addEventListener("click", () => openAssignmentModal(null, defKind));
+    container.querySelector("#sch-ov-add-assign-btn")?.addEventListener("click", () => openAssignmentModal(null, defKind));
+    container.querySelector("#sch-add-course-btn")?.addEventListener("click", () => openCourseModal(null));
     container.querySelector("#sch-tab-add-course-btn")?.addEventListener("click", () => openCourseModal(null));
+    container.querySelector("#sch-add-sched-btn")?.addEventListener("click", () => openSchoolScheduleModal("class", null));
+    container.querySelector("#sch-ov-add-class-btn")?.addEventListener("click", () => openSchoolScheduleModal("class", null));
     container.querySelector("#sch-tab-add-sched-btn")?.addEventListener("click", () => openSchoolScheduleModal("class", null));
     container.querySelector("#sch-add-meeting-btn")?.addEventListener("click", () => openSchoolScheduleModal("meeting", null));
     container.querySelector("#sch-add-grade-btn")?.addEventListener("click", () => openGradeModal(null, activeLevelId));
     container.querySelector("#sch-add-lgoal-btn")?.addEventListener("click", () => openLearningGoalModal());
 
-    const runPdfExport = () => exportDevelopmentReportPdf(focusedProfile?.name || "Child", devAnalytics, devRecords);
-    container.querySelector("#sch-dev-pdf-btn")?.addEventListener("click", runPdfExport);
-    container.querySelector("#sch-dev-export-pdf-2")?.addEventListener("click", runPdfExport);
-    container.querySelector("#sch-dev-add-custom-btn")?.addEventListener("click", () => openCustomMilestoneModal(activeBracketId));
-
-    // Development Controls
-    container.querySelectorAll("[data-dev-bracket]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            devAgeBracketOverride = btn.dataset.devBracket || "";
-            renderSchool(container, navigate, { animate: false });
-        });
-    });
-
-    container.querySelectorAll("[data-dev-domain]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const next = btn.dataset.devDomain || "all";
-            devDomainFilter = (devDomainFilter === next && next !== "all") ? "all" : next;
-            renderSchool(container, navigate, { animate: false });
-        });
-    });
-
-    container.querySelectorAll("[data-dev-rep-mode]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            devReportRange = btn.dataset.devRepMode || "monthly";
-            renderSchool(container, navigate, { animate: false });
-        });
-    });
-
-    container.querySelector("#dev-rep-month-picker")?.addEventListener("change", (e) => {
-        if (e.target.value) {
-            devReportMonth = e.target.value;
-            renderSchool(container, navigate, { animate: false });
-        }
-    });
-
-    container.querySelectorAll("[data-dev-rep-year]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            devReportYear = Number(btn.dataset.devRepYear) || new Date().getFullYear();
-            renderSchool(container, navigate, { animate: false });
-        });
-    });
-
-    container.querySelectorAll("[data-dev-set-status]").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-            if (!state.householdId) return;
-            const status = btn.dataset.devSetStatus;
-            const mkey = btn.dataset.mkey;
-            const rec = devRecords.find((r) => r.milestoneKey === mkey);
-            if (!rec) return;
-
-            const achievedDate = status === "achieved" ? (rec.achievedDate || getTodayISO()) : "";
-            if (rec.docId) {
-                await updateDoc(householdDocRef(state.householdId, "schoolWork", rec.docId), {
-                    status,
-                    achievedDate,
-                    updatedAt: serverTimestamp()
-                });
-            } else {
-                await addDoc(householdCol(state.householdId, "schoolWork"), {
-                    kind: "dev_milestone",
-                    milestoneKey: rec.milestoneKey,
-                    bracketId: activeBracketId,
-                    domain: rec.domain,
-                    title: rec.title,
-                    status,
-                    achievedDate,
-                    notes: rec.notes || "",
-                    isCustom: false,
-                    profileId: state.activeProfileId || "all",
-                    createdBy: state.userId,
-                    createdAt: serverTimestamp()
-                });
-            }
-            if (status === "achieved") {
-                const rect = e.currentTarget.getBoundingClientRect();
-                createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
-                showToast("Milestone celebrated! 🌟", "success");
-            }
-        });
-    });
-
-    container.querySelectorAll(".dev-note-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const rec = devRecords.find((r) => r.milestoneKey === btn.dataset.mkey);
-            if (rec) openMilestoneNoteModal(rec, activeBracketId);
-        });
+    container.querySelector("#sch-summary-pdf-btn")?.addEventListener("click", () => {
+        exportSchoolSummaryPdf(focusedProfile?.name || "Student", activeLevelOpt.label, analytics, gradeItems, courseItems);
     });
 
     // Stage & Profile Switching
@@ -2288,7 +1929,6 @@ function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, 
     });
     container.querySelectorAll("[data-sch-profile]").forEach((btn) => btn.addEventListener("click", () => {
         levelPreviewOverride = "";
-        devAgeBracketOverride = "";
         setActiveProfile(btn.dataset.schProfile);
     }));
     container.querySelector("#sch-toggle-all-tabs-btn")?.addEventListener("click", () => {
@@ -2296,7 +1936,7 @@ function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, 
         renderSchool(container, navigate, { animate: false });
     });
     container.querySelectorAll("[data-sch-tab], [data-sch-tab-jump]").forEach((btn) => btn.addEventListener("click", () => {
-        activeSchoolTab = btn.dataset.schTab || btn.dataset.schTabJump || "development";
+        activeSchoolTab = btn.dataset.schTab || btn.dataset.schTabJump || "overview";
         renderSchool(container, navigate, { animate: false });
     }));
 
@@ -2328,7 +1968,11 @@ function bindSchoolEvents(container, navigate, { activeLevelId, focusedProfile, 
     container.querySelectorAll(".sch-toggle-cb").forEach((cb) => cb.addEventListener("change", async (e) => {
         if (!state.householdId) return;
         await updateDoc(householdDocRef(state.householdId, "schoolWork", cb.dataset.schId), { completed: cb.checked });
-        if (cb.checked) createSparkleAnimation(e.target.getBoundingClientRect().left + 8, e.target.getBoundingClientRect().top + 8);
+        if (cb.checked) {
+            const rect = e.target.getBoundingClientRect();
+            createSparkleAnimation(rect.left + 8, rect.top + 8);
+            showToast("Awesome work! ⭐", "success");
+        }
     }));
     container.querySelectorAll(".sch-edit-assign-btn").forEach((btn) => btn.addEventListener("click", () => { const it = state.schoolWork.find((x) => x.id === btn.dataset.schId); if (it) openAssignmentModal(it); }));
     container.querySelectorAll(".sch-edit-course-btn").forEach((btn) => btn.addEventListener("click", () => { const it = state.schoolWork.find((x) => x.id === btn.dataset.schId); if (it) openCourseModal(it); }));

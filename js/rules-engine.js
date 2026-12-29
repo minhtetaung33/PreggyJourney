@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
 // Zero AI: 100% predictable rules, lookup tables, and user-defined triggers.
-// Split School & Work Routing • Child Development & PTO Search • Exact Deep-Links
+// Split School & Work Routing • PTO & Trello Search • Exact Deep-Links
 // ============================================================================
 
 import {
@@ -864,8 +864,8 @@ export function runUniversalSearch(rawQuery) {
     });
 
     state.schoolWork.forEach((s) => {
-        // Skip retired reading/flashcard docs
-        if (s.kind === "reading" || s.kind === "flashcard") return;
+        // Skip retired reading, flashcard, and child-development docs
+        if (["reading", "flashcard", "dev_milestone"].includes(s.kind)) return;
 
         const isWork = isWorkSchoolWorkEntry(s);
         if (isWork) {
@@ -882,18 +882,6 @@ export function runUniversalSearch(rawQuery) {
                 date: s.startDate || s.dueDate || "",
                 kind: "work",
                 badge: isPto ? "Work PTO" : s.kind === "work_project" ? "Project" : "Work"
-            });
-        } else if (s.kind === "dev_milestone") {
-            pushIfMatch(`${s.title || ""} ${s.domain || ""} ${s.notes || ""} ${s.status || ""} ${s.bracketId || ""}`, {
-                title: s.title || "Development Milestone",
-                subtitle: `Child Dev • ${(s.domain || "").replace("_", " ")} • ${(s.status || "tracked").replace("_", " ")}`,
-                icon: "🌱",
-                view: "school",
-                subtab: "development",
-                itemId: s.id,
-                date: s.achievedDate || "",
-                kind: "school",
-                badge: "Child Dev"
             });
         } else {
             pushIfMatch(`${s.title || ""} ${s.subject || ""} ${s.courseCode || ""} ${s.instructor || ""} ${s.location || ""} ${s.notes || ""} ${s.kind || ""}`, {

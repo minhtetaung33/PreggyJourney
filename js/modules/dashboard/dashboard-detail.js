@@ -29,7 +29,6 @@ import {
 
 import {
     getOverdueTasks,
-    getHomeworkDueSoon,
     getUpcomingBirthdaysAndEvents
 } from "../../rules-engine.js";
 
@@ -48,6 +47,7 @@ import {
     BREAST_MILK_CATEGORY,
     PILLBOX_SLOTS,
     resolveLifeStage,
+    resolveSchoolLevel,
     resolveMealPlanSlot,
     computeBabyFeedsNutrition,
     computeNextNapEstimate,
@@ -1030,6 +1030,10 @@ export function renderWidgetShell(widgetCfg, ctx) {
             contentHtml = renderTimeProjectsMonographWidget(ctx);
             actionLink = { label: "Work Studio →", view: "work" };
             break;
+        case "school_pulse":
+            contentHtml = renderSchoolSpotlightWidget(ctx);
+            actionLink = { label: "School →", view: "school" };
+            break;
         case "home_vehicle":
             contentHtml = renderHomeVehicleWatchWidget(ctx.todayISO);
             actionLink = { label: "Home & Chores →", view: "household" };
@@ -1675,7 +1679,19 @@ function renderKitchenPulseShelfWidget() {
 // SIGNATURE CARD 5: WORK TIME & PROJECTS — MONOGRAPH MINI-GRID
 // ============================================================================
 
-const STAGE_PROGRESS_MAP = { backlog: 15, in_progress: 55, waiting: 80, done: 100 };
+const STAGE_PROGRESS_MAP = {
+    intake: 15,
+    drafting: 35,
+    engineering: 50,
+    submittal: 65,
+    plan_check: 78,
+    permit_rti: 90,
+    construction: 100,
+    backlog: 15,
+    in_progress: 55,
+    waiting: 80,
+    done: 100
+};
 
 function renderTimeProjectsMonographWidget({ weekId }) {
     const extras = filterByActiveProfile(state.extras || []);
@@ -1772,7 +1788,180 @@ function renderTimeProjectsMonographWidget({ weekId }) {
                     `).join("")}
                 </div>
             ` : `
-                <p class="text-[11px] muted-text text-center">Track hours, freelance billing &amp; projects inside <strong>Work Studio</strong>.</p>
+                <p class="text-[11px] muted-text text-center">Track hours, PDF invoices &amp; Trello boards inside <strong>Work Studio</strong>.</p>
+            `}
+        </div>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 5B: SCHOOL SPOTLIGHT — STANDALONE 3D ACADEMIC PRISM CARD
+// ============================================================================
+
+function computeDashSchoolGpa(grades) {
+    if (!grades || grades.length === 0) return { gpa: null, avgPct: null };
+    let pts = 0;
+    let crSum = 0;
+    let pctSum = 0;
+    grades.forEach((g) => {
+        const s = Number(g.score);
+        if (Number.isNaN(s)) return;
+        const cr = Math.max(0.5, Number(g.credits) || 1);
+        let p = 0;
+        if (s >= 93) p = 4.0;
+        else if (s >= 90) p = 3.7;
+        else if (s >= 87) p = 3.3;
+        else if (s >= 83) p = 3.0;
+        else if (s >= 80) p = 2.7;
+        else if (s >= 77) p = 2.3;
+        else if (s >= 73) p = 2.0;
+        else if (s >= 70) p = 1.7;
+        else if (s >= 67) p = 1.3;
+        else if (s >= 63) p = 1.0;
+        pts += p * cr;
+        crSum += cr;
+        pctSum += s;
+    });
+    return {
+        gpa: crSum > 0 ? (pts / crSum).toFixed(2) : null,
+        avgPct: grades.length > 0 ? Math.round(pctSum / grades.length) : null
+    };
+}
+
+function renderSchoolSpotlightWidget({ todayISO }) {
+    const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
+        ? getProfileById(state.activeProfileId)
+        : null;
+    const schoolLevel = resolveSchoolLevel(focusedProfile);
+    const isYoung = schoolLevel.id === "preschool" || schoolLevel.id === "elementary";
+
+    const scoped = filterByActiveProfile(state.schoolWork || []);
+    const assignments = scoped.filter((i) => ["homework", "exam", "project", "skill"].includes(i.kind));
+    const openAssign = assignments
+        .filter((a) => !a.completed)
+        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+    const doneCount = assignments.length - openAssign.length;
+    const completionPct = assignments.length > 0 ? Math.round((doneCount / assignments.length) * 100) : 100;
+
+    const grades = scoped.filter((i) => i.kind === "grade");
+    const gpaInfo = computeDashSchoolGpa(grades);
+    const totalStars = (doneCount * 2) + grades.reduce((s, g) => s + (Number(g.stars) || 0), 0);
+
+    const nextExam = openAssign.find((a) =>
+        a.dueDate && (a.kind === "exam" || a.kind === "project") && (getDaysFromToday(a.dueDate) ?? -1) >= 0
+    ) || null;
+    const nextExamDays = nextExam?.dueDate ? getDaysFromToday(nextExam.dueDate) : null;
+
+    const todayWeekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][new Date(`${todayISO}T00:00:00`).getDay()];
+    const todayClasses = scoped
+        .filter((s) => {
+            if (s.kind !== "schedule") return false;
+            if (!["class", "extracurricular"].includes(s.scheduleType)) {
+                if (s.scheduleType !== "meeting" || s.meetingScope !== "school") return false;
+            }
+            if (s.dueDate && String(s.dueDate).length >= 10) {
+                return String(s.dueDate).slice(0, 10) === todayISO;
+            }
+            const days = Array.isArray(s.daysOfWeek) && s.daysOfWeek.length > 0
+                ? s.daysOfWeek
+                : (s.dayOfWeek ? [s.dayOfWeek] : []);
+            if (!days.includes(todayWeekday)) return false;
+            if (s.startDate && todayISO < String(s.startDate).slice(0, 10)) return false;
+            if (s.endDate && todayISO > String(s.endDate).slice(0, 10)) return false;
+            return true;
+        })
+        .sort((a, b) => (a.startTime || "99:99").localeCompare(b.startTime || "99:99"));
+
+    return `
+        <div class="space-y-3">
+            <!-- 3D Academic Prism Hero Strip -->
+            <div class="bc-3d-card subtle-card p-3.5 flex items-center gap-3.5" style="background: linear-gradient(140deg, rgba(59,130,246,0.16), rgba(99,102,241,0.12), rgba(56,189,248,0.08));">
+                <div class="flex-shrink-0">
+                    ${render3DSchoolPrismSVG(completionPct)}
+                </div>
+                <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300">
+                            ${schoolLevel.icon} ${escapeHtml(schoolLevel.shortLabel)}${schoolLevel.gradeLabel ? ` • ${escapeHtml(schoolLevel.gradeLabel)}` : ""}
+                        </span>
+                        ${nextExam ? `
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${nextExamDays <= 2 ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : "app-pill"}">
+                                ⏳ ${nextExamDays === 0 ? "Today!" : `${nextExamDays}d`} • ${escapeHtml(nextExam.title.slice(0, 14))}
+                            </span>
+                        ` : `
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-700 dark:text-emerald-300">
+                                ${completionPct}% Done
+                            </span>
+                        `}
+                    </div>
+                    <div class="flex items-baseline justify-between gap-2">
+                        <p class="font-display text-lg sm:text-xl font-extrabold leading-tight truncate">
+                            ${isYoung
+                                ? `⭐ ${totalStars} Stars`
+                                : (gpaInfo.gpa ? `${gpaInfo.gpa} GPA` : `${completionPct}% Ready`)}
+                        </p>
+                        <span class="text-[11px] font-bold muted-text flex-shrink-0">
+                            ${openAssign.length} open • ${todayClasses.length} class${todayClasses.length === 1 ? "" : "es"}
+                        </span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                        <div class="h-full rounded-full transition-all" style="width:${completionPct}%; background: linear-gradient(90deg, #38bdf8, #6366f1, #ec4899);"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Today's Active Semester Classes -->
+            ${todayClasses.length > 0 ? `
+                <div class="space-y-1.5">
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">📅 Today's Classes</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${todayClasses.slice(0, 4).map((cls) => `
+                            <button type="button" data-dash-nav="school" class="subtle-card px-2.5 py-1 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 hover:brightness-105 cursor-pointer">
+                                <span class="text-blue-500">●</span>
+                                <span class="truncate max-w-[130px]">${escapeHtml(cls.title)}</span>
+                                ${cls.startTime ? `<span class="font-mono text-[10px] muted-text">${escapeHtml(formatTime12h(cls.startTime))}</span>` : ""}
+                            </button>
+                        `).join("")}
+                    </div>
+                </div>
+            ` : ""}
+
+            <!-- Up Next Assignments (1-Tap Inline Check-Off) -->
+            ${openAssign.length === 0 ? `
+                <div class="subtle-card p-3.5 text-center text-xs muted-text flex items-center justify-center gap-2">
+                    <span>🎉</span>
+                    <span>All homework &amp; exams caught up!</span>
+                </div>
+            ` : `
+                <div class="space-y-1.5">
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">📝 Up Next (${openAssign.length})</p>
+                    ${openAssign.slice(0, 3).map((item) => {
+                        const prof = getProfileById(item.profileId);
+                        const dLeft = getDaysFromToday(item.dueDate);
+                        const isLate = dLeft !== null && dLeft < 0;
+                        const dueChip = !item.dueDate
+                            ? ""
+                            : isLate
+                                ? `Late ${Math.abs(dLeft)}d`
+                                : dLeft === 0
+                                    ? "Today"
+                                    : dLeft === 1
+                                        ? "Tomorrow"
+                                        : formatDateShort(item.dueDate).split(",")[0];
+                        return `
+                            <div class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                                <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+                                    <input type="checkbox" class="app-checkbox dash-sw-toggle !w-4 !h-4 flex-shrink-0" data-sw-id="${escapeHtml(item.id)}">
+                                    <span class="font-bold truncate">${escapeHtml(item.title)}</span>
+                                </label>
+                                <div class="flex items-center gap-1.5 flex-shrink-0">
+                                    ${prof ? renderAnimatedAvatar(prof.avatar, { size: "xs", photoUrl: prof.photoUrl || "", name: prof.name, interactive: false }) : ""}
+                                    ${dueChip ? `<span class="text-[10px] font-extrabold px-2 py-0.2 rounded-full ${isLate || dLeft === 0 ? "bg-rose-500/20 text-rose-500" : "app-pill"}">${escapeHtml(dueChip)}</span>` : ""}
+                                </div>
+                            </div>
+                        `;
+                    }).join("")}
+                </div>
             `}
         </div>
     `;
@@ -2429,71 +2618,115 @@ function renderMealsWidget() {
     `;
 }
 
+// ============================================================================
+// DEDICATED FAMILY ACTIVITY HUB (COZY, LIVE CHIBI ROSTER + MOMENTUM + CHORES)
+// ============================================================================
+
 function renderFamilyWidget(todayISO) {
-    const hwSoon = getHomeworkDueSoon(2);
-    const choresToday = state.homeItems.filter((h) => h.recordType === "chore" && !h.completed && (!h.dueDate || h.dueDate <= todayISO));
+    const members = (state.profiles || []).filter((p) => p.relationship !== "pet" && !(p.lifeStages || []).includes("pet"));
+    const displayProfiles = members.length > 0 ? members : (state.profiles || []);
+
+    const todayFamilyTasks = (state.tasks || []).filter((t) => t.date === todayISO);
+    const allChores = (state.homeItems || []).filter((h) => h.recordType === "chore");
+    const openChores = allChores
+        .filter((h) => !h.completed && (!h.dueDate || h.dueDate <= todayISO))
+        .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+    const doneChores = allChores.filter((h) => h.completed).length;
+
+    const totalPulse = todayFamilyTasks.length + allChores.length;
+    const donePulse = todayFamilyTasks.filter((t) => t.completed).length + doneChores;
+    const pulsePct = totalPulse > 0 ? Math.round((donePulse / totalPulse) * 100) : 100;
+
+    const sharedEventsToday = todayFamilyTasks
+        .filter((t) => !t.completed && (t.category === "Family" || t.profileId === "all" || isAppointmentTask(t)))
+        .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"))
+        .slice(0, 2);
 
     return `
         <div class="space-y-3.5">
+            <!-- Live Family Momentum Bar -->
+            <div class="subtle-card p-3 space-y-1.5" style="background: linear-gradient(135deg, rgba(244,114,182,0.14), rgba(251,146,60,0.10), rgba(168,85,247,0.08));">
+                <div class="flex items-center justify-between text-[11px] font-extrabold">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span>🏡</span>
+                        <span>Household Momentum</span>
+                    </span>
+                    <span class="text-pink-600 dark:text-pink-300">${pulsePct}% • ${donePulse}/${totalPulse}</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/15 overflow-hidden">
+                    <div class="h-full rounded-full transition-all" style="width:${pulsePct}%; background: linear-gradient(90deg, #f472b6, #fb923c, #a855f7);"></div>
+                </div>
+            </div>
+
+            <!-- Interactive Chibi Family Strip -->
             <div class="flex flex-wrap gap-2">
-                ${state.profiles.length === 0
-                    ? `<p class="text-xs muted-text">Add family members in People.</p>`
-                    : state.profiles.map((p) => {
+                ${displayProfiles.length === 0
+                    ? `<p class="text-xs muted-text">Add family members in People to see live family activity here.</p>`
+                    : displayProfiles.map((p) => {
                         const pStage = resolveLifeStage(p);
-                        const stageEmoji = pStage.tier === "baby" ? "🍼" : pStage.tier === "toddler" ? "🧸" : pStage.tier === "senior" ? "🌿" : pStage.tier === "pet" ? "🐾" : "";
+                        const stageEmoji = pStage.tier === "baby" ? "🍼" : pStage.tier === "toddler" ? "🧸" : pStage.tier === "senior" ? "🌿" : "";
+                        const openForMember = (state.tasks || []).filter((t) => !t.completed && t.date === todayISO && t.profileId === p.id).length
+                            + allChores.filter((c) => !c.completed && c.assignedTo === p.id).length;
+                        const isSelected = state.activeProfileId === p.id;
                         return `
-                            <button type="button" data-dash-profile="${escapeHtml(p.id)}" class="subtle-card gaze-target pl-1.5 pr-3 py-1 rounded-full flex items-center gap-2 transition-all">
-                                ${renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name })}
+                            <button type="button" data-dash-profile="${escapeHtml(p.id)}" class="subtle-card gaze-target pl-1.5 pr-2.5 py-1 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${isSelected ? "ring-2 ring-pink-400" : ""}">
+                                ${renderAnimatedAvatar(p.avatar, { size: "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
                                 <span class="text-xs font-bold">${escapeHtml(p.name)}${stageEmoji ? ` ${stageEmoji}` : ""}</span>
+                                ${openForMember > 0 ? `<span class="text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full app-pill">${openForMember}</span>` : `<span class="text-[9.5px] text-emerald-500 font-bold">✓</span>`}
                             </button>
                         `;
                     }).join("")
                 }
             </div>
 
-            ${hwSoon.length > 0 ? `
-                <button type="button" data-dash-nav="school" class="w-full text-left p-3.5 rounded-2xl bg-blue-500/15 border border-blue-400/30 hover:bg-blue-500/20 transition-all space-y-1.5 cursor-pointer">
-                    <p class="text-[11px] font-extrabold uppercase tracking-wider text-blue-600 dark:text-blue-300 flex items-center justify-between gap-1.5">
-                        <span class="inline-flex items-center gap-1.5">
-                            ${renderKawaiiIcon("school", { size: "xs", animate: false })}
-                            <span>School &amp; Exams Due Soon</span>
-                        </span>
-                        <span>School →</span>
-                    </p>
-                    ${hwSoon.slice(0, 3).map((item) => {
-                        const prof = getProfileById(item.profileId);
-                        return `
-                            <div class="flex items-center justify-between text-xs">
-                                <span class="font-semibold truncate pr-2">${prof ? `${escapeHtml(prof.name)}: ` : ""}${escapeHtml(item.title)}</span>
-                                <span class="muted-text flex-shrink-0">${escapeHtml(formatDateShort(item.dueDate))}</span>
-                            </div>
-                        `;
-                    }).join("")}
-                </button>
+            <!-- Today's Shared Family Moments -->
+            ${sharedEventsToday.length > 0 ? `
+                <div class="space-y-1.5">
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">✨ Together Today</p>
+                    <div class="space-y-1.5">
+                        ${sharedEventsToday.map((ev) => `
+                            <button type="button" data-dash-nav="my-day" class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs hover:brightness-105 cursor-pointer">
+                                <span class="font-bold truncate">${isAppointmentTask(ev) ? "🩺 " : "💛 "}${escapeHtml(ev.title || ev.text)}</span>
+                                <span class="text-[10px] font-mono muted-text flex-shrink-0">${ev.time ? escapeHtml(formatTime12h(ev.time)) : "Today"}</span>
+                            </button>
+                        `).join("")}
+                    </div>
+                </div>
             ` : ""}
 
-            ${choresToday.length > 0 ? `
-                <div class="space-y-1.5">
-                    <p class="text-[11px] font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
+            <!-- 1-Tap Shared Chores -->
+            <div class="space-y-1.5">
+                <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text">
+                    <span class="inline-flex items-center gap-1">
                         ${renderKawaiiIcon("household", { size: "xs", animate: false })}
-                        <span>Household Chores (${choresToday.length})</span>
-                    </p>
-                    ${choresToday.slice(0, 3).map((c) => {
-                        const assignee = getProfileById(c.assignedTo);
-                        return `
-                            <div class="subtle-card px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
-                                <span class="font-semibold truncate">${escapeHtml(c.title || c.name)}</span>
-                                ${assignee ? `
-                                    <span class="flex items-center gap-1.5 muted-text flex-shrink-0">
-                                        ${renderAnimatedAvatar(assignee.avatar, { size: "xs", photoUrl: assignee.photoUrl || "", name: assignee.name, interactive: false })}
-                                        <span>${escapeHtml(assignee.name)}</span>
-                                    </span>
-                                ` : `<span class="muted-text">Anyone</span>`}
-                            </div>
-                        `;
-                    }).join("")}
+                        <span>Shared Chores</span>
+                    </span>
+                    <span>${openChores.length} open</span>
                 </div>
-            ` : `<p class="text-xs muted-text">No overdue school items or pending household chores right now.</p>`}
+                ${openChores.length === 0 ? `
+                    <p class="text-xs muted-text subtle-card p-3 text-center">✨ Every family chore is done for today!</p>
+                ` : `
+                    <div class="space-y-1.5">
+                        ${openChores.slice(0, 3).map((c) => {
+                            const assignee = getProfileById(c.assignedTo);
+                            return `
+                                <label class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs cursor-pointer">
+                                    <span class="flex items-center gap-2 min-w-0 flex-1">
+                                        <input type="checkbox" class="app-checkbox dash-chore-toggle !w-4 !h-4 flex-shrink-0" data-chore-id="${escapeHtml(c.id)}">
+                                        <span class="font-semibold truncate">${escapeHtml(c.title || c.name)}</span>
+                                    </span>
+                                    ${assignee ? `
+                                        <span class="flex items-center gap-1 muted-text flex-shrink-0">
+                                            ${renderAnimatedAvatar(assignee.avatar, { size: "xs", photoUrl: assignee.photoUrl || "", name: assignee.name, interactive: false })}
+                                            <span class="text-[10.5px]">${escapeHtml(assignee.name)}</span>
+                                        </span>
+                                    ` : `<span class="text-[10.5px] muted-text">Anyone</span>`}
+                                </label>
+                            `;
+                        }).join("")}
+                    </div>
+                `}
+            </div>
         </div>
     `;
 }

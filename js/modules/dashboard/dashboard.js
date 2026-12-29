@@ -132,12 +132,13 @@ export const WIDGET_KW_ICON = {
     kitchen_pulse:  "meals",
     meals:          "meals",
     time_projects:  "work",
+    school_pulse:   "school",
     home_vehicle:   "household",
     pet_studio:     "people",
     memories_notes: "notes",
     reminders:      "bell",
     goals:          "goals",
-    family:         "people",
+    family:         "family",
     events:         "calendar",
     inbox:          "inbox"
 };
