@@ -1,6 +1,7 @@
 // ============================================================================
 // NestKnot — Work, Projects, Time & Schedule Studio (Visual Rendering)
-// Private-by-Default Studio • Team Board Badges • Chibi Avatars • Pure Drag-Drop
+// Unified Luminous Projects & Schedule Canvas • Rich vs. Compact • Cover Studio
+// Private-by-Default Studio • Team Board Badges • Real Chibi Avatars
 // Exports: renderWorkViewMarkup, renderKawaiiDeskBuddy, renderMemberBadge
 // ============================================================================
 
@@ -36,9 +37,15 @@ import {
     resolveStatusMeta,
     getShiftDays,
     getCardChecklistStats,
+    getCardNextChecklistItem,
     getCardLinks,
     getCardActivity,
     getCardWorkStats,
+    isVideoCallLocation,
+    getSessionTimingState,
+    getAllCardLabels,
+    getBoardMembers,
+    safeHref,
     fmtHHMMSS,
     fmtDurationHuman,
     fmtDecimalHours,
@@ -120,16 +127,34 @@ function renderMiniPerson(person) {
     `;
 }
 
-function resolveSharedBoardBadge(item, allUserBoards = []) {
+function resolveSharedBoardBadge(item, allUserBoards = [], { compact = false } = {}) {
     if (!item) return "";
     const isTeamShared = item._storage === "workItems" && Array.isArray(item.memberUids) && item.memberUids.length > 1;
     if (isTeamShared) {
         const bId = item.sharedBoardId || item.boardId || "";
         const board = allUserBoards.find((b) => b.id === bId);
         const label = board?.name || item.sharedBoardName || "Team Board";
-        return `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/18 text-indigo-600 dark:text-indigo-300 border border-indigo-400/35 truncate max-w-[140px]" title="Shared with invited team on ${escapeHtml(label)}">👥 ${escapeHtml(label)}</span>`;
+        return `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/18 text-indigo-600 dark:text-indigo-300 border border-indigo-400/35 truncate ${compact ? "max-w-[96px]" : "max-w-[140px]"}" title="Shared with invited team on ${escapeHtml(label)}">👥 ${escapeHtml(label)}</span>`;
     }
-    return `<span class="text-[9.5px] font-bold px-2 py-0.5 rounded-full subtle-card muted-text" title="Private to your account">🔒 Private</span>`;
+    return `<span class="text-[9.5px] font-bold px-2 py-0.5 rounded-full subtle-card muted-text" title="Private to your account">🔒${compact ? "" : " Private"}</span>`;
+}
+
+function renderSmartLocationChip(rawLocation) {
+    const clean = String(rawLocation || "").trim();
+    if (!clean) return "";
+    if (isVideoCallLocation(clean)) {
+        return `
+            <a
+                href="${escapeHtml(safeHref(clean))}"
+                target="_blank"
+                rel="noopener noreferrer"
+                onclick="event.stopPropagation()"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-500/18 text-sky-700 dark:text-sky-300 border border-sky-400/40 hover:brightness-110 transition-all"
+                title="Join video meeting: ${escapeHtml(clean)}"
+            >🎥 Join Call ↗</a>
+        `;
+    }
+    return `<div class="text-[10px] truncate">${renderLocationLinkHtml(clean)}</div>`;
 }
 
 // ============================================================================
@@ -166,6 +191,8 @@ export function renderWorkViewMarkup(ctx) {
         weeklyTargetHours,
         scheduledWeeklyMins,
         capacityPct,
+        schedBackdrop,
+        schedCardDensity,
         workGoals,
         gearItems
     } = ctx;
@@ -282,7 +309,17 @@ export function renderWorkViewMarkup(ctx) {
                     : workStore.activeWorkTab === "timetracker"
                         ? renderTimeTrackerTab(timeLogs, weekDays, weekLogs)
                         : workStore.activeWorkTab === "schedule"
-                            ? renderResourceScheduleTab(workSchedule, schedWeekDays, scheduleTypes, scheduleStatuses, weeklyTargetHours, allUserBoards)
+                            ? renderResourceScheduleTab({
+                                scheduleItems: workSchedule,
+                                schedWeekDays,
+                                scheduleTypes,
+                                scheduleStatuses,
+                                weeklyTargetHours,
+                                allUserBoards,
+                                activeBoard,
+                                schedBackdrop,
+                                schedCardDensity
+                            })
                             : workStore.activeWorkTab === "deadlines"
                                 ? renderDeadlinesTab(deadlines, allUserBoards)
                                 : renderGoalsAndGearTab(workGoals, gearItems)
@@ -293,7 +330,7 @@ export function renderWorkViewMarkup(ctx) {
 }
 
 // ============================================================================
-// TAB 1: LUMINOUS STUDIO BOARD (PRIVATE BY DEFAULT + TEAM INVITE + DRAG-DROP)
+// TAB 1: LUMINOUS STUDIO BOARD (14 BACKDROPS • RICH/COMPACT • ZERO-JUMP SCROLL)
 // ============================================================================
 
 function renderProjectsBoardTab({
@@ -371,7 +408,6 @@ function renderProjectsBoardTab({
             <!-- Board Studio Control Bar -->
             <div class="surface-card rounded-2xl p-3 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
-                    <!-- Left: Board Switcher + Team Invite + View Mode + Card Density + Theme -->
                     <div class="flex flex-wrap items-center gap-2">
                         <div class="inline-flex flex-wrap items-center gap-1.5">
                             <select id="wk-board-switcher" class="app-input px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold">
@@ -392,7 +428,7 @@ function renderProjectsBoardTab({
                                 <span>${sharedBoard ? "👥" : "🔒"}</span>
                                 <span>${sharedBoard ? `Team (${teamCount})` : "Private • Invite"}</span>
                             </button>
-                            <button type="button" id="wk-board-settings-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Board Name &amp; Studio Theme">🎨</button>
+                            <button type="button" id="wk-board-settings-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Board Name &amp; 14 Studio Themes">🎨</button>
                         </div>
 
                         <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
@@ -401,14 +437,14 @@ function renderProjectsBoardTab({
                         </div>
 
                         ${workStore.projectViewMode === "board" ? `
-                            <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1" title="Switch card detail density">
+                            <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1" title="Rich: full covers, details, description & next step • Compact: slim bars for fast scanning">
                                 <button type="button" data-wk-density="rich" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${isRich ? "btn-primary" : "muted-text"}">✨ Rich</button>
                                 <button type="button" data-wk-density="compact" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${!isRich ? "btn-primary" : "muted-text"}">Compact</button>
                             </div>
                         ` : ""}
                     </div>
 
-                    <!-- Right: Chibi Member Avatar Filter Strip -->
+                    <!-- Chibi Member Avatar Filter Strip -->
                     <div class="flex flex-wrap items-center gap-1.5" title="Click any avatar to filter cards by member">
                         ${boardMembers.slice(0, 8).map((m) => {
                             const active = workStore.filterMemberId === m.id;
@@ -453,7 +489,7 @@ function renderProjectsBoardTab({
 
             <!-- BOARD VIEW (PURE DRAG-AND-DROP LISTS & CARDS) -->
             ${workStore.projectViewMode === "board" ? `
-                <div id="wk-board-scroll" class="wk-board-scroll custom-scroll">
+                <div id="wk-board-scroll" data-board-id="${escapeHtml(activeBoard.id)}" class="wk-board-scroll custom-scroll">
                     ${lists.map((list) => {
                         const theme = getListColorTheme(list.color);
                         const listCards = filteredCards
@@ -495,12 +531,12 @@ function renderProjectsBoardTab({
                                     </div>
                                     <div class="flex items-center gap-0.5 flex-shrink-0">
                                         <button type="button" class="wk-list-collapse icon-btn w-6 h-6 rounded-full text-[10px] font-extrabold" data-list-id="${escapeHtml(list.id)}" title="Collapse list">⟩⟨</button>
-                                        <button type="button" class="wk-list-edit icon-btn w-6 h-6 rounded-full text-xs font-extrabold" data-list-id="${escapeHtml(list.id)}" title="List options (Rename, Color, Sort, Delete)">⋯</button>
+                                        <button type="button" class="wk-list-edit icon-btn w-6 h-6 rounded-full text-xs font-extrabold" data-list-id="${escapeHtml(list.id)}" title="List options (Rename, 14 Tints, Sort, Delete)">⋯</button>
                                     </div>
                                 </div>
 
                                 <!-- Cards Stack -->
-                                <div class="space-y-2.5 min-h-[28px]" data-list-cards-wrap="${escapeHtml(list.id)}">
+                                <div class="space-y-2 min-h-[28px]" data-list-cards-wrap="${escapeHtml(list.id)}">
                                     ${listCards.map((card) => {
                                         const cover = resolveCardCoverVisual(card);
                                         const workStats = getCardWorkStats(card, timeLogs, workSchedule);
@@ -508,6 +544,7 @@ function renderProjectsBoardTab({
                                             .map((lid) => cardLabels.find((x) => x.id === lid))
                                             .filter(Boolean);
                                         const clStats = getCardChecklistStats(card);
+                                        const nextStep = isRich && !card.completed ? getCardNextChecklistItem(card) : null;
                                         const links = getCardLinks(card);
                                         const commentsCount = getCardActivity(card).filter((a) => a.type === "comment").length;
                                         const descText = String(card.description || card.notes || "").trim();
@@ -537,7 +574,7 @@ function renderProjectsBoardTab({
                                             : "";
 
                                         const hasAnyMeta = Boolean(
-                                            card.watching || hasDesc || commentsCount > 0 || links.length > 0
+                                            card.watching || (!isRich && hasDesc) || commentsCount > 0 || links.length > 0
                                             || clStats.total > 0 || card.dueDate || hasHoursChip || workStats.schedCount > 0
                                             || prio.id !== "none" || members.length > 0
                                         );
@@ -548,14 +585,14 @@ function renderProjectsBoardTab({
                                                 data-work-card="${escapeHtml(card.id)}"
                                                 data-board-card-id="${escapeHtml(card.id)}"
                                                 data-card-list-id="${escapeHtml(list.id)}"
-                                                class="wk-project-card rounded-2xl overflow-hidden ${cover && cover.mode === "full" ? "is-full-tint" : ""}"
+                                                class="wk-project-card rounded-2xl overflow-hidden ${cover && cover.mode === "full" ? "is-full-tint" : ""} ${!isRich ? "is-compact" : ""}"
                                                 style="${fullTintStyle}"
                                             >
                                                 ${cover ? `
-                                                    <div class="wk-card-cover-banner ${cover.patternCls}" style="background:${escapeHtml(cover.css)}; ${cover.mode === "full" ? "height: 8px;" : ""}"></div>
+                                                    <div class="wk-card-cover-banner ${isRich ? cover.patternCls : ""}" style="background:${escapeHtml(cover.css)}; ${cover.mode === "full" ? "height: 8px;" : ""}"></div>
                                                 ` : ""}
 
-                                                <div class="p-3 space-y-2">
+                                                <div class="wk-card-body p-3 flex flex-col gap-2">
                                                     ${labels.length > 0 ? `
                                                         <div class="flex flex-wrap gap-1">
                                                             ${labels.map((lb) => `
@@ -574,7 +611,7 @@ function renderProjectsBoardTab({
                                                             data-card-toggle-done="${escapeHtml(card.id)}"
                                                             title="${card.completed ? "Mark incomplete" : "Mark complete"}"
                                                         >${card.completed ? "✓" : ""}</button>
-                                                        <p class="font-display font-bold text-xs sm:text-[13px] leading-snug break-words flex-1 ${card.completed ? "line-through opacity-65" : ""}">
+                                                        <p class="font-display font-bold ${isRich ? "text-xs sm:text-[13px]" : "text-xs"} leading-snug break-words flex-1 ${card.completed ? "line-through opacity-65" : ""}">
                                                             ${escapeHtml(card.title)}
                                                         </p>
                                                     </div>
@@ -591,6 +628,14 @@ function renderProjectsBoardTab({
                                                     <!-- Rich Studio Description Preview -->
                                                     ${(isRich && hasDesc) ? `
                                                         <p class="text-[11px] muted-text line-clamp-2 leading-snug">${escapeHtml(descText)}</p>
+                                                    ` : ""}
+
+                                                    <!-- Rich Studio Next Checklist Step Preview -->
+                                                    ${nextStep ? `
+                                                        <div class="wk-next-step-pill">
+                                                            <span class="text-teal-500 flex-shrink-0">↳</span>
+                                                            <span class="truncate">Next: ${escapeHtml(nextStep.title)}</span>
+                                                        </div>
                                                     ` : ""}
 
                                                     <!-- Scannable Bottom Metadata Row + Chibi Avatars -->
@@ -628,7 +673,7 @@ function renderProjectsBoardTab({
                                     }).join("")}
                                 </div>
 
-                                <!-- Exact Inline + Add a card composer for THIS list -->
+                                <!-- Inline + Add a card composer for THIS list -->
                                 <form class="wk-inline-card-form flex gap-1.5 pt-1" data-list-id="${escapeHtml(list.id)}">
                                     <input name="title" required class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="+ Add a card">
                                     <button type="submit" class="btn-secondary px-2.5 py-1.5 rounded-xl text-xs font-extrabold">+</button>
@@ -992,11 +1037,33 @@ function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
 }
 
 // ============================================================================
-// TAB 3: SCOPED INDEPENDENT SCHEDULE & MEETINGS (PRIVATE OR TEAM-SHARED)
+// TAB 3: LUMINOUS SCHEDULE & MEETINGS STUDIO (MATCHES PROJECTS STUDIO)
 // ============================================================================
 
-function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, scheduleStatuses, weeklyTargetHours, allUserBoards = []) {
+function renderResourceScheduleTab({
+    scheduleItems,
+    schedWeekDays,
+    scheduleTypes,
+    scheduleStatuses,
+    weeklyTargetHours,
+    allUserBoards = [],
+    activeBoard = null,
+    schedBackdrop = "aurora_studio",
+    schedCardDensity = "rich"
+}) {
     const todayISO = getOffsetDateISO(0);
+    const backdrop = getBoardBackdropMeta(schedBackdrop);
+    const isRich = schedCardDensity !== "compact";
+
+    // Build combined lookup maps for Labels & Chibi Members across user boards
+    const labelMap = new Map();
+    const memberMap = new Map();
+    getAllCardLabels(activeBoard).forEach((lb) => labelMap.set(lb.id, lb));
+    getBoardMembers(activeBoard).forEach((m) => memberMap.set(m.id, m));
+    allUserBoards.forEach((b) => {
+        getAllCardLabels(b).forEach((lb) => { if (!labelMap.has(lb.id)) labelMap.set(lb.id, lb); });
+        getBoardMembers(b).forEach((m) => { if (!memberMap.has(m.id)) memberMap.set(m.id, m); });
+    });
 
     const filteredAll = scheduleItems.filter((item) => {
         const ws = resolveWorkstreamMeta(item, scheduleTypes);
@@ -1039,144 +1106,257 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
     const onShiftNow = todayBlocks.some((s) => {
         const st = parseTimeToMins(s.startTime);
         const en = parseTimeToMins(s.endTime);
-        return st !== null && en !== null && nowMins >= st && nowMins <= en;
+        return st !== null && en !== null && nowMins >= st && nowMins <= en && !s.completed && s.status !== "completed";
     });
 
     const upcomingDated = filteredAll
         .filter((s) => Boolean(s.dueDate) && String(s.dueDate).slice(0, 10) >= todayISO)
         .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || (a.startTime || "").localeCompare(b.startTime || ""));
 
+    const renderScheduleBlockCard = (b, { showDatePill = false } = {}) => {
+        const ws = resolveWorkstreamMeta(b, scheduleTypes);
+        const stMeta = resolveStatusMeta(b, scheduleStatuses);
+        const dur = calcTimeRangeDuration(b.startTime, b.endTime);
+        const cover = resolveCardCoverVisual(b);
+        const timing = getSessionTimingState(b);
+        const clStats = getCardChecklistStats(b);
+        const nextAgenda = isRich && !timing.isCompleted ? getCardNextChecklistItem(b) : null;
+        const links = getCardLinks(b);
+        const commentsCount = getCardActivity(b).filter((a) => a.type === "comment").length;
+        const labels = (Array.isArray(b.labels) ? b.labels : [])
+            .map((lid) => labelMap.get(lid))
+            .filter(Boolean);
+        const members = (Array.isArray(b.memberIds) ? b.memberIds : [])
+            .map((mid) => memberMap.get(mid))
+            .filter(Boolean);
+        const isTeamShared = b._storage === "workItems" && Array.isArray(b.memberUids) && b.memberUids.length > 1;
+        const recapText = String(b.wrapUpSummary || "").trim();
+        const notesText = String(b.notes || "").trim();
+
+        const fullTintStyle = cover && cover.mode === "full"
+            ? `--card-tint-bg:${cover.tintLight}; --card-tint-bg-dark:${cover.tintDark}; --card-tint-border:${cover.border};`
+            : "";
+        const fallbackTopBorder = !cover ? `border-top: 3.5px solid ${escapeHtml(ws.color)};` : "";
+        const barPct = clStats.total > 0 ? clStats.pct : timing.pct;
+
+        return `
+            <article
+                draggable="true"
+                data-work-card="${escapeHtml(b.id)}"
+                data-sched-drag-id="${escapeHtml(b.id)}"
+                data-sched-open-id="${escapeHtml(b.id)}"
+                class="wk-sched-block rounded-2xl overflow-hidden text-xs ${cover && cover.mode === "full" ? "is-full-tint" : ""} ${!isRich ? "is-compact" : ""} ${timing.isLive ? "is-live-now" : ""}"
+                style="${fallbackTopBorder} ${fullTintStyle}"
+                title="Click to open Session Studio • Drag to reschedule"
+            >
+                ${cover ? `
+                    <div class="wk-card-cover-banner ${isRich ? cover.patternCls : ""}" style="background:${escapeHtml(cover.css)}; ${cover.mode === "full" ? "height: 8px;" : ""}"></div>
+                ` : ""}
+
+                <div class="wk-card-body p-2.5 flex flex-col gap-1.5">
+                    ${labels.length > 0 ? `
+                        <div class="flex flex-wrap gap-1">
+                            ${labels.map((lb) => `<span class="wk-label-pill" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>`).join("")}
+                        </div>
+                    ` : ""}
+
+                    <!-- Top Row: Workstream + Live/Duration Pill -->
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full truncate" style="background:${escapeHtml(ws.color)}22; color:${escapeHtml(ws.color)};">${escapeHtml(ws.icon)} ${escapeHtml(ws.label)}</span>
+                        ${timing.isLive
+                            ? `<span class="wk-session-live-pill !text-[9px] !py-0.2 !px-1.5 flex-shrink-0">● Live</span>`
+                            : (dur.valid ? `<span class="text-[10px] font-mono font-extrabold muted-text flex-shrink-0">${fmtDurationHuman(dur.mins)}</span>` : "")}
+                    </div>
+
+                    <!-- 1-Tap Completion Circle + Title -->
+                    <div class="flex items-start gap-1.5">
+                        <button
+                            type="button"
+                            class="wk-card-check-btn mt-0.5 ${timing.isCompleted ? "is-done" : ""}"
+                            data-sched-toggle-done="${escapeHtml(b.id)}"
+                            title="${timing.isCompleted ? "Reopen session" : "Mark session complete"}"
+                        >${timing.isCompleted ? "✓" : ""}</button>
+                        <p class="font-display font-bold leading-snug break-words flex-1 ${timing.isCompleted ? "line-through opacity-65" : ""}">
+                            ${escapeHtml(b.title)}
+                        </p>
+                    </div>
+
+                    <!-- Date / Time Span -->
+                    ${(showDatePill || b.startTime) ? `
+                        <p class="text-[10px] font-mono muted-text truncate">
+                            ${showDatePill && b.dueDate ? `📅 ${escapeHtml(formatDateShort(b.dueDate).split(",")[0])}${b.startTime ? " • " : ""}` : ""}
+                            ${b.startTime ? `${escapeHtml(formatTime12h(b.startTime))}${b.endTime ? ` – ${escapeHtml(formatTime12h(b.endTime))}` : ""}` : ""}
+                        </p>
+                    ` : ""}
+
+                    <!-- Rich Studio Details: Team Badge, Linked Project, Client, Smart Call/Maps, Next Agenda, Recap -->
+                    ${isRich ? `
+                        ${(isTeamShared || b.projectName || b.projectId || b.client) ? `
+                            <div class="flex flex-wrap items-center gap-1">
+                                ${isTeamShared ? resolveSharedBoardBadge(b, allUserBoards, { compact: true }) : ""}
+                                ${(b.projectName || b.projectId) ? `
+                                    <button type="button" class="wk-open-linked-proj wk-card-pro-pill text-indigo-600 dark:text-indigo-300 hover:underline truncate max-w-full cursor-pointer" data-proj-id="${escapeHtml(b.projectId || "")}" data-proj-name="${escapeHtml(b.projectName || "")}" title="Open linked project card">
+                                        📁 ${escapeHtml(b.projectName || "Linked Project")} ↗
+                                    </button>
+                                ` : ""}
+                                ${b.client ? `<span class="wk-card-pro-pill truncate max-w-[130px]">🏢 ${escapeHtml(b.client)}</span>` : ""}
+                            </div>
+                        ` : ""}
+
+                        ${b.location ? renderSmartLocationChip(b.location) : ""}
+
+                        ${recapText ? `
+                            <div class="wk-session-recap-box text-[10px] leading-snug">
+                                <span class="font-extrabold text-emerald-700 dark:text-emerald-300">✨ Outcome:</span>
+                                <span class="line-clamp-2 secondary-text">${escapeHtml(recapText)}</span>
+                            </div>
+                        ` : (notesText ? `<p class="text-[10.5px] muted-text line-clamp-2 leading-snug">${escapeHtml(notesText)}</p>` : "")}
+
+                        ${nextAgenda ? `
+                            <div class="wk-next-step-pill">
+                                <span class="text-teal-500 flex-shrink-0">↳</span>
+                                <span class="truncate">${escapeHtml(nextAgenda.title)}</span>
+                            </div>
+                        ` : ""}
+                    ` : ""}
+
+                    <!-- Status Cycle + Metadata Badges + Chibi Avatars -->
+                    <div class="flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                        <button type="button" class="wk-cycle-status text-[9.5px] font-extrabold px-2 py-0.5 rounded-full border cursor-pointer truncate max-w-[125px]" style="background:${escapeHtml(stMeta.color)}20; color:${escapeHtml(stMeta.color)}; border-color:${escapeHtml(stMeta.color)}55;" data-wk-id="${escapeHtml(b.id)}" title="Click to cycle status">${escapeHtml(stMeta.icon)} ${escapeHtml(stMeta.label)}</button>
+
+                        <div class="flex items-center gap-1 text-[10px] font-bold muted-text ml-auto">
+                            ${clStats.total > 0 ? `<span class="${clStats.allDone ? "text-emerald-600 dark:text-emerald-300" : ""}">☑️${clStats.done}/${clStats.total}</span>` : ""}
+                            ${commentsCount > 0 ? `<span>💬${commentsCount}</span>` : ""}
+                            ${links.length > 0 ? `<span>🔗${links.length}</span>` : ""}
+                            ${b.billable !== false ? `<span class="text-emerald-600 dark:text-emerald-300" title="Billable">$</span>` : ""}
+                            ${members.length > 0 ? `<div class="flex items-center -space-x-1">${members.slice(0, 3).map((m) => renderMemberBadge(m, { size: "xs" })).join("")}</div>` : ""}
+                        </div>
+                    </div>
+
+                    <!-- Clean Footer Actions -->
+                    <div class="flex items-center justify-between gap-1 pt-1 border-t app-border">
+                        <button type="button" class="wk-shift-launch-timer text-[10px] font-extrabold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer" data-wk-id="${escapeHtml(b.id)}" title="Start stopwatch for this session">▶ Track</button>
+                        <div class="flex items-center gap-0.5">
+                            <button type="button" class="wk-dup-shift icon-btn w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Duplicate to other days">⧉</button>
+                            <button type="button" class="wk-open-sched-studio icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Open 2-Column Session Studio">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
+                            <button type="button" class="wk-del-sw icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Delete this block">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Micro Session Progress Bar Along Bottom Edge -->
+                <div class="wk-card-micro-bar" title="Session progress: ${barPct}%">
+                    <div class="wk-card-micro-fill ${timing.isCompleted || clStats.allDone ? "is-complete" : ""}" style="width:${barPct}%;"></div>
+                </div>
+            </article>
+        `;
+    };
+
     return `
         <div class="space-y-6">
-            <section class="surface-card rounded-3xl p-5 space-y-4" style="background: linear-gradient(135deg, rgba(13,148,136,0.14), rgba(99,102,241,0.12), rgba(236,72,153,0.08));">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex items-center gap-3">
-                        ${renderKawaiiDeskBuddy(onShiftNow, false)}
-                        <div>
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <h2 class="font-display font-extrabold text-lg">Weekly Schedule &amp; Resource Grid</h2>
-                                <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${onShiftNow ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300" : "app-pill"}">
-                                    ${onShiftNow ? "● Active Session Now" : todayBlocks.length > 0 ? `✨ ${todayBlocks.length} Block${todayBlocks.length === 1 ? "" : "s"} Today` : "☕ Open Schedule"}
-                                </span>
+            <!-- LUMINOUS SCHEDULE STUDIO CANVAS (MATCHES PROJECTS STUDIO) -->
+            <section class="wk-board-canvas wk-bd-${escapeHtml(backdrop.id)} space-y-4">
+                <!-- Schedule Studio Control Bar -->
+                <div class="surface-card rounded-2xl p-3.5 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            ${renderKawaiiDeskBuddy(onShiftNow, false)}
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <h2 class="font-display font-extrabold text-base sm:text-lg">Weekly Schedule &amp; Session Studio</h2>
+                                    <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full ${onShiftNow ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300" : "app-pill"}">
+                                        ${onShiftNow ? "● Active Session Now" : todayBlocks.length > 0 ? `✨ ${todayBlocks.length} Block${todayBlocks.length === 1 ? "" : "s"} Today` : "☕ Open Schedule"}
+                                    </span>
+                                </div>
+                                <p class="text-[11px] sm:text-xs muted-text mt-0.5">Click any block for the <strong>2-Column Session Studio</strong> (Agenda, Cover, Wrap-Up &amp; Follow-Ups) • Drag across days to reschedule.</p>
                             </div>
-                            <p class="text-xs muted-text mt-0.5">Private by default—toggle <strong>Share with Board Team</strong> on any block to sync it with invited teammates.</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <div class="flex items-center gap-1 p-1 rounded-full subtle-card">
+                                <button type="button" id="wk-sched-week-prev" class="icon-btn w-7 h-7 rounded-full text-xs font-bold">◀</button>
+                                <button type="button" id="wk-sched-week-today" class="px-3 py-1 rounded-full text-xs font-extrabold tabular-nums">${escapeHtml(formatWeekSpanLabel(schedWeekDays))}</button>
+                                <button type="button" id="wk-sched-week-next" class="icon-btn w-7 h-7 rounded-full text-xs font-bold">▶</button>
+                            </div>
+
+                            <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1" title="Switch Schedule block density">
+                                <button type="button" data-wk-sched-density="rich" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${isRich ? "btn-primary" : "muted-text"}">✨ Rich</button>
+                                <button type="button" data-wk-sched-density="compact" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${!isRich ? "btn-primary" : "muted-text"}">Compact</button>
+                            </div>
+
+                            <button type="button" id="wk-sched-theme-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Schedule Studio Backdrop Theme (14 Themes)">🎨</button>
+                            <button type="button" id="wk-manage-types-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">⚙️ Types</button>
+                            <button type="button" id="wk-tab-add-sched" class="btn-primary px-3.5 py-1.5 rounded-full text-[11px] font-bold">+ Schedule Block</button>
                         </div>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
-                        <div class="flex items-center gap-1 p-1 rounded-full subtle-card">
-                            <button type="button" id="wk-sched-week-prev" class="icon-btn w-7 h-7 rounded-full text-xs font-bold">◀</button>
-                            <button type="button" id="wk-sched-week-today" class="px-3 py-1 rounded-full text-xs font-extrabold tabular-nums">${escapeHtml(formatWeekSpanLabel(schedWeekDays))}</button>
-                            <button type="button" id="wk-sched-week-next" class="icon-btn w-7 h-7 rounded-full text-xs font-bold">▶</button>
+                    <!-- Capacity Allocation Bar -->
+                    <div class="subtle-card p-3 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span>📊 Week Allocation: <span class="text-teal-600 dark:text-teal-300">${fmtDecimalHours(totalWeeklyMins)}</span> / ${weeklyTargetHours}h</span>
+                                <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-700 dark:text-emerald-300">${billablePct}% Billable</span>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-full app-pill">${capPct}% capacity</span>
                         </div>
-                        <button type="button" id="wk-manage-types-btn" class="btn-secondary px-3.5 py-2 rounded-full text-xs font-bold">⚙️ Types &amp; Statuses</button>
-                        <button type="button" id="wk-tab-add-sched" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ Schedule Block</button>
-                    </div>
-                </div>
-
-                <div class="subtle-card p-3.5 space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span>📊 Week Allocation: <span class="text-teal-600 dark:text-teal-300">${fmtDecimalHours(totalWeeklyMins)}</span> / ${weeklyTargetHours}h</span>
-                            <span class="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/18 text-emerald-700 dark:text-emerald-300">${billablePct}% Billable</span>
+                        <div class="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                            <div class="h-full rounded-full transition-all" style="width:${capPct}%; background: linear-gradient(90deg, #14b8a6, #6366f1, #ec4899);"></div>
                         </div>
-                        <span class="px-2.5 py-0.5 rounded-full app-pill">${capPct}% capacity</span>
                     </div>
-                    <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                        <div class="h-full rounded-full transition-all" style="width:${capPct}%; background: linear-gradient(90deg, #14b8a6, #6366f1, #ec4899);"></div>
+
+                    <!-- Workstream & Status Filter Strip -->
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" data-sched-stream="all" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${workStore.schedStreamFilter === "all" ? "app-pill" : "btn-secondary"}">All Types</button>
+                            ${scheduleTypes.slice(0, 7).map((st) => `
+                                <button type="button" data-sched-stream="${escapeHtml(st.id)}" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${workStore.schedStreamFilter === st.id ? "btn-primary" : "btn-secondary"}">
+                                    ${escapeHtml(st.icon)} ${escapeHtml(st.label)}
+                                </button>
+                            `).join("")}
+                        </div>
+                        <select id="wk-sched-status-filter" class="app-input px-3 py-1.5 rounded-full text-[11px] font-semibold">
+                            <option value="all" ${workStore.schedStatusFilter === "all" ? "selected" : ""}>All Statuses</option>
+                            ${scheduleStatuses.map((sm) => `<option value="${escapeHtml(sm.id)}" ${workStore.schedStatusFilter === sm.id ? "selected" : ""}>${escapeHtml(sm.icon)} ${escapeHtml(sm.label)}</option>`).join("")}
+                        </select>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" data-sched-stream="all" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${workStore.schedStreamFilter === "all" ? "app-pill" : "btn-secondary"}">All Types</button>
-                        ${scheduleTypes.slice(0, 7).map((st) => `
-                            <button type="button" data-sched-stream="${escapeHtml(st.id)}" class="px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${workStore.schedStreamFilter === st.id ? "btn-primary" : "btn-secondary"}">
-                                ${escapeHtml(st.icon)} ${escapeHtml(st.label)}
-                            </button>
-                        `).join("")}
-                    </div>
-                    <select id="wk-sched-status-filter" class="app-input px-3 py-1.5 rounded-full text-[11px] font-semibold">
-                        <option value="all" ${workStore.schedStatusFilter === "all" ? "selected" : ""}>All Statuses</option>
-                        ${scheduleStatuses.map((sm) => `<option value="${escapeHtml(sm.id)}" ${workStore.schedStatusFilter === sm.id ? "selected" : ""}>${escapeHtml(sm.icon)} ${escapeHtml(sm.label)}</option>`).join("")}
-                    </select>
-                </div>
-
+                <!-- 7-Day Schedule Columns (Matching Project Lists Glass Styling) -->
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-2.5 items-stretch">
                     ${schedWeekDays.map((wd) => {
                         const blocks = blocksForDay(wd, filteredAll);
                         const dMins = dayMinutes[wd.iso] || 0;
                         const dayFillPct = Math.min(100, Math.round((dMins / Math.max(60, dailyGoalMins)) * 100));
+                        const dayAccent = wd.isToday ? "#14b8a6" : (dMins > 0 ? "#818cf8" : "#94a3b8");
 
                         return `
                             <div
-                                class="wk-sched-day-col subtle-card rounded-2xl p-3 space-y-2.5 min-h-[205px] h-full flex flex-col border ${wd.isToday ? "ring-2 ring-teal-400/70" : ""}"
+                                class="wk-sched-day-col rounded-3xl p-2.5 space-y-2.5 min-h-[225px] h-full flex flex-col ${wd.isToday ? "is-today" : ""}"
                                 data-sched-drop-iso="${wd.iso}"
                                 data-sched-drop-day="${wd.fullDay}"
+                                style="border-top: 4px solid ${dayAccent};"
                             >
-                                <div class="space-y-1.5 pb-1.5 border-b app-border">
+                                <div class="space-y-1.5 pb-1.5 border-b app-border px-0.5">
                                     <div class="flex items-center justify-between gap-1">
-                                        <span class="text-xs font-extrabold tracking-tight ${wd.isToday ? "text-teal-600 dark:text-teal-300" : "muted-text"}">${wd.shortLabel} ${wd.dayNum}${wd.isToday ? " ●" : ""}</span>
-                                        <span class="text-[10px] font-mono font-extrabold px-2 py-0.2 rounded-full ${dMins > 0 ? "app-pill" : "muted-text opacity-50"}">${dMins > 0 ? fmtDecimalHours(dMins) : "Open"}</span>
+                                        <span class="font-display text-xs font-extrabold tracking-tight ${wd.isToday ? "text-teal-600 dark:text-teal-300" : ""}">${wd.shortLabel} ${wd.dayNum}${wd.isToday ? " ●" : ""}</span>
+                                        <span class="text-[10px] font-mono font-extrabold px-2 py-0.2 rounded-full ${dMins > 0 ? "app-pill" : "muted-text opacity-55"}">${dMins > 0 ? fmtDecimalHours(dMins) : "Open"}</span>
                                     </div>
                                     <div class="w-full h-1 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                        <div class="h-full rounded-full" style="width:${dayFillPct}%; background: ${dayFillPct >= 100 ? "#f59e0b" : "#14b8a6"};"></div>
+                                        <div class="h-full rounded-full transition-all" style="width:${dayFillPct}%; background: ${dayFillPct >= 100 ? "#f59e0b" : "linear-gradient(90deg, #14b8a6, #6366f1)"};"></div>
                                     </div>
                                 </div>
 
                                 <div class="space-y-2 flex-1">
                                     ${blocks.length === 0 ? `
-                                        <button type="button" data-wk-quick-day-iso="${wd.iso}" data-wk-quick-day-name="${wd.fullDay}" class="w-full py-5 rounded-xl border border-dashed app-border text-[11px] font-bold muted-text hover:text-current hover:border-teal-400 transition-all cursor-pointer">
+                                        <button type="button" data-wk-quick-day-iso="${wd.iso}" data-wk-quick-day-name="${wd.fullDay}" class="w-full py-6 rounded-2xl border border-dashed app-border text-[11px] font-bold muted-text hover:text-current hover:border-teal-400 transition-all cursor-pointer">
                                             + Add ${wd.shortLabel}
                                         </button>
-                                    ` : blocks.map((b) => {
-                                        const ws = resolveWorkstreamMeta(b, scheduleTypes);
-                                        const stMeta = resolveStatusMeta(b, scheduleStatuses);
-                                        const dur = calcTimeRangeDuration(b.startTime, b.endTime);
-                                        const isTeamShared = b._storage === "workItems" && Array.isArray(b.memberUids) && b.memberUids.length > 1;
-                                        return `
-                                            <div
-                                                draggable="true"
-                                                data-work-card="${escapeHtml(b.id)}"
-                                                data-sched-drag-id="${escapeHtml(b.id)}"
-                                                class="wk-sched-block p-2.5 rounded-2xl text-xs space-y-1.5"
-                                                style="border-top: 3.5px solid ${escapeHtml(ws.color)};"
-                                            >
-                                                <div class="flex items-center justify-between gap-1">
-                                                    <span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full truncate" style="background:${escapeHtml(ws.color)}22; color:${escapeHtml(ws.color)};">${escapeHtml(ws.icon)} ${escapeHtml(ws.label)}</span>
-                                                    ${dur.valid ? `<span class="text-[10px] font-mono font-extrabold muted-text flex-shrink-0">${fmtDurationHuman(dur.mins)}</span>` : ""}
-                                                </div>
-
-                                                <p class="font-display font-bold leading-snug break-words">${escapeHtml(b.title)}</p>
-                                                ${isTeamShared ? `<div>${resolveSharedBoardBadge(b, allUserBoards)}</div>` : ""}
-                                                ${(b.projectName || b.projectId) ? `
-                                                    <button type="button" class="wk-open-linked-proj text-[10px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline truncate max-w-full block text-left cursor-pointer" data-proj-id="${escapeHtml(b.projectId || "")}" data-proj-name="${escapeHtml(b.projectName || "")}" title="Open linked project card">
-                                                        📁 ${escapeHtml(b.projectName || "Linked Project")} ↗
-                                                    </button>
-                                                ` : ""}
-                                                ${b.client ? `<p class="text-[10px] muted-text truncate">🏷️ ${escapeHtml(b.client)}</p>` : ""}
-                                                ${b.startTime ? `<p class="text-[10px] font-mono muted-text">${escapeHtml(formatTime12h(b.startTime))}${b.endTime ? ` – ${escapeHtml(formatTime12h(b.endTime))}` : ""}</p>` : ""}
-                                                ${b.location ? `<div class="text-[10px]">${renderLocationLinkHtml(b.location)}</div>` : ""}
-
-                                                <div class="flex items-center justify-between gap-1 pt-0.5">
-                                                    <button type="button" class="wk-cycle-status text-[9.5px] font-extrabold px-2 py-0.5 rounded-full border cursor-pointer truncate max-w-full" style="background:${escapeHtml(stMeta.color)}20; color:${escapeHtml(stMeta.color)}; border-color:${escapeHtml(stMeta.color)}55;" data-wk-id="${escapeHtml(b.id)}" title="Click to cycle status">${escapeHtml(stMeta.icon)} ${escapeHtml(stMeta.label)}</button>
-                                                </div>
-
-                                                <div class="flex items-center justify-between gap-1 pt-1.5 border-t app-border">
-                                                    <button type="button" class="wk-shift-launch-timer text-[10px] font-extrabold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer" data-wk-id="${escapeHtml(b.id)}" title="Start stopwatch for this session">▶ Track</button>
-                                                    <div class="flex items-center gap-0.5">
-                                                        <button type="button" class="wk-dup-shift icon-btn w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Duplicate as independent block(s)">⧉</button>
-                                                        <button type="button" class="wk-edit-sched icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Edit this day only">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
-                                                        <button type="button" class="wk-del-sw icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(b.id)}" title="Delete this day only">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        `;
-                                    }).join("")}
+                                    ` : blocks.map((b) => renderScheduleBlockCard(b)).join("")}
                                 </div>
+
                                 ${blocks.length > 0 ? `
-                                    <button type="button" data-wk-quick-day-iso="${wd.iso}" data-wk-quick-day-name="${wd.fullDay}" class="w-full py-1 rounded-xl text-[10.5px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer">
-                                        + Add
+                                    <button type="button" data-wk-quick-day-iso="${wd.iso}" data-wk-quick-day-name="${wd.fullDay}" class="w-full py-1.5 rounded-xl text-[10.5px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer">
+                                        + Add block
                                     </button>
                                 ` : ""}
                             </div>
@@ -1185,11 +1365,12 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                 </div>
             </section>
 
+            <!-- UPCOMING DATED SESSIONS (SAME STUDIO CARDS & 2-COLUMN CLICK) -->
             <section class="surface-card rounded-3xl p-5 space-y-3.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h2 class="font-display font-bold text-base">🤝 Upcoming Dated Sessions, Site Visits &amp; Calls (${upcomingDated.length})</h2>
-                        <p class="text-xs muted-text">Private by default, or shared live with an invited board's team.</p>
+                        <p class="text-xs muted-text">Click any card to open its Agenda, Cover Studio, Live Activity &amp; Post-Session Wrap-Up.</p>
                     </div>
                     <button type="button" id="wk-add-meeting-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Single Dated Session</button>
                 </div>
@@ -1198,38 +1379,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                     <div class="subtle-card p-6 text-center text-xs muted-text">No upcoming dated sessions yet. Use <strong>+ Schedule Block</strong> above to schedule for This Week, Next Week, This Month, or a single date!</div>
                 ` : `
                     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                        ${upcomingDated.slice(0, 9).map((m) => {
-                            const ws = resolveWorkstreamMeta(m, scheduleTypes);
-                            const stMeta = resolveStatusMeta(m, scheduleStatuses);
-                            const dLeft = getDaysFromToday(m.dueDate);
-                            const chip = dLeft === 0 ? "🔥 Today" : dLeft === 1 ? "✨ Tomorrow" : `In ${dLeft}d`;
-                            const chipCls = dLeft === 0 ? "bg-rose-500/20 text-rose-600 dark:text-rose-300" : dLeft === 1 ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "app-pill";
-                            return `
-                                <article class="subtle-card p-4 space-y-2" style="border-left: 4px solid ${escapeHtml(ws.color)};">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full" style="background:${escapeHtml(ws.color)}22; color:${escapeHtml(ws.color)};">${escapeHtml(ws.icon)} ${escapeHtml(ws.label)}</span>
-                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${chipCls}">${escapeHtml(chip)}</span>
-                                            ${resolveSharedBoardBadge(m, allUserBoards)}
-                                        </div>
-                                        <div class="flex items-center gap-0.5 flex-shrink-0">
-                                            <button type="button" class="wk-edit-sched icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(m.id)}">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
-                                            <button type="button" class="wk-del-sw icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(m.id)}">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
-                                        </div>
-                                    </div>
-                                    <p class="font-display font-bold text-sm break-words">${escapeHtml(m.title)}</p>
-                                    ${(m.projectName || m.projectId) ? `
-                                        <button type="button" class="wk-open-linked-proj text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer" data-proj-id="${escapeHtml(m.projectId || "")}" data-proj-name="${escapeHtml(m.projectName || "")}">📁 ${escapeHtml(m.projectName || "Linked Project")} ↗</button>
-                                    ` : ""}
-                                    <p class="text-xs font-mono muted-text">📅 ${escapeHtml(formatDateShort(m.dueDate))}${m.startTime ? ` • ${escapeHtml(formatTime12h(m.startTime))}${m.endTime ? `–${escapeHtml(formatTime12h(m.endTime))}` : ""}` : ""}</p>
-                                    ${m.location ? `<div class="text-xs">${renderLocationLinkHtml(m.location)}</div>` : ""}
-                                    <div class="flex items-center justify-between gap-2 pt-1.5 border-t app-border">
-                                        <button type="button" class="wk-cycle-status text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border cursor-pointer" style="background:${escapeHtml(stMeta.color)}20; color:${escapeHtml(stMeta.color)}; border-color:${escapeHtml(stMeta.color)}55;" data-wk-id="${escapeHtml(m.id)}">${escapeHtml(stMeta.icon)} ${escapeHtml(stMeta.label)}</button>
-                                        <button type="button" class="wk-shift-launch-timer text-[11px] font-extrabold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer" data-wk-id="${escapeHtml(m.id)}">▶ Track</button>
-                                    </div>
-                                </article>
-                            `;
-                        }).join("")}
+                        ${upcomingDated.slice(0, 9).map((m) => renderScheduleBlockCard(m, { showDatePill: true })).join("")}
                     </div>
                 `}
             </section>
