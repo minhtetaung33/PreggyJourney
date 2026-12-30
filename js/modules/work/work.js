@@ -1,12 +1,14 @@
 // ============================================================================
 // NestKnot — Work, Projects, Time & Schedule Studio (Core Store & Privacy Engine)
-// Private-by-Default Personal Work + Team-Invited Boards, Schedules & Deadlines
+// Private-by-Default Personal Work + Team-Invited Boards + Auto Legacy Migration
 // Exports: renderWork, cleanupWorkTimers, workStore, shared constants & helpers
 // ============================================================================
 
 import {
     householdCol,
     householdDocRef,
+    privateDocRef,
+    setDoc,
     addDoc,
     updateDoc,
     deleteDoc,
@@ -26,6 +28,7 @@ import {
     isAdultOrCaregiver
 } from "../../state.js";
 
+import { showToast } from "../../ui-core.js";
 import { renderWorkViewMarkup } from "./work-detail.js";
 import { bindWorkEvents } from "./work-creator.js";
 
@@ -84,6 +87,11 @@ export const workStore = {
     ttFilterCat: "all",
     ttHistorySearch: ""
 };
+
+// One-time legacy migration guards
+let legacyMigrationTimer = null;
+let legacyMigrationInFlight = false;
+let legacyMigrationAttemptedKey = "";
 
 // ============================================================================
 // CONSTANTS: STUDIO BACKDROPS, COVER STUDIO, LIST THEMES, LABELS & AVATARS
@@ -316,24 +324,61 @@ export function cleanupWorkTimers() {
         workStore.ttRunning = false;
         workStore.ttOnBreak = false;
     }
+    if (legacyMigrationTimer) {
+        clearTimeout(legacyMigrationTimer);
+        legacyMigrationTimer = null;
+    }
     stopBoardAutoScroll();
 }
 
 // ============================================================================
-// PRIVATE-BY-DEFAULT MULTI-BOARD & TEAM INVITE ENGINE (Firestore workBoards)
+// PRIVATE-BY-DEFAULT MULTI-BOARD, TEAM INVITES & LEGACY RESTORE ENGINE
 // ============================================================================
 
 function getStarterLabelsList() {
     if (Array.isArray(state.userPrefs?.workLabelsCatalog) && state.userPrefs.workLabelsCatalog.length > 0) {
         return state.userPrefs.workLabelsCatalog.map((lb) => ({ ...lb }));
     }
-    return DEFAULT_CARD_LABELS.map((lb) => ({ ...lb }));
+    const legacyCustom = Array.isArray(state.userPrefs?.workBoardLabels) ? state.userPrefs.workBoardLabels : [];
+    const seen = new Set();
+    const out = [];
+    [...DEFAULT_CARD_LABELS, ...legacyCustom].forEach((lb) => {
+        if (!lb || !lb.id || seen.has(lb.id)) return;
+        seen.add(lb.id);
+        out.push({ id: String(lb.id), label: String(lb.label || "Label"), color: String(lb.color || "#6366f1") });
+    });
+    return out;
+}
+
+function getLegacySavedBoardsFromPrefs() {
+    if (state.userPrefs?.workBoardsMigrated) return [];
+    const raw = state.userPrefs?.workBoards;
+    if (Array.isArray(raw) && raw.length > 0) {
+        return raw;
+    }
+    // Older legacy single-board list preference fallback
+    const rawLists = state.userPrefs?.workBoardLists;
+    if (Array.isArray(rawLists) && rawLists.length > 0) {
+        return [{
+            id: "board_main",
+            name: "Workspace Board",
+            backdrop: "aurora_studio",
+            lists: rawLists.map((l, i) => ({
+                id: String(l.id || `list_${i}`),
+                label: String(l.label || "List"),
+                color: LIST_COLOR_THEMES.some((t) => t.id === l.color) ? l.color : "neutral",
+                collapsed: Boolean(l.collapsed)
+            }))
+        }];
+    }
+    return [];
 }
 
 function buildVirtualStarterBoard() {
     const uid = state.userId || "local";
     return {
         id: `virtual_board_${uid.slice(0, 10)}`,
+        legacyBoardId: "board_main",
         _isVirtual: true,
         _storage: "workBoards",
         name: "My Work Board",
@@ -365,6 +410,7 @@ function normalizeBoardObj(b, bIdx = 0) {
     return {
         ...b,
         id: String(b.id || `board_${bIdx}`),
+        legacyBoardId: b.legacyBoardId ? String(b.legacyBoardId) : "",
         _isVirtual: Boolean(b._isVirtual),
         _storage: b._storage || "workBoards",
         name: String(b.name || "Untitled Board"),
@@ -389,13 +435,35 @@ export function getBoardsData() {
     if (raw.length > 0) {
         return raw.map((b, idx) => normalizeBoardObj(b, idx));
     }
+
+    // Preserve user's saved boards from userPrefs immediately before/during migration
+    const legacyBoards = getLegacySavedBoardsFromPrefs();
+    if (legacyBoards.length > 0) {
+        const uid = state.userId || "local";
+        return legacyBoards.map((b, idx) => normalizeBoardObj({
+            ...b,
+            id: String(b.id || `board_${idx}`),
+            legacyBoardId: String(b.id || `board_${idx}`),
+            _isVirtual: true,
+            _storage: "workBoards",
+            ownerUid: uid,
+            memberUids: [uid],
+            labels: Array.isArray(b.labels) ? b.labels : getStarterLabelsList(),
+            customMembers: Array.isArray(b.customMembers)
+                ? b.customMembers
+                : (Array.isArray(state.userPrefs?.workBoardMembers) ? state.userPrefs.workBoardMembers : [])
+        }, idx));
+    }
+
     return [buildVirtualStarterBoard()];
 }
 
 export function getActiveBoard(boards) {
     const list = Array.isArray(boards) && boards.length > 0 ? boards : getBoardsData();
     const preferredId = workStore.activeBoardId || state.userPrefs?.workActiveBoardId || "";
-    const match = list.find((b) => b.id === preferredId) || list[0];
+    const match = list.find((b) => b.id === preferredId)
+        || list.find((b) => b.legacyBoardId && b.legacyBoardId === preferredId)
+        || list[0];
     workStore.activeBoardId = match.id;
     return match;
 }
@@ -410,6 +478,249 @@ export function isBoardShared(board) {
 }
 
 /**
+ * Safe one-time migration:
+ * 1) Moves saved userPrefs.workBoards -> households/{hid}/workBoards (private to owner)
+ * 2) Moves owner's legacy household work_project cards -> households/{hid}/workItems
+ * 3) Moves owner's legacy household work schedules, deadlines, goals & gear -> privateCol(uid, "schoolWork")
+ * 4) Moves owner's legacy household time_tracker logs -> privateCol(uid, "extras")
+ */
+function canOwnLegacyRecord(item, uid) {
+    if (!item || !uid) return false;
+    const owner = item.ownerUid || item.createdBy || "";
+    if (owner) return owner === uid;
+    return state.currentRole === "owner";
+}
+
+function stripInternalDocFields(item) {
+    const clean = { ...item };
+    delete clean.id;
+    delete clean._storage;
+    return clean;
+}
+
+async function runLegacyWorkMigration() {
+    if (legacyMigrationInFlight || !state.userId || !state.householdId) return;
+    const uid = state.userId;
+    const hid = state.householdId;
+
+    const legacyBoards = getLegacySavedBoardsFromPrefs();
+    const legacySchoolWork = (state.schoolWork || []).filter((item) =>
+        item._storage === "household"
+        && canOwnLegacyRecord(item, uid)
+        && (
+            ["work_project", "work_deadline", "work_goal", "work_gear"].includes(item.kind)
+            || isWorkScheduleBlock(item)
+        )
+    );
+    const legacyProjects = legacySchoolWork.filter((i) => i.kind === "work_project");
+    const legacyPersonalSW = legacySchoolWork.filter((i) => i.kind !== "work_project");
+    const legacyTimeLogs = (state.extras || []).filter((item) =>
+        item._storage === "household"
+        && item.moduleType === "time_tracker"
+        && canOwnLegacyRecord(item, uid)
+    );
+
+    const needsBoardMigration = legacyBoards.length > 0 || (legacyProjects.length > 0 && state.workBoards.length === 0);
+    const hasAnything = needsBoardMigration || legacyProjects.length > 0 || legacyPersonalSW.length > 0 || legacyTimeLogs.length > 0;
+    if (!hasAnything) return;
+
+    legacyMigrationInFlight = true;
+    let migratedBoardsCount = 0;
+    let migratedItemsCount = 0;
+
+    try {
+        // 1. Migrate legacy boards -> households/{hid}/workBoards (deterministic IDs prevent duplicates)
+        const legacyIdToNewBoard = new Map();
+        (state.workBoards || []).forEach((b) => {
+            if (b.legacyBoardId) legacyIdToNewBoard.set(b.legacyBoardId, b);
+            legacyIdToNewBoard.set(b.id, b);
+        });
+
+        if (needsBoardMigration) {
+            const boardsToSeed = legacyBoards.length > 0 ? legacyBoards : [buildVirtualStarterBoard()];
+            const starterLabels = getStarterLabelsList();
+            const starterMembers = Array.isArray(state.userPrefs?.workBoardMembers)
+                ? state.userPrefs.workBoardMembers.map((m) => ({ ...m }))
+                : [];
+
+            for (let i = 0; i < boardsToSeed.length; i++) {
+                const rawB = boardsToSeed[i];
+                const oldId = String(rawB.id || `board_${i}`);
+                if (legacyIdToNewBoard.has(oldId)) continue;
+
+                const cleanSuffix = oldId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || `b${i}`;
+                const targetBoardId = `wb_${uid.slice(0, 8)}_${cleanSuffix}`;
+                const payload = {
+                    name: String(rawB.name || "Workspace Board"),
+                    backdrop: normalizeBackdropId(rawB.backdrop),
+                    legacyBoardId: oldId,
+                    ownerUid: uid,
+                    memberUids: [uid],
+                    lists: Array.isArray(rawB.lists) && rawB.lists.length > 0
+                        ? rawB.lists.map((l, lIdx) => ({
+                            id: String(l.id || `list_${lIdx}`),
+                            label: String(l.label || "List"),
+                            color: LIST_COLOR_THEMES.some((t) => t.id === l.color) ? l.color : "neutral",
+                            collapsed: Boolean(l.collapsed)
+                        }))
+                        : buildVirtualStarterBoard().lists,
+                    labels: Array.isArray(rawB.labels) && rawB.labels.length > 0 ? rawB.labels : starterLabels,
+                    customMembers: Array.isArray(rawB.customMembers) && rawB.customMembers.length > 0 ? rawB.customMembers : starterMembers,
+                    createdBy: uid,
+                    createdAtMs: Date.now() + i,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                };
+
+                try {
+                    await setDoc(householdDocRef(hid, "workBoards", targetBoardId), payload);
+                    const createdObj = normalizeBoardObj({ ...payload, id: targetBoardId, _isVirtual: false, _storage: "workBoards" });
+                    legacyIdToNewBoard.set(oldId, createdObj);
+                    legacyIdToNewBoard.set(targetBoardId, createdObj);
+                    migratedBoardsCount++;
+                } catch (err) {
+                    console.warn("Work board migration skipped for", oldId, err);
+                }
+            }
+
+            const prefActiveOld = state.userPrefs?.workActiveBoardId || "";
+            const mappedActive = legacyIdToNewBoard.get(prefActiveOld) || Array.from(legacyIdToNewBoard.values())[0] || null;
+            if (mappedActive) {
+                workStore.activeBoardId = mappedActive.id;
+            }
+            await saveUserPrefs({
+                workBoardsMigrated: true,
+                ...(mappedActive ? { workActiveBoardId: mappedActive.id } : {})
+            });
+        }
+
+        const fallbackBoard = Array.from(legacyIdToNewBoard.values())[0]
+            || (state.workBoards || [])[0]
+            || null;
+
+        // 2. Migrate legacy work_project cards -> households/{hid}/workItems
+        const personalProfileId = getPersonalWorkProfileId();
+        const existingWorkItemIds = new Set(
+            (state.schoolWork || []).filter((x) => x._storage === "workItems").map((x) => x.id)
+        );
+
+        for (const card of legacyProjects) {
+            try {
+                const targetBoard = legacyIdToNewBoard.get(card.boardId) || fallbackBoard;
+                if (!targetBoard) continue;
+                const ownerUid = targetBoard.ownerUid || uid;
+                const memberUids = Array.from(new Set([ownerUid, uid, ...(targetBoard.memberUids || [])].filter(Boolean)));
+                if (!existingWorkItemIds.has(card.id)) {
+                    const cleanCard = stripInternalDocFields(card);
+                    await setDoc(householdDocRef(hid, "workItems", card.id), {
+                        ...cleanCard,
+                        kind: "work_project",
+                        boardId: targetBoard.id,
+                        sharedBoardId: targetBoard.id,
+                        sharedBoardName: targetBoard.name,
+                        ownerUid,
+                        memberUids,
+                        isPrivate: memberUids.length <= 1,
+                        profileId: personalProfileId,
+                        createdBy: uid,
+                        updatedAt: serverTimestamp()
+                    });
+                }
+                await deleteDoc(householdDocRef(hid, "schoolWork", card.id));
+                migratedItemsCount++;
+            } catch (err) {
+                console.warn("Work card migration skipped for", card.id, err);
+            }
+        }
+
+        // 3. Migrate legacy personal work schedules, deadlines, goals & gear -> privateCol(uid, "schoolWork")
+        const existingPrivateSWIds = new Set(
+            (state.schoolWork || []).filter((x) => x._storage === "private").map((x) => x.id)
+        );
+        for (const item of legacyPersonalSW) {
+            try {
+                if (!existingPrivateSWIds.has(item.id)) {
+                    const cleanItem = stripInternalDocFields(item);
+                    await setDoc(privateDocRef(uid, "schoolWork", item.id), {
+                        ...cleanItem,
+                        profileId: personalProfileId,
+                        ownerUid: uid,
+                        isPrivate: true,
+                        createdBy: uid,
+                        updatedAt: serverTimestamp()
+                    });
+                }
+                await deleteDoc(householdDocRef(hid, "schoolWork", item.id));
+                migratedItemsCount++;
+            } catch (err) {
+                console.warn("Personal work item migration skipped for", item.id, err);
+            }
+        }
+
+        // 4. Migrate legacy time_tracker logs -> privateCol(uid, "extras")
+        const existingPrivateExtraIds = new Set(
+            (state.extras || []).filter((x) => x._storage === "private").map((x) => x.id)
+        );
+        for (const log of legacyTimeLogs) {
+            try {
+                if (!existingPrivateExtraIds.has(log.id)) {
+                    const cleanLog = stripInternalDocFields(log);
+                    await setDoc(privateDocRef(uid, "extras", log.id), {
+                        ...cleanLog,
+                        profileId: personalProfileId,
+                        ownerUid: uid,
+                        isPrivate: true,
+                        createdBy: uid,
+                        updatedAt: serverTimestamp()
+                    });
+                }
+                await deleteDoc(householdDocRef(hid, "extras", log.id));
+                migratedItemsCount++;
+            } catch (err) {
+                console.warn("Time log migration skipped for", log.id, err);
+            }
+        }
+
+        if (migratedBoardsCount > 0 || migratedItemsCount > 0) {
+            showToast("Restored your Work board & moved your items to your private vault 🔒", "success");
+        }
+    } finally {
+        legacyMigrationInFlight = false;
+    }
+}
+
+function scheduleLegacyWorkMigration() {
+    if (!state.userId || !state.householdId || legacyMigrationInFlight) return;
+
+    const uid = state.userId;
+    const legacyBoards = getLegacySavedBoardsFromPrefs();
+    const hasLegacySW = (state.schoolWork || []).some((item) =>
+        item._storage === "household"
+        && canOwnLegacyRecord(item, uid)
+        && (
+            ["work_project", "work_deadline", "work_goal", "work_gear"].includes(item.kind)
+            || isWorkScheduleBlock(item)
+        )
+    );
+    const hasLegacyTT = (state.extras || []).some((item) =>
+        item._storage === "household"
+        && item.moduleType === "time_tracker"
+        && canOwnLegacyRecord(item, uid)
+    );
+
+    if (legacyBoards.length === 0 && !hasLegacySW && !hasLegacyTT) return;
+
+    const attemptSig = `${uid}_${state.householdId}_${legacyBoards.length}_${hasLegacySW}_${hasLegacyTT}`;
+    if (legacyMigrationAttemptedKey === attemptSig) return;
+    legacyMigrationAttemptedKey = attemptSig;
+
+    if (legacyMigrationTimer) clearTimeout(legacyMigrationTimer);
+    legacyMigrationTimer = setTimeout(() => {
+        runLegacyWorkMigration();
+    }, 500);
+}
+
+/**
  * Ensures a board exists as a real Firestore document in `households/{hid}/workBoards`
  * before writing cards, updating lists, or inviting team members.
  */
@@ -418,9 +729,21 @@ export async function ensureBoardPersisted(board) {
     if (!board._isVirtual) return board;
 
     const uid = state.userId;
+    const existingMatch = (state.workBoards || []).find((b) =>
+        b.id === board.id || (board.legacyBoardId && b.legacyBoardId === board.legacyBoardId)
+    );
+    if (existingMatch) {
+        return normalizeBoardObj(existingMatch);
+    }
+
+    const oldId = String(board.legacyBoardId || board.id || "board_main");
+    const cleanSuffix = oldId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "main";
+    const targetId = `wb_${uid.slice(0, 8)}_${cleanSuffix}`;
+
     const payload = {
         name: board.name || "My Work Board",
         backdrop: normalizeBackdropId(board.backdrop),
+        legacyBoardId: oldId,
         ownerUid: uid,
         memberUids: [uid],
         lists: board.lists || [],
@@ -432,10 +755,10 @@ export async function ensureBoardPersisted(board) {
         updatedAt: serverTimestamp()
     };
 
-    const ref = await addDoc(householdCol(state.householdId, "workBoards"), payload);
-    const persisted = normalizeBoardObj({ ...payload, id: ref.id, _isVirtual: false, _storage: "workBoards" });
+    await setDoc(householdDocRef(state.householdId, "workBoards", targetId), payload);
+    const persisted = normalizeBoardObj({ ...payload, id: targetId, _isVirtual: false, _storage: "workBoards" });
     workStore.activeBoardId = persisted.id;
-    await saveUserPrefs({ workActiveBoardId: persisted.id });
+    await saveUserPrefs({ workActiveBoardId: persisted.id, workBoardsMigrated: true });
     return persisted;
 }
 
@@ -481,7 +804,6 @@ export async function updateWorkBoardDoc(board, patch = {}) {
 
 export async function deleteWorkBoardDoc(board) {
     if (!board || !state.householdId || board._isVirtual) return;
-    // Remove all cards & board-linked team items belonging to this board
     const linkedItems = (state.schoolWork || []).filter((i) => i._storage === "workItems" && i.boardId === board.id);
     await Promise.all(
         linkedItems.map((item) => {
@@ -526,10 +848,6 @@ export async function syncBoardTeamMembership(board, invitedUids = []) {
     return normalizeBoardObj({ ...persisted, memberUids: nextMemberUids });
 }
 
-/**
- * Returns every signed-in household account (from `state.household.memberRoles`)
- * paired with their linked Family Profile Chibi avatar & name for inviting to Team Boards.
- */
 export function getHouseholdAccountsForInvite() {
     const roles = state.household?.memberRoles || {};
     const names = state.household?.memberNames || {};
@@ -595,9 +913,7 @@ export function resolveCardCoverVisual(card) {
 export function getAllCardLabels(board = null) {
     const source = Array.isArray(board?.labels)
         ? board.labels
-        : Array.isArray(state.userPrefs?.workLabelsCatalog)
-            ? state.userPrefs.workLabelsCatalog
-            : DEFAULT_CARD_LABELS;
+        : getStarterLabelsList();
 
     return source
         .filter((lb) => lb && lb.id && lb.label)
@@ -778,11 +1094,6 @@ export function getCardWorkStats(card, timeLogs = [], workSchedule = []) {
     };
 }
 
-/**
- * Board Assignees Directory:
- * 1) Real invited NestKnot accounts on THIS board (`board.memberUids`) with their Chibi/Photo avatars
- * 2) Custom visual teammates added to this board (or personal fallback list)
- */
 export function getBoardMembers(board = null) {
     const accounts = getHouseholdAccountsForInvite();
     const allowedUids = new Set(
@@ -794,7 +1105,6 @@ export function getBoardMembers(board = null) {
     const seen = new Set();
     const out = [];
 
-    // 1. Real NestKnot accounts with access to this board
     accounts.forEach((acc) => {
         if (!allowedUids.has(acc.uid)) return;
         const memberId = acc.profileId || `uid_${acc.uid}`;
@@ -813,7 +1123,6 @@ export function getBoardMembers(board = null) {
         });
     });
 
-    // 2. Visual external coworkers / non-account assignees on this board
     const boardCustom = Array.isArray(board?.customMembers) ? board.customMembers : [];
     const prefCustom = (!board || isBoardOwner(board)) && Array.isArray(state.userPrefs?.workBoardMembers)
         ? state.userPrefs.workBoardMembers
@@ -1108,6 +1417,19 @@ export function canDeleteExtra(item) {
     return isAdultOrCaregiver() || item.createdBy === state.userId;
 }
 
+function dedupeByIdPreferringPrivateOrTeam(list = []) {
+    const rank = { workItems: 3, private: 2, household: 1 };
+    const map = new Map();
+    list.forEach((item) => {
+        if (!item?.id) return;
+        const existing = map.get(item.id);
+        if (!existing || (rank[item._storage] || 0) >= (rank[existing._storage] || 0)) {
+            map.set(item.id, item);
+        }
+    });
+    return Array.from(map.values());
+}
+
 // ============================================================================
 // MAIN RENDER ENTRYPOINT
 // ============================================================================
@@ -1148,15 +1470,15 @@ export function renderWork(container, navigate, { animate = true } = {}) {
         }
     }
 
-    const timeLogs = filterByActiveProfile(state.extras || [])
-        .filter((e) => e.moduleType === "time_tracker")
-        .sort((a, b) =>
-            (b.dueDate || "").localeCompare(a.dueDate || "")
-            || (b.startTime || "").localeCompare(a.startTime || "")
-            || (b.createdAtMs || 0) - (a.createdAtMs || 0)
-        );
+    const timeLogs = dedupeByIdPreferringPrivateOrTeam(
+        filterByActiveProfile(state.extras || []).filter((e) => e.moduleType === "time_tracker")
+    ).sort((a, b) =>
+        (b.dueDate || "").localeCompare(a.dueDate || "")
+        || (b.startTime || "").localeCompare(a.startTime || "")
+        || (b.createdAtMs || 0) - (a.createdAtMs || 0)
+    );
 
-    const allSW = filterByActiveProfile(state.schoolWork || []);
+    const allSW = dedupeByIdPreferringPrivateOrTeam(filterByActiveProfile(state.schoolWork || []));
     const deadlines = allSW.filter((i) => i.kind === "work_deadline");
     const allProjects = allSW.filter((i) => i.kind === "work_project" && !i.archived);
     const workSchedule = allSW.filter(isWorkScheduleBlock);
@@ -1169,10 +1491,21 @@ export function renderWork(container, navigate, { animate = true } = {}) {
         : allUserBoards;
 
     const activeBoard = boards.length > 0 ? getActiveBoard(boards) : null;
+
+    // Match cards by exact boardId, legacyBoardId, or orphaned fallback onto the first board
+    const knownBoardIds = new Set();
+    allUserBoards.forEach((b) => {
+        knownBoardIds.add(b.id);
+        if (b.legacyBoardId) knownBoardIds.add(b.legacyBoardId);
+    });
+    const firstBoardId = allUserBoards[0]?.id || "";
+
     const boardProjects = activeBoard
         ? allProjects.filter((p) => {
-            if (p.boardId) return p.boardId === activeBoard.id;
-            return activeBoard.id === boards[0]?.id;
+            if (p.boardId === activeBoard.id) return true;
+            if (activeBoard.legacyBoardId && p.boardId === activeBoard.legacyBoardId) return true;
+            if (activeBoard.id === firstBoardId && (!p.boardId || !knownBoardIds.has(p.boardId))) return true;
+            return false;
         })
         : [];
 
@@ -1253,6 +1586,9 @@ export function renderWork(container, navigate, { animate = true } = {}) {
 
     container.innerHTML = renderWorkViewMarkup(ctx);
     bindWorkEvents(container, navigate, ctx);
+
+    // Trigger safe one-time migration for any remaining legacy boards/cards/work items
+    scheduleLegacyWorkMigration();
 
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
