@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
-// Semester-Bounded Multi-Day Classes • Trello Work Project Sync • Zero Duplicates
+// Semester-Bounded Multi-Day Classes • Private & Team Work Sync • Zero Duplicates
 // Hourly Visual Timeline • Day Flow Chart • Appointments • Reminders
 // ============================================================================
 
@@ -25,6 +25,7 @@ import {
     state,
     filterByActiveProfile,
     getProfileById,
+    resolveSchoolWorkDocRef,
     setPendingDeepLink,
     consumePendingDeepLink,
     highlightTargetElement,
@@ -131,7 +132,7 @@ function getWeekdayNameForISO(isoStr) {
 }
 
 // ============================================================================
-// SCHOOL & WORK LIVE-MIRRORING HELPERS (SEMESTER-AWARE + MULTI-DAY + TRELLO)
+// SCHOOL & WORK LIVE-MIRRORING HELPERS (SEMESTER-AWARE + PRIVATE/TEAM WORK)
 // ============================================================================
 
 function getScheduleDaysList(item) {
@@ -174,6 +175,39 @@ function isCompletableSchoolWorkEntry(item) {
     return Boolean(item && ["homework", "exam", "project", "skill", "work_deadline", "work_project"].includes(item.kind));
 }
 
+function getMirroredChecklistCounts(item) {
+    if (!item) return { total: 0, done: 0 };
+    if (Array.isArray(item.checklists) && item.checklists.length > 0) {
+        let total = 0;
+        let done = 0;
+        item.checklists.forEach((cl) => {
+            (Array.isArray(cl.items) ? cl.items : []).forEach((it) => {
+                total++;
+                if (it.done) done++;
+            });
+        });
+        return { total, done };
+    }
+    if (Array.isArray(item.checklist) && item.checklist.length > 0) {
+        return {
+            total: item.checklist.length,
+            done: item.checklist.filter((c) => c.done).length
+        };
+    }
+    return { total: 0, done: 0 };
+}
+
+function renderMirroredWorkScopeBadge(raw) {
+    if (!raw || !isWorkSchoolWorkEntry(raw)) return "";
+    if (raw._storage === "workItems" && Array.isArray(raw.memberUids) && raw.memberUids.length > 1) {
+        const bId = raw.sharedBoardId || raw.boardId || "";
+        const board = (state.workBoards || []).find((b) => b.id === bId);
+        const name = board?.name || raw.sharedBoardName || "Team";
+        return `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/18 text-indigo-600 dark:text-indigo-300 border border-indigo-400/35 truncate max-w-[130px]" title="Shared with invited team on ${escapeHtml(name)}">👥 ${escapeHtml(name)}</span>`;
+    }
+    return `<span class="text-[9.5px] font-bold px-2 py-0.5 rounded-full subtle-card muted-text" title="Private to your account">🔒 Private</span>`;
+}
+
 function getSchoolWorkMirrorMeta(item) {
     const isWork = isWorkSchoolWorkEntry(item);
     const view = isWork ? "work" : "school";
@@ -206,7 +240,7 @@ function getMirroredSchoolWorkForDay(isoStr) {
     const dueItems = [];
 
     scoped.forEach((item) => {
-        if (!item) return;
+        if (!item || item.archived) return;
 
         if (item.kind === "schedule") {
             const hasExactDate = Boolean(item.dueDate && String(item.dueDate).length >= 10);
@@ -250,6 +284,7 @@ function getMirroredSchoolWorkForDay(isoStr) {
 
         if (isCompletableSchoolWorkEntry(item) && item.dueDate && String(item.dueDate).slice(0, 10) === isoStr) {
             const meta = getSchoolWorkMirrorMeta(item);
+            const clCounts = getMirroredChecklistCounts(item);
             dueItems.push({
                 id: `sw_${item.id}`,
                 _isMirroredSW: true,
@@ -261,11 +296,12 @@ function getMirroredSchoolWorkForDay(isoStr) {
                 subject: item.client || item.subject || "",
                 permitNumber: item.permitNumber || "",
                 location: item.location || "",
-                checklist: Array.isArray(item.checklist) ? item.checklist : [],
+                checkTotal: clCounts.total,
+                checkDone: clCounts.done,
                 dueDate: item.dueDate,
                 profileId: item.profileId || "all",
                 notes: item.notes || "",
-                completed: Boolean(item.completed || item.stage === "done")
+                completed: Boolean(item.completed)
             });
         }
     });
@@ -622,7 +658,7 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 }
 
 // ============================================================================
-// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED SEMESTER CLASSES, SHIFTS & TRELLO CARDS)
+// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED SEMESTER CLASSES, SHIFTS & WORK CARDS)
 // ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
@@ -647,7 +683,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const dayTasksAll = allFiltered.filter((t) => t.date === myDayDateISO);
     const overdueTasks = getOverdueTasks(state.activeProfileId);
 
-    // Live-mirrored Semester Classes, Work Shifts, Assignments & Trello Due Cards
+    // Live-mirrored Semester Classes, Private/Team Work Shifts, Assignments & Due Cards
     const mirroredSW = getMirroredSchoolWorkForDay(myDayDateISO);
 
     const completedCount = dayTasksAll.filter((t) => t.completed).length
@@ -835,7 +871,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                             ${renderKawaiiIcon("clock", { size: "sm", animate: false })}
                             <div>
                                 <h2 class="font-display font-bold text-lg">Hourly Visual Timeline</h2>
-                                <p class="text-xs muted-text">Drag tasks to shift times • Active semester classes &amp; work shifts auto-sync here.</p>
+                                <p class="text-xs muted-text">Drag tasks to shift times • Active semester classes &amp; your work shifts auto-sync here.</p>
                             </div>
                         </div>
                         <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${scheduledTasks.length} timed</span>
@@ -1064,6 +1100,7 @@ function renderMirroredTimelineCard(item, isViewingToday = false) {
 
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${meta.isWork ? "💼" : "🎒"} ${escapeHtml(meta.typeLabel)}</span>
+                        ${renderMirroredWorkScopeBadge(item._swRaw)}
                         ${item.recurring === "weekly" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${hasTermSpan ? `${escapeHtml(formatDateShort(item.startDate))} – ${escapeHtml(formatDateShort(item.endDate))}` : "Weekly"}</span>` : ""}
                         ${person ? renderMiniPersonPill(person) : ""}
                     </div>
@@ -1088,8 +1125,6 @@ function renderMirroredTimelineCard(item, isViewingToday = false) {
 function renderMirroredDueCard(item) {
     const meta = item._swMeta;
     const person = getProfileById(item.profileId);
-    const checklist = Array.isArray(item.checklist) ? item.checklist : [];
-    const checkDone = checklist.filter((c) => c.done).length;
 
     return `
         <div
@@ -1113,9 +1148,10 @@ function renderMirroredDueCard(item) {
                         </p>
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${meta.isWork ? "💼" : "🎒"} ${escapeHtml(meta.typeLabel)}</span>
+                            ${renderMirroredWorkScopeBadge(item._swRaw)}
                             ${item.permitNumber ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">#${escapeHtml(item.permitNumber)}</span>` : ""}
                             ${item.subject ? `<span class="text-[10px] font-semibold muted-text truncate">${escapeHtml(item.subject)}</span>` : ""}
-                            ${checklist.length > 0 ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">☑️ ${checkDone}/${checklist.length}</span>` : ""}
+                            ${item.checkTotal > 0 ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">☑️ ${item.checkDone}/${item.checkTotal}</span>` : ""}
                             ${person ? renderMiniPersonPill(person) : ""}
                         </div>
                         ${item.location ? `<p class="text-[11px]">${renderLocationLinkHtml(item.location)}</p>` : ""}
@@ -1152,6 +1188,7 @@ function renderMirroredUntimedScheduleCard(item) {
                 </p>
                 <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${meta.isWork ? "💼" : "🎒"} ${escapeHtml(meta.typeLabel)}</span>
+                    ${renderMirroredWorkScopeBadge(item._swRaw)}
                     ${person ? renderMiniPersonPill(person) : ""}
                 </div>
                 ${item.location ? `<p class="text-xs">${renderLocationLinkHtml(item.location)}</p>` : ""}
@@ -1437,8 +1474,7 @@ function renderCalendarDetailCard(ev) {
         const meta = getSchoolWorkMirrorMeta(raw);
         const canCheck = isCompletableSchoolWorkEntry(raw);
         const timeRange = formatTimeRange12h(ev.time, ev.endTime);
-        const checklist = Array.isArray(raw.checklist) ? raw.checklist : [];
-        const checkDone = checklist.filter((c) => c.done).length;
+        const clCounts = getMirroredChecklistCounts(raw);
         const hasTermSpan = Boolean(raw.startDate && raw.endDate);
 
         return `
@@ -1454,10 +1490,11 @@ function renderCalendarDetailCard(ev) {
                             <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${meta.isWork ? "💼" : "🎒"} ${escapeHtml(meta.typeLabel)}</span>
+                                ${renderMirroredWorkScopeBadge(raw)}
                                 ${raw.permitNumber ? `<span class="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-black/5 dark:bg-white/10">#${escapeHtml(raw.permitNumber)}</span>` : ""}
                                 ${timeRange ? `<span class="text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">⏰ ${escapeHtml(timeRange)}</span>` : ""}
                                 ${ev.isRecurringBlock ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${hasTermSpan ? `${escapeHtml(formatDateShort(raw.startDate))} – ${escapeHtml(formatDateShort(raw.endDate))}` : "Weekly"}</span>` : ""}
-                                ${checklist.length > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">☑️ ${checkDone}/${checklist.length}</span>` : ""}
+                                ${clCounts.total > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">☑️ ${clCounts.done}/${clCounts.total}</span>` : ""}
                                 ${person ? renderMiniPersonPill(person) : ""}
                             </div>
                             ${raw.location ? `<p class="text-xs">${renderLocationLinkHtml(raw.location)}</p>` : ""}
@@ -1644,7 +1681,7 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
 }
 
 // ============================================================================
-// VIEW 2: CALENDAR & REMINDERS (SEMESTER-AWARE + MULTI-DAY + TRELLO SYNC)
+// VIEW 2: CALENDAR & REMINDERS (SEMESTER-AWARE + PRIVATE/TEAM WORK SYNC)
 // ============================================================================
 
 export function renderCalendar(container, navigate, { animate = true } = {}) {
@@ -1677,7 +1714,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Personal &amp; Family Schedule + Important Dates</p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Reminders</h1>
-                        <p class="text-sm muted-text mt-0.5">Synced with semester classes, Trello project dates, work shifts, appointments, birthdays &amp; bills.</p>
+                        <p class="text-sm muted-text mt-0.5">Synced with semester classes, project card dates, work shifts, appointments, birthdays &amp; bills.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -1806,7 +1843,7 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         });
     });
 
-    // Live-mirrored School & Work items (semester-bounded multi-day classes/shifts + dated items/Trello cards)
+    // Live-mirrored School & Private/Team Work items
     const datesByWeekday = {};
     (visibleDateISOs || []).forEach((iso) => {
         const wd = getWeekdayNameForISO(iso);
@@ -1816,7 +1853,7 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
     });
 
     filterByActiveProfile(state.schoolWork).forEach((s) => {
-        if (!s) return;
+        if (!s || s.archived) return;
         const meta = getSchoolWorkMirrorMeta(s);
 
         if (s.kind === "schedule" && !s.dueDate) {
@@ -1853,7 +1890,7 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
             endTime: s.endTime || "",
             color: meta.color,
             kwIcon: meta.kwIcon,
-            completed: Boolean(s.completed || s.stage === "done"),
+            completed: Boolean(s.completed),
             raw: s
         });
     });
@@ -2339,35 +2376,20 @@ function bindCalendarEvents(container, navigate) {
 }
 
 function bindSharedTaskActions(container, navigate) {
-    // Mirrored School & Work inline checkbox completion (board-aware for Trello cards!)
+    // Storage-aware inline checkbox completion for School, Private Work & Team Board items
     container.querySelectorAll(".sw-mirror-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const swId = cb.dataset.swId;
-            const swKind = cb.dataset.swKind || "";
-            if (!swId || !state.householdId) return;
+            if (!swId) return;
+            const existing = state.schoolWork.find((x) => x.id === swId);
+            const docRef = resolveSchoolWorkDocRef(existing);
+            if (!existing || !docRef) return;
+
             const nextDone = cb.checked;
-            const patch = {
+            await updateDoc(docRef, {
                 completed: nextDone,
                 updatedAt: serverTimestamp()
-            };
-            if (swKind === "work_project") {
-                const savedLists = Array.isArray(state.userPrefs?.workBoardLists) && state.userPrefs.workBoardLists.length > 0
-                    ? state.userPrefs.workBoardLists
-                    : null;
-                if (savedLists) {
-                    patch.stage = nextDone
-                        ? savedLists[savedLists.length - 1].id
-                        : (savedLists[1]?.id || savedLists[0].id);
-                } else {
-                    const existing = state.schoolWork.find((x) => x.id === swId);
-                    const isStandard = ["backlog", "in_progress", "waiting", "done"].includes(existing?.stage);
-                    patch.stage = nextDone
-                        ? (isStandard ? "done" : "construction")
-                        : (isStandard ? "in_progress" : "drafting");
-                }
-                patch.progress = nextDone ? 100 : 50;
-            }
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", swId), patch);
+            });
             if (nextDone) {
                 const rect = e.target.getBoundingClientRect();
                 createSparkleAnimation(rect.left + 10, rect.top + 10);

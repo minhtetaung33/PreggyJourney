@@ -25,6 +25,7 @@ import {
     saveUserPrefs,
     setActiveProfile,
     getProfileById,
+    resolveSchoolWorkDocRef,
     setPendingDeepLink,
     escapeHtml
 } from "../../state.js";
@@ -1152,8 +1153,11 @@ function bindSwToggleCheckboxesInScope(scopeEl) {
     scopeEl.querySelectorAll(".dash-sw-toggle").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const id = cb.dataset.swId;
-            if (!id || !state.householdId) return;
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", id), {
+            if (!id) return;
+            const existing = (state.schoolWork || []).find((x) => x.id === id);
+            const docRef = resolveSchoolWorkDocRef(existing);
+            if (!docRef) return;
+            await updateDoc(docRef, {
                 completed: cb.checked,
                 updatedAt: serverTimestamp()
             });
@@ -1490,7 +1494,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         });
     });
 
-    // 10B. School Spotlight & Work Deadlines Inline Quick Check-offs
+    // 10B. School Spotlight & Work Deadlines Inline Quick Check-offs (Storage-Aware)
     bindSwToggleCheckboxesInScope(container);
 
     // 11. Preset Switcher (Preserves Each Preset's Saved Custom Layout!)

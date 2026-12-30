@@ -1744,7 +1744,7 @@ function renderKitchenPulseShelfWidget() {
 }
 
 // ============================================================================
-// SIGNATURE CARD 5: WORK TIME & PROJECTS — LIVE ROTATING 3-SLIDE COCKPIT
+// SIGNATURE CARD 5: WORK TIME & PROJECTS — PRIVATE & TEAM-BOARD LIVE COCKPIT
 // ============================================================================
 
 const STAGE_PROGRESS_MAP = {
@@ -1761,11 +1761,61 @@ const STAGE_PROGRESS_MAP = {
     done: 100
 };
 
+const COVER_PRESET_ACCENT = {
+    aurora_mint:     "#2dd4bf",
+    sakura_sunset:   "#f472b6",
+    cosmic_lavender: "#8b5cf6",
+    ocean_prism:     "#0ea5e9",
+    golden_honey:    "#f59e0b",
+    emerald_glow:    "#10b981",
+    rose_quartz:     "#ec4899"
+};
+
 const WORK_SLIDE_META = [
     { idx: 0, label: "Weekly Hours", icon: "⏱️" },
     { idx: 1, label: "Projects",     icon: "🗂️" },
     { idx: 2, label: "Schedule",     icon: "📅" }
 ];
+
+function resolveWorkCardChecklistCounts(card) {
+    if (Array.isArray(card?.checklists) && card.checklists.length > 0) {
+        let total = 0;
+        let done = 0;
+        card.checklists.forEach((cl) => {
+            (Array.isArray(cl.items) ? cl.items : []).forEach((it) => {
+                total++;
+                if (it.done) done++;
+            });
+        });
+        return { total, done };
+    }
+    if (Array.isArray(card?.checklist) && card.checklist.length > 0) {
+        return {
+            total: card.checklist.length,
+            done: card.checklist.filter((c) => c.done).length
+        };
+    }
+    return { total: 0, done: 0 };
+}
+
+function resolveWorkCardAccentColor(rawCover) {
+    const val = String(rawCover || "").trim();
+    if (!val) return "#6366f1";
+    if (COVER_PRESET_ACCENT[val]) return COVER_PRESET_ACCENT[val];
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(val)) return val;
+    return "#6366f1";
+}
+
+function renderDashWorkScopePill(item) {
+    const isTeam = item?._storage === "workItems" && Array.isArray(item.memberUids) && item.memberUids.length > 1;
+    if (isTeam) {
+        const bId = item.sharedBoardId || item.boardId || "";
+        const board = (state.workBoards || []).find((b) => b.id === bId);
+        const label = board?.name || item.sharedBoardName || "Team";
+        return `<span class="text-[9px] font-extrabold px-1.5 py-0.2 rounded-full bg-indigo-500/18 text-indigo-600 dark:text-indigo-300 flex-shrink-0 truncate max-w-[95px]">👥 ${escapeHtml(label)}</span>`;
+    }
+    return `<span class="text-[9px] font-bold px-1.5 py-0.2 rounded-full subtle-card muted-text flex-shrink-0">🔒</span>`;
+}
 
 export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = false } = {}) {
     const extras = filterByActiveProfile(state.extras || []);
@@ -1773,7 +1823,7 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
     const swapCls = animateSwap ? "nk-live-swap-in" : "";
     const slideIdx = ((dashStore.activeWorkSlideIdx || 0) % 3 + 3) % 3;
 
-    // --- SLIDE 0: WEEKLY HOURS & BREAKS ---
+    // --- SLIDE 0: WEEKLY HOURS & BREAKS (STRICTLY PRIVATE TO ACCOUNT) ---
     if (slideIdx === 0) {
         const monday = new Date(weekId + "T00:00:00");
         const weekDates = [];
@@ -1818,7 +1868,7 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
             <div class="space-y-3 ${swapCls}">
                 <div class="subtle-card p-3.5 space-y-2.5" style="background: linear-gradient(145deg, rgba(13,148,136,0.13), rgba(99,102,241,0.09));">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">⏱️ Net Hours (Mon–Sun)</span>
+                        <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">⏱️ Net Hours (Mon–Sun) 🔒</span>
                         <div class="flex items-center gap-1.5">
                             ${weekBreakMins > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/18 text-amber-700 dark:text-amber-300">☕ ${weekBreakMins}m</span>` : ""}
                             <span class="font-display text-sm font-extrabold text-teal-600 dark:text-teal-300">${totalWeekHrs}h • ${billPct}% billable</span>
@@ -1845,27 +1895,31 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
         `;
     }
 
-    // --- SLIDE 1: ACTIVE PROJECTS PIPELINE ---
+    // --- SLIDE 1: ACTIVE PROJECTS PIPELINE (PRIVATE & INVITED TEAM BOARDS) ---
     if (slideIdx === 1) {
-        const savedLists = Array.isArray(state.userPrefs?.workBoardLists) && state.userPrefs.workBoardLists.length > 0
-            ? state.userPrefs.workBoardLists
-            : [];
-        const stageLabelOf = (stageId) => {
-            const match = savedLists.find((l) => l.id === stageId);
-            if (match) return `${match.icon || "📌"} ${match.label}`;
-            return String(stageId || "Active").replace(/_/g, " ");
+        const workBoards = Array.isArray(state.workBoards) ? state.workBoards : [];
+        const legacyLists = Array.isArray(state.userPrefs?.workBoardLists) ? state.userPrefs.workBoardLists : [];
+
+        const resolveListLabel = (card) => {
+            const targetListId = card.listId || card.stage || "";
+            const board = workBoards.find((b) => b.id === card.boardId) || workBoards[0];
+            const foundList = board?.lists?.find((l) => l.id === targetListId);
+            if (foundList) return foundList.label;
+            const legacy = legacyLists.find((l) => l.id === targetListId);
+            if (legacy) return legacy.label;
+            return String(targetListId || "Active").replace(/^list_/, "").replace(/_/g, " ");
         };
 
         const activeCards = schoolWork
-            .filter((s) => s.kind === "work_project" && !s.completed && s.stage !== "done")
-            .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
+            .filter((s) => s.kind === "work_project" && !s.archived && !s.completed)
+            .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || ((Number(a.order) || 0) - (Number(b.order) || 0)))
             .slice(0, 3);
 
         if (activeCards.length === 0) {
             return `
                 <div class="subtle-card p-5 text-center space-y-1.5 ${swapCls}">
                     <p class="text-sm font-bold">🗂️ Ready for your next project</p>
-                    <p class="text-xs muted-text">Add cards in Work → Board View to watch live stage &amp; checklist progress here.</p>
+                    <p class="text-xs muted-text">Add cards in Work → Board View to watch live list &amp; checklist progress here.</p>
                 </div>
             `;
         }
@@ -1873,20 +1927,24 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
         return `
             <div class="space-y-2.5 ${swapCls}">
                 ${activeCards.map((p) => {
-                    const cl = Array.isArray(p.checklist) ? p.checklist : [];
-                    const clDone = cl.filter((c) => c.done).length;
-                    const pct = cl.length > 0
-                        ? Math.round((clDone / cl.length) * 100)
-                        : (Number(p.progress) > 0 ? Number(p.progress) : (STAGE_PROGRESS_MAP[p.stage] || 25));
+                    const cl = resolveWorkCardChecklistCounts(p);
+                    const pct = cl.total > 0
+                        ? Math.round((cl.done / cl.total) * 100)
+                        : (Number(p.progress) > 0 ? Number(p.progress) : (STAGE_PROGRESS_MAP[p.stage] || 20));
+                    const accentHex = resolveWorkCardAccentColor(p.coverColor);
+                    const listName = resolveListLabel(p);
                     return `
-                        <button type="button" data-dash-nav="work" class="subtle-card w-full text-left p-3 space-y-1.5 hover:brightness-105 transition-all cursor-pointer" style="border-left: 3.5px solid ${escapeHtml(p.coverColor || "#6366f1")};">
+                        <button type="button" data-dash-nav="work" class="subtle-card w-full text-left p-3 space-y-1.5 hover:brightness-105 transition-all cursor-pointer" style="border-left: 3.5px solid ${escapeHtml(accentHex)};">
                             <div class="flex items-center justify-between gap-2">
                                 <p class="font-display font-bold text-xs sm:text-sm truncate">${escapeHtml(p.title)}</p>
-                                <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0 truncate max-w-[125px]">${escapeHtml(stageLabelOf(p.stage))}</span>
+                                <div class="flex items-center gap-1 flex-shrink-0">
+                                    ${renderDashWorkScopePill(p)}
+                                    <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill truncate max-w-[115px]">${escapeHtml(listName)}</span>
+                                </div>
                             </div>
                             <div class="flex items-center justify-between text-[10.5px] muted-text">
-                                <span class="truncate">${p.permitNumber ? `#${escapeHtml(p.permitNumber)} • ` : ""}${escapeHtml(p.client || "Studio Project")}</span>
-                                <span class="font-bold flex-shrink-0">${cl.length > 0 ? `☑️ ${clDone}/${cl.length}` : `${pct}%`}</span>
+                                <span class="truncate">${p.permitNumber ? `#${escapeHtml(p.permitNumber)} • ` : ""}${escapeHtml(p.client || p.sharedBoardName || "Studio Project")}</span>
+                                <span class="font-bold flex-shrink-0">${cl.total > 0 ? `☑️ ${cl.done}/${cl.total}` : `${pct}%`}</span>
                             </div>
                             <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                                 <div class="h-full rounded-full" style="width:${pct}%; background: linear-gradient(90deg, #14b8a6, #6366f1, #ec4899);"></div>
@@ -1898,7 +1956,7 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
         `;
     }
 
-    // --- SLIDE 2: SCHEDULE & DEADLINES PULSE ---
+    // --- SLIDE 2: SCHEDULE & DEADLINES PULSE (PRIVATE + TEAM-SHARED) ---
     const upcomingSched = schoolWork
         .filter((s) => s.kind === "schedule" && (s.scheduleType === "work" || s.meetingScope === "work") && s.dueDate && String(s.dueDate).slice(0, 10) >= todayISO)
         .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || (a.startTime || "").localeCompare(b.startTime || ""))
@@ -1926,7 +1984,10 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
                         <p class="font-bold truncate">📅 ${escapeHtml(s.title)}</p>
                         <p class="text-[10px] font-mono muted-text truncate">${escapeHtml(formatDateShort(s.dueDate))}${s.startTime ? ` • ${escapeHtml(formatTime12h(s.startTime))}` : ""}</p>
                     </div>
-                    <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">${escapeHtml(String(s.status || "scheduled").replace(/_/g, " "))}</span>
+                    <div class="flex items-center gap-1 flex-shrink-0">
+                        ${renderDashWorkScopePill(s)}
+                        <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full app-pill">${escapeHtml(String(s.status || "scheduled").replace(/_/g, " "))}</span>
+                    </div>
                 </button>
             `).join("")}
 
@@ -1939,7 +2000,10 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
                             <input type="checkbox" class="app-checkbox dash-sw-toggle !w-4 !h-4 flex-shrink-0" data-sw-id="${escapeHtml(d.id)}">
                             <span class="font-bold truncate">${escapeHtml(d.title)}</span>
                         </label>
-                        ${d.dueDate ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${urgent ? "bg-rose-500/20 text-rose-500" : "app-pill"}">${daysLeft === 0 ? "Today" : daysLeft < 0 ? `Late ${Math.abs(daysLeft)}d` : formatDateShort(d.dueDate).split(",")[0]}</span>` : ""}
+                        <div class="flex items-center gap-1 flex-shrink-0">
+                            ${renderDashWorkScopePill(d)}
+                            ${d.dueDate ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${urgent ? "bg-rose-500/20 text-rose-500" : "app-pill"}">${daysLeft === 0 ? "Today" : daysLeft < 0 ? `Late ${Math.abs(daysLeft)}d` : formatDateShort(d.dueDate).split(",")[0]}</span>` : ""}
+                        </div>
                     </div>
                 `;
             }).join("")}

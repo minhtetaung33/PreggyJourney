@@ -1,5 +1,6 @@
 // ============================================================================
 // NestKnot — Work, Projects, Time & Schedule Studio (Visual Rendering)
+// Private-by-Default Studio • Team Board Badges • Chibi Avatars • Pure Drag-Drop
 // Exports: renderWorkViewMarkup, renderKawaiiDeskBuddy, renderMemberBadge
 // ============================================================================
 
@@ -25,6 +26,8 @@ import {
     PRIORITY_OPTIONS,
     TT_RING_RADIUS,
     TT_RING_CIRCUMFERENCE,
+    isBoardOwner,
+    isBoardShared,
     getListColorTheme,
     getBoardBackdropMeta,
     resolveCardCoverVisual,
@@ -117,6 +120,18 @@ function renderMiniPerson(person) {
     `;
 }
 
+function resolveSharedBoardBadge(item, allUserBoards = []) {
+    if (!item) return "";
+    const isTeamShared = item._storage === "workItems" && Array.isArray(item.memberUids) && item.memberUids.length > 1;
+    if (isTeamShared) {
+        const bId = item.sharedBoardId || item.boardId || "";
+        const board = allUserBoards.find((b) => b.id === bId);
+        const label = board?.name || item.sharedBoardName || "Team Board";
+        return `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/18 text-indigo-600 dark:text-indigo-300 border border-indigo-400/35 truncate max-w-[140px]" title="Shared with invited team on ${escapeHtml(label)}">👥 ${escapeHtml(label)}</span>`;
+    }
+    return `<span class="text-[9.5px] font-bold px-2 py-0.5 rounded-full subtle-card muted-text" title="Private to your account">🔒 Private</span>`;
+}
+
 // ============================================================================
 // MAIN SHELL RENDERER
 // ============================================================================
@@ -125,6 +140,8 @@ export function renderWorkViewMarkup(ctx) {
     const {
         animate,
         focusedProfile,
+        isViewingOtherAccountProfile,
+        allUserBoards,
         boards,
         activeBoard,
         allProjects,
@@ -168,6 +185,7 @@ export function renderWorkViewMarkup(ctx) {
                                 <span class="text-[11px] font-extrabold uppercase tracking-wider text-teal-600 dark:text-teal-300">
                                     💼 Work, Projects &amp; Schedule Studio
                                 </span>
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-violet-500/18 text-violet-700 dark:text-violet-300 border border-violet-400/35">🔒 Private by Default</span>
                                 ${workStore.ttRunning ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${workStore.ttOnBreak ? "bg-amber-500/20 text-amber-700 dark:text-amber-300" : "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300"}">${workStore.ttOnBreak ? "☕ On Break" : "● Clocked In"}</span>` : ""}
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300">⇄ Synced to My Day &amp; Calendar</span>
                             </div>
@@ -175,7 +193,7 @@ export function renderWorkViewMarkup(ctx) {
                                 ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s Work Studio` : "Work &amp; Projects Studio"}
                             </h1>
                             <p class="text-xs sm:text-sm muted-text">
-                                Drag-and-drop visual boards, 2-column project cards with live activity, break-aware time tracking, independent schedules &amp; deadlines.
+                                Your boards, hours, schedules &amp; deadlines stay strictly private to your account—invite family teammates onto specific boards anytime.
                             </p>
                         </div>
                     </div>
@@ -185,6 +203,14 @@ export function renderWorkViewMarkup(ctx) {
                         <button type="button" id="wk-add-deadline-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold">+ Deadline</button>
                     </div>
                 </div>
+
+                ${isViewingOtherAccountProfile ? `
+                    <div class="subtle-card px-3.5 py-2.5 rounded-2xl border border-indigo-400/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold">
+                            🔒 <strong>${escapeHtml(focusedProfile?.name || "This member")}'s</strong> personal Work Studio is private to their account. Only Team Boards &amp; items you collaborate on together are shown below.
+                        </span>
+                    </div>
+                ` : ""}
 
                 <!-- Quick Export & Money Sync Bar -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t app-border">
@@ -206,7 +232,7 @@ export function renderWorkViewMarkup(ctx) {
                 <button type="button" data-wk-tab-jump="projects" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 1;">
                     <span class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Active Cards</span>
                     <p class="font-display text-2xl font-extrabold">${activeProjectsCount}</p>
-                    <p class="text-[11px] muted-text">${boards.length} board${boards.length === 1 ? "" : "s"} • ${activeBoard.lists.length} lists</p>
+                    <p class="text-[11px] muted-text">${boards.length} board${boards.length === 1 ? "" : "s"} • ${activeBoard ? activeBoard.lists.length : 0} lists</p>
                 </button>
 
                 <button type="button" data-wk-tab-jump="timetracker" class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 text-left flex flex-col justify-between gap-1.5 h-full" style="--stagger-i: 2;">
@@ -252,13 +278,13 @@ export function renderWorkViewMarkup(ctx) {
             <!-- 4. ACTIVE WORKSPACE -->
             <section id="work-workspace">
                 ${workStore.activeWorkTab === "projects"
-                    ? renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, workSchedule, cardLabels, boardMembers })
+                    ? renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, workSchedule, cardLabels, boardMembers, focusedProfile, isViewingOtherAccountProfile })
                     : workStore.activeWorkTab === "timetracker"
                         ? renderTimeTrackerTab(timeLogs, weekDays, weekLogs)
                         : workStore.activeWorkTab === "schedule"
-                            ? renderResourceScheduleTab(workSchedule, schedWeekDays, scheduleTypes, scheduleStatuses, weeklyTargetHours)
+                            ? renderResourceScheduleTab(workSchedule, schedWeekDays, scheduleTypes, scheduleStatuses, weeklyTargetHours, allUserBoards)
                             : workStore.activeWorkTab === "deadlines"
-                                ? renderDeadlinesTab(deadlines)
+                                ? renderDeadlinesTab(deadlines, allUserBoards)
                                 : renderGoalsAndGearTab(workGoals, gearItems)
                 }
             </section>
@@ -267,15 +293,43 @@ export function renderWorkViewMarkup(ctx) {
 }
 
 // ============================================================================
-// TAB 1: LUMINOUS STUDIO BOARD (DRAGGABLE LISTS + RICH/COMPACT CARDS + CHIBI)
+// TAB 1: LUMINOUS STUDIO BOARD (PRIVATE BY DEFAULT + TEAM INVITE + DRAG-DROP)
 // ============================================================================
 
-function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, workSchedule, cardLabels, boardMembers }) {
+function renderProjectsBoardTab({
+    boards,
+    activeBoard,
+    boardProjects,
+    timeLogs,
+    workSchedule,
+    cardLabels,
+    boardMembers,
+    focusedProfile,
+    isViewingOtherAccountProfile
+}) {
+    if (!activeBoard) {
+        return `
+            <div class="surface-card rounded-3xl p-8 text-center space-y-3">
+                <div class="text-4xl">🔒</div>
+                <h2 class="font-display font-extrabold text-lg">No Shared Team Boards with ${escapeHtml(focusedProfile?.name || "This Member")} Yet</h2>
+                <p class="text-xs muted-text max-w-md mx-auto">
+                    Personal Work boards stay private to each family member. Create a board or invite ${escapeHtml(focusedProfile?.name || "them")} from any of your boards using <strong>👥 Invite Team</strong> to collaborate together!
+                </p>
+                <div class="flex justify-center gap-2 pt-1">
+                    <button type="button" id="wk-new-board-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold">+ Create Shared Team Board</button>
+                </div>
+            </div>
+        `;
+    }
+
     const backdrop = getBoardBackdropMeta(activeBoard.backdrop);
     const lists = activeBoard.lists || [];
     const listIds = new Set(lists.map((l) => l.id));
     const fallbackListId = lists[0]?.id || "list_default";
     const isRich = workStore.cardDensity !== "compact";
+    const sharedBoard = isBoardShared(activeBoard);
+    const ownerOfBoard = isBoardOwner(activeBoard);
+    const teamCount = Array.isArray(activeBoard.memberUids) ? activeBoard.memberUids.length : 1;
 
     const q = workStore.projectSearchTerm.trim().toLowerCase();
     const hasActiveFilter = Boolean(
@@ -317,13 +371,27 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
             <!-- Board Studio Control Bar -->
             <div class="surface-card rounded-2xl p-3 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
-                    <!-- Left: Board Switcher + View Mode + Card Density + Theme -->
+                    <!-- Left: Board Switcher + Team Invite + View Mode + Card Density + Theme -->
                     <div class="flex flex-wrap items-center gap-2">
-                        <div class="inline-flex items-center gap-1.5">
+                        <div class="inline-flex flex-wrap items-center gap-1.5">
                             <select id="wk-board-switcher" class="app-input px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold">
-                                ${boards.map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === activeBoard.id ? "selected" : ""}>📋 ${escapeHtml(b.name)}</option>`).join("")}
+                                ${boards.map((b) => {
+                                    const bShared = isBoardShared(b);
+                                    return `<option value="${escapeHtml(b.id)}" ${b.id === activeBoard.id ? "selected" : ""}>${bShared ? "👥" : "🔒"} ${escapeHtml(b.name)}</option>`;
+                                }).join("")}
                             </select>
-                            <button type="button" id="wk-new-board-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Create a new board">+ Board</button>
+                            ${!isViewingOtherAccountProfile ? `<button type="button" id="wk-new-board-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Create a new private or team board">+ Board</button>` : ""}
+                            <button
+                                type="button"
+                                id="wk-board-invite-btn"
+                                class="px-3 py-1.5 rounded-full text-[11px] font-extrabold border inline-flex items-center gap-1 cursor-pointer transition-all ${sharedBoard
+                                    ? "bg-indigo-500/18 border-indigo-400/50 text-indigo-700 dark:text-indigo-300"
+                                    : "btn-secondary"}"
+                                title="${ownerOfBoard ? "Invite or remove family accounts on this board" : "View team members on this shared board"}"
+                            >
+                                <span>${sharedBoard ? "👥" : "🔒"}</span>
+                                <span>${sharedBoard ? `Team (${teamCount})` : "Private • Invite"}</span>
+                            </button>
                             <button type="button" id="wk-board-settings-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Board Name &amp; Studio Theme">🎨</button>
                         </div>
 
@@ -349,11 +417,11 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                                     type="button"
                                     data-wk-filter-member="${escapeHtml(m.id)}"
                                     class="wk-member-filter-btn ${active ? "is-active" : "opacity-90 hover:opacity-100"}"
-                                    title="Filter by ${escapeHtml(m.name)}"
+                                    title="Filter by ${escapeHtml(m.name)}${m.isAccountMember ? " (Team Member)" : " (Assignee)"}"
                                 >${renderMemberBadge(m, { size: "md" })}</button>
                             `;
                         }).join("")}
-                        <button type="button" id="wk-manage-members-btn" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" title="Add / Manage Board Teammates">+</button>
+                        <button type="button" id="wk-manage-members-btn" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" title="Add Visual Card Assignees">+</button>
                     </div>
                 </div>
 
@@ -511,7 +579,7 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                                                         </p>
                                                     </div>
 
-                                                    <!-- Rich Studio Pro Details Pills (Client, Job/Permit #, Site Address) -->
+                                                    <!-- Rich Studio Pro Details Pills -->
                                                     ${hasProChips ? `
                                                         <div class="flex flex-wrap items-center gap-1">
                                                             ${card.permitNumber ? `<span class="wk-card-pro-pill font-mono">#${escapeHtml(card.permitNumber)}</span>` : ""}
@@ -624,7 +692,7 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
 }
 
 // ============================================================================
-// TAB 2: SMART TIME TRACKER (LIVE STOPWATCH + BREAK TIME + EXACT LOG)
+// TAB 2: SMART TIME TRACKER (STRICTLY PRIVATE TO SIGNED-IN ACCOUNT)
 // ============================================================================
 
 function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
@@ -698,6 +766,7 @@ function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex flex-wrap items-center gap-2">
                         <h2 class="font-display font-bold text-lg">Weekly Timesheet</h2>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card muted-text">🔒 Private to You</span>
                         ${streakDays > 0 ? `<span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-600 dark:text-orange-300">🔥 ${streakDays}d streak</span>` : ""}
                         <span class="text-[11px] font-bold muted-text">• ${fmtDecimalHours(weekTotalMins)} net (${weekBillablePct}% billable)${weekBreakMins > 0 ? ` • ☕ ${fmtDurationHuman(weekBreakMins)} breaks` : ""}</span>
                     </div>
@@ -923,10 +992,10 @@ function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
 }
 
 // ============================================================================
-// TAB 3: SCOPED INDEPENDENT SCHEDULE & MEETINGS (PURE DRAG-AND-DROP)
+// TAB 3: SCOPED INDEPENDENT SCHEDULE & MEETINGS (PRIVATE OR TEAM-SHARED)
 // ============================================================================
 
-function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, scheduleStatuses, weeklyTargetHours) {
+function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, scheduleStatuses, weeklyTargetHours, allUserBoards = []) {
     const todayISO = getOffsetDateISO(0);
 
     const filteredAll = scheduleItems.filter((item) => {
@@ -990,7 +1059,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                                     ${onShiftNow ? "● Active Session Now" : todayBlocks.length > 0 ? `✨ ${todayBlocks.length} Block${todayBlocks.length === 1 ? "" : "s"} Today` : "☕ Open Schedule"}
                                 </span>
                             </div>
-                            <p class="text-xs muted-text mt-0.5">Every day card is <strong>independent</strong>—drag any card onto another day to reschedule without touching other days.</p>
+                            <p class="text-xs muted-text mt-0.5">Private by default—toggle <strong>Share with Board Team</strong> on any block to sync it with invited teammates.</p>
                         </div>
                     </div>
 
@@ -1064,6 +1133,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                                         const ws = resolveWorkstreamMeta(b, scheduleTypes);
                                         const stMeta = resolveStatusMeta(b, scheduleStatuses);
                                         const dur = calcTimeRangeDuration(b.startTime, b.endTime);
+                                        const isTeamShared = b._storage === "workItems" && Array.isArray(b.memberUids) && b.memberUids.length > 1;
                                         return `
                                             <div
                                                 draggable="true"
@@ -1078,6 +1148,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                                                 </div>
 
                                                 <p class="font-display font-bold leading-snug break-words">${escapeHtml(b.title)}</p>
+                                                ${isTeamShared ? `<div>${resolveSharedBoardBadge(b, allUserBoards)}</div>` : ""}
                                                 ${(b.projectName || b.projectId) ? `
                                                     <button type="button" class="wk-open-linked-proj text-[10px] font-bold text-indigo-600 dark:text-indigo-300 hover:underline truncate max-w-full block text-left cursor-pointer" data-proj-id="${escapeHtml(b.projectId || "")}" data-proj-name="${escapeHtml(b.projectName || "")}" title="Open linked project card">
                                                         📁 ${escapeHtml(b.projectName || "Linked Project")} ↗
@@ -1118,7 +1189,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h2 class="font-display font-bold text-base">🤝 Upcoming Dated Sessions, Site Visits &amp; Calls (${upcomingDated.length})</h2>
-                        <p class="text-xs muted-text">Every entry is independent and linked live to your Projects, My Day &amp; Calendar.</p>
+                        <p class="text-xs muted-text">Private by default, or shared live with an invited board's team.</p>
                     </div>
                     <button type="button" id="wk-add-meeting-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Single Dated Session</button>
                 </div>
@@ -1139,6 +1210,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                                         <div class="flex flex-wrap items-center gap-1.5">
                                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full" style="background:${escapeHtml(ws.color)}22; color:${escapeHtml(ws.color)};">${escapeHtml(ws.icon)} ${escapeHtml(ws.label)}</span>
                                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${chipCls}">${escapeHtml(chip)}</span>
+                                            ${resolveSharedBoardBadge(m, allUserBoards)}
                                         </div>
                                         <div class="flex items-center gap-0.5 flex-shrink-0">
                                             <button type="button" class="wk-edit-sched icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-wk-id="${escapeHtml(m.id)}">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
@@ -1166,10 +1238,10 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
 }
 
 // ============================================================================
-// TAB 4 & 5: DEADLINES + GOALS & GEAR
+// TAB 4 & 5: DEADLINES (PRIVATE OR TEAM-SHARED) + PRIVATE GOALS & GEAR
 // ============================================================================
 
-function renderDeadlinesTab(deadlines) {
+function renderDeadlinesTab(deadlines, allUserBoards = []) {
     const filtered = deadlines
         .filter((d) => workStore.showCompletedDeadlines || !d.completed)
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
@@ -1185,7 +1257,7 @@ function renderDeadlinesTab(deadlines) {
             </div>
 
             ${filtered.length === 0 ? `
-                <div class="surface-card rounded-3xl p-8 text-center text-xs muted-text">No work deadlines here—everything stays synced with My Day, Calendar &amp; Alerts!</div>
+                <div class="surface-card rounded-3xl p-8 text-center text-xs muted-text">No work deadlines here—private by default, or share specific ones with an invited board's team!</div>
             ` : `
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     ${filtered.map((item) => {
@@ -1195,8 +1267,11 @@ function renderDeadlinesTab(deadlines) {
                         return `
                             <article data-work-card="${escapeHtml(item.id)}" class="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 ${item.completed ? "opacity-60" : ""} ${isOverdue ? "border-rose-500/70" : ""}">
                                 <div>
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-300">💼 ${escapeHtml(item.client || item.subject || "Work")}</span>
+                                    <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-300">💼 ${escapeHtml(item.client || item.subject || "Work")}</span>
+                                            ${resolveSharedBoardBadge(item, allUserBoards)}
+                                        </div>
                                         ${item.dueDate ? `<span class="text-[11px] font-extrabold ${isOverdue ? "text-rose-500" : "muted-text"}">${item.completed ? "Done ✓" : isOverdue ? `Late ${Math.abs(daysLeft)}d` : daysLeft === 0 ? "Due TODAY" : formatDateShort(item.dueDate)}</span>` : ""}
                                     </div>
                                     <div class="flex items-start gap-2.5 mt-2.5">
@@ -1226,10 +1301,13 @@ function renderGoalsAndGearTab(workGoals, gearItems) {
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
             <section class="surface-card rounded-3xl p-5 space-y-3">
                 <div class="flex items-center justify-between gap-2">
-                    <h2 class="font-display font-bold text-base">🎯 Career &amp; Skill Goals</h2>
+                    <div class="flex items-center gap-2">
+                        <h2 class="font-display font-bold text-base">🎯 Career &amp; Skill Goals</h2>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card muted-text">🔒 Private</span>
+                    </div>
                     <button type="button" id="wk-add-goal-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Add Goal</button>
                 </div>
-                ${workGoals.length === 0 ? `<p class="text-xs muted-text">Track certifications, promotions, portfolio builds, or quarterly milestones.</p>` : `
+                ${workGoals.length === 0 ? `<p class="text-xs muted-text">Track certifications, promotions, portfolio builds, or quarterly milestones—strictly private to your account.</p>` : `
                     <div class="space-y-2.5">
                         ${workGoals.map((g) => `
                             <div data-work-card="${escapeHtml(g.id)}" class="subtle-card p-3 space-y-2">
@@ -1248,12 +1326,15 @@ function renderGoalsAndGearTab(workGoals, gearItems) {
             </section>
 
             <section class="surface-card rounded-3xl p-5 space-y-3">
-                <h2 class="font-display font-bold text-base">💻 Desk Gear, Tools &amp; Software</h2>
+                <div class="flex items-center gap-2">
+                    <h2 class="font-display font-bold text-base">💻 Desk Gear, Tools &amp; Software</h2>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card muted-text">🔒 Private</span>
+                </div>
                 <form id="wk-gear-form" class="flex gap-2">
                     <input name="title" required class="app-input flex-1 px-4 py-2 rounded-full text-xs" placeholder="Add tool or gear (e.g., Monitor Arm, CAD License)...">
                     <button type="submit" class="btn-primary px-4 rounded-full text-xs font-bold">Add</button>
                 </form>
-                ${gearItems.length === 0 ? `<p class="text-xs muted-text">Track office gear, software renewals, and work essentials.</p>` : `
+                ${gearItems.length === 0 ? `<p class="text-xs muted-text">Track office gear, software renewals, and work essentials—strictly private to your account.</p>` : `
                     <div class="space-y-2">
                         ${gearItems.map((g) => `
                             <div data-work-card="${escapeHtml(g.id)}" class="subtle-card px-3 py-2 flex items-center justify-between gap-2 text-xs ${g.completed ? "opacity-55" : ""}">

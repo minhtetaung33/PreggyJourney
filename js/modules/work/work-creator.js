@@ -1,11 +1,13 @@
 // ============================================================================
 // NestKnot — Work, Projects, Time & Schedule Studio (Modals, Drag & Actions)
+// Private-by-Default Vault Writes + Team Board Invites + Shared Schedules/Deadlines
 // Exports: bindWorkEvents, openProjectCardDetailModal
 // ============================================================================
 
 import {
     householdCol,
     householdDocRef,
+    privateCol,
     addDoc,
     updateDoc,
     deleteDoc,
@@ -16,6 +18,9 @@ import {
     state,
     saveUserPrefs,
     getTodayISO,
+    getPersonalWorkProfileId,
+    resolveSchoolWorkDocRef,
+    resolveExtraDocRef,
     formatDateShort,
     formatTime12h,
     formatCurrency,
@@ -27,7 +32,6 @@ import {
     openModal,
     closeModal,
     confirmDeleteModal,
-    renderProfileSelectOptions,
     showToast,
     createSparkleAnimation
 } from "../../ui-core.js";
@@ -57,7 +61,14 @@ import {
     WEEKDAY_SHORT,
     stopBoardAutoScroll,
     getBoardsData,
-    saveBoardsData,
+    isBoardOwner,
+    isBoardShared,
+    ensureBoardPersisted,
+    createWorkBoardDoc,
+    updateWorkBoardDoc,
+    deleteWorkBoardDoc,
+    syncBoardTeamMembership,
+    getHouseholdAccountsForInvite,
     getAllCardLabels,
     saveCardLabels,
     getBoardMembers,
@@ -168,7 +179,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
     if (!cardObj || !state.householdId) return;
 
     const boards = getBoardsData();
-    const cardBoard = boards.find((b) => b.id === (cardObj.boardId || boards[0].id)) || boards[0];
+    let cardBoard = boards.find((b) => b.id === cardObj.boardId) || boards[0];
     const lists = cardBoard.lists || [];
 
     const liveCard = {
@@ -202,8 +213,14 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
     let editingLabelColor = "#6366f1";
     let newMemberAvatar = TEAM_AVATAR_CHOICES[0];
 
+    const canDeleteCard = liveCard._storage === "private"
+        || !liveCard.ownerUid
+        || liveCard.ownerUid === state.userId
+        || liveCard.createdBy === state.userId;
+
     const persistCard = async (extraPatch = {}, activityMsg = "") => {
-        if (!state.householdId) return;
+        const docRef = resolveSchoolWorkDocRef(liveCard);
+        if (!docRef) return;
         if (activityMsg) {
             liveCard.activity.unshift(createActivityEntry("system", activityMsg));
         }
@@ -240,7 +257,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             ...extraPatch
         };
 
-        await updateDoc(householdDocRef(state.householdId, "schoolWork", liveCard.id), payload);
+        await updateDoc(docRef, payload);
     };
 
     const resolveActivityAvatar = (act, allMembers) => {
@@ -264,8 +281,10 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
     };
 
     const renderBody = (bodyEl) => {
-        const allLabels = getAllCardLabels();
-        const allMembers = getBoardMembers();
+        const freshBoards = getBoardsData();
+        cardBoard = freshBoards.find((b) => b.id === cardBoard.id) || cardBoard;
+        const allLabels = getAllCardLabels(cardBoard);
+        const allMembers = getBoardMembers(cardBoard);
         const currentList = lists.find((l) => l.id === liveCard.listId) || lists[0];
         const prioMeta = getPriorityMeta(liveCard.priority);
         const cover = resolveCardCoverVisual(liveCard);
@@ -290,12 +309,15 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                     </div>
                 ` : ""}
 
-                <!-- Top Header Row: List Selector, Watch, Cover Studio, Track Time, Copy, Delete -->
+                <!-- Top Header Row -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b app-border">
                     <div class="flex flex-wrap items-center gap-2">
                         <select id="cd-list-select" class="app-input px-3 py-1.5 rounded-xl text-xs font-extrabold">
                             ${lists.map((l) => `<option value="${escapeHtml(l.id)}" ${l.id === liveCard.listId ? "selected" : ""}>${escapeHtml(l.label)}</option>`).join("")}
                         </select>
+                        <span class="text-[10.5px] font-bold px-2.5 py-1 rounded-xl subtle-card muted-text">
+                            ${isBoardShared(cardBoard) ? `👥 Shared (${cardBoard.memberUids.length})` : "🔒 Private"}
+                        </span>
                         <button type="button" id="cd-watch-btn" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${liveCard.watching ? "bg-indigo-500/20 border-indigo-400/50 text-indigo-600 dark:text-indigo-300" : "subtle-card muted-text"}">
                             👁 ${liveCard.watching ? "Watching" : "Watch"}
                         </button>
@@ -307,11 +329,11 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button type="button" id="cd-track-time-btn" class="btn-primary px-3 py-1.5 rounded-full text-[11px] font-extrabold">▶ Track Time</button>
                         <button type="button" id="cd-copy-card-btn" class="btn-secondary px-2.5 py-1.5 rounded-full text-[11px] font-bold" title="Duplicate card">⧉ Copy</button>
-                        <button type="button" id="cd-delete-card-btn" class="btn-danger px-2.5 py-1.5 rounded-full text-[11px] font-bold" title="Delete card">🗑</button>
+                        ${canDeleteCard ? `<button type="button" id="cd-delete-card-btn" class="btn-danger px-2.5 py-1.5 rounded-full text-[11px] font-bold" title="Delete card">🗑</button>` : ""}
                     </div>
                 </div>
 
-                <!-- COVER STUDIO PANEL (Gradients + Solids + Patterns + Display Mode) -->
+                <!-- COVER STUDIO PANEL -->
                 ${openPanel === "cover" ? `
                     <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
                         <div class="flex items-center justify-between">
@@ -364,12 +386,11 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                     </div>
                 ` : ""}
 
-                <!-- EXACT 2-COLUMN BODY (LEFT: CARD WORKSPACE • RIGHT: COMMENTS & ACTIVITY) -->
+                <!-- EXACT 2-COLUMN BODY -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
                     <!-- LEFT COLUMN (7 cols) -->
                     <div class="lg:col-span-7 space-y-4">
-                        <!-- Completion Circle + Inline Editable Title -->
                         <div class="flex items-start gap-2.5">
                             <button
                                 type="button"
@@ -385,7 +406,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             >
                         </div>
 
-                        <!-- Quick-Add Action Strip -->
                         <div class="flex flex-wrap items-center gap-1.5">
                             <button type="button" data-cd-panel="labels" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "labels" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🏷️ Labels</button>
                             <button type="button" data-cd-panel="details" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "details" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">📋 Details</button>
@@ -395,9 +415,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             <button type="button" data-cd-panel="link" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "link" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🔗 URL Link</button>
                         </div>
 
-                        <!-- Properties Row: Labels, Priority, Members, Dates -->
                         <div class="flex flex-wrap items-start gap-4 pt-1">
-                            <!-- Labels -->
                             <div class="space-y-1">
                                 <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Labels</p>
                                 <div class="flex flex-wrap items-center gap-1.5">
@@ -410,7 +428,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 </div>
                             </div>
 
-                            <!-- Priority -->
                             <div class="space-y-1">
                                 <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Priority</p>
                                 <button
@@ -421,7 +438,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 >${prioMeta.id === "none" ? "Set priority" : `${prioMeta.icon} ${prioMeta.label}`}</button>
                             </div>
 
-                            <!-- Members (Real Chibi / Photo Avatars) -->
                             ${activeMembers.length > 0 ? `
                                 <div class="space-y-1">
                                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Members</p>
@@ -432,7 +448,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 </div>
                             ` : ""}
 
-                            <!-- Dates -->
                             ${(liveCard.startDate || liveCard.dueDate) ? `
                                 <div class="space-y-1">
                                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Dates</p>
@@ -444,7 +459,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             ` : ""}
                         </div>
 
-                        <!-- Optional Pro Details Display Card (Only visible when filled) -->
                         ${hasDetailsSet ? `
                             <div class="subtle-card p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div class="flex flex-wrap items-center gap-2">
@@ -597,7 +611,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </form>
                         ` : ""}
 
-                        <!-- MEMBERS PANEL (REAL CHIBI AVATARS + QUICK ADD WITH AVATAR PICKER) -->
+                        <!-- MEMBERS PANEL (REAL CHIBI AVATARS) -->
                         ${openPanel === "members" ? `
                             <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
@@ -618,7 +632,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 </div>
                                 <div class="pt-2 border-t app-border space-y-2">
                                     <div class="flex gap-1.5">
-                                        <input id="cd-new-member-name" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Add teammate (e.g., Daniel Gabay)...">
+                                        <input id="cd-new-member-name" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Add visual coworker (e.g., Daniel Gabay)...">
                                         <button type="button" id="cd-add-member-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs font-bold">+ Add</button>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-1">
@@ -630,7 +644,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </div>
                         ` : ""}
 
-                        <!-- URL LINK PANEL (URL ONLY — ZERO FILE/PDF UPLOADS) -->
+                        <!-- URL LINK PANEL -->
                         ${openPanel === "link" ? `
                             <form id="cd-add-link-form" class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
@@ -645,7 +659,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </form>
                         ` : ""}
 
-                        <!-- Description Section -->
+                        <!-- Description -->
                         <div class="space-y-1.5">
                             <div class="flex items-center justify-between">
                                 <h4 class="font-display font-extrabold text-xs uppercase tracking-wider muted-text flex items-center gap-1.5"><span>≡</span><span>Description</span></h4>
@@ -659,7 +673,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             >${escapeHtml(liveCard.description)}</textarea>
                         </div>
 
-                        <!-- URL Links Section -->
+                        <!-- URL Links -->
                         ${liveCard.links.length > 0 ? `
                             <div class="space-y-2">
                                 <div class="flex items-center justify-between">
@@ -866,11 +880,16 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             renderWork(container, navigate, { animate: false });
         });
 
-        // Copy Card
+        // Copy Card (into same board with same team memberUids)
         bodyEl.querySelector("#cd-copy-card-btn")?.addEventListener("click", async () => {
-            await addDoc(householdCol(state.householdId, "schoolWork"), {
+            const persistedBoard = await ensureBoardPersisted(cardBoard);
+            const ownerUid = persistedBoard.ownerUid || state.userId;
+            const memberUids = Array.from(new Set([ownerUid, state.userId, ...(persistedBoard.memberUids || [])].filter(Boolean)));
+            await addDoc(householdCol(state.householdId, "workItems"), {
                 kind: "work_project",
-                boardId: liveCard.boardId,
+                boardId: persistedBoard.id,
+                sharedBoardId: persistedBoard.id,
+                sharedBoardName: persistedBoard.name,
                 listId: liveCard.listId,
                 stage: liveCard.listId,
                 title: `${liveCard.title} (Copy)`,
@@ -891,7 +910,9 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                 completed: false,
                 order: Date.now(),
                 activity: [createActivityEntry("system", `copied this card from "${liveCard.title}"`)],
-                profileId: state.activeProfileId || "all",
+                ownerUid,
+                memberUids,
+                profileId: getPersonalWorkProfileId(),
                 createdBy: state.userId,
                 createdAtMs: Date.now(),
                 createdAt: serverTimestamp()
@@ -903,7 +924,9 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
         bodyEl.querySelector("#cd-delete-card-btn")?.addEventListener("click", async () => {
             const ok = await confirmDeleteModal({ title: "Delete this card?", itemName: liveCard.title });
             if (!ok) return;
-            await deleteDoc(householdDocRef(state.householdId, "schoolWork", liveCard.id));
+            const ref = resolveSchoolWorkDocRef(liveCard);
+            if (!ref) return;
+            await deleteDoc(ref);
             closeModal();
             showToast("Card deleted.", "info");
         });
@@ -956,7 +979,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             renderBody(bodyEl);
         });
 
-        // Labels: Toggle, Inline Edit, Delete & Create
+        // Labels: Toggle, Inline Edit, Delete & Create (Synced per Board)
         bodyEl.querySelectorAll("[data-cd-toggle-label]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 const id = btn.dataset.cdToggleLabel;
@@ -989,7 +1012,8 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             const nextName = String(bodyEl.querySelector("#cd-edit-lbl-name")?.value || "").trim();
             if (!nextName) { showToast("Label name cannot be empty.", "warning"); return; }
             const updated = allLabels.map((lb) => lb.id === editingLabelId ? { ...lb, label: nextName, color: editingLabelColor } : lb);
-            await saveCardLabels(updated);
+            await saveCardLabels(updated, cardBoard);
+            cardBoard.labels = updated;
             editingLabelId = "";
             showToast(`Updated label "${nextName}"!`, "success");
             renderBody(bodyEl);
@@ -1001,11 +1025,12 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                 const ok = await confirmDeleteModal({
                     title: "Delete this label?",
                     itemName: target.label,
-                    message: "This removes the label from your board label library."
+                    message: "This removes the label from this board's label library."
                 });
                 if (!ok) return;
                 const nextLabels = allLabels.filter((x) => x.id !== target.id);
-                await saveCardLabels(nextLabels);
+                await saveCardLabels(nextLabels, cardBoard);
+                cardBoard.labels = nextLabels;
                 if (liveCard.labels.includes(target.id)) {
                     liveCard.labels = liveCard.labels.filter((x) => x !== target.id);
                     await persistCard({});
@@ -1024,7 +1049,9 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             const name = String(bodyEl.querySelector("#cd-new-label-name")?.value || "").trim();
             if (!name) { showToast("Enter a label name.", "warning"); return; }
             const newLbl = { id: `lbl_${Date.now().toString(36)}`, label: name, color: newLabelColor };
-            await saveCardLabels([...allLabels, newLbl]);
+            const nextLabels = [...allLabels, newLbl];
+            await saveCardLabels(nextLabels, cardBoard);
+            cardBoard.labels = nextLabels;
             liveCard.labels.push(newLbl.id);
             await persistCard({});
             renderBody(bodyEl);
@@ -1062,7 +1089,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             renderBody(bodyEl);
         });
 
-        // Members Toggle & Quick Add (With Chibi Avatar Picker)
+        // Members Toggle & Quick Add (Board-Scoped Visual Coworkers)
         bodyEl.querySelectorAll("[data-cd-toggle-member]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 const mid = btn.dataset.cdToggleMember;
@@ -1082,14 +1109,16 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
         bodyEl.querySelector("#cd-add-member-btn")?.addEventListener("click", async () => {
             const name = String(bodyEl.querySelector("#cd-new-member-name")?.value || "").trim();
             if (!name) return;
-            const existing = Array.isArray(state.userPrefs?.workBoardMembers) ? state.userPrefs.workBoardMembers : [];
+            const existing = Array.isArray(cardBoard.customMembers) ? cardBoard.customMembers : [];
             const newM = {
                 id: `mem_${Date.now().toString(36)}`,
                 name,
                 avatar: newMemberAvatar,
                 color: COLOR_SWATCHES[(existing.length + 2) % COLOR_SWATCHES.length]
             };
-            await saveUserPrefs({ workBoardMembers: [...existing, newM] });
+            const nextCustom = [...existing, newM];
+            await updateWorkBoardDoc(cardBoard, { customMembers: nextCustom });
+            cardBoard.customMembers = nextCustom;
             liveCard.memberIds.push(newM.id);
             await persistCard({}, `assigned ${name} to this card`);
             renderBody(bodyEl);
@@ -1218,13 +1247,125 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
 }
 
 // ============================================================================
-// BOARD, LIST & CHIBI TEAMMATE MANAGEMENT MODALS
+// BOARD TEAM INVITES MODAL (REAL FIRESTORE ACCESS CONTROL)
+// ============================================================================
+
+function openBoardInviteModal(board, onSaved = null) {
+    if (!board) return;
+    const owner = isBoardOwner(board);
+    const accounts = getHouseholdAccountsForInvite();
+    const otherAccounts = accounts.filter((a) => a.uid !== board.ownerUid);
+    const ownerAcc = accounts.find((a) => a.uid === board.ownerUid) || accounts.find((a) => a.isSelf);
+    const selectedUids = new Set(Array.isArray(board.memberUids) ? board.memberUids : [state.userId].filter(Boolean));
+
+    openModal(`👥 Team Access — ${board.name}`, `
+        <div class="space-y-4">
+            <div class="subtle-card p-3.5 rounded-2xl text-xs space-y-1">
+                <p class="font-extrabold">
+                    ${selectedUids.size > 1 ? `👥 Shared Team Board (${selectedUids.size} accounts)` : "🔒 Strictly Private (Just You)"}
+                </p>
+                <p class="muted-text">
+                    Invited household accounts see this board, its cards, and any Schedule blocks or Deadlines you explicitly share with this board. Your personal Time Tracker, private schedules, goals &amp; gear always stay private.
+                </p>
+            </div>
+
+            <div class="space-y-2">
+                <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Board Owner</p>
+                ${ownerAcc ? `
+                    <div class="subtle-card px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            ${renderMemberBadge(ownerAcc, { size: "md" })}
+                            <div class="min-w-0">
+                                <p class="font-extrabold truncate">${escapeHtml(ownerAcc.name)} ${ownerAcc.isSelf ? "(You)" : ""}</p>
+                                <p class="text-[10.5px] muted-text capitalize">${escapeHtml(ownerAcc.role)} • Full Owner Access</p>
+                            </div>
+                        </div>
+                        <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full app-pill">Owner</span>
+                    </div>
+                ` : ""}
+            </div>
+
+            <div class="space-y-2">
+                <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Household Accounts (${otherAccounts.length})</p>
+                ${otherAccounts.length === 0 ? `
+                    <div class="subtle-card p-4 rounded-2xl text-center text-xs muted-text space-y-1">
+                        <p class="font-bold">No other signed-in family accounts in this household yet.</p>
+                        <p>Once a family member joins using your Household Invite Code (in Household Sharing), you can invite them right here!</p>
+                    </div>
+                ` : `
+                    <div class="space-y-1.5 max-h-56 overflow-y-auto custom-scroll pr-0.5">
+                        ${otherAccounts.map((acc) => {
+                            const invited = selectedUids.has(acc.uid);
+                            return `
+                                <label class="subtle-card px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-xs ${owner ? "cursor-pointer hover:brightness-105" : "opacity-85"}">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        ${renderMemberBadge(acc, { size: "md" })}
+                                        <div class="min-w-0">
+                                            <p class="font-bold truncate">${escapeHtml(acc.name)} ${acc.isSelf ? "(You)" : ""}</p>
+                                            <p class="text-[10.5px] muted-text capitalize">${escapeHtml(acc.role)}</p>
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="checkbox"
+                                        class="app-checkbox wk-invite-uid-cb"
+                                        data-uid="${escapeHtml(acc.uid)}"
+                                        ${invited ? "checked" : ""}
+                                        ${owner ? "" : "disabled"}
+                                    >
+                                </label>
+                            `;
+                        }).join("")}
+                    </div>
+                `}
+            </div>
+
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="wk-inv-close" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">${owner ? "Cancel" : "Close"}</button>
+                ${owner ? `<button type="button" id="wk-inv-save" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Team Access</button>` : ""}
+            </div>
+        </div>
+    `, {
+        maxWidth: "max-w-lg",
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#wk-inv-close")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#wk-inv-save")?.addEventListener("click", async () => {
+                const picked = [board.ownerUid || state.userId];
+                bodyEl.querySelectorAll(".wk-invite-uid-cb").forEach((cb) => {
+                    if (cb.checked && cb.dataset.uid) picked.push(cb.dataset.uid);
+                });
+                const btn = bodyEl.querySelector("#wk-inv-save");
+                if (btn) { btn.disabled = true; btn.textContent = "Syncing..."; }
+                try {
+                    await syncBoardTeamMembership(board, picked);
+                    closeModal();
+                    const teamCount = new Set(picked).size;
+                    showToast(
+                        teamCount > 1
+                            ? `Updated team access (${teamCount} accounts on "${board.name}")!`
+                            : `"${board.name}" is now strictly private 🔒`,
+                        "success"
+                    );
+                    if (typeof onSaved === "function") onSaved();
+                } catch (err) {
+                    console.error("Team sync error:", err);
+                    showToast("Could not update team access.", "error");
+                    if (btn) { btn.disabled = false; btn.textContent = "Save Team Access"; }
+                }
+            });
+        }
+    });
+}
+
+// ============================================================================
+// BOARD, LIST & VISUAL ASSIGNEE MANAGEMENT MODALS
 // ============================================================================
 
 function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
     const isEdit = Boolean(existingBoard);
-    const b = existingBoard || { id: "", name: "", backdrop: "aurora_studio" };
+    const b = existingBoard || { id: "", name: "", backdrop: "aurora_studio", ownerUid: state.userId, memberUids: [state.userId] };
+    const canDeleteBoard = isEdit && isBoardOwner(b) && !b._isVirtual;
     let pickedBackdrop = b.backdrop || "aurora_studio";
+    const otherAccounts = !isEdit ? getHouseholdAccountsForInvite().filter((a) => !a.isSelf) : [];
 
     openModal(isEdit ? "🎨 Board Studio Settings" : "✨ Create New Board", `
         <form id="wk-board-meta-form" class="space-y-4">
@@ -1246,8 +1387,24 @@ function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
                 </div>
             </div>
 
+            ${!isEdit && otherAccounts.length > 0 ? `
+                <div class="subtle-card p-3.5 rounded-2xl space-y-2">
+                    <p class="text-xs font-extrabold">🔒 Private by Default — Optional Team Invite</p>
+                    <p class="text-[11px] muted-text">Leave unchecked to keep this board strictly private to you, or invite household teammates right away:</p>
+                    <div class="flex flex-wrap gap-1.5 pt-0.5">
+                        ${otherAccounts.map((acc) => `
+                            <label class="subtle-card pl-1.5 pr-3 py-1 rounded-full inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                                <input type="checkbox" class="app-checkbox wk-new-board-inv !w-3.5 !h-3.5" value="${escapeHtml(acc.uid)}">
+                                ${renderMemberBadge(acc, { size: "xs" })}
+                                <span>${escapeHtml(acc.name)}</span>
+                            </label>
+                        `).join("")}
+                    </div>
+                </div>
+            ` : ""}
+
             <div class="flex gap-2 pt-1">
-                ${isEdit && boards.length > 1 ? `<button type="button" id="wk-board-del-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Delete</button>` : ""}
+                ${canDeleteBoard ? `<button type="button" id="wk-board-del-btn" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">Delete</button>` : ""}
                 <button type="button" id="wk-board-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
                 <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${isEdit ? "Save Board" : "Create Board"}</button>
             </div>
@@ -1265,10 +1422,16 @@ function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
                 });
             });
             bodyEl.querySelector("#wk-board-del-btn")?.addEventListener("click", async () => {
-                const ok = await confirmDeleteModal({ title: "Delete this board?", itemName: b.name });
+                const ok = await confirmDeleteModal({
+                    title: "Delete this board?",
+                    itemName: b.name,
+                    message: "All cards inside this board will also be removed."
+                });
                 if (!ok) return;
-                const remaining = boards.filter((x) => x.id !== b.id);
-                await saveBoardsData(remaining, remaining[0]?.id);
+                await deleteWorkBoardDoc(b);
+                const nextFallback = boards.find((x) => x.id !== b.id);
+                workStore.activeBoardId = nextFallback?.id || "";
+                await saveUserPrefs({ workActiveBoardId: workStore.activeBoardId });
                 closeModal();
                 showToast(`Deleted board "${b.name}".`, "info");
                 if (typeof onSaved === "function") onSaved();
@@ -1279,20 +1442,14 @@ function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
                 const name = String(new FormData(e.target).get("name") || "").trim();
                 if (!name) return;
                 if (isEdit) {
-                    const next = boards.map((x) => x.id === b.id ? { ...x, name, backdrop: pickedBackdrop } : x);
-                    await saveBoardsData(next, b.id);
+                    await updateWorkBoardDoc(b, { name, backdrop: pickedBackdrop });
                 } else {
-                    const newBoard = {
-                        id: `board_${Date.now().toString(36)}`,
+                    const invitedUids = Array.from(bodyEl.querySelectorAll(".wk-new-board-inv:checked")).map((cb) => cb.value);
+                    await createWorkBoardDoc({
                         name,
                         backdrop: pickedBackdrop,
-                        lists: [
-                            { id: `list_${Date.now().toString(36)}_1`, label: "To Do", color: "neutral", collapsed: false },
-                            { id: `list_${Date.now().toString(36)}_2`, label: "Doing", color: "purple",  collapsed: false },
-                            { id: `list_${Date.now().toString(36)}_3`, label: "Done",  color: "green",   collapsed: false }
-                        ]
-                    };
-                    await saveBoardsData([...boards, newBoard], newBoard.id);
+                        memberUids: [state.userId, ...invitedUids]
+                    });
                 }
                 closeModal();
                 showToast(isEdit ? "Board updated!" : `Created board "${name}"!`, "success");
@@ -1302,7 +1459,7 @@ function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
     });
 }
 
-function openListOptionsModal(existingList = null, boards = [], activeBoard = null, boardProjects = [], onSaved = null) {
+function openListOptionsModal(existingList = null, activeBoard = null, boardProjects = [], onSaved = null) {
     const isEdit = Boolean(existingList);
     const l = existingList || { id: "", label: "", color: "neutral", collapsed: false };
     let pickedColor = l.color || "neutral";
@@ -1361,7 +1518,10 @@ function openListOptionsModal(existingList = null, boards = [], activeBoard = nu
                     .sort((a, b) => mode === "due"
                         ? (a.dueDate || "9999").localeCompare(b.dueDate || "9999")
                         : (prioRank[a.priority || "none"] ?? 4) - (prioRank[b.priority || "none"] ?? 4));
-                await Promise.all(cards.map((c, idx) => updateDoc(householdDocRef(state.householdId, "schoolWork", c.id), { order: (idx + 1) * 100 })));
+                await Promise.all(cards.map((c, idx) => {
+                    const ref = resolveSchoolWorkDocRef(c);
+                    return ref ? updateDoc(ref, { order: (idx + 1) * 100 }) : Promise.resolve();
+                }));
                 closeModal();
                 showToast(`Sorted "${l.label}"!`, "success");
             };
@@ -1372,8 +1532,7 @@ function openListOptionsModal(existingList = null, boards = [], activeBoard = nu
                 const ok = await confirmDeleteModal({ title: "Delete this list?", itemName: l.label });
                 if (!ok) return;
                 const nextLists = activeBoard.lists.filter((x) => x.id !== l.id);
-                const nextBoards = boards.map((b) => b.id === activeBoard.id ? { ...b, lists: nextLists } : b);
-                await saveBoardsData(nextBoards, activeBoard.id);
+                await updateWorkBoardDoc(activeBoard, { lists: nextLists });
                 closeModal();
                 showToast(`Removed list "${l.label}".`, "info");
                 if (typeof onSaved === "function") onSaved();
@@ -1387,8 +1546,7 @@ function openListOptionsModal(existingList = null, boards = [], activeBoard = nu
                 const nextLists = isEdit
                     ? activeBoard.lists.map((x) => x.id === l.id ? { ...x, label, color: pickedColor } : x)
                     : [...activeBoard.lists, { id: `list_${Date.now().toString(36)}`, label, color: pickedColor, collapsed: false }];
-                const nextBoards = boards.map((b) => b.id === activeBoard.id ? { ...b, lists: nextLists } : b);
-                await saveBoardsData(nextBoards, activeBoard.id);
+                await updateWorkBoardDoc(activeBoard, { lists: nextLists });
                 closeModal();
                 showToast(isEdit ? "List updated!" : `Added list "${label}"!`, "success");
                 if (typeof onSaved === "function") onSaved();
@@ -1397,20 +1555,25 @@ function openListOptionsModal(existingList = null, boards = [], activeBoard = nu
     });
 }
 
-function openBoardMembersModal(onSaved = null) {
-    let customMembers = Array.isArray(state.userPrefs?.workBoardMembers)
-        ? state.userPrefs.workBoardMembers.map((m) => ({ ...m }))
+function openBoardMembersModal(activeBoard, onSaved = null) {
+    let customMembers = Array.isArray(activeBoard?.customMembers)
+        ? activeBoard.customMembers.map((m) => ({ ...m }))
         : [];
     let pickedAvatar = TEAM_AVATAR_CHOICES[0];
 
-    openModal("👥 Manage Board Teammates", `
+    openModal("👥 Visual Card Assignees (Coworkers)", `
         <div class="space-y-4">
-            <p class="text-xs muted-text">Household profiles appear automatically with their Chibi avatars. Add coworkers or collaborators below with their own cute avatar.</p>
-            <div id="wk-bm-list" class="space-y-1.5 max-h-48 overflow-y-auto custom-scroll pr-1"></div>
+            <div class="subtle-card p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="muted-text flex-1">Want to share this board with another family member's NestKnot account?</span>
+                <button type="button" id="wk-bm-open-invite" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-extrabold">👥 Invite Team Account →</button>
+            </div>
+
+            <p class="text-xs muted-text">Add non-account coworkers or contractors below as visual Chibi avatars you can tag on cards.</p>
+            <div id="wk-bm-list" class="space-y-1.5 max-h-44 overflow-y-auto custom-scroll pr-1"></div>
 
             <div class="subtle-card p-3.5 space-y-3">
                 <div class="flex gap-2">
-                    <input id="wk-bm-name" class="app-input flex-1 px-3 py-2 rounded-xl text-xs font-semibold" placeholder="Teammate name (e.g., Daniel Gabay, Jeff)...">
+                    <input id="wk-bm-name" class="app-input flex-1 px-3 py-2 rounded-xl text-xs font-semibold" placeholder="Coworker name (e.g., Daniel Gabay, Jeff)...">
                     <button type="button" id="wk-bm-add" class="btn-primary px-4 py-2 rounded-xl text-xs font-bold">+ Add</button>
                 </div>
                 <div class="space-y-1.5">
@@ -1432,23 +1595,37 @@ function openBoardMembersModal(onSaved = null) {
     `, {
         maxWidth: "max-w-lg",
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#wk-bm-open-invite")?.addEventListener("click", () => {
+                closeModal();
+                setTimeout(() => openBoardInviteModal(activeBoard, onSaved), 260);
+            });
+
+            const persistCustomMembers = async () => {
+                if (activeBoard) {
+                    await updateWorkBoardDoc(activeBoard, { customMembers });
+                }
+                if (!activeBoard || isBoardOwner(activeBoard)) {
+                    await saveUserPrefs({ workBoardMembers: customMembers });
+                }
+            };
+
             const renderList = () => {
                 const el = bodyEl.querySelector("#wk-bm-list");
                 if (!el) return;
                 el.innerHTML = customMembers.length === 0
-                    ? `<p class="text-xs muted-text text-center py-2">No custom teammates added yet.</p>`
+                    ? `<p class="text-xs muted-text text-center py-2">No visual coworkers added yet.</p>`
                     : customMembers.map((m, idx) => `
                         <div class="subtle-card px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs">
                             <div class="flex items-center gap-2.5">
                                 ${renderMemberBadge({ ...m, avatar: m.avatar || TEAM_AVATAR_CHOICES[idx % TEAM_AVATAR_CHOICES.length] }, { size: "md" })}
                                 <span class="font-bold">${escapeHtml(m.name)}</span>
                             </div>
-                            <button type="button" class="wk-bm-rm text-rose-500 font-bold px-1.5 cursor-pointer" data-idx="${idx}" title="Remove teammate">✕</button>
+                            <button type="button" class="wk-bm-rm text-rose-500 font-bold px-1.5 cursor-pointer" data-idx="${idx}" title="Remove">✕</button>
                         </div>
                     `).join("");
                 el.querySelectorAll(".wk-bm-rm").forEach((b) => b.addEventListener("click", async () => {
                     customMembers.splice(Number(b.dataset.idx), 1);
-                    await saveUserPrefs({ workBoardMembers: customMembers });
+                    await persistCustomMembers();
                     renderList();
                 }));
             };
@@ -1467,14 +1644,14 @@ function openBoardMembersModal(onSaved = null) {
 
             bodyEl.querySelector("#wk-bm-add")?.addEventListener("click", async () => {
                 const name = String(bodyEl.querySelector("#wk-bm-name")?.value || "").trim();
-                if (!name) { showToast("Enter a teammate name.", "warning"); return; }
+                if (!name) { showToast("Enter a name.", "warning"); return; }
                 customMembers.push({
                     id: `mem_${Date.now().toString(36)}`,
                     name,
                     avatar: pickedAvatar,
                     color: COLOR_SWATCHES[customMembers.length % COLOR_SWATCHES.length]
                 });
-                await saveUserPrefs({ workBoardMembers: customMembers });
+                await persistCustomMembers();
                 bodyEl.querySelector("#wk-bm-name").value = "";
                 renderList();
                 showToast(`Added ${name}!`, "success");
@@ -1700,7 +1877,7 @@ function generateWorkPdf({ pdfType, studioName, clientLabel, invoiceNum, periodL
 }
 
 // ============================================================================
-// SCHEDULE, DUPLICATE, DEADLINE & TIME EDIT MODALS
+// SCHEDULE, DUPLICATE, DEADLINE & TIME EDIT MODALS (WITH TEAM SHARE TOGGLE)
 // ============================================================================
 
 function openScheduleSettingsModal(scheduleTypes, scheduleStatuses, weeklyTargetHours, onSaved) {
@@ -1826,7 +2003,7 @@ function openScheduleSettingsModal(scheduleTypes, scheduleStatuses, weeklyTarget
     });
 }
 
-function openDuplicateShiftModal(sourceShift, schedWeekDays) {
+function openDuplicateShiftModal(sourceShift, schedWeekDays, allUserBoards = []) {
     if (!sourceShift) return;
     const sourceDate = String(sourceShift.dueDate || "").slice(0, 10);
     const pickedIsos = new Set(
@@ -1863,11 +2040,16 @@ function openDuplicateShiftModal(sourceShift, schedWeekDays) {
             bodyEl.querySelector("#wk-dup-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#wk-dup-shift-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                if (!state.householdId || pickedIsos.size === 0) { showToast("Pick at least one date.", "warning"); return; }
+                if (!state.userId || pickedIsos.size === 0) { showToast("Pick at least one date.", "warning"); return; }
                 const targetDates = Array.from(pickedIsos).sort();
+                const isShared = sourceShift._storage === "workItems" && Boolean(sourceShift.sharedBoardId || sourceShift.boardId);
+                const sharedBoard = isShared
+                    ? allUserBoards.find((b) => b.id === (sourceShift.sharedBoardId || sourceShift.boardId))
+                    : null;
+
                 await Promise.all(targetDates.map((iso) => {
                     const dayName = getWeekdayNameFromISO(iso);
-                    return addDoc(householdCol(state.householdId, "schoolWork"), {
+                    const base = {
                         kind: "schedule",
                         scheduleType: sourceShift.scheduleType || "work",
                         workstream: sourceShift.workstream || sourceShift.shiftMode || "office",
@@ -1886,9 +2068,29 @@ function openDuplicateShiftModal(sourceShift, schedWeekDays) {
                         endTime: sourceShift.endTime || "",
                         location: sourceShift.location || "",
                         notes: sourceShift.notes || "",
-                        profileId: sourceShift.profileId || state.activeProfileId || "all",
+                        profileId: getPersonalWorkProfileId(),
                         createdBy: state.userId,
                         createdAt: serverTimestamp()
+                    };
+
+                    if (sharedBoard && state.householdId) {
+                        const ownerUid = sharedBoard.ownerUid || state.userId;
+                        const memberUids = Array.from(new Set([ownerUid, state.userId, ...(sharedBoard.memberUids || [])].filter(Boolean)));
+                        return addDoc(householdCol(state.householdId, "workItems"), {
+                            ...base,
+                            sharedBoardId: sharedBoard.id,
+                            sharedBoardName: sharedBoard.name,
+                            boardId: sharedBoard.id,
+                            ownerUid,
+                            memberUids,
+                            isPrivate: false
+                        });
+                    }
+
+                    return addDoc(privateCol(state.userId, "schoolWork"), {
+                        ...base,
+                        ownerUid: state.userId,
+                        isPrivate: true
                     });
                 }));
                 closeModal();
@@ -1898,12 +2100,45 @@ function openDuplicateShiftModal(sourceShift, schedWeekDays) {
     });
 }
 
+function renderTeamSharePickerMarkup({ isShared, selectedBoardId, allUserBoards, canChangeVisibility, checkboxId, selectId, wrapId }) {
+    const boardsList = Array.isArray(allUserBoards) ? allUserBoards : [];
+    const defaultBoard = boardsList.find((b) => b.id === selectedBoardId)
+        || boardsList.find((b) => isBoardShared(b))
+        || boardsList[0]
+        || null;
+
+    return `
+        <div class="subtle-card p-3 rounded-2xl space-y-2 border ${isShared ? "border-indigo-400/50" : "app-border"}">
+            <label class="flex items-center justify-between gap-2 text-xs font-bold ${canChangeVisibility ? "cursor-pointer" : "opacity-75"}">
+                <span class="flex items-center gap-2">
+                    <input type="checkbox" id="${checkboxId}" name="shareWithTeam" class="app-checkbox !w-4 !h-4" ${isShared ? "checked" : ""} ${canChangeVisibility ? "" : "disabled"}>
+                    <span>👥 Share with a Board's Invited Team</span>
+                </span>
+                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isShared ? "bg-indigo-500/20 text-indigo-600 dark:text-indigo-300" : "app-pill"}">
+                    ${isShared ? "Team" : "🔒 Private"}
+                </span>
+            </label>
+            <div id="${wrapId}" class="${isShared ? "" : "hidden"} pt-1 space-y-1">
+                <select id="${selectId}" name="sharedBoardId" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-semibold" ${canChangeVisibility ? "" : "disabled"}>
+                    ${boardsList.map((b) => {
+                        const cnt = Array.isArray(b.memberUids) ? b.memberUids.length : 1;
+                        return `<option value="${escapeHtml(b.id)}" ${(defaultBoard && b.id === defaultBoard.id) ? "selected" : ""}>${cnt > 1 ? `👥 ${escapeHtml(b.name)} (${cnt} team)` : `🔒 ${escapeHtml(b.name)} (Only you so far)`}</option>`;
+                    }).join("")}
+                </select>
+                <p class="text-[10px] muted-text">Visible only to accounts invited to this board. Uncheck to keep strictly private to you.</p>
+            </div>
+        </div>
+    `;
+}
+
 function openWorkScheduleModal({
     defaultScope = "this_week",
     existing = null,
     defaultIso = "",
     defaultDay = "Monday",
     projects = [],
+    allUserBoards = [],
+    activeBoard = null,
     scheduleTypes = DEFAULT_WORKSTREAMS,
     scheduleStatuses = DEFAULT_SCHEDULE_STATUSES
 } = {}) {
@@ -1926,6 +2161,10 @@ function openWorkScheduleModal({
 
     const currentWs = resolveWorkstreamMeta(s, scheduleTypes).id;
     const currentStatus = resolveStatusMeta(s, scheduleStatuses).id;
+    const startsShared = Boolean(isEdit && s._storage === "workItems" && (s.sharedBoardId || s.boardId));
+    const initSharedBoardId = s.sharedBoardId || s.boardId || activeBoard?.id || allUserBoards[0]?.id || "";
+    const canChangeVisibility = !isEdit || s._storage === "private" || s.ownerUid === state.userId || s.createdBy === state.userId;
+
     let scopeMode = isEdit ? "single_day" : defaultScope;
     const pickedDays = new Set(
         isEdit
@@ -1967,6 +2206,16 @@ function openWorkScheduleModal({
                     <input name="client" id="wk-sched-client-inp" value="${escapeHtml(s.client || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Client, City, or Team">
                 </div>
             </div>
+
+            ${renderTeamSharePickerMarkup({
+                isShared: startsShared,
+                selectedBoardId: initSharedBoardId,
+                allUserBoards,
+                canChangeVisibility,
+                checkboxId: "wk-sched-share-cb",
+                selectId: "wk-sched-share-board",
+                wrapId: "wk-sched-share-wrap"
+            })}
 
             <div class="subtle-card p-3.5 space-y-2.5">
                 ${!isEdit ? `
@@ -2027,6 +2276,14 @@ function openWorkScheduleModal({
     `, {
         maxWidth: "max-w-lg",
         onMount: (bodyEl) => {
+            const shareCb = bodyEl.querySelector("#wk-sched-share-cb");
+            const shareWrap = bodyEl.querySelector("#wk-sched-share-wrap");
+            const shareBoardSel = bodyEl.querySelector("#wk-sched-share-board");
+
+            shareCb?.addEventListener("change", () => {
+                shareWrap?.classList.toggle("hidden", !shareCb.checked);
+            });
+
             bodyEl.querySelector("#wk-sched-proj-select")?.addEventListener("change", (e) => {
                 const proj = projects.find((p) => p.id === e.target.value);
                 if (!proj) return;
@@ -2034,6 +2291,9 @@ function openWorkScheduleModal({
                 const locInp = bodyEl.querySelector("#wk-sched-loc-inp");
                 if (clientInp && !clientInp.value.trim() && proj.client) clientInp.value = proj.client;
                 if (locInp && !locInp.value.trim() && proj.location) locInp.value = proj.location;
+                if (shareBoardSel && proj.boardId && Array.from(shareBoardSel.options).some((o) => o.value === proj.boardId)) {
+                    shareBoardSel.value = proj.boardId;
+                }
             });
 
             const syncPreview = () => {
@@ -2081,12 +2341,20 @@ function openWorkScheduleModal({
             bodyEl.querySelector("#wk-m-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#wk-sched-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                if (!state.householdId) return;
+                if (!state.userId) return;
                 const fd = new FormData(e.target);
                 const workstream = String(fd.get("workstream") || "office");
                 const projectId = String(fd.get("projectId") || "").trim();
                 const linkedProj = projects.find((p) => p.id === projectId);
                 const scheduleType = (workstream === "client" || workstream === "remote" || scopeMode === "single_day") ? "meeting" : "work";
+
+                const wantsShare = canChangeVisibility ? Boolean(shareCb?.checked) : startsShared;
+                let targetBoard = null;
+                if (wantsShare && state.householdId) {
+                    const pickedBoardId = String(shareBoardSel?.value || initSharedBoardId);
+                    const foundBoard = allUserBoards.find((b) => b.id === pickedBoardId) || allUserBoards[0];
+                    if (foundBoard) targetBoard = await ensureBoardPersisted(foundBoard);
+                }
 
                 const basePayload = {
                     kind: "schedule",
@@ -2104,21 +2372,66 @@ function openWorkScheduleModal({
                     endTime: fd.get("endTime") || "",
                     location: (fd.get("location") || "").trim(),
                     notes: (fd.get("notes") || "").trim(),
-                    profileId: state.activeProfileId || "all",
+                    profileId: getPersonalWorkProfileId(),
                     updatedAt: serverTimestamp()
                 };
 
                 if (isEdit) {
                     const nextIso = String(fd.get("dueDate") || s.dueDate || getTodayISO()).trim();
                     const dayName = getWeekdayNameFromISO(nextIso);
-                    await updateDoc(householdDocRef(state.householdId, "schoolWork", s.id), {
-                        ...basePayload,
-                        dueDate: nextIso,
-                        dayOfWeek: dayName,
-                        daysOfWeek: [dayName]
-                    });
+                    const oldStorage = s._storage || "household";
+                    const oldBoardId = s.sharedBoardId || s.boardId || "";
+                    const needsMigration = (wantsShare && oldStorage !== "workItems")
+                        || (!wantsShare && oldStorage !== "private")
+                        || (wantsShare && targetBoard && oldBoardId !== targetBoard.id);
+
+                    if (!needsMigration) {
+                        const ref = resolveSchoolWorkDocRef(s);
+                        if (ref) {
+                            await updateDoc(ref, {
+                                ...basePayload,
+                                dueDate: nextIso,
+                                dayOfWeek: dayName,
+                                daysOfWeek: [dayName]
+                            });
+                        }
+                    } else {
+                        if (wantsShare && targetBoard && state.householdId) {
+                            const ownerUid = targetBoard.ownerUid || state.userId;
+                            const memberUids = Array.from(new Set([ownerUid, state.userId, ...(targetBoard.memberUids || [])].filter(Boolean)));
+                            await addDoc(householdCol(state.householdId, "workItems"), {
+                                ...basePayload,
+                                dueDate: nextIso,
+                                dayOfWeek: dayName,
+                                daysOfWeek: [dayName],
+                                sharedBoardId: targetBoard.id,
+                                sharedBoardName: targetBoard.name,
+                                boardId: targetBoard.id,
+                                ownerUid,
+                                memberUids,
+                                isPrivate: false,
+                                createdBy: state.userId,
+                                createdAt: serverTimestamp()
+                            });
+                        } else {
+                            await addDoc(privateCol(state.userId, "schoolWork"), {
+                                ...basePayload,
+                                dueDate: nextIso,
+                                dayOfWeek: dayName,
+                                daysOfWeek: [dayName],
+                                sharedBoardId: "",
+                                sharedBoardName: "",
+                                ownerUid: state.userId,
+                                isPrivate: true,
+                                createdBy: state.userId,
+                                createdAt: serverTimestamp()
+                            });
+                        }
+                        const oldRef = resolveSchoolWorkDocRef(s);
+                        if (oldRef) await deleteDoc(oldRef);
+                    }
                     closeModal();
-                    showToast("Updated this day's block!", "success");
+                    showToast(wantsShare && targetBoard ? `Saved & shared with ${targetBoard.name}!` : "Saved privately!", "success");
                     return;
                 }
 
@@ -2133,25 +2446,54 @@ function openWorkScheduleModal({
 
                 await Promise.all(targetDates.map((iso) => {
                     const dayName = getWeekdayNameFromISO(iso);
-                    return addDoc(householdCol(state.householdId, "schoolWork"), {
+                    if (wantsShare && targetBoard && state.householdId) {
+                        const ownerUid = targetBoard.ownerUid || state.userId;
+                        const memberUids = Array.from(new Set([ownerUid, state.userId, ...(targetBoard.memberUids || [])].filter(Boolean)));
+                        return addDoc(householdCol(state.householdId, "workItems"), {
+                            ...basePayload,
+                            dueDate: iso,
+                            dayOfWeek: dayName,
+                            daysOfWeek: [dayName],
+                            sharedBoardId: targetBoard.id,
+                            sharedBoardName: targetBoard.name,
+                            boardId: targetBoard.id,
+                            ownerUid,
+                            memberUids,
+                            isPrivate: false,
+                            createdBy: state.userId,
+                            createdAt: serverTimestamp()
+                        });
+                    }
+                    return addDoc(privateCol(state.userId, "schoolWork"), {
                         ...basePayload,
                         dueDate: iso,
                         dayOfWeek: dayName,
                         daysOfWeek: [dayName],
+                        ownerUid: state.userId,
+                        isPrivate: true,
                         createdBy: state.userId,
                         createdAt: serverTimestamp()
                     });
                 }));
                 closeModal();
-                showToast(`Created ${targetDates.length} independent block${targetDates.length === 1 ? "" : "s"} & synced!`, "success");
+                showToast(
+                    wantsShare && targetBoard
+                        ? `Created ${targetDates.length} block${targetDates.length === 1 ? "" : "s"} shared with ${targetBoard.name}!`
+                        : `Created ${targetDates.length} private block${targetDates.length === 1 ? "" : "s"} & synced!`,
+                    "success"
+                );
             });
         }
     });
 }
 
-function openWorkDeadlineModal(existing = null) {
+function openWorkDeadlineModal(existing = null, { allUserBoards = [], activeBoard = null } = {}) {
     const isEdit = Boolean(existing);
-    const d = existing || { title: "", client: "", dueDate: getTodayISO(), profileId: state.activeProfileId || "all", notes: "" };
+    const d = existing || { title: "", client: "", dueDate: getTodayISO(), notes: "" };
+    const startsShared = Boolean(isEdit && d._storage === "workItems" && (d.sharedBoardId || d.boardId));
+    const initSharedBoardId = d.sharedBoardId || d.boardId || activeBoard?.id || allUserBoards[0]?.id || "";
+    const canChangeVisibility = !isEdit || d._storage === "private" || d.ownerUid === state.userId || d.createdBy === state.userId;
+
     openModal(isEdit ? "Edit Work Deadline" : "Add Work Deadline", `
         <form id="wk-deadline-form" class="space-y-3">
             <input name="title" required value="${escapeHtml(d.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Submit permit drawings, Send invoice">
@@ -2159,7 +2501,17 @@ function openWorkDeadlineModal(existing = null) {
                 <input name="client" value="${escapeHtml(d.client || d.subject || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Client / Dept / Project">
                 <input type="date" name="dueDate" required value="${escapeHtml(d.dueDate || getTodayISO())}" class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
-            <select name="profileId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">${renderProfileSelectOptions(d.profileId || "all", true)}</select>
+
+            ${renderTeamSharePickerMarkup({
+                isShared: startsShared,
+                selectedBoardId: initSharedBoardId,
+                allUserBoards,
+                canChangeVisibility,
+                checkboxId: "wk-dl-share-cb",
+                selectId: "wk-dl-share-board",
+                wrapId: "wk-dl-share-wrap"
+            })}
+
             <textarea name="notes" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Deliverables, links, or notes...">${escapeHtml(d.notes || "")}</textarea>
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="wk-m-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
@@ -2168,16 +2520,114 @@ function openWorkDeadlineModal(existing = null) {
         </form>
     `, {
         onMount: (bodyEl) => {
+            const shareCb = bodyEl.querySelector("#wk-dl-share-cb");
+            const shareWrap = bodyEl.querySelector("#wk-dl-share-wrap");
+            const shareBoardSel = bodyEl.querySelector("#wk-dl-share-board");
+
+            shareCb?.addEventListener("change", () => {
+                shareWrap?.classList.toggle("hidden", !shareCb.checked);
+            });
+
             bodyEl.querySelector("#wk-m-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#wk-deadline-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                if (!state.householdId) return;
+                if (!state.userId) return;
                 const fd = new FormData(e.target);
-                const payload = { kind: "work_deadline", title: fd.get("title").trim(), client: (fd.get("client") || "").trim(), subject: (fd.get("client") || "").trim(), dueDate: fd.get("dueDate"), profileId: fd.get("profileId") || "all", notes: (fd.get("notes") || "").trim(), updatedAt: serverTimestamp() };
-                if (isEdit) await updateDoc(householdDocRef(state.householdId, "schoolWork", d.id), payload);
-                else await addDoc(householdCol(state.householdId, "schoolWork"), { ...payload, completed: false, createdBy: state.userId, createdAt: serverTimestamp() });
-                closeModal();
-                showToast(isEdit ? "Deadline updated!" : "Added & synced with My Day & Calendar!", "success");
+
+                const wantsShare = canChangeVisibility ? Boolean(shareCb?.checked) : startsShared;
+                let targetBoard = null;
+                if (wantsShare && state.householdId) {
+                    const pickedBoardId = String(shareBoardSel?.value || initSharedBoardId);
+                    const foundBoard = allUserBoards.find((b) => b.id === pickedBoardId) || allUserBoards[0];
+                    if (foundBoard) targetBoard = await ensureBoardPersisted(foundBoard);
+                }
+
+                const basePayload = {
+                    kind: "work_deadline",
+                    title: fd.get("title").trim(),
+                    client: (fd.get("client") || "").trim(),
+                    subject: (fd.get("client") || "").trim(),
+                    dueDate: fd.get("dueDate"),
+                    profileId: getPersonalWorkProfileId(),
+                    notes: (fd.get("notes") || "").trim(),
+                    updatedAt: serverTimestamp()
+                };
+
+                if (isEdit) {
+                    const oldStorage = d._storage || "household";
+                    const oldBoardId = d.sharedBoardId || d.boardId || "";
+                    const needsMigration = (wantsShare && oldStorage !== "workItems")
+                        || (!wantsShare && oldStorage !== "private")
+                        || (wantsShare && targetBoard && oldBoardId !== targetBoard.id);
+
+                    if (!needsMigration) {
+                        const ref = resolveSchoolWorkDocRef(d);
+                        if (ref) await updateDoc(ref, basePayload);
+                    } else {
+                        if (wantsShare && targetBoard && state.householdId) {
+                            const ownerUid = targetBoard.ownerUid || state.userId;
+                            const memberUids = Array.from(new Set([ownerUid, state.userId, ...(targetBoard.memberUids || [])].filter(Boolean)));
+                            await addDoc(householdCol(state.householdId, "workItems"), {
+                                ...basePayload,
+                                completed: Boolean(d.completed),
+                                sharedBoardId: targetBoard.id,
+                                sharedBoardName: targetBoard.name,
+                                boardId: targetBoard.id,
+                                ownerUid,
+                                memberUids,
+                                isPrivate: false,
+                                createdBy: state.userId,
+                                createdAt: serverTimestamp()
+                            });
+                        } else {
+                            await addDoc(privateCol(state.userId, "schoolWork"), {
+                                ...basePayload,
+                                completed: Boolean(d.completed),
+                                sharedBoardId: "",
+                                sharedBoardName: "",
+                                ownerUid: state.userId,
+                                isPrivate: true,
+                                createdBy: state.userId,
+                                createdAt: serverTimestamp()
+                            });
+                        }
+                        const oldRef = resolveSchoolWorkDocRef(d);
+                        if (oldRef) await deleteDoc(oldRef);
+                    }
+                    closeModal();
+                    showToast("Deadline updated!", "success");
+                    return;
+                }
+
+                if (wantsShare && targetBoard && state.householdId) {
+                    const ownerUid = targetBoard.ownerUid || state.userId;
+                    const memberUids = Array.from(new Set([ownerUid, state.userId, ...(targetBoard.memberUids || [])].filter(Boolean)));
+                    await addDoc(householdCol(state.householdId, "workItems"), {
+                        ...basePayload,
+                        completed: false,
+                        sharedBoardId: targetBoard.id,
+                        sharedBoardName: targetBoard.name,
+                        boardId: targetBoard.id,
+                        ownerUid,
+                        memberUids,
+                        isPrivate: false,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    closeModal();
+                    showToast(`Shared deadline with ${targetBoard.name}!`, "success");
+                } else {
+                    await addDoc(privateCol(state.userId, "schoolWork"), {
+                        ...basePayload,
+                        completed: false,
+                        ownerUid: state.userId,
+                        isPrivate: true,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
+                    closeModal();
+                    showToast("Private deadline saved & synced!", "success");
+                }
             });
         }
     });
@@ -2222,7 +2672,8 @@ function openEditTimeLogModal(item) {
             bodyEl.querySelector("#wk-m-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#wk-edit-tt-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
-                if (!state.householdId) return;
+                const ref = resolveExtraDocRef(item);
+                if (!ref) return;
                 const fd = new FormData(e.target);
                 const sT = String(fd.get("startTime") || "");
                 const eT = String(fd.get("endTime") || "");
@@ -2230,7 +2681,7 @@ function openEditTimeLogModal(item) {
                 const calc = calcTimeRangeDuration(sT, eT);
                 const netMins = calc.valid ? (calc.mins - brk) : 0;
                 if (!calc.valid || netMins <= 0) { showToast("Net duration after break must be greater than 0.", "warning"); return; }
-                await updateDoc(householdDocRef(state.householdId, "extras", item.id), {
+                await updateDoc(ref, {
                     title: fd.get("title").trim(),
                     client: (fd.get("client") || "").trim(),
                     hourlyRate: parseFloat(fd.get("hourlyRate")) || 0,
@@ -2258,6 +2709,7 @@ function openEditTimeLogModal(item) {
 
 export function bindWorkEvents(container, navigate, ctx) {
     const {
+        allUserBoards,
         boards,
         activeBoard,
         allProjects,
@@ -2283,11 +2735,14 @@ export function bindWorkEvents(container, navigate, ctx) {
     });
 
     // --- Top Hero Actions ---
-    container.querySelector("#wk-add-deadline-btn")?.addEventListener("click", () => openWorkDeadlineModal(null));
-    container.querySelector("#wk-tab-add-deadline")?.addEventListener("click", () => openWorkDeadlineModal(null));
+    const openDeadline = (existing = null) => openWorkDeadlineModal(existing, { allUserBoards, activeBoard });
+    container.querySelector("#wk-add-deadline-btn")?.addEventListener("click", () => openDeadline(null));
+    container.querySelector("#wk-tab-add-deadline")?.addEventListener("click", () => openDeadline(null));
 
     const openSched = (opts = {}) => openWorkScheduleModal({
         projects: allProjects,
+        allUserBoards,
+        activeBoard,
         scheduleTypes,
         scheduleStatuses,
         ...opts
@@ -2329,7 +2784,7 @@ export function bindWorkEvents(container, navigate, ctx) {
             category: "Income / Salary",
             date: getTodayISO(),
             scope: "household",
-            profileId: state.activeProfileId || "all",
+            profileId: getPersonalWorkProfileId(),
             ownerUid: state.userId,
             createdBy: state.userId,
             createdAt: serverTimestamp()
@@ -2338,7 +2793,7 @@ export function bindWorkEvents(container, navigate, ctx) {
     });
 
     // ========================================================================
-    // TAB 1: MULTI-BOARD, DRAGGABLE LISTS, 2D DRAGGABLE CARDS & CARD DETAILS
+    // TAB 1: MULTI-BOARD, TEAM INVITES, DRAGGABLE LISTS & 2D DRAGGABLE CARDS
     // ========================================================================
 
     container.querySelector("#wk-board-switcher")?.addEventListener("change", async (e) => {
@@ -2346,9 +2801,16 @@ export function bindWorkEvents(container, navigate, ctx) {
         await saveUserPrefs({ workActiveBoardId: workStore.activeBoardId });
         rerender();
     });
-    container.querySelector("#wk-new-board-btn")?.addEventListener("click", () => openBoardModal(null, boards, rerender));
-    container.querySelector("#wk-board-settings-btn")?.addEventListener("click", () => openBoardModal(activeBoard, boards, rerender));
-    container.querySelector("#wk-manage-members-btn")?.addEventListener("click", () => openBoardMembersModal(rerender));
+    container.querySelector("#wk-new-board-btn")?.addEventListener("click", () => openBoardModal(null, allUserBoards, rerender));
+    container.querySelector("#wk-board-settings-btn")?.addEventListener("click", () => {
+        if (activeBoard) openBoardModal(activeBoard, allUserBoards, rerender);
+    });
+    container.querySelector("#wk-board-invite-btn")?.addEventListener("click", () => {
+        if (activeBoard) openBoardInviteModal(activeBoard, rerender);
+    });
+    container.querySelector("#wk-manage-members-btn")?.addEventListener("click", () => {
+        if (activeBoard) openBoardMembersModal(activeBoard, rerender);
+    });
 
     container.querySelectorAll("[data-wk-proj-view]").forEach((btn) => {
         btn.addEventListener("click", () => { workStore.projectViewMode = btn.dataset.wkProjView || "board"; rerender(); });
@@ -2384,14 +2846,16 @@ export function bindWorkEvents(container, navigate, ctx) {
     });
 
     // List Actions (Add, Collapse/Expand, Options)
-    const openAddList = () => openListOptionsModal(null, boards, activeBoard, boardProjects, rerender);
+    const openAddList = () => {
+        if (activeBoard) openListOptionsModal(null, activeBoard, boardProjects, rerender);
+    };
     container.querySelector("#wk-add-list-btn")?.addEventListener("click", openAddList);
     container.querySelector("#wk-board-add-list-col")?.addEventListener("click", openAddList);
 
     const toggleListCollapsed = async (listId, nextVal) => {
+        if (!activeBoard) return;
         const nextLists = activeBoard.lists.map((l) => l.id === listId ? { ...l, collapsed: nextVal } : l);
-        const nextBoards = boards.map((b) => b.id === activeBoard.id ? { ...b, lists: nextLists } : b);
-        await saveBoardsData(nextBoards, activeBoard.id);
+        await updateWorkBoardDoc(activeBoard, { lists: nextLists });
         rerender();
     };
     container.querySelectorAll(".wk-list-collapse").forEach((btn) => {
@@ -2407,16 +2871,16 @@ export function bindWorkEvents(container, navigate, ctx) {
     container.querySelectorAll(".wk-list-edit").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
-            const listObj = activeBoard.lists.find((l) => l.id === btn.dataset.listId);
-            if (listObj) openListOptionsModal(listObj, boards, activeBoard, boardProjects, rerender);
+            const listObj = activeBoard?.lists?.find((l) => l.id === btn.dataset.listId);
+            if (listObj) openListOptionsModal(listObj, activeBoard, boardProjects, rerender);
         });
     });
 
-    // Inline + Add a card straight into THAT specific list
+    // Inline + Add a card straight into THAT specific list (saved in workItems with board memberUids)
     container.querySelectorAll(".wk-inline-card-form").forEach((form) => {
         form.addEventListener("submit", async (e) => {
             e.preventDefault();
-            if (!state.householdId) return;
+            if (!state.householdId || !state.userId || !activeBoard) return;
             const title = String(new FormData(e.target).get("title") || "").trim();
             if (!title) return;
             const listId = form.dataset.listId || activeBoard.lists[0]?.id || "list_intake";
@@ -2425,9 +2889,15 @@ export function bindWorkEvents(container, navigate, ctx) {
                 .filter((c) => (c.listId || c.stage) === listId)
                 .reduce((m, c) => Math.max(m, Number(c.order) || 0), 0);
 
-            await addDoc(householdCol(state.householdId, "schoolWork"), {
+            const persistedBoard = await ensureBoardPersisted(activeBoard);
+            const ownerUid = persistedBoard.ownerUid || state.userId;
+            const memberUids = Array.from(new Set([ownerUid, state.userId, ...(persistedBoard.memberUids || [])].filter(Boolean)));
+
+            await addDoc(householdCol(state.householdId, "workItems"), {
                 kind: "work_project",
-                boardId: activeBoard.id,
+                boardId: persistedBoard.id,
+                sharedBoardId: persistedBoard.id,
+                sharedBoardName: persistedBoard.name,
                 listId,
                 stage: listId,
                 title,
@@ -2449,7 +2919,10 @@ export function bindWorkEvents(container, navigate, ctx) {
                 completed: false,
                 order: maxOrder + 100,
                 activity: [createActivityEntry("system", `added this card to ${listObj?.label || "List"}`)],
-                profileId: state.activeProfileId || "all",
+                ownerUid,
+                memberUids,
+                isPrivate: memberUids.length <= 1,
+                profileId: getPersonalWorkProfileId(),
                 createdBy: state.userId,
                 createdAtMs: Date.now(),
                 createdAt: serverTimestamp()
@@ -2462,12 +2935,12 @@ export function bindWorkEvents(container, navigate, ctx) {
     container.querySelectorAll("[data-card-toggle-done]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
-            if (!state.householdId) return;
             const card = allProjects.find((c) => c.id === btn.dataset.cardToggleDone);
-            if (!card) return;
+            const ref = resolveSchoolWorkDocRef(card);
+            if (!card || !ref) return;
             const nextDone = !Boolean(card.completed);
             const nextAct = [createActivityEntry("system", nextDone ? "marked this card complete" : "marked this card incomplete"), ...getCardActivity(card)].slice(0, 80);
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", card.id), {
+            await updateDoc(ref, {
                 completed: nextDone,
                 activity: nextAct,
                 updatedAt: serverTimestamp()
@@ -2479,7 +2952,7 @@ export function bindWorkEvents(container, navigate, ctx) {
         });
     });
 
-    // Board Wheel Scroll & Automatic Edge-Scrolling While Dragging Lists OR Cards
+    // Board Wheel Scroll & Edge Auto-Scrolling While Dragging Lists OR Cards
     const boardScroller = container.querySelector("#wk-board-scroll");
     if (boardScroller) {
         boardScroller.addEventListener("wheel", (e) => {
@@ -2516,7 +2989,7 @@ export function bindWorkEvents(container, navigate, ctx) {
         boardScroller.addEventListener("drop", () => stopBoardAutoScroll());
     }
 
-    // Unified Drag State: Supports BOTH List Reordering AND 2D Card Dragging
+    // Unified Drag State: BOTH List Reordering AND 2D Card Dragging
     let dragKind = null; // "card" | "list" | null
     let draggedCardId = null;
     let draggedListId = null;
@@ -2528,7 +3001,7 @@ export function bindWorkEvents(container, navigate, ctx) {
     };
 
     const reorderListsByDrag = async (sourceId, targetId, insertBefore = true) => {
-        if (!sourceId || !targetId || sourceId === targetId) return;
+        if (!activeBoard || !sourceId || !targetId || sourceId === targetId) return;
         const lists = [...activeBoard.lists];
         const srcIdx = lists.findIndex((l) => l.id === sourceId);
         if (srcIdx < 0) return;
@@ -2536,14 +3009,13 @@ export function bindWorkEvents(container, navigate, ctx) {
         const destIdx = lists.findIndex((l) => l.id === targetId);
         if (destIdx < 0) return;
         lists.splice(insertBefore ? destIdx : destIdx + 1, 0, moved);
-        const nextBoards = boards.map((b) => b.id === activeBoard.id ? { ...b, lists } : b);
-        await saveBoardsData(nextBoards, activeBoard.id);
+        await updateWorkBoardDoc(activeBoard, { lists });
         showToast(`Moved list "${moved.label}"!`, "success");
         rerender();
     };
 
     const moveOrReorderCard = async (cardId, targetListId, beforeCardId = null) => {
-        if (!cardId || !targetListId || !state.householdId) return;
+        if (!cardId || !targetListId || !activeBoard) return;
         const card = allProjects.find((c) => c.id === cardId);
         if (!card) return;
 
@@ -2569,8 +3041,10 @@ export function bindWorkEvents(container, navigate, ctx) {
 
         await Promise.all(destCards.map((c, idx) => {
             const ord = (idx + 1) * 100;
+            const ref = resolveSchoolWorkDocRef(c);
+            if (!ref) return Promise.resolve();
             if (c.id === cardId) {
-                return updateDoc(householdDocRef(state.householdId, "schoolWork", cardId), {
+                return updateDoc(ref, {
                     listId: targetListId,
                     stage: targetListId,
                     order: ord,
@@ -2579,7 +3053,7 @@ export function bindWorkEvents(container, navigate, ctx) {
                 });
             }
             if ((Number(c.order) || 0) !== ord) {
-                return updateDoc(householdDocRef(state.householdId, "schoolWork", c.id), { order: ord });
+                return updateDoc(ref, { order: ord });
             }
             return Promise.resolve();
         }));
@@ -2603,7 +3077,7 @@ export function bindWorkEvents(container, navigate, ctx) {
         });
 
         cardEl.addEventListener("dragstart", (e) => {
-            e.stopPropagation(); // Keep parent list from dragging when dragging a card
+            e.stopPropagation();
             dragKind = "card";
             draggedCardId = cardEl.dataset.boardCardId;
             draggedListId = null;
@@ -2656,7 +3130,7 @@ export function bindWorkEvents(container, navigate, ctx) {
         });
     });
 
-    // List Column Drag & Drop Bindings (Works on Both Expanded & Collapsed Lists)
+    // List Column Drag & Drop Bindings
     container.querySelectorAll("[data-list-drag-id]").forEach((col) => {
         col.addEventListener("dragstart", (e) => {
             if (e.target.closest("[data-board-card-id], input, textarea, button")) {
@@ -2729,7 +3203,7 @@ export function bindWorkEvents(container, navigate, ctx) {
     });
 
     // ========================================================================
-    // TAB 2: TIME TRACKER + BREAK TIME BINDINGS
+    // TAB 2: STRICTLY PRIVATE TIME TRACKER + BREAK TIME BINDINGS
     // ========================================================================
 
     container.querySelector("#wk-tt-label")?.addEventListener("input", (e) => { workStore.ttLabelInput = e.target.value; });
@@ -2776,9 +3250,9 @@ export function bindWorkEvents(container, navigate, ctx) {
     container.querySelector("#wk-tt-search")?.addEventListener("input", (e) => { workStore.ttHistorySearch = e.target.value; rerender(); });
 
     const saveTimeSession = async (mins, { dateISO = getTodayISO(), startTime = "", endTime = "", breakMins = 0, overnight = false, notes = "", anchorEl = null } = {}) => {
-        if (!mins || mins <= 0 || !state.householdId) return;
+        if (!mins || mins <= 0 || !state.userId) return;
         const title = (workStore.ttLabelInput || "").trim() || `${workStore.ttCategory} Session`;
-        await addDoc(householdCol(state.householdId, "extras"), {
+        await addDoc(privateCol(state.userId, "extras"), {
             moduleType: "time_tracker",
             title,
             category: workStore.ttCategory,
@@ -2793,8 +3267,9 @@ export function bindWorkEvents(container, navigate, ctx) {
             overnight: Boolean(overnight),
             billable: Boolean(workStore.ttBillable),
             notes: (notes || "").trim(),
-            profileId: state.activeProfileId || "all",
-            isPrivate: false,
+            profileId: getPersonalWorkProfileId(),
+            ownerUid: state.userId,
+            isPrivate: true,
             createdBy: state.userId,
             createdAt: serverTimestamp()
         });
@@ -2802,7 +3277,7 @@ export function bindWorkEvents(container, navigate, ctx) {
             const rect = anchorEl.getBoundingClientRect();
             if (rect.width > 0) createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
         }
-        showToast(`Logged ${fmtDurationHuman(mins)} net${breakMins > 0 ? ` (${breakMins}m break)` : ""} for "${title}"!`, "success");
+        showToast(`Logged ${fmtDurationHuman(mins)} net${breakMins > 0 ? ` (${breakMins}m break)` : ""} privately!`, "success");
     };
 
     container.querySelector("#wk-tt-start-btn")?.addEventListener("click", () => {
@@ -2887,8 +3362,9 @@ export function bindWorkEvents(container, navigate, ctx) {
     container.querySelectorAll(".wk-tt-del").forEach((btn) => btn.addEventListener("click", async () => {
         const item = state.extras.find((x) => x.id === btn.dataset.exId);
         const ok = await confirmDeleteModal({ title: "Delete time entry?", itemName: item?.title || "Session" });
-        if (!ok || !state.householdId) return;
-        await deleteDoc(householdDocRef(state.householdId, "extras", btn.dataset.exId));
+        const ref = resolveExtraDocRef(item);
+        if (!ok || !ref) return;
+        await deleteDoc(ref);
         showToast("Time entry removed.", "info");
     }));
 
@@ -2927,12 +3403,12 @@ export function bindWorkEvents(container, navigate, ctx) {
     container.querySelectorAll(".wk-cycle-status").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
             e.stopPropagation();
-            if (!state.householdId) return;
             const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
-            if (!item) return;
+            const ref = resolveSchoolWorkDocRef(item);
+            if (!item || !ref) return;
             const curIdx = scheduleStatuses.findIndex((s) => s.id === (item.status || "scheduled"));
             const nextMeta = scheduleStatuses[(curIdx + 1 + scheduleStatuses.length) % scheduleStatuses.length] || scheduleStatuses[0];
-            await updateDoc(householdDocRef(state.householdId, "schoolWork", item.id), {
+            await updateDoc(ref, {
                 status: nextMeta.id,
                 updatedAt: serverTimestamp()
             });
@@ -2945,9 +3421,12 @@ export function bindWorkEvents(container, navigate, ctx) {
     });
 
     const moveScheduleToIso = async (blockId, targetIso) => {
-        if (!blockId || !targetIso || !state.householdId) return;
+        if (!blockId || !targetIso) return;
+        const item = state.schoolWork.find((x) => x.id === blockId);
+        const ref = resolveSchoolWorkDocRef(item);
+        if (!item || !ref) return;
         const dayName = getWeekdayNameFromISO(targetIso);
-        await updateDoc(householdDocRef(state.householdId, "schoolWork", blockId), {
+        await updateDoc(ref, {
             dueDate: targetIso,
             dayOfWeek: dayName,
             daysOfWeek: [dayName],
@@ -3007,23 +3486,25 @@ export function bindWorkEvents(container, navigate, ctx) {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
-            if (item) openDuplicateShiftModal(item, schedWeekDays);
+            if (item) openDuplicateShiftModal(item, schedWeekDays, allUserBoards);
         });
     });
 
     // ========================================================================
-    // TAB 4 & 5: DEADLINES, GOALS & GEAR
+    // TAB 4 & 5: DEADLINES + STRICTLY PRIVATE GOALS & GEAR
     // ========================================================================
 
     container.querySelector("#wk-show-completed")?.addEventListener("change", (e) => { workStore.showCompletedDeadlines = e.target.checked; rerender(); });
     container.querySelectorAll(".wk-toggle-cb").forEach((cb) => cb.addEventListener("change", async (e) => {
-        if (!state.householdId) return;
-        await updateDoc(householdDocRef(state.householdId, "schoolWork", cb.dataset.wkId), { completed: cb.checked });
+        const item = state.schoolWork.find((x) => x.id === cb.dataset.wkId);
+        const ref = resolveSchoolWorkDocRef(item);
+        if (!ref) return;
+        await updateDoc(ref, { completed: cb.checked, updatedAt: serverTimestamp() });
         if (cb.checked) createSparkleAnimation(e.target.getBoundingClientRect().left + 8, e.target.getBoundingClientRect().top + 8);
     }));
     container.querySelectorAll(".wk-edit-deadline").forEach((btn) => btn.addEventListener("click", () => {
         const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
-        if (item) openWorkDeadlineModal(item);
+        if (item) openDeadline(item);
     }));
     container.querySelectorAll(".wk-edit-sched").forEach((btn) => btn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -3033,14 +3514,20 @@ export function bindWorkEvents(container, navigate, ctx) {
     container.querySelectorAll(".wk-del-sw").forEach((btn) => btn.addEventListener("click", async (e) => {
         e.stopPropagation();
         const item = state.schoolWork.find((x) => x.id === btn.dataset.wkId);
+        if (!item) return;
+        if (item._storage === "workItems" && item.ownerUid !== state.userId && item.createdBy !== state.userId) {
+            showToast("Only the creator or board owner can delete this shared team item.", "warning");
+            return;
+        }
         const ok = await confirmDeleteModal({ title: "Delete this item?", itemName: item?.title || "Work item" });
-        if (!ok || !state.householdId) return;
-        await deleteDoc(householdDocRef(state.householdId, "schoolWork", btn.dataset.wkId));
+        const ref = resolveSchoolWorkDocRef(item);
+        if (!ok || !ref) return;
+        await deleteDoc(ref);
         showToast("Item removed.", "info");
     }));
 
     container.querySelector("#wk-add-goal-btn")?.addEventListener("click", () => {
-        openModal("Add Career Goal", `
+        openModal("Add Career Goal (Private)", `
             <form id="wk-goal-form" class="space-y-3">
                 <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Launch portfolio v2, Pass licensing exam">
                 <div class="flex gap-2.5 pt-1">
@@ -3053,29 +3540,50 @@ export function bindWorkEvents(container, navigate, ctx) {
                 bodyEl.querySelector("#wk-m-cancel")?.addEventListener("click", closeModal);
                 bodyEl.querySelector("#wk-goal-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
-                    if (!state.householdId) return;
+                    if (!state.userId) return;
                     const title = new FormData(e.target).get("title").trim();
                     if (!title) return;
-                    await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "work_goal", title, progress: 0, completed: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
+                    await addDoc(privateCol(state.userId, "schoolWork"), {
+                        kind: "work_goal",
+                        title,
+                        progress: 0,
+                        completed: false,
+                        profileId: getPersonalWorkProfileId(),
+                        ownerUid: state.userId,
+                        isPrivate: true,
+                        createdBy: state.userId,
+                        createdAt: serverTimestamp()
+                    });
                     closeModal();
-                    showToast("Career goal added!", "success");
+                    showToast("Private career goal added!", "success");
                 });
             }
         });
     });
 
     container.querySelectorAll(".wk-goal-slider").forEach((sl) => sl.addEventListener("change", async () => {
-        if (!state.householdId) return;
+        const item = state.schoolWork.find((x) => x.id === sl.dataset.wkId);
+        const ref = resolveSchoolWorkDocRef(item);
+        if (!ref) return;
         const val = Number(sl.value) || 0;
-        await updateDoc(householdDocRef(state.householdId, "schoolWork", sl.dataset.wkId), { progress: val, completed: val >= 100 });
+        await updateDoc(ref, { progress: val, completed: val >= 100, updatedAt: serverTimestamp() });
     }));
 
     container.querySelector("#wk-gear-form")?.addEventListener("submit", async (e) => {
         e.preventDefault();
-        if (!state.householdId) return;
+        if (!state.userId) return;
         const title = new FormData(e.target).get("title").trim();
         if (!title) return;
-        await addDoc(householdCol(state.householdId, "schoolWork"), { kind: "work_gear", title, completed: false, profileId: state.activeProfileId || "all", createdBy: state.userId, createdAt: serverTimestamp() });
+        await addDoc(privateCol(state.userId, "schoolWork"), {
+            kind: "work_gear",
+            title,
+            completed: false,
+            profileId: getPersonalWorkProfileId(),
+            ownerUid: state.userId,
+            isPrivate: true,
+            createdBy: state.userId,
+            createdAt: serverTimestamp()
+        });
         e.target.reset();
     });
 }

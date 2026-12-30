@@ -2,7 +2,7 @@
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
 // Pinned Pure-Orb Rail • Saved Custom Backdrops • Exact Deep-Link Navigation
-// Split School & Work Quick Add Support
+// Private-by-Default Work Quick Add + Optional Board Team Share
 // ============================================================================
 
 import {
@@ -38,6 +38,7 @@ import {
     isAdmin,
     canSwitchWorkspace,
     getLinkedProfileForUser,
+    getPersonalWorkProfileId,
     getTodayISO,
     escapeHtml,
     getProfileById
@@ -1372,7 +1373,7 @@ export function createSparkleAnimation(x, y) {
 }
 
 // ============================================================================
-// 9. UNIVERSAL QUICK ADD MODAL (KAWAII PILLS + SCHOOL + WORK / TIME + FINANCE)
+// 9. UNIVERSAL QUICK ADD MODAL (KAWAII PILLS + SCHOOL + PRIVATE WORK + FINANCE)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
@@ -1583,12 +1584,14 @@ export function openQuickAddModal(initialType = "task") {
         }
 
         if (type === "work_item") {
+            const availBoards = Array.isArray(state.workBoards) ? state.workBoards : [];
+            const defaultBoard = availBoards.find((b) => Array.isArray(b.memberUids) && b.memberUids.length > 1) || availBoards[0] || null;
             return `
                 <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Work Entry Type</label>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Work Entry Type (🔒 Private by Default)</label>
                     <select name="workEntryKind" id="qa-work-kind-select" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
                         <option value="work_deadline">💼 Work Deadline (Syncs to My Day &amp; Calendar)</option>
-                        <option value="time_tracker">⏱️ Quick Time Log (Adds to Work Timesheet)</option>
+                        <option value="time_tracker">⏱️ Quick Time Log (Private to Your Timesheet)</option>
                     </select>
                 </div>
                 <div>
@@ -1627,7 +1630,27 @@ export function openQuickAddModal(initialType = "task") {
                         <span>Billable / Tracked Time</span>
                     </label>
                 </div>
-                ${profileSelect}
+                ${availBoards.length > 0 ? `
+                    <div id="qa-work-share-box" class="subtle-card p-3 rounded-2xl space-y-2">
+                        <label class="flex items-center justify-between gap-2 text-xs font-semibold cursor-pointer">
+                            <span class="flex items-center gap-2">
+                                <input type="checkbox" id="qa-work-share-cb" name="shareWithTeam" class="app-checkbox">
+                                <span>👥 Share deadline with a Board's invited team</span>
+                            </span>
+                            <span class="text-[10px] font-bold muted-text">Optional</span>
+                        </label>
+                        <div id="qa-work-share-board-wrap" class="hidden pt-1">
+                            <select name="sharedBoardId" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-semibold">
+                                ${availBoards.map((b) => {
+                                    const cnt = Array.isArray(b.memberUids) ? b.memberUids.length : 1;
+                                    return `<option value="${escapeHtml(b.id)}" ${(defaultBoard && b.id === defaultBoard.id) ? "selected" : ""}>${cnt > 1 ? `👥 ${escapeHtml(b.name)} (${cnt} team)` : `🔒 ${escapeHtml(b.name)} (Only you)`}</option>`;
+                                }).join("")}
+                            </select>
+                        </div>
+                    </div>
+                ` : `
+                    <p class="text-[11px] muted-text">🔒 Saved strictly privately to your account (other family members cannot see it).</p>
+                `}
             `;
         }
 
@@ -1694,8 +1717,17 @@ export function openQuickAddModal(initialType = "task") {
 
         const workKindSel = fieldsEl.querySelector("#qa-work-kind-select");
         const workTimeWrap = fieldsEl.querySelector("#qa-work-time-fields");
+        const workShareBox = fieldsEl.querySelector("#qa-work-share-box");
+        const workShareCb = fieldsEl.querySelector("#qa-work-share-cb");
+        const workShareBoardWrap = fieldsEl.querySelector("#qa-work-share-board-wrap");
+
         workKindSel?.addEventListener("change", () => {
-            workTimeWrap?.classList.toggle("hidden", workKindSel.value !== "time_tracker");
+            const isTime = workKindSel.value === "time_tracker";
+            workTimeWrap?.classList.toggle("hidden", !isTime);
+            workShareBox?.classList.toggle("hidden", isTime);
+        });
+        workShareCb?.addEventListener("change", () => {
+            workShareBoardWrap?.classList.toggle("hidden", !workShareCb.checked);
         });
 
         const finCatSel = fieldsEl.querySelector("#qa-fin-cat-select");
@@ -1862,9 +1894,10 @@ export function openQuickAddModal(initialType = "task") {
                         }, showToast);
                         toastMessage = "Added to School & synced to My Day!";
                     } else if (selectedType === "work_item") {
+                        const workProfileId = getPersonalWorkProfileId();
                         if (data.workEntryKind === "time_tracker") {
                             const mins = Math.max(1, parseInt(data.durationMins, 10) || 60);
-                            await addDoc(householdCol(state.householdId, "extras"), {
+                            await addDoc(privateCol(state.userId, "extras"), {
                                 moduleType: "time_tracker",
                                 title: data.title.trim(),
                                 client: (data.client || "").trim(),
@@ -1872,25 +1905,57 @@ export function openQuickAddModal(initialType = "task") {
                                 durationMins: mins,
                                 dueDate: data.dueDate || today,
                                 billable: fd.get("billable") === "on",
-                                profileId: data.profileId || "all",
-                                isPrivate: false,
+                                profileId: workProfileId,
+                                ownerUid: state.userId,
+                                isPrivate: true,
                                 createdBy: state.userId,
                                 createdAt: serverTimestamp()
                             });
-                            toastMessage = `Logged ${mins}m to Work Timesheet!`;
+                            toastMessage = `Logged ${mins}m privately to Work Timesheet!`;
                         } else {
-                            await addDoc(householdCol(state.householdId, "schoolWork"), {
-                                kind: "work_deadline",
-                                title: data.title.trim(),
-                                client: (data.client || "").trim(),
-                                subject: (data.client || "Work").trim(),
-                                dueDate: data.dueDate || today,
-                                profileId: data.profileId || "all",
-                                completed: false,
-                                createdBy: state.userId,
-                                createdAt: serverTimestamp()
-                            });
-                            toastMessage = "Added to Work & synced to My Day!";
+                            const wantsShare = fd.get("shareWithTeam") === "on";
+                            const pickedBoardId = String(data.sharedBoardId || "").trim();
+                            const targetBoard = wantsShare
+                                ? (state.workBoards || []).find((b) => b.id === pickedBoardId)
+                                : null;
+
+                            if (targetBoard && state.householdId) {
+                                const ownerUid = targetBoard.ownerUid || state.userId;
+                                const memberUids = Array.from(new Set([ownerUid, state.userId, ...(targetBoard.memberUids || [])].filter(Boolean)));
+                                await addDoc(householdCol(state.householdId, "workItems"), {
+                                    kind: "work_deadline",
+                                    title: data.title.trim(),
+                                    client: (data.client || "").trim(),
+                                    subject: (data.client || "Work").trim(),
+                                    dueDate: data.dueDate || today,
+                                    profileId: workProfileId,
+                                    sharedBoardId: targetBoard.id,
+                                    sharedBoardName: targetBoard.name,
+                                    boardId: targetBoard.id,
+                                    ownerUid,
+                                    memberUids,
+                                    isPrivate: false,
+                                    completed: false,
+                                    createdBy: state.userId,
+                                    createdAt: serverTimestamp()
+                                });
+                                toastMessage = `Shared Work deadline with ${targetBoard.name}!`;
+                            } else {
+                                await addDoc(privateCol(state.userId, "schoolWork"), {
+                                    kind: "work_deadline",
+                                    title: data.title.trim(),
+                                    client: (data.client || "").trim(),
+                                    subject: (data.client || "Work").trim(),
+                                    dueDate: data.dueDate || today,
+                                    profileId: workProfileId,
+                                    ownerUid: state.userId,
+                                    isPrivate: true,
+                                    completed: false,
+                                    createdBy: state.userId,
+                                    createdAt: serverTimestamp()
+                                });
+                                toastMessage = "Private Work deadline saved & synced to My Day!";
+                            }
                         }
                     } else if (selectedType === "note") {
                         const isPriv = fd.get("isPrivate") === "on";

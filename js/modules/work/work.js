@@ -1,13 +1,25 @@
 // ============================================================================
-// NestKnot — Work, Projects, Time & Schedule Studio (Core Store & Engine)
+// NestKnot — Work, Projects, Time & Schedule Studio (Core Store & Privacy Engine)
+// Private-by-Default Personal Work + Team-Invited Boards, Schedules & Deadlines
 // Exports: renderWork, cleanupWorkTimers, workStore, shared constants & helpers
 // ============================================================================
+
+import {
+    householdCol,
+    householdDocRef,
+    addDoc,
+    updateDoc,
+    deleteDoc,
+    serverTimestamp
+} from "../../firebase.js";
 
 import {
     state,
     saveUserPrefs,
     filterByActiveProfile,
     getProfileById,
+    getPersonalWorkProfileId,
+    resolveSchoolWorkDocRef,
     consumePendingDeepLink,
     highlightTargetElement,
     getTodayISO,
@@ -196,9 +208,9 @@ export const CARD_COVER_PRESETS = [
 ];
 
 export const CARD_COVER_PATTERNS = [
-    { id: "none",      label: "Clean Glow",  cls: "" },
-    { id: "blueprint", label: "Blueprint",   cls: "wk-pat-blueprint" },
-    { id: "dots",      label: "Sparkle Dots",cls: "wk-pat-dots" },
+    { id: "none",      label: "Clean Glow",   cls: "" },
+    { id: "blueprint", label: "Blueprint",    cls: "wk-pat-blueprint" },
+    { id: "dots",      label: "Sparkle Dots", cls: "wk-pat-dots" },
     { id: "waves",     label: "Glass Stripes",cls: "wk-pat-waves" }
 ];
 
@@ -308,14 +320,30 @@ export function cleanupWorkTimers() {
 }
 
 // ============================================================================
-// MULTI-BOARD, LIST, COVER STUDIO, EDITABLE LABELS & CHIBI MEMBER ENGINE
+// PRIVATE-BY-DEFAULT MULTI-BOARD & TEAM INVITE ENGINE (Firestore workBoards)
 // ============================================================================
 
-function buildStarterBoard() {
+function getStarterLabelsList() {
+    if (Array.isArray(state.userPrefs?.workLabelsCatalog) && state.userPrefs.workLabelsCatalog.length > 0) {
+        return state.userPrefs.workLabelsCatalog.map((lb) => ({ ...lb }));
+    }
+    return DEFAULT_CARD_LABELS.map((lb) => ({ ...lb }));
+}
+
+function buildVirtualStarterBoard() {
+    const uid = state.userId || "local";
     return {
-        id: "board_main",
-        name: "Workspace Board",
+        id: `virtual_board_${uid.slice(0, 10)}`,
+        _isVirtual: true,
+        _storage: "workBoards",
+        name: "My Work Board",
         backdrop: "aurora_studio",
+        ownerUid: uid,
+        memberUids: [uid],
+        labels: getStarterLabelsList(),
+        customMembers: Array.isArray(state.userPrefs?.workBoardMembers)
+            ? state.userPrefs.workBoardMembers.map((m) => ({ ...m }))
+            : [],
         lists: [
             { id: "list_intake",   label: "Pending / Intake", color: "neutral", collapsed: false },
             { id: "list_active",   label: "In Progress",      color: "purple",  collapsed: false },
@@ -330,24 +358,38 @@ export function normalizeBackdropId(rawId) {
     return BOARD_BACKDROPS.some((b) => b.id === mapped) ? mapped : "aurora_studio";
 }
 
+function normalizeBoardObj(b, bIdx = 0) {
+    const ownerUid = String(b.ownerUid || state.userId || "local");
+    const rawMems = Array.isArray(b.memberUids) ? b.memberUids.filter(Boolean) : [ownerUid];
+    const memberUids = Array.from(new Set([ownerUid, ...rawMems]));
+    return {
+        ...b,
+        id: String(b.id || `board_${bIdx}`),
+        _isVirtual: Boolean(b._isVirtual),
+        _storage: b._storage || "workBoards",
+        name: String(b.name || "Untitled Board"),
+        backdrop: normalizeBackdropId(b.backdrop),
+        ownerUid,
+        memberUids,
+        labels: Array.isArray(b.labels) ? b.labels.map((lb) => ({ ...lb })) : getStarterLabelsList(),
+        customMembers: Array.isArray(b.customMembers) ? b.customMembers.map((m) => ({ ...m })) : [],
+        lists: Array.isArray(b.lists) && b.lists.length > 0
+            ? b.lists.map((l, lIdx) => ({
+                id: String(l.id || `list_${lIdx}`),
+                label: String(l.label || "Untitled List"),
+                color: LIST_COLOR_THEMES.some((t) => t.id === l.color) ? l.color : "neutral",
+                collapsed: Boolean(l.collapsed)
+            }))
+            : [{ id: `list_${Date.now().toString(36)}`, label: "To Do", color: "neutral", collapsed: false }]
+    };
+}
+
 export function getBoardsData() {
-    const raw = state.userPrefs?.workBoards;
-    if (Array.isArray(raw) && raw.length > 0) {
-        return raw.map((b, bIdx) => ({
-            id: String(b.id || `board_${bIdx}`),
-            name: String(b.name || "Untitled Board"),
-            backdrop: normalizeBackdropId(b.backdrop),
-            lists: Array.isArray(b.lists) && b.lists.length > 0
-                ? b.lists.map((l, lIdx) => ({
-                    id: String(l.id || `list_${lIdx}`),
-                    label: String(l.label || "Untitled List"),
-                    color: LIST_COLOR_THEMES.some((t) => t.id === l.color) ? l.color : "neutral",
-                    collapsed: Boolean(l.collapsed)
-                }))
-                : [{ id: `list_${Date.now().toString(36)}`, label: "To Do", color: "neutral", collapsed: false }]
-        }));
+    const raw = Array.isArray(state.workBoards) ? state.workBoards : [];
+    if (raw.length > 0) {
+        return raw.map((b, idx) => normalizeBoardObj(b, idx));
     }
-    return [buildStarterBoard()];
+    return [buildVirtualStarterBoard()];
 }
 
 export function getActiveBoard(boards) {
@@ -358,14 +400,155 @@ export function getActiveBoard(boards) {
     return match;
 }
 
-export async function saveBoardsData(nextBoards, activeBoardId = null) {
-    const clean = Array.isArray(nextBoards) && nextBoards.length > 0 ? nextBoards : [buildStarterBoard()];
-    const nextActive = activeBoardId || workStore.activeBoardId || clean[0].id;
-    workStore.activeBoardId = nextActive;
-    await saveUserPrefs({
-        workBoards: clean,
-        workActiveBoardId: nextActive
+export function isBoardOwner(board) {
+    if (!board || !state.userId) return true;
+    return !board.ownerUid || board.ownerUid === state.userId;
+}
+
+export function isBoardShared(board) {
+    return Array.isArray(board?.memberUids) && board.memberUids.length > 1;
+}
+
+/**
+ * Ensures a board exists as a real Firestore document in `households/{hid}/workBoards`
+ * before writing cards, updating lists, or inviting team members.
+ */
+export async function ensureBoardPersisted(board) {
+    if (!board || !state.householdId || !state.userId) return board;
+    if (!board._isVirtual) return board;
+
+    const uid = state.userId;
+    const payload = {
+        name: board.name || "My Work Board",
+        backdrop: normalizeBackdropId(board.backdrop),
+        ownerUid: uid,
+        memberUids: [uid],
+        lists: board.lists || [],
+        labels: board.labels || getStarterLabelsList(),
+        customMembers: board.customMembers || [],
+        createdBy: uid,
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+    };
+
+    const ref = await addDoc(householdCol(state.householdId, "workBoards"), payload);
+    const persisted = normalizeBoardObj({ ...payload, id: ref.id, _isVirtual: false, _storage: "workBoards" });
+    workStore.activeBoardId = persisted.id;
+    await saveUserPrefs({ workActiveBoardId: persisted.id });
+    return persisted;
+}
+
+export async function createWorkBoardDoc({ name, backdrop = "aurora_studio", memberUids = null, lists = null } = {}) {
+    if (!state.householdId || !state.userId) return null;
+    const uid = state.userId;
+    const cleanMembers = Array.from(new Set([uid, ...(Array.isArray(memberUids) ? memberUids : [])]));
+    const defaultLists = Array.isArray(lists) && lists.length > 0 ? lists : [
+        { id: `list_${Date.now().toString(36)}_1`, label: "To Do", color: "neutral", collapsed: false },
+        { id: `list_${Date.now().toString(36)}_2`, label: "Doing", color: "purple",  collapsed: false },
+        { id: `list_${Date.now().toString(36)}_3`, label: "Done",  color: "green",   collapsed: false }
+    ];
+
+    const payload = {
+        name: String(name || "New Board").trim(),
+        backdrop: normalizeBackdropId(backdrop),
+        ownerUid: uid,
+        memberUids: cleanMembers,
+        lists: defaultLists,
+        labels: getStarterLabelsList(),
+        customMembers: [],
+        createdBy: uid,
+        createdAtMs: Date.now(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+    };
+
+    const ref = await addDoc(householdCol(state.householdId, "workBoards"), payload);
+    workStore.activeBoardId = ref.id;
+    await saveUserPrefs({ workActiveBoardId: ref.id });
+    return normalizeBoardObj({ ...payload, id: ref.id, _isVirtual: false, _storage: "workBoards" });
+}
+
+export async function updateWorkBoardDoc(board, patch = {}) {
+    if (!board || !state.householdId) return board;
+    const persisted = await ensureBoardPersisted(board);
+    await updateDoc(householdDocRef(state.householdId, "workBoards", persisted.id), {
+        ...patch,
+        updatedAt: serverTimestamp()
     });
+    return normalizeBoardObj({ ...persisted, ...patch });
+}
+
+export async function deleteWorkBoardDoc(board) {
+    if (!board || !state.householdId || board._isVirtual) return;
+    // Remove all cards & board-linked team items belonging to this board
+    const linkedItems = (state.schoolWork || []).filter((i) => i._storage === "workItems" && i.boardId === board.id);
+    await Promise.all(
+        linkedItems.map((item) => {
+            const ref = resolveSchoolWorkDocRef(item);
+            return ref ? deleteDoc(ref).catch(() => {}) : Promise.resolve();
+        })
+    );
+    await deleteDoc(householdDocRef(state.householdId, "workBoards", board.id));
+}
+
+/**
+ * Updates invited team members on a board AND cascades `memberUids` across all
+ * project cards, shared schedule blocks, and shared deadlines tied to that board.
+ */
+export async function syncBoardTeamMembership(board, invitedUids = []) {
+    if (!board || !state.householdId || !state.userId) return board;
+    const persisted = await ensureBoardPersisted(board);
+    const ownerUid = persisted.ownerUid || state.userId;
+    const nextMemberUids = Array.from(new Set([ownerUid, ...(Array.isArray(invitedUids) ? invitedUids.filter(Boolean) : [])]));
+
+    await updateDoc(householdDocRef(state.householdId, "workBoards", persisted.id), {
+        memberUids: nextMemberUids,
+        updatedAt: serverTimestamp()
+    });
+
+    const boardItems = (state.schoolWork || []).filter((item) =>
+        item._storage === "workItems"
+        && (item.boardId === persisted.id || item.sharedBoardId === persisted.id)
+    );
+
+    if (boardItems.length > 0) {
+        await Promise.all(
+            boardItems.map((item) =>
+                updateDoc(householdDocRef(state.householdId, "workItems", item.id), {
+                    memberUids: nextMemberUids,
+                    updatedAt: serverTimestamp()
+                })
+            )
+        );
+    }
+
+    return normalizeBoardObj({ ...persisted, memberUids: nextMemberUids });
+}
+
+/**
+ * Returns every signed-in household account (from `state.household.memberRoles`)
+ * paired with their linked Family Profile Chibi avatar & name for inviting to Team Boards.
+ */
+export function getHouseholdAccountsForInvite() {
+    const roles = state.household?.memberRoles || {};
+    const names = state.household?.memberNames || {};
+    const profiles = state.profiles || [];
+
+    return Object.entries(roles).map(([uid, role], idx) => {
+        const linkedProf = profiles.find((p) => p.linkedUid === uid) || null;
+        const name = linkedProf?.name || names[uid] || (uid === state.userId ? "Me" : `Member (${uid.slice(0, 6)})`);
+        return {
+            uid,
+            role: String(role || "member"),
+            name,
+            profileId: linkedProf?.id || "",
+            avatar: linkedProf?.avatar || TEAM_AVATAR_CHOICES[idx % TEAM_AVATAR_CHOICES.length],
+            photoUrl: linkedProf?.photoUrl || "",
+            color: linkedProf?.color || COLOR_SWATCHES[idx % COLOR_SWATCHES.length],
+            isSelf: uid === state.userId
+        };
+    }).sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.name.localeCompare(b.name));
 }
 
 export function getListColorTheme(colorId) {
@@ -397,7 +580,6 @@ export function resolveCardCoverVisual(card) {
         };
     }
 
-    // Solid hex fallback
     return {
         id: rawCover,
         css: rawCover,
@@ -409,35 +591,24 @@ export function resolveCardCoverVisual(card) {
     };
 }
 
-// Unified Editable & Deletable Labels Store
-export function getAllCardLabels() {
-    if (Array.isArray(state.userPrefs?.workLabelsCatalog)) {
-        return state.userPrefs.workLabelsCatalog
-            .filter((lb) => lb && lb.id && lb.label)
-            .map((lb) => ({
-                id: String(lb.id),
-                label: String(lb.label),
-                color: String(lb.color || "#6366f1")
-            }));
-    }
+// Unified Editable & Deletable Labels Store (Board-Scoped + Personal Fallback)
+export function getAllCardLabels(board = null) {
+    const source = Array.isArray(board?.labels)
+        ? board.labels
+        : Array.isArray(state.userPrefs?.workLabelsCatalog)
+            ? state.userPrefs.workLabelsCatalog
+            : DEFAULT_CARD_LABELS;
 
-    // First-time seamless merge of defaults + any legacy custom labels
-    const legacyCustom = Array.isArray(state.userPrefs?.workBoardLabels) ? state.userPrefs.workBoardLabels : [];
-    const seen = new Set();
-    const merged = [];
-    [...DEFAULT_CARD_LABELS, ...legacyCustom].forEach((lb) => {
-        if (!lb || !lb.id || seen.has(lb.id)) return;
-        seen.add(lb.id);
-        merged.push({
+    return source
+        .filter((lb) => lb && lb.id && lb.label)
+        .map((lb) => ({
             id: String(lb.id),
-            label: String(lb.label || "Label"),
+            label: String(lb.label),
             color: String(lb.color || "#6366f1")
-        });
-    });
-    return merged;
+        }));
 }
 
-export async function saveCardLabels(nextLabels) {
+export async function saveCardLabels(nextLabels, board = null) {
     const clean = (Array.isArray(nextLabels) ? nextLabels : [])
         .filter((lb) => lb && lb.id && String(lb.label || "").trim())
         .map((lb) => ({
@@ -445,7 +616,13 @@ export async function saveCardLabels(nextLabels) {
             label: String(lb.label).trim(),
             color: String(lb.color || "#6366f1")
         }));
-    await saveUserPrefs({ workLabelsCatalog: clean });
+
+    if (board && state.householdId) {
+        await updateWorkBoardDoc(board, { labels: clean });
+    }
+    if (!board || isBoardOwner(board)) {
+        await saveUserPrefs({ workLabelsCatalog: clean });
+    }
 }
 
 export function getPriorityMeta(priorityId) {
@@ -601,36 +778,59 @@ export function getCardWorkStats(card, timeLogs = [], workSchedule = []) {
     };
 }
 
-// Chibi & Photo Member Directory (Zero plain-initial circles)
-export function getBoardMembers() {
-    const profiles = (state.profiles || []).filter((p) => p.relationship !== "pet" && !(p.lifeStages || []).includes("pet"));
-    const customMembers = Array.isArray(state.userPrefs?.workBoardMembers) ? state.userPrefs.workBoardMembers : [];
+/**
+ * Board Assignees Directory:
+ * 1) Real invited NestKnot accounts on THIS board (`board.memberUids`) with their Chibi/Photo avatars
+ * 2) Custom visual teammates added to this board (or personal fallback list)
+ */
+export function getBoardMembers(board = null) {
+    const accounts = getHouseholdAccountsForInvite();
+    const allowedUids = new Set(
+        Array.isArray(board?.memberUids) && board.memberUids.length > 0
+            ? board.memberUids
+            : [state.userId].filter(Boolean)
+    );
+
     const seen = new Set();
     const out = [];
 
-    profiles.forEach((p, idx) => {
-        const name = String(p.name || "Member").trim();
-        seen.add(p.id);
+    // 1. Real NestKnot accounts with access to this board
+    accounts.forEach((acc) => {
+        if (!allowedUids.has(acc.uid)) return;
+        const memberId = acc.profileId || `uid_${acc.uid}`;
+        if (seen.has(memberId)) return;
+        seen.add(memberId);
         out.push({
-            id: p.id,
-            name,
-            avatar: p.avatar || TEAM_AVATAR_CHOICES[idx % TEAM_AVATAR_CHOICES.length],
-            photoUrl: p.photoUrl || "",
-            color: p.color || COLOR_SWATCHES[idx % COLOR_SWATCHES.length],
+            id: memberId,
+            uid: acc.uid,
+            name: acc.name,
+            avatar: acc.avatar,
+            photoUrl: acc.photoUrl,
+            color: acc.color,
+            isAccountMember: true,
+            isOwner: board ? acc.uid === board.ownerUid : acc.isSelf,
             isCustom: false
         });
     });
 
-    customMembers.forEach((m, idx) => {
+    // 2. Visual external coworkers / non-account assignees on this board
+    const boardCustom = Array.isArray(board?.customMembers) ? board.customMembers : [];
+    const prefCustom = (!board || isBoardOwner(board)) && Array.isArray(state.userPrefs?.workBoardMembers)
+        ? state.userPrefs.workBoardMembers
+        : [];
+
+    [...boardCustom, ...prefCustom].forEach((m, idx) => {
         if (!m || !m.id || seen.has(m.id)) return;
         seen.add(m.id);
-        const name = String(m.name || "Teammate").trim();
         out.push({
             id: String(m.id),
-            name,
+            uid: "",
+            name: String(m.name || "Teammate").trim(),
             avatar: m.avatar || TEAM_AVATAR_CHOICES[(idx + 4) % TEAM_AVATAR_CHOICES.length],
             photoUrl: m.photoUrl || "",
             color: String(m.color || COLOR_SWATCHES[(idx + 3) % COLOR_SWATCHES.length]),
+            isAccountMember: false,
+            isOwner: false,
             isCustom: true
         });
     });
@@ -639,18 +839,19 @@ export function getBoardMembers() {
 }
 
 export function getCurrentActorMeta() {
-    const active = state.activeProfileId && state.activeProfileId !== "all"
-        ? getProfileById(state.activeProfileId)
-        : (state.profiles || []).find((p) => p.linkedUid === state.userId) || state.profiles?.[0] || null;
-    const name = active?.name
+    const linked = (state.profiles || []).find((p) => p.linkedUid === state.userId)
+        || (state.activeProfileId && state.activeProfileId !== "all" ? getProfileById(state.activeProfileId) : null)
+        || state.profiles?.[0]
+        || null;
+    const name = linked?.name
         || state.user?.displayName
         || "Me";
     return {
         uid: state.userId || "local",
         name,
-        avatar: active?.avatar || "🐻",
-        photoUrl: active?.photoUrl || "",
-        color: active?.color || "#6366f1"
+        avatar: linked?.avatar || "🐻",
+        photoUrl: linked?.photoUrl || "",
+        color: linked?.color || "#6366f1"
     };
 }
 
@@ -903,6 +1104,7 @@ export function isWorkScheduleBlock(item) {
 }
 
 export function canDeleteExtra(item) {
+    if (item?._storage === "private") return true;
     return isAdultOrCaregiver() || item.createdBy === state.userId;
 }
 
@@ -921,6 +1123,9 @@ export function renderWork(container, navigate, { animate = true } = {}) {
     const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
         ? getProfileById(state.activeProfileId)
         : null;
+    const isViewingOtherAccountProfile = Boolean(
+        focusedProfile?.linkedUid && state.userId && focusedProfile.linkedUid !== state.userId
+    );
 
     const deepLink = consumePendingDeepLink("work");
     if (deepLink) {
@@ -958,12 +1163,21 @@ export function renderWork(container, navigate, { animate = true } = {}) {
     const gearItems = allSW.filter((i) => i.kind === "work_gear");
     const workGoals = allSW.filter((i) => i.kind === "work_goal");
 
-    const boards = getBoardsData();
-    const activeBoard = getActiveBoard(boards);
-    const boardProjects = allProjects.filter((p) => (p.boardId || boards[0].id) === activeBoard.id);
+    const allUserBoards = getBoardsData();
+    const boards = isViewingOtherAccountProfile
+        ? allUserBoards.filter((b) => !b._isVirtual && Array.isArray(b.memberUids) && b.memberUids.includes(focusedProfile.linkedUid))
+        : allUserBoards;
 
-    const cardLabels = getAllCardLabels();
-    const boardMembers = getBoardMembers();
+    const activeBoard = boards.length > 0 ? getActiveBoard(boards) : null;
+    const boardProjects = activeBoard
+        ? allProjects.filter((p) => {
+            if (p.boardId) return p.boardId === activeBoard.id;
+            return activeBoard.id === boards[0]?.id;
+        })
+        : [];
+
+    const cardLabels = getAllCardLabels(activeBoard);
+    const boardMembers = getBoardMembers(activeBoard);
     const scheduleTypes = getWorkScheduleTypes();
     const scheduleStatuses = getWorkScheduleStatuses();
     const weeklyTargetHours = getWeeklyTargetHours();
@@ -1006,6 +1220,9 @@ export function renderWork(container, navigate, { animate = true } = {}) {
         animate,
         todayISO,
         focusedProfile,
+        isViewingOtherAccountProfile,
+        personalProfileId: getPersonalWorkProfileId(),
+        allUserBoards,
         boards,
         activeBoard,
         allProjects,

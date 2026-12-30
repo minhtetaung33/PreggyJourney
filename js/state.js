@@ -1,14 +1,19 @@
 // ============================================================================
 // NestKnot — Reactive Global State Store, Live Sync, Spatial Prefs & Permissions
+// Private-by-Default Work Vault + Team-Scoped workBoards & workItems Sync
 // ============================================================================
 
 import {
     userDocRef,
     householdRootRef,
     householdCol,
+    householdDocRef,
     privateCol,
+    privateDocRef,
     setDoc,
     onSnapshot,
+    query,
+    where,
     serverTimestamp
 } from "./firebase.js";
 import { DASHBOARD_PRESETS } from "./data-catalog.js";
@@ -58,7 +63,7 @@ export const state = {
     activeProfileId: "all", // 'all' or profile.id
     pendingDeepLink: null,  // { view, subtab, itemId, date, kind, ts } for exact alert/search jumps
 
-    // Household + Merged Private Live Data
+    // Household + Merged Private & Team-Scoped Live Data
     profiles: [],
     tasks: [],
     reminders: [],
@@ -67,7 +72,8 @@ export const state = {
     recipes: [],
     pantry: [],
     groceries: [],
-    schoolWork: [],
+    workBoards: [],          // team-scoped boards visible only to owner & invited memberUids
+    schoolWork: [],          // household school + strictly private work + team-shared workItems
     finance: [],             // household finance + strictly private user finance
     homeItems: [],           // chores, maintenance, appliances, inventory, utilities, projects
     notes: [],               // household notes + strictly private notes/journal/vault
@@ -76,7 +82,7 @@ export const state = {
     timeline: [],
     inbox: [],
     rules: [],
-    extras: [],              // travel, events, gifts, pets, vehicles, contacts, wishlist, bucketlist, time, volunteer
+    extras: [],              // household extras + strictly private user time_tracker logs
 
     // Computed / Transient UI Data
     notifications: [],
@@ -85,14 +91,19 @@ export const state = {
     listenersReady: false
 };
 
-// Internal split buckets so household + private listeners merge cleanly without overwriting each other
+// Internal split buckets so household + private + team-scoped listeners merge cleanly
 const buckets = {
     householdNotes: [],
     privateNotes: [],
     householdFinance: [],
     privateFinance: [],
     householdHealth: {},
-    privateHealth: {}
+    privateHealth: {},
+    householdSchoolWork: [],
+    privateSchoolWork: [],
+    teamWorkItems: [],
+    householdExtras: [],
+    privateExtras: []
 };
 
 // Event Bus Listeners
@@ -317,7 +328,7 @@ export async function saveUserPrefs(partialPrefs) {
 }
 
 // ============================================================================
-// PROFILE & FILTERING HELPERS
+// PROFILE, FILTERING & STORAGE-AWARE WORK DOC HELPERS
 // ============================================================================
 
 export function getProfileById(profileId) {
@@ -339,9 +350,68 @@ export function getPrimaryProfile() {
     return state.profiles[0] || null;
 }
 
+/**
+ * Resolves the signed-in user's own profile ID for private personal work records
+ * so they never default to "all" when a personal profile exists.
+ */
+export function getPersonalWorkProfileId() {
+    const linked = getLinkedProfileForUser(state.userId);
+    if (linked) return linked.id;
+    const meProf = state.profiles.find((p) => p.relationship === "me" && (!p.linkedUid || p.linkedUid === state.userId));
+    if (meProf) return meProf.id;
+    if (state.activeProfileId && state.activeProfileId !== "all") return state.activeProfileId;
+    return state.userId ? `uid_${state.userId}` : "all";
+}
+
+/**
+ * Resolves the exact Firestore document reference for any item in `state.schoolWork`
+ * across strictly private work, team-scoped workItems, and household schoolWork.
+ */
+export function resolveSchoolWorkDocRef(item) {
+    if (!item?.id) return null;
+    if (item._storage === "private") {
+        return state.userId ? privateDocRef(state.userId, "schoolWork", item.id) : null;
+    }
+    if (item._storage === "workItems") {
+        return state.householdId ? householdDocRef(state.householdId, "workItems", item.id) : null;
+    }
+    return state.householdId ? householdDocRef(state.householdId, "schoolWork", item.id) : null;
+}
+
+/**
+ * Resolves the exact Firestore document reference for any item in `state.extras`
+ * across strictly private time logs and shared household extras.
+ */
+export function resolveExtraDocRef(item) {
+    if (!item?.id) return null;
+    if (item._storage === "private") {
+        return state.userId ? privateDocRef(state.userId, "extras", item.id) : null;
+    }
+    return state.householdId ? householdDocRef(state.householdId, "extras", item.id) : null;
+}
+
 export function filterByActiveProfile(items = [], { field = "profileId", includeShared = true } = {}) {
     if (state.activeProfileId === "all") return items;
+    const activeProf = getProfileById(state.activeProfileId);
+    const activeLinkedUid = activeProf?.linkedUid || "";
+
     return items.filter((item) => {
+        // Team-scoped work items (private boards or invited team boards):
+        // Show when the focused profile belongs to an invited member of that board/item.
+        if (item._storage === "workItems" && Array.isArray(item.memberUids)) {
+            if (activeLinkedUid && item.memberUids.includes(activeLinkedUid)) return true;
+            if (!activeLinkedUid && activeProf?.relationship === "me" && item.memberUids.includes(state.userId)) return true;
+            return item[field] === state.activeProfileId;
+        }
+
+        // Strictly private personal work items belong to the signed-in user's profile
+        if (item._storage === "private") {
+            if (item[field] === state.activeProfileId) return true;
+            if (activeLinkedUid && activeLinkedUid === state.userId) return true;
+            if (!activeLinkedUid && activeProf?.relationship === "me" && item.ownerUid === state.userId) return true;
+            return false;
+        }
+
         const val = item[field];
         if (val === state.activeProfileId) return true;
         if (includeShared && (!val || val === "all" || val === "household")) return true;
@@ -442,8 +512,20 @@ export function canEditModule(moduleName) {
 }
 
 // ============================================================================
-// LIVE FIRESTORE SUBSCRIPTIONS
+// LIVE FIRESTORE SUBSCRIPTIONS & PRIVATE/TEAM MERGERS
 // ============================================================================
+
+function isLegacyHouseholdWorkEntry(item) {
+    if (!item) return false;
+    if (["work_project", "work_deadline", "work_goal", "work_gear"].includes(item.kind)) {
+        return true;
+    }
+    if (item.kind === "schedule") {
+        if (item.scheduleType === "work") return true;
+        if (item.scheduleType === "meeting" && item.meetingScope === "work") return true;
+    }
+    return false;
+}
 
 function mergeNotes() {
     const combined = [...buckets.householdNotes, ...buckets.privateNotes];
@@ -464,6 +546,40 @@ function mergeHealth() {
     emitStateChange("healthLogs");
 }
 
+function mergeSchoolWork() {
+    const uid = state.userId;
+    // Keep all household School records; isolate any legacy Work records in household schoolWork to their creator
+    const safeHousehold = buckets.householdSchoolWork.filter((item) => {
+        if (!isLegacyHouseholdWorkEntry(item)) return true;
+        if (!uid) return false;
+        if (Array.isArray(item.memberUids) && item.memberUids.includes(uid)) return true;
+        const owner = item.ownerUid || item.createdBy || "";
+        return !owner || owner === uid;
+    });
+
+    const combined = [
+        ...safeHousehold,
+        ...buckets.privateSchoolWork,
+        ...buckets.teamWorkItems
+    ];
+    state.schoolWork = combined;
+    emitStateChange("schoolWork");
+}
+
+function mergeExtras() {
+    const uid = state.userId;
+    // Keep all shared household extras; isolate any legacy time_tracker logs to their creator
+    const safeHousehold = buckets.householdExtras.filter((item) => {
+        if (item.moduleType !== "time_tracker") return true;
+        if (!uid) return false;
+        const owner = item.ownerUid || item.createdBy || "";
+        return !owner || owner === uid;
+    });
+
+    state.extras = [...safeHousehold, ...buckets.privateExtras];
+    emitStateChange("extras");
+}
+
 function normalizeDoc(docSnap, storage = "household") {
     const data = docSnap.data() || {};
     let createdAtMs = 0;
@@ -471,6 +587,8 @@ function normalizeDoc(docSnap, storage = "household") {
         createdAtMs = data.createdAt.toMillis();
     } else if (typeof data.createdAt === "number") {
         createdAtMs = data.createdAt;
+    } else if (typeof data.createdAtMs === "number") {
+        createdAtMs = data.createdAtMs;
     }
     return {
         id: docSnap.id,
@@ -522,7 +640,6 @@ export function startHouseholdListeners(uid, householdId) {
                     }
                 };
 
-                // Prefer the saved layout for the active preset if present
                 if (Array.isArray(mergedPresetLayouts[activePresetKey]) && mergedPresetLayouts[activePresetKey].length > 0) {
                     state.userPrefs.dashboardWidgets = JSON.parse(JSON.stringify(mergedPresetLayouts[activePresetKey]));
                 } else if (!Array.isArray(state.userPrefs.dashboardWidgets) || state.userPrefs.dashboardWidgets.length === 0) {
@@ -618,11 +735,37 @@ export function startHouseholdListeners(uid, householdId) {
         emitStateChange("groceries");
     }, "groceries");
 
-    // 8. School & Work
+    // 8. School & Work (Household School + Strictly Private Work + Team-Scoped Work Boards/Items)
     safeListen(householdCol(householdId, "schoolWork"), (snap) => {
-        state.schoolWork = snap.docs.map((d) => normalizeDoc(d, "household"));
-        emitStateChange("schoolWork");
-    }, "schoolWork");
+        buckets.householdSchoolWork = snap.docs.map((d) => normalizeDoc(d, "household"));
+        mergeSchoolWork();
+    }, "householdSchoolWork");
+
+    safeListen(privateCol(uid, "schoolWork"), (snap) => {
+        buckets.privateSchoolWork = snap.docs.map((d) => normalizeDoc(d, "private"));
+        mergeSchoolWork();
+    }, "privateSchoolWork");
+
+    safeListen(
+        query(householdCol(householdId, "workItems"), where("memberUids", "array-contains", uid)),
+        (snap) => {
+            buckets.teamWorkItems = snap.docs.map((d) => normalizeDoc(d, "workItems"));
+            mergeSchoolWork();
+        },
+        "teamWorkItems"
+    );
+
+    safeListen(
+        query(householdCol(householdId, "workBoards"), where("memberUids", "array-contains", uid)),
+        (snap) => {
+            const list = snap.docs.map((d) => normalizeDoc(d, "workBoards"));
+            list.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+            state.workBoards = list;
+            emitStateChange("workBoards");
+            emitStateChange("schoolWork");
+        },
+        "workBoards"
+    );
 
     // 9. Finance (Household + Strictly Private Personal Finance)
     safeListen(householdCol(householdId, "finance"), (snap) => {
@@ -685,11 +828,16 @@ export function startHouseholdListeners(uid, householdId) {
         emitStateChange("rules");
     }, "rules");
 
-    // 16. Extra Modules
+    // 16. Extra Modules (Household Extras + Strictly Private Time Tracker Logs)
     safeListen(householdCol(householdId, "extras"), (snap) => {
-        state.extras = snap.docs.map((d) => normalizeDoc(d, "household"));
-        emitStateChange("extras");
-    }, "extras");
+        buckets.householdExtras = snap.docs.map((d) => normalizeDoc(d, "household"));
+        mergeExtras();
+    }, "householdExtras");
+
+    safeListen(privateCol(uid, "extras"), (snap) => {
+        buckets.privateExtras = snap.docs.map((d) => normalizeDoc(d, "private"));
+        mergeExtras();
+    }, "privateExtras");
 
     state.listenersReady = true;
     emitStateChange("listenersReady");
@@ -712,6 +860,11 @@ export function stopAllListeners() {
     buckets.privateFinance = [];
     buckets.householdHealth = {};
     buckets.privateHealth = {};
+    buckets.householdSchoolWork = [];
+    buckets.privateSchoolWork = [];
+    buckets.teamWorkItems = [];
+    buckets.householdExtras = [];
+    buckets.privateExtras = [];
 
     state.householdId = null;
     state.household = null;
@@ -725,6 +878,7 @@ export function stopAllListeners() {
     state.recipes = [];
     state.pantry = [];
     state.groceries = [];
+    state.workBoards = [];
     state.schoolWork = [];
     state.finance = [];
     state.homeItems = [];
