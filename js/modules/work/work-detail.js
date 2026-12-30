@@ -27,6 +27,7 @@ import {
     TT_RING_CIRCUMFERENCE,
     getListColorTheme,
     getBoardBackdropMeta,
+    resolveCardCoverVisual,
     getPriorityMeta,
     resolveWorkstreamMeta,
     resolveStatusMeta,
@@ -34,6 +35,7 @@ import {
     getCardChecklistStats,
     getCardLinks,
     getCardActivity,
+    getCardWorkStats,
     fmtHHMMSS,
     fmtDurationHuman,
     fmtDecimalHours,
@@ -50,7 +52,7 @@ import {
 } from "./work.js";
 
 // ============================================================================
-// REUSABLE MINI VISUAL HELPERS
+// REUSABLE MINI VISUAL HELPERS (REAL CHIBI / PHOTO AVATARS)
 // ============================================================================
 
 export function renderKawaiiDeskBuddy(running = false, onBreak = false) {
@@ -87,19 +89,17 @@ export function renderKawaiiDeskBuddy(running = false, onBreak = false) {
     `;
 }
 
-export function renderMemberBadge(member, { size = "sm" } = {}) {
+export function renderMemberBadge(member, { size = "sm", interactive = false } = {}) {
     if (!member) return "";
-    const dim = size === "xs" ? "w-5 h-5 text-[9px]" : size === "md" ? "w-7 h-7 text-[11px]" : "w-6 h-6 text-[10px]";
-    if (member.photoUrl) {
-        return `<img src="${escapeHtml(member.photoUrl)}" alt="${escapeHtml(member.name)}" title="${escapeHtml(member.name)}" class="${dim} rounded-full object-cover ring-2 ring-white/80 dark:ring-slate-900/80 flex-shrink-0">`;
-    }
-    return `
-        <span
-            title="${escapeHtml(member.name)}"
-            class="${dim} rounded-full inline-flex items-center justify-center font-extrabold text-white ring-2 ring-white/80 dark:ring-slate-900/80 flex-shrink-0 select-none"
-            style="background:${escapeHtml(member.color || "#6366f1")};"
-        >${escapeHtml(member.initials || "M")}</span>
-    `;
+    const avatarSize = size === "xs" ? "xs" : size === "md" ? "sm" : "xs";
+    const extraCls = size === "md" ? "!w-7 !h-7" : size === "sm" ? "!w-6 !h-6" : "!w-5 !h-5";
+    return renderAnimatedAvatar(member.avatar || "🐻", {
+        size: avatarSize,
+        photoUrl: member.photoUrl || "",
+        name: member.name || "Member",
+        interactive,
+        className: `${extraCls} flex-shrink-0`
+    });
 }
 
 function renderMiniPerson(person) {
@@ -156,102 +156,6 @@ export function renderWorkViewMarkup(ctx) {
     const boxAnim = animate ? "stagger-box" : "";
 
     return `
-        <style>
-            @keyframes wkBuddyTyping { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3px) rotate(2deg); } }
-            @keyframes wkBuddyIdle   { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
-            .wk-buddy-typing { animation: wkBuddyTyping 1.15s ease-in-out infinite; }
-            .wk-buddy-idle   { animation: wkBuddyIdle 3.5s ease-in-out infinite; }
-            .tt-cat-chip { transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, border-color 0.18s ease; }
-            .tt-cat-chip:hover { transform: translateY(-1px) scale(1.02); }
-            .tt-day-col { transition: transform 0.22s ease, border-color 0.2s ease; }
-            .tt-day-col:hover { transform: translateY(-2px); }
-
-            .wk-board-canvas {
-                border-radius: 28px;
-                padding: 1rem;
-                border: 1px solid var(--border-subtle, rgba(255,255,255,0.28));
-                backdrop-filter: blur(18px);
-                -webkit-backdrop-filter: blur(18px);
-                transition: background 0.35s ease;
-            }
-            .wk-board-scroll {
-                display: flex;
-                gap: 0.85rem;
-                overflow-x: auto;
-                padding-bottom: 0.85rem;
-                align-items: flex-start;
-                scroll-behavior: auto;
-            }
-            .wk-list-col {
-                width: 288px;
-                min-width: 288px;
-                flex-shrink: 0;
-                background: var(--list-bg-light, rgba(255,255,255,0.68));
-                border: 1px solid rgba(255,255,255,0.45);
-                backdrop-filter: blur(14px);
-                -webkit-backdrop-filter: blur(14px);
-                transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-            }
-            html[data-mode="dark"] .wk-list-col {
-                background: var(--list-bg-dark, rgba(15,23,42,0.64));
-                border-color: rgba(255,255,255,0.14);
-            }
-            .wk-list-collapsed {
-                width: 50px;
-                min-width: 50px;
-                flex-shrink: 0;
-                min-height: 220px;
-                cursor: pointer;
-                background: var(--list-bg-light, rgba(255,255,255,0.65));
-                border: 1px solid rgba(255,255,255,0.45);
-                transition: transform 0.2s ease, border-color 0.2s ease;
-            }
-            html[data-mode="dark"] .wk-list-collapsed {
-                background: var(--list-bg-dark, rgba(15,23,42,0.64));
-                border-color: rgba(255,255,255,0.14);
-            }
-            .wk-list-collapsed:hover { transform: translateY(-2px); border-color: #14b8a6; }
-            .wk-vertical-label {
-                writing-mode: vertical-rl;
-                text-orientation: mixed;
-            }
-            .wk-list-col.drag-over, .wk-list-collapsed.drag-over, .wk-sched-day-col.drag-over {
-                border-color: #14b8a6 !important;
-                box-shadow: 0 0 0 2.5px rgba(20, 184, 166, 0.45);
-            }
-            .wk-project-card, .wk-sched-block {
-                cursor: grab;
-                user-select: none;
-                transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, border-color 0.18s ease;
-            }
-            .wk-project-card:active, .wk-sched-block:active { cursor: grabbing; }
-            .wk-project-card:hover, .wk-sched-block:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 10px 22px -12px rgba(15, 23, 42, 0.4);
-            }
-            .wk-project-card.dragging, .wk-sched-block.dragging { opacity: 0.38; transform: scale(0.97); }
-            .wk-project-card.drop-before { box-shadow: inset 0 3px 0 0 #14b8a6; }
-            .wk-project-card.drop-after  { box-shadow: inset 0 -3px 0 0 #14b8a6; }
-            .wk-card-check-btn {
-                width: 18px;
-                height: 18px;
-                border-radius: 9999px;
-                border: 2px solid rgba(148,163,184,0.75);
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                font-size: 10px;
-                flex-shrink: 0;
-                transition: all 0.18s ease;
-            }
-            .wk-card-check-btn:hover { border-color: #10b981; transform: scale(1.1); }
-            .wk-card-check-btn.is-done {
-                background: #10b981;
-                border-color: #10b981;
-                color: #ffffff;
-            }
-        </style>
-
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
             <!-- 1. UNIFIED WORK STUDIO HERO BANNER -->
@@ -271,7 +175,7 @@ export function renderWorkViewMarkup(ctx) {
                                 ${focusedProfile ? `${escapeHtml(focusedProfile.name)}'s Work Studio` : "Work &amp; Projects Studio"}
                             </h1>
                             <p class="text-xs sm:text-sm muted-text">
-                                Flexible visual boards, 2-column project cards with live activity, break-aware time tracking, independent schedules &amp; deadlines.
+                                Drag-and-drop visual boards, 2-column project cards with live activity, break-aware time tracking, independent schedules &amp; deadlines.
                             </p>
                         </div>
                     </div>
@@ -363,7 +267,7 @@ export function renderWorkViewMarkup(ctx) {
 }
 
 // ============================================================================
-// TAB 1: MULTI-BOARD VISUAL WORKSPACE (FULL-COLOR COLLAPSIBLE LISTS + CARDS)
+// TAB 1: LUMINOUS STUDIO BOARD (DRAGGABLE LISTS + RICH/COMPACT CARDS + CHIBI)
 // ============================================================================
 
 function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, workSchedule, cardLabels, boardMembers }) {
@@ -371,6 +275,7 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
     const lists = activeBoard.lists || [];
     const listIds = new Set(lists.map((l) => l.id));
     const fallbackListId = lists[0]?.id || "list_default";
+    const isRich = workStore.cardDensity !== "compact";
 
     const q = workStore.projectSearchTerm.trim().toLowerCase();
     const hasActiveFilter = Boolean(
@@ -396,23 +301,11 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
         }
         if (q) {
             const desc = card.description || card.notes || "";
-            const hay = `${card.title || ""} ${desc} ${card.client || ""} ${card.location || ""}`.toLowerCase();
+            const hay = `${card.title || ""} ${desc} ${card.client || ""} ${card.permitNumber || ""} ${card.location || ""}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
         return true;
     });
-
-    const statsForCard = (card) => {
-        const key = String(card.title || "").trim().toLowerCase();
-        const trackedMins = timeLogs
-            .filter((l) => (l.projectId && l.projectId === card.id) || (key && `${l.title || ""}`.toLowerCase().includes(key)))
-            .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
-        const schedCount = workSchedule.filter((s) =>
-            (s.projectId && s.projectId === card.id)
-            || (key && String(s.projectName || "").trim().toLowerCase() === key)
-        ).length;
-        return { trackedMins, schedCount };
-    };
 
     const resolveCardList = (card) => {
         const raw = card.listId || card.stage || "";
@@ -420,56 +313,54 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
     };
 
     return `
-        <div class="wk-board-canvas space-y-4" style="background: ${backdrop.bg};">
-            <!-- Board Top Control Bar -->
+        <div class="wk-board-canvas wk-bd-${escapeHtml(backdrop.id)} space-y-4">
+            <!-- Board Studio Control Bar -->
             <div class="surface-card rounded-2xl p-3 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
-                    <!-- Left: Board Switcher + View Mode + Board Settings -->
+                    <!-- Left: Board Switcher + View Mode + Card Density + Theme -->
                     <div class="flex flex-wrap items-center gap-2">
                         <div class="inline-flex items-center gap-1.5">
                             <select id="wk-board-switcher" class="app-input px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold">
                                 ${boards.map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === activeBoard.id ? "selected" : ""}>📋 ${escapeHtml(b.name)}</option>`).join("")}
                             </select>
                             <button type="button" id="wk-new-board-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold" title="Create a new board">+ Board</button>
-                            <button type="button" id="wk-board-settings-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Board Name, Backdrop & Members">🎨</button>
+                            <button type="button" id="wk-board-settings-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Board Name &amp; Studio Theme">🎨</button>
                         </div>
 
                         <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
                             <button type="button" data-wk-proj-view="board" class="px-3 py-1 rounded-full text-[11px] font-bold ${workStore.projectViewMode === "board" ? "btn-primary" : "muted-text"}">📋 Board View</button>
                             <button type="button" data-wk-proj-view="list" class="px-3 py-1 rounded-full text-[11px] font-bold ${workStore.projectViewMode === "list" ? "btn-primary" : "muted-text"}">☰ List View</button>
                         </div>
-                    </div>
-
-                    <!-- Right: Member Avatar Filter Strip + Scroll Arrows -->
-                    <div class="flex flex-wrap items-center gap-2">
-                        <div class="flex items-center gap-1" title="Click any member avatar to filter cards">
-                            ${boardMembers.slice(0, 7).map((m) => {
-                                const active = workStore.filterMemberId === m.id;
-                                return `
-                                    <button
-                                        type="button"
-                                        data-wk-filter-member="${escapeHtml(m.id)}"
-                                        class="rounded-full transition-transform cursor-pointer ${active ? "scale-110 ring-2 ring-teal-400 ring-offset-1" : "opacity-85 hover:opacity-100 hover:scale-105"}"
-                                        title="Filter by ${escapeHtml(m.name)}"
-                                    >${renderMemberBadge(m, { size: "md" })}</button>
-                                `;
-                            }).join("")}
-                            <button type="button" id="wk-manage-members-btn" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" title="Add / Manage Board Members">+</button>
-                        </div>
 
                         ${workStore.projectViewMode === "board" ? `
-                            <div class="inline-flex items-center gap-1 p-1 rounded-full subtle-card">
-                                <button type="button" id="wk-board-scroll-left" class="icon-btn w-6 h-6 rounded-full text-[11px] font-extrabold" aria-label="Scroll left">◀</button>
-                                <button type="button" id="wk-board-scroll-right" class="icon-btn w-6 h-6 rounded-full text-[11px] font-extrabold" aria-label="Scroll right">▶</button>
+                            <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1" title="Switch card detail density">
+                                <button type="button" data-wk-density="rich" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${isRich ? "btn-primary" : "muted-text"}">✨ Rich</button>
+                                <button type="button" data-wk-density="compact" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold ${!isRich ? "btn-primary" : "muted-text"}">Compact</button>
                             </div>
                         ` : ""}
+                    </div>
+
+                    <!-- Right: Chibi Member Avatar Filter Strip -->
+                    <div class="flex flex-wrap items-center gap-1.5" title="Click any avatar to filter cards by member">
+                        ${boardMembers.slice(0, 8).map((m) => {
+                            const active = workStore.filterMemberId === m.id;
+                            return `
+                                <button
+                                    type="button"
+                                    data-wk-filter-member="${escapeHtml(m.id)}"
+                                    class="wk-member-filter-btn ${active ? "is-active" : "opacity-90 hover:opacity-100"}"
+                                    title="Filter by ${escapeHtml(m.name)}"
+                                >${renderMemberBadge(m, { size: "md" })}</button>
+                            `;
+                        }).join("")}
+                        <button type="button" id="wk-manage-members-btn" class="icon-btn w-7 h-7 rounded-full text-xs font-extrabold" title="Add / Manage Board Teammates">+</button>
                     </div>
                 </div>
 
                 <!-- Second Row: Search, Label Filter, Priority Filter, Open Toggle -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t app-border">
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <input type="search" id="wk-proj-search" value="${escapeHtml(workStore.projectSearchTerm)}" class="app-input px-3 py-1.5 rounded-full text-xs w-40 sm:w-52" placeholder="Search cards, addresses...">
+                        <input type="search" id="wk-proj-search" value="${escapeHtml(workStore.projectSearchTerm)}" class="app-input px-3 py-1.5 rounded-full text-xs w-40 sm:w-52" placeholder="Search cards, permits, sites...">
 
                         <select id="wk-filter-label" class="app-input px-2.5 py-1.5 rounded-full text-[11px] font-semibold">
                             <option value="all" ${workStore.filterLabelId === "all" ? "selected" : ""}>All Labels</option>
@@ -488,14 +379,14 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                         ${hasActiveFilter ? `<button type="button" id="wk-clear-board-filters" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/18 text-rose-600 dark:text-rose-300 cursor-pointer">Clear ✕</button>` : ""}
                     </div>
 
-                    <button type="button" id="wk-add-list-btn" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">+ Add another list</button>
+                    <button type="button" id="wk-add-list-btn" class="btn-secondary px-3.5 py-1.5 rounded-full text-[11px] font-bold">+ Add another list</button>
                 </div>
             </div>
 
-            <!-- BOARD VIEW -->
+            <!-- BOARD VIEW (PURE DRAG-AND-DROP LISTS & CARDS) -->
             ${workStore.projectViewMode === "board" ? `
                 <div id="wk-board-scroll" class="wk-board-scroll custom-scroll">
-                    ${lists.map((list, listIdx) => {
+                    ${lists.map((list) => {
                         const theme = getListColorTheme(list.color);
                         const listCards = filteredCards
                             .filter((c) => resolveCardList(c) === list.id)
@@ -504,11 +395,13 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                         if (list.collapsed) {
                             return `
                                 <div
+                                    draggable="true"
                                     class="wk-list-collapsed rounded-3xl p-2.5 flex flex-col items-center justify-between gap-3"
                                     data-board-drop-list="${escapeHtml(list.id)}"
+                                    data-list-drag-id="${escapeHtml(list.id)}"
                                     data-expand-list="${escapeHtml(list.id)}"
                                     style="--list-bg-light:${theme.bg}; --list-bg-dark:${theme.darkBg}; border-top: 4px solid ${theme.accent};"
-                                    title="Click to expand ${escapeHtml(list.label)}"
+                                    title="Click to expand • Drag to reorder ${escapeHtml(list.label)}"
                                 >
                                     <span class="text-[11px] font-extrabold opacity-75">⟨⟩</span>
                                     <span class="wk-vertical-label font-display font-extrabold text-xs tracking-wide">${escapeHtml(list.label)}</span>
@@ -519,35 +412,38 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
 
                         return `
                             <div
+                                draggable="true"
                                 class="wk-list-col rounded-3xl p-3 space-y-2.5"
                                 data-board-drop-list="${escapeHtml(list.id)}"
+                                data-list-drag-id="${escapeHtml(list.id)}"
                                 style="--list-bg-light:${theme.bg}; --list-bg-dark:${theme.darkBg}; border-top: 4px solid ${theme.accent};"
                             >
-                                <!-- List Header -->
-                                <div class="flex items-center justify-between gap-1.5 px-0.5">
-                                    <div class="flex items-center gap-2 min-w-0">
+                                <!-- Draggable List Header -->
+                                <div class="wk-list-drag-handle flex items-center justify-between gap-1.5 px-0.5" title="Drag header to reorder list">
+                                    <div class="flex items-center gap-1.5 min-w-0">
+                                        <span class="text-[11px] muted-text opacity-60 select-none">⋮⋮</span>
                                         <h3 class="font-display font-extrabold text-xs sm:text-sm truncate">${escapeHtml(list.label)}</h3>
-                                        <span class="text-[10.5px] font-extrabold muted-text flex-shrink-0">${listCards.length}</span>
+                                        <span class="text-[10px] font-extrabold px-2 py-0.2 rounded-full app-pill flex-shrink-0">${listCards.length}</span>
                                     </div>
                                     <div class="flex items-center gap-0.5 flex-shrink-0">
                                         <button type="button" class="wk-list-collapse icon-btn w-6 h-6 rounded-full text-[10px] font-extrabold" data-list-id="${escapeHtml(list.id)}" title="Collapse list">⟩⟨</button>
-                                        ${listIdx > 0 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${listIdx}" data-dir="-1" title="Move list left">◀</button>` : ""}
-                                        ${listIdx < lists.length - 1 ? `<button type="button" class="wk-list-move icon-btn w-5 h-5 rounded-full text-[9px]" data-list-idx="${listIdx}" data-dir="1" title="Move list right">▶</button>` : ""}
                                         <button type="button" class="wk-list-edit icon-btn w-6 h-6 rounded-full text-xs font-extrabold" data-list-id="${escapeHtml(list.id)}" title="List options (Rename, Color, Sort, Delete)">⋯</button>
                                     </div>
                                 </div>
 
                                 <!-- Cards Stack -->
-                                <div class="space-y-2 min-h-[28px]" data-list-cards-wrap="${escapeHtml(list.id)}">
+                                <div class="space-y-2.5 min-h-[28px]" data-list-cards-wrap="${escapeHtml(list.id)}">
                                     ${listCards.map((card) => {
-                                        const { trackedMins, schedCount } = statsForCard(card);
+                                        const cover = resolveCardCoverVisual(card);
+                                        const workStats = getCardWorkStats(card, timeLogs, workSchedule);
                                         const labels = (Array.isArray(card.labels) ? card.labels : [])
                                             .map((lid) => cardLabels.find((x) => x.id === lid))
                                             .filter(Boolean);
                                         const clStats = getCardChecklistStats(card);
                                         const links = getCardLinks(card);
                                         const commentsCount = getCardActivity(card).filter((a) => a.type === "comment").length;
-                                        const hasDesc = Boolean(String(card.description || card.notes || "").trim());
+                                        const descText = String(card.description || card.notes || "").trim();
+                                        const hasDesc = Boolean(descText);
                                         const prio = getPriorityMeta(card.priority || "none");
                                         const members = (Array.isArray(card.memberIds) ? card.memberIds : [])
                                             .map((mid) => boardMembers.find((m) => m.id === mid))
@@ -561,9 +457,20 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                                                     ? "bg-amber-500/25 text-amber-700 dark:text-amber-300"
                                                     : "subtle-card";
 
+                                        const hasProChips = isRich && Boolean(card.client || card.permitNumber || card.location);
+                                        const hasHoursChip = workStats.trackedMins > 0 || workStats.estHours > 0;
+                                        const hoursText = workStats.estHours > 0
+                                            ? `${workStats.trackedHours}/${workStats.estHours}h`
+                                            : fmtDecimalHours(workStats.trackedMins);
+                                        const showMicroBar = clStats.total > 0 || card.completed;
+
+                                        const fullTintStyle = cover && cover.mode === "full"
+                                            ? `--card-tint-bg:${cover.tintLight}; --card-tint-bg-dark:${cover.tintDark}; --card-tint-border:${cover.border};`
+                                            : "";
+
                                         const hasAnyMeta = Boolean(
                                             card.watching || hasDesc || commentsCount > 0 || links.length > 0
-                                            || clStats.total > 0 || card.dueDate || trackedMins > 0 || schedCount > 0
+                                            || clStats.total > 0 || card.dueDate || hasHoursChip || workStats.schedCount > 0
                                             || prio.id !== "none" || members.length > 0
                                         );
 
@@ -573,14 +480,18 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                                                 data-work-card="${escapeHtml(card.id)}"
                                                 data-board-card-id="${escapeHtml(card.id)}"
                                                 data-card-list-id="${escapeHtml(list.id)}"
-                                                class="wk-project-card rounded-2xl bg-white/90 dark:bg-slate-900/82 border app-border overflow-hidden shadow-sm"
+                                                class="wk-project-card rounded-2xl overflow-hidden ${cover && cover.mode === "full" ? "is-full-tint" : ""}"
+                                                style="${fullTintStyle}"
                                             >
-                                                ${card.coverColor ? `<div class="h-2.5 w-full" style="background:${escapeHtml(card.coverColor)};"></div>` : ""}
+                                                ${cover ? `
+                                                    <div class="wk-card-cover-banner ${cover.patternCls}" style="background:${escapeHtml(cover.css)}; ${cover.mode === "full" ? "height: 8px;" : ""}"></div>
+                                                ` : ""}
+
                                                 <div class="p-3 space-y-2">
                                                     ${labels.length > 0 ? `
                                                         <div class="flex flex-wrap gap-1">
                                                             ${labels.map((lb) => `
-                                                                <span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-md text-white leading-tight shadow-xs" style="background:${escapeHtml(lb.color)};">
+                                                                <span class="wk-label-pill" style="background:${escapeHtml(lb.color)};">
                                                                     ${escapeHtml(lb.label)}
                                                                 </span>
                                                             `).join("")}
@@ -600,19 +511,33 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                                                         </p>
                                                     </div>
 
-                                                    <!-- Scannable Bottom Metadata Row (Only renders icons that exist) -->
+                                                    <!-- Rich Studio Pro Details Pills (Client, Job/Permit #, Site Address) -->
+                                                    ${hasProChips ? `
+                                                        <div class="flex flex-wrap items-center gap-1">
+                                                            ${card.permitNumber ? `<span class="wk-card-pro-pill font-mono">#${escapeHtml(card.permitNumber)}</span>` : ""}
+                                                            ${card.client ? `<span class="wk-card-pro-pill truncate max-w-[140px]">🏢 ${escapeHtml(card.client)}</span>` : ""}
+                                                            ${card.location ? `<span class="wk-card-pro-pill truncate max-w-[170px]">📍 ${escapeHtml(card.location)}</span>` : ""}
+                                                        </div>
+                                                    ` : ""}
+
+                                                    <!-- Rich Studio Description Preview -->
+                                                    ${(isRich && hasDesc) ? `
+                                                        <p class="text-[11px] muted-text line-clamp-2 leading-snug">${escapeHtml(descText)}</p>
+                                                    ` : ""}
+
+                                                    <!-- Scannable Bottom Metadata Row + Chibi Avatars -->
                                                     ${hasAnyMeta ? `
                                                         <div class="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-[10.5px] font-bold muted-text">
-                                                            <div class="flex flex-wrap items-center gap-2">
+                                                            <div class="flex flex-wrap items-center gap-1.5">
                                                                 ${card.watching ? `<span title="Watching">👁</span>` : ""}
                                                                 ${card.dueDate ? `<span class="px-1.5 py-0.2 rounded-md text-[10px] font-extrabold ${dueCls}">🕒 ${escapeHtml(formatDateShort(card.dueDate).split(",")[0])}</span>` : ""}
                                                                 ${prio.id !== "none" ? `<span class="px-1.5 py-0.2 rounded-md text-[9.5px] font-extrabold" style="background:${prio.color}22; color:${prio.color};">${prio.icon} ${escapeHtml(prio.short)}</span>` : ""}
-                                                                ${hasDesc ? `<span title="Has description">≡</span>` : ""}
+                                                                ${(!isRich && hasDesc) ? `<span title="Has description">≡</span>` : ""}
                                                                 ${commentsCount > 0 ? `<span title="${commentsCount} comment(s)">💬 ${commentsCount}</span>` : ""}
                                                                 ${links.length > 0 ? `<span title="${links.length} URL link(s)">🔗 ${links.length}</span>` : ""}
                                                                 ${clStats.total > 0 ? `<span class="px-1.5 py-0.2 rounded-md ${clStats.allDone ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : ""}">☑️ ${clStats.done}/${clStats.total}</span>` : ""}
-                                                                ${trackedMins > 0 ? `<span class="font-mono text-teal-600 dark:text-teal-300">⏱️ ${fmtDecimalHours(trackedMins)}</span>` : ""}
-                                                                ${schedCount > 0 ? `<span class="text-indigo-500" title="${schedCount} linked schedule block(s)">📅 ${schedCount}</span>` : ""}
+                                                                ${hasHoursChip ? `<span class="font-mono px-1.5 py-0.2 rounded-md ${workStats.overBudget ? "bg-rose-500/20 text-rose-500" : "text-teal-600 dark:text-teal-300"}">⏱️ ${escapeHtml(hoursText)}</span>` : ""}
+                                                                ${workStats.schedCount > 0 ? `<span class="text-indigo-500" title="${workStats.schedCount} linked schedule block(s)">📅 ${workStats.schedCount}</span>` : ""}
                                                             </div>
 
                                                             ${members.length > 0 ? `
@@ -622,13 +547,14 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                                                             ` : ""}
                                                         </div>
                                                     ` : ""}
-
-                                                    <!-- Quick 1-Tap List Shift on Mobile / Touch -->
-                                                    <div class="flex items-center justify-end gap-1 pt-1 border-t border-black/5 dark:border-white/5 opacity-75 hover:opacity-100">
-                                                        ${listIdx > 0 ? `<button type="button" class="wk-card-shift icon-btn w-5 h-5 rounded-full text-[9px] font-extrabold" data-card-id="${escapeHtml(card.id)}" data-target-list="${escapeHtml(lists[listIdx - 1].id)}" title="Move to ${escapeHtml(lists[listIdx - 1].label)}">◀</button>` : ""}
-                                                        ${listIdx < lists.length - 1 ? `<button type="button" class="wk-card-shift icon-btn w-5 h-5 rounded-full text-[9px] font-extrabold" data-card-id="${escapeHtml(card.id)}" data-target-list="${escapeHtml(lists[listIdx + 1].id)}" title="Move to ${escapeHtml(lists[listIdx + 1].label)}">▶</button>` : ""}
-                                                    </div>
                                                 </div>
+
+                                                <!-- Sleek Micro Progress Bar Along Bottom Edge -->
+                                                ${showMicroBar ? `
+                                                    <div class="wk-card-micro-bar" title="Progress: ${clStats.pct}%">
+                                                        <div class="wk-card-micro-fill ${clStats.pct >= 100 ? "is-complete" : ""}" style="width:${clStats.pct}%;"></div>
+                                                    </div>
+                                                ` : ""}
                                             </article>
                                         `;
                                     }).join("")}
@@ -658,6 +584,10 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                         const listObj = lists.find((l) => l.id === listId) || lists[0];
                         const theme = getListColorTheme(listObj?.color);
                         const clStats = getCardChecklistStats(card);
+                        const workStats = getCardWorkStats(card, timeLogs, workSchedule);
+                        const labels = (Array.isArray(card.labels) ? card.labels : [])
+                            .map((lid) => cardLabels.find((x) => x.id === lid))
+                            .filter(Boolean);
                         const members = (Array.isArray(card.memberIds) ? card.memberIds : [])
                             .map((mid) => boardMembers.find((m) => m.id === mid))
                             .filter(Boolean);
@@ -665,17 +595,23 @@ function renderProjectsBoardTab({ boards, activeBoard, boardProjects, timeLogs, 
                             <div data-work-card="${escapeHtml(card.id)}" data-board-card-id="${escapeHtml(card.id)}" class="wk-project-card subtle-card px-4 py-3 flex flex-wrap items-center justify-between gap-3" style="border-left: 4px solid ${theme.accent};">
                                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
                                     <button type="button" class="wk-card-check-btn ${card.completed ? "is-done" : ""}" data-card-toggle-done="${escapeHtml(card.id)}">${card.completed ? "✓" : ""}</button>
-                                    <div class="min-w-0">
-                                        <p class="font-bold text-sm truncate ${card.completed ? "line-through opacity-65" : ""}">${escapeHtml(card.title)}</p>
+                                    <div class="min-w-0 space-y-0.5">
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <p class="font-bold text-sm truncate ${card.completed ? "line-through opacity-65" : ""}">${escapeHtml(card.title)}</p>
+                                            ${labels.slice(0, 3).map((lb) => `<span class="wk-label-pill" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>`).join("")}
+                                        </div>
                                         <p class="text-[11px] muted-text">
                                             ${escapeHtml(listObj?.label || "List")}
+                                            ${card.permitNumber ? ` • #${escapeHtml(card.permitNumber)}` : ""}
+                                            ${card.client ? ` • ${escapeHtml(card.client)}` : ""}
                                             ${clStats.total > 0 ? ` • ☑️ ${clStats.done}/${clStats.total}` : ""}
+                                            ${workStats.trackedMins > 0 ? ` • ⏱️ ${fmtDecimalHours(workStats.trackedMins)}` : ""}
                                             ${card.dueDate ? ` • 🕒 ${escapeHtml(formatDateShort(card.dueDate))}` : ""}
                                         </p>
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2 flex-shrink-0">
-                                    ${members.length > 0 ? `<div class="flex -space-x-1">${members.slice(0, 3).map((m) => renderMemberBadge(m, { size: "xs" })).join("")}</div>` : ""}
+                                    ${members.length > 0 ? `<div class="flex -space-x-1">${members.slice(0, 4).map((m) => renderMemberBadge(m, { size: "xs" })).join("")}</div>` : ""}
                                     <span class="text-xs font-bold text-teal-600 dark:text-teal-300">Open →</span>
                                 </div>
                             </div>
@@ -987,7 +923,7 @@ function renderTimeTrackerTab(allLogs, weekDays, weekLogs) {
 }
 
 // ============================================================================
-// TAB 3: SCOPED INDEPENDENT SCHEDULE & MEETINGS (DRAG-AND-DROP + CUSTOM)
+// TAB 3: SCOPED INDEPENDENT SCHEDULE & MEETINGS (PURE DRAG-AND-DROP)
 // ============================================================================
 
 function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, scheduleStatuses, weeklyTargetHours) {
@@ -1054,7 +990,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                                     ${onShiftNow ? "● Active Session Now" : todayBlocks.length > 0 ? `✨ ${todayBlocks.length} Block${todayBlocks.length === 1 ? "" : "s"} Today` : "☕ Open Schedule"}
                                 </span>
                             </div>
-                            <p class="text-xs muted-text mt-0.5">Every day card is <strong>independent</strong>—drag to reschedule, change status, or delete any single day without affecting other days.</p>
+                            <p class="text-xs muted-text mt-0.5">Every day card is <strong>independent</strong>—drag any card onto another day to reschedule without touching other days.</p>
                         </div>
                     </div>
 
@@ -1098,12 +1034,10 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-7 gap-2.5 items-stretch">
-                    ${schedWeekDays.map((wd, colIdx) => {
+                    ${schedWeekDays.map((wd) => {
                         const blocks = blocksForDay(wd, filteredAll);
                         const dMins = dayMinutes[wd.iso] || 0;
                         const dayFillPct = Math.min(100, Math.round((dMins / Math.max(60, dailyGoalMins)) * 100));
-                        const prevIso = colIdx > 0 ? schedWeekDays[colIdx - 1].iso : "";
-                        const nextIso = colIdx < 6 ? schedWeekDays[colIdx + 1].iso : "";
 
                         return `
                             <div
@@ -1135,7 +1069,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                                                 draggable="true"
                                                 data-work-card="${escapeHtml(b.id)}"
                                                 data-sched-drag-id="${escapeHtml(b.id)}"
-                                                class="wk-sched-block p-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/75 border app-border text-xs space-y-1.5"
+                                                class="wk-sched-block p-2.5 rounded-2xl text-xs space-y-1.5"
                                                 style="border-top: 3.5px solid ${escapeHtml(ws.color)};"
                                             >
                                                 <div class="flex items-center justify-between gap-1">
@@ -1154,11 +1088,7 @@ function renderResourceScheduleTab(scheduleItems, schedWeekDays, scheduleTypes, 
                                                 ${b.location ? `<div class="text-[10px]">${renderLocationLinkHtml(b.location)}</div>` : ""}
 
                                                 <div class="flex items-center justify-between gap-1 pt-0.5">
-                                                    <button type="button" class="wk-cycle-status text-[9.5px] font-extrabold px-2 py-0.5 rounded-full border cursor-pointer truncate max-w-[140px]" style="background:${escapeHtml(stMeta.color)}20; color:${escapeHtml(stMeta.color)}; border-color:${escapeHtml(stMeta.color)}55;" data-wk-id="${escapeHtml(b.id)}" title="Click to cycle status">${escapeHtml(stMeta.icon)} ${escapeHtml(stMeta.label)}</button>
-                                                    <div class="flex items-center gap-0.5 flex-shrink-0">
-                                                        ${prevIso ? `<button type="button" class="wk-sched-nudge icon-btn w-5 h-5 rounded-full text-[9px]" data-wk-id="${escapeHtml(b.id)}" data-target-iso="${prevIso}" title="Move to ${schedWeekDays[colIdx - 1].shortLabel}">◀</button>` : ""}
-                                                        ${nextIso ? `<button type="button" class="wk-sched-nudge icon-btn w-5 h-5 rounded-full text-[9px]" data-wk-id="${escapeHtml(b.id)}" data-target-iso="${nextIso}" title="Move to ${schedWeekDays[colIdx + 1].shortLabel}">▶</button>` : ""}
-                                                    </div>
+                                                    <button type="button" class="wk-cycle-status text-[9.5px] font-extrabold px-2 py-0.5 rounded-full border cursor-pointer truncate max-w-full" style="background:${escapeHtml(stMeta.color)}20; color:${escapeHtml(stMeta.color)}; border-color:${escapeHtml(stMeta.color)}55;" data-wk-id="${escapeHtml(b.id)}" title="Click to cycle status">${escapeHtml(stMeta.icon)} ${escapeHtml(stMeta.label)}</button>
                                                 </div>
 
                                                 <div class="flex items-center justify-between gap-1 pt-1.5 border-t app-border">

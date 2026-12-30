@@ -1007,7 +1007,7 @@ html[data-mode="dark"] .bento-blueprint-grid {
 
 /* ==========================================================================
    CATEGORY-MATCHED DASHBOARD SIGNATURE LAYOUTS
-   (Wallet Deck • 3D Baby Carousel • Cockpit • Kitchen Glide • Monograph • Pets • Scrapbook)
+   (Wallet Deck • 3D Baby Carousel • Cockpit • Kitchen Glide • Hours • Pets • Scrapbook)
    ========================================================================== */
 
 /* Quick +1 Water Button on Top 3D Hydration Card */
@@ -1034,7 +1034,7 @@ html[data-mode="dark"] .bento-blueprint-grid {
     transform: scale(0.9);
 }
 
-/* 1. Frosted Spatial Glass Apple Wallet Stacked Card Deck (Money) */
+/* 1. Frosted Spatial Glass Stacked Card Deck (Money) */
 .wallet-deck-stage {
     position: relative;
     width: 100%;
@@ -1362,7 +1362,7 @@ html[data-mode="dark"] .baby-wheel-tone-gold {
     box-shadow: var(--shadow-sm);
 }
 
-/* 5. Monograph Time & Projects Mini-Bars */
+/* 5. Work Hours Mini-Bars */
 .mono-bars-wrap {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -3748,8 +3748,6 @@ label {
     z-index: 1;
 }
 
-/* Outer #spatial-main-window already blurs the backdrop on desktop; removing
-   the redundant 2nd blur & permanent will-change on inner cards keeps paint crisp */
 #spatial-main-window .surface-card,
 #spatial-main-window .bento-metric-orb,
 #spatial-main-window .subtle-card,
@@ -3762,7 +3760,6 @@ label {
     will-change: auto !important;
 }
 
-/* Slow, plush one-shot combo: Glide Up + Soft Bloom + Subtle Kawaii Cushion */
 @keyframes kawaiiBloomGlide {
     0%   { opacity: 0; transform: translateY(26px) scale(0.92); }
     68%  { opacity: 1; transform: translateY(-3px) scale(1.018); }
@@ -3827,7 +3824,6 @@ label {
     will-change: auto !important;
 }
 
-/* Once entrance finishes, lock cards steady so live updates never flicker */
 .no-view-anim .stagger-box,
 .no-view-anim .hero-animate-in,
 .no-view-anim .hero-tile-pop,
@@ -3846,7 +3842,6 @@ label {
    ========================================================================== */
 
 @media screen and (max-width: 768px) {
-    /* Stop iOS Safari from auto-zooming when tapping inputs/pickers */
     input[type="text"],
     input[type="search"],
     input[type="email"],
@@ -3863,7 +3858,6 @@ label {
         max-width: 100%;
     }
 
-    /* Keep every page, card, tab bar & calendar cell inside the phone width */
     #main-app,
     #spatial-main-window,
     #main-view-container,
@@ -3892,7 +3886,6 @@ label {
         max-width: 100%;
     }
 
-    /* Keep fixed backdrop lightweight so mobile GPUs don't drop card text */
     #env-photo-layer {
         filter: none !important;
         transform: none !important;
@@ -3904,7 +3897,6 @@ label {
         display: none !important;
     }
 
-    /* Solid frosted bars, drawers, dock & popups so cards never bleed through */
     #app-topbar,
     #mobile-bottom-nav,
     #app-sidebar,
@@ -3952,7 +3944,6 @@ label {
         min-width: 0;
     }
 
-    /* Remove nested blur & isolation on the scrolling container while honoring Clear / Balanced / Frosted */
     #spatial-main-window,
     #spatial-main-window.spatial-window,
     .spatial-window {
@@ -4002,7 +3993,6 @@ label {
         will-change: auto !important;
     }
 
-    /* Turn off desktop hover-glow pseudo layers, shimmer sweeps & alpha masks on touchscreens */
     .gaze-target::before,
     .hero-sheen-sweep::after,
     .day-flow-block::after,
@@ -4025,7 +4015,6 @@ label {
         mask-image: none !important;
     }
 
-    /* Flatten 3D perspective & strip expensive drop-shadow filters on mobile */
     .daily-hero {
         transform: none;
     }
@@ -4057,7 +4046,6 @@ label {
         filter: none !important;
     }
 
-    /* Plush Glide Up + Soft Bloom + Kawaii Bounce on Mobile (2D only, capped wave) */
     #main-view-container:not(.no-view-anim) .daily-hero.hero-animate-in {
         animation: kawaiiBloomGlideMobile 0.74s var(--smooth) both;
     }
@@ -4083,12 +4071,10 @@ label {
         animation-delay: calc(65ms + min(var(--snap-i, var(--bc-i, var(--card-i, 0))), 5) * 85ms);
     }
 
-    /* Keep Hero Banner falling leaves / petals / sparkles alive on phones, capped at 8 for GPU safety */
     .hero-particles .hero-particle:nth-child(n+9) {
         display: none !important;
     }
 
-    /* Keep heavy infinite ambient loops OFF on phones so text rendering never drops */
     .daily-hero.hero-art-ready .hero-custom-art,
     .clock-playful-time,
     .kw-weather-stage,
@@ -4137,7 +4123,6 @@ label {
         transform: none !important;
     }
 
-    /* Keep header, sign-in card & dock clear of phone notches and bottom gesture bars */
     #hero-section {
         padding-top: calc(2.5rem + env(safe-area-inset-top, 0px));
         padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
@@ -4153,7 +4138,6 @@ label {
     }
 }
 
-/* Keep all topbar buttons cleanly inside narrow phone screens (no right-edge cutoff) */
 @media screen and (max-width: 480px) {
     #app-topbar .nk-wordmark {
         font-size: 0.92rem !important;
@@ -4184,25 +4168,21 @@ label {
    ========================================================================== */
 
 @media screen and (max-width: 1023px) {
-    /* Fit exact visible phone height and push header safely below iPhone notch */
     #side-drawer {
         height: 100vh;
         height: 100dvh !important;
         padding-top: env(safe-area-inset-top, 0px);
     }
 
-    /* Keep header wrappers non-positioned so Close anchors to the bottom of the drawer */
     #side-drawer > div:first-child,
     #side-drawer > div:first-child > div {
         position: static !important;
     }
 
-    /* Extra bottom scroll space so the bottom Close pill never covers the last item */
     #side-drawer-body {
         padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
     }
 
-    /* Move the X button to a thumb-friendly bottom-center pill on mobile */
     #side-drawer-close {
         position: absolute !important;
         left: 50%;
@@ -4271,5 +4251,432 @@ label {
     }
     .baby-wheel-card {
         width: 82%;
+    }
+}
+
+/* ==========================================================================
+   NESTKNOT LUMINOUS WORK STUDIO • BOARDS, DRAGGABLE LISTS, COVER PATTERNS
+   ========================================================================== */
+
+@keyframes wkBuddyTyping {
+    0%, 100% { transform: translateY(0) rotate(-2deg); }
+    50%      { transform: translateY(-3px) rotate(2deg); }
+}
+
+@keyframes wkBuddyIdle {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-2.5px); }
+}
+
+@keyframes wkProgressShimmer {
+    0%   { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}
+
+@keyframes wkDropPulse {
+    0%, 100% { box-shadow: 0 0 0 2.5px rgba(20, 184, 166, 0.45); }
+    50%      { box-shadow: 0 0 0 5px rgba(20, 184, 166, 0.22); }
+}
+
+.wk-buddy-typing { animation: wkBuddyTyping 1.15s ease-in-out infinite; }
+.wk-buddy-idle   { animation: wkBuddyIdle 3.5s ease-in-out infinite; }
+
+.tt-cat-chip {
+    transition: transform 0.24s var(--spring), background-color 0.18s ease, border-color 0.18s ease;
+}
+.tt-cat-chip:hover { transform: translateY(-1.5px) scale(1.03); }
+
+.tt-day-col {
+    transition: transform 0.24s var(--spring), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.tt-day-col:hover { transform: translateY(-2.5px); }
+
+/* Curated NestKnot Spatial Board Canvases */
+.wk-board-canvas {
+    position: relative;
+    border-radius: 30px;
+    padding: 1rem;
+    border: 1px solid var(--specular-edge);
+    box-shadow: var(--shadow-md), inset 0 1px 0 var(--specular-top);
+    overflow: hidden;
+    transition: background 0.35s ease, border-color 0.25s ease;
+}
+
+.wk-bd-frosted_atelier {
+    background: linear-gradient(140deg, rgba(255, 255, 255, 0.24), rgba(148, 163, 184, 0.12), rgba(139, 92, 246, 0.08));
+}
+
+.wk-bd-aurora_studio {
+    background:
+        radial-gradient(circle at 12% 18%, rgba(56, 189, 248, 0.22), transparent 46%),
+        radial-gradient(circle at 86% 80%, rgba(236, 72, 153, 0.18), transparent 50%),
+        linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(99, 102, 241, 0.15), rgba(20, 184, 166, 0.14));
+}
+
+.wk-bd-blueprint_glass {
+    background-color: rgba(14, 116, 144, 0.14);
+    background-image:
+        linear-gradient(rgba(56, 189, 248, 0.14) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.14) 1px, transparent 1px),
+        linear-gradient(145deg, rgba(14, 165, 233, 0.18), rgba(30, 58, 138, 0.16));
+    background-size: 24px 24px, 24px 24px, 100% 100%;
+}
+
+html[data-mode="dark"] .wk-bd-blueprint_glass {
+    background-color: rgba(12, 34, 62, 0.45);
+    background-image:
+        linear-gradient(rgba(56, 189, 248, 0.16) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.16) 1px, transparent 1px),
+        linear-gradient(145deg, rgba(14, 116, 144, 0.28), rgba(15, 23, 42, 0.46));
+}
+
+.wk-bd-sakura_dusk {
+    background:
+        radial-gradient(circle at 18% 15%, rgba(251, 146, 60, 0.22), transparent 44%),
+        radial-gradient(circle at 85% 75%, rgba(168, 85, 247, 0.20), transparent 48%),
+        linear-gradient(135deg, rgba(244, 114, 182, 0.20), rgba(251, 191, 36, 0.14), rgba(139, 92, 246, 0.16));
+}
+
+.wk-bd-midnight_nebula {
+    background:
+        radial-gradient(circle at 20% 20%, rgba(129, 140, 248, 0.26), transparent 46%),
+        radial-gradient(circle at 80% 80%, rgba(236, 72, 153, 0.22), transparent 48%),
+        linear-gradient(135deg, rgba(30, 27, 75, 0.48), rgba(76, 29, 149, 0.36), rgba(15, 23, 42, 0.48));
+}
+
+.wk-bd-sunlit_studio {
+    background:
+        radial-gradient(circle at 84% 16%, rgba(253, 224, 71, 0.26), transparent 46%),
+        linear-gradient(135deg, rgba(254, 215, 170, 0.26), rgba(252, 231, 243, 0.20), rgba(167, 243, 208, 0.18));
+}
+
+/* Horizontal Scrolling Board Track */
+.wk-board-scroll {
+    display: flex;
+    gap: 0.9rem;
+    overflow-x: auto;
+    padding: 0.25rem 0.1rem 0.9rem;
+    align-items: flex-start;
+    scroll-behavior: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Draggable Full-Color Lists */
+.wk-list-col {
+    width: 294px;
+    min-width: 294px;
+    flex-shrink: 0;
+    background: var(--list-bg-light, rgba(255, 255, 255, 0.70));
+    border: 1px solid rgba(255, 255, 255, 0.52);
+    box-shadow: 0 10px 28px -14px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    transition: transform 0.24s var(--spring), border-color 0.2s ease, box-shadow 0.22s ease, opacity 0.2s ease;
+}
+
+html[data-mode="dark"] .wk-list-col {
+    background: var(--list-bg-dark, rgba(15, 23, 42, 0.66));
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.wk-list-drag-handle {
+    cursor: grab;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.wk-list-drag-handle:active {
+    cursor: grabbing;
+}
+
+.wk-list-col.is-dragging-list,
+.wk-list-collapsed.is-dragging-list {
+    opacity: 0.42;
+    transform: rotate(1.5deg) scale(0.97);
+}
+
+.wk-list-col.list-drop-left,
+.wk-list-collapsed.list-drop-left {
+    box-shadow: -5px 0 0 0 #14b8a6, 0 0 20px rgba(20, 184, 166, 0.35);
+}
+
+.wk-list-col.list-drop-right,
+.wk-list-collapsed.list-drop-right {
+    box-shadow: 5px 0 0 0 #14b8a6, 0 0 20px rgba(20, 184, 166, 0.35);
+}
+
+.wk-list-collapsed {
+    width: 54px;
+    min-width: 54px;
+    flex-shrink: 0;
+    min-height: 230px;
+    cursor: grab;
+    background: var(--list-bg-light, rgba(255, 255, 255, 0.68));
+    border: 1px solid rgba(255, 255, 255, 0.50);
+    box-shadow: 0 10px 24px -12px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    transition: transform 0.24s var(--spring), border-color 0.2s ease, box-shadow 0.22s ease;
+}
+
+html[data-mode="dark"] .wk-list-collapsed {
+    background: var(--list-bg-dark, rgba(15, 23, 42, 0.66));
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.wk-list-collapsed:hover {
+    transform: translateY(-3px);
+    border-color: #14b8a6;
+}
+
+.wk-vertical-label {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+}
+
+.wk-list-col.drag-over,
+.wk-list-collapsed.drag-over,
+.wk-sched-day-col.drag-over {
+    border-color: #14b8a6 !important;
+    animation: wkDropPulse 1.4s ease-in-out infinite;
+}
+
+/* Signature Luminous Project Cards & Schedule Blocks */
+.wk-project-card,
+.wk-sched-block {
+    position: relative;
+    cursor: grab;
+    user-select: none;
+    background: rgba(255, 255, 255, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 6px 18px -10px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    transition: transform 0.24s var(--spring), box-shadow 0.22s ease, border-color 0.2s ease, opacity 0.18s ease;
+}
+
+html[data-mode="dark"] .wk-project-card,
+html[data-mode="dark"] .wk-sched-block {
+    background: rgba(18, 24, 38, 0.84);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.wk-project-card.is-full-tint {
+    background: var(--card-tint-bg, rgba(255, 255, 255, 0.92));
+    border-color: var(--card-tint-border, rgba(255, 255, 255, 0.80));
+}
+
+html[data-mode="dark"] .wk-project-card.is-full-tint {
+    background: var(--card-tint-bg-dark, rgba(22, 30, 48, 0.88));
+    border-color: var(--card-tint-border, rgba(255, 255, 255, 0.24));
+}
+
+.wk-project-card:active,
+.wk-sched-block:active {
+    cursor: grabbing;
+}
+
+.wk-project-card:hover,
+.wk-sched-block:hover {
+    transform: translateY(-3px) scale(1.012);
+    border-color: var(--specular-top);
+    box-shadow: 0 14px 28px -12px rgba(15, 23, 42, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.wk-project-card.dragging,
+.wk-sched-block.dragging {
+    opacity: 0.42;
+    transform: rotate(1.6deg) scale(1.02);
+}
+
+.wk-project-card.drop-before {
+    box-shadow: inset 0 3.5px 0 0 #14b8a6, 0 -4px 12px rgba(20, 184, 166, 0.32);
+}
+
+.wk-project-card.drop-after {
+    box-shadow: inset 0 -3.5px 0 0 #14b8a6, 0 4px 12px rgba(20, 184, 166, 0.32);
+}
+
+/* Cover Studio Banners & Cute-Pro Pattern Overlays */
+.wk-card-cover-banner {
+    position: relative;
+    height: 20px;
+    width: 100%;
+    overflow: hidden;
+}
+
+.wk-cd-cover-hero {
+    position: relative;
+    height: 54px;
+    border-radius: 20px;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    padding: 0.45rem 0.75rem;
+    box-shadow: inset 0 -10px 24px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.wk-pat-blueprint::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.24) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.24) 1px, transparent 1px);
+    background-size: 12px 12px;
+    pointer-events: none;
+}
+
+.wk-pat-dots::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.42) 1.5px, transparent 1.5px);
+    background-size: 11px 11px;
+    pointer-events: none;
+}
+
+.wk-pat-waves::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(255, 255, 255, 0.22) 0px,
+        rgba(255, 255, 255, 0.22) 4px,
+        transparent 4px,
+        transparent 11px
+    );
+    pointer-events: none;
+}
+
+/* 1-Tap Card Completion Circle */
+.wk-card-check-btn {
+    width: 19px;
+    height: 19px;
+    border-radius: 9999px;
+    border: 2px solid rgba(148, 163, 184, 0.72);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10.5px;
+    font-weight: 900;
+    flex-shrink: 0;
+    cursor: pointer;
+    background: transparent;
+    transition: transform 0.26s var(--spring), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease;
+}
+
+.wk-card-check-btn:hover {
+    border-color: #10b981;
+    transform: scale(1.14);
+}
+
+.wk-card-check-btn.is-done {
+    background: linear-gradient(135deg, #10b981, #34d399);
+    border-color: #10b981;
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.40);
+}
+
+/* Labels, Rich Pro Pills & Bottom Shimmer Progress Bar */
+.wk-label-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.14rem 0.52rem;
+    border-radius: 8px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+    line-height: 1.25;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.wk-card-pro-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.22rem;
+    padding: 0.14rem 0.48rem;
+    border-radius: 9999px;
+    font-size: 9.5px;
+    font-weight: 700;
+    background: rgba(15, 23, 42, 0.055);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    max-width: 100%;
+}
+
+html[data-mode="dark"] .wk-card-pro-pill {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.wk-card-micro-bar {
+    width: 100%;
+    height: 4px;
+    background: rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+}
+
+html[data-mode="dark"] .wk-card-micro-bar {
+    background: rgba(255, 255, 255, 0.09);
+}
+
+.wk-card-micro-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #38bdf8, #818cf8, #ec4899, #38bdf8);
+    background-size: 200% 100%;
+    transition: width 0.48s var(--smooth);
+}
+
+.wk-card-micro-fill.is-complete {
+    background: linear-gradient(90deg, #10b981, #34d399, #2dd4bf, #10b981);
+    background-size: 200% 100%;
+    animation: wkProgressShimmer 3.2s linear infinite;
+}
+
+.wk-cl-shimmer-bar {
+    background: linear-gradient(90deg, #38bdf8, #6366f1, #ec4899, #38bdf8);
+    background-size: 200% 100%;
+    transition: width 0.45s var(--smooth);
+}
+
+.wk-cl-shimmer-bar.is-complete {
+    background: linear-gradient(90deg, #10b981, #34d399, #14b8a6);
+}
+
+/* Chibi Member Filter Avatar Button */
+.wk-member-filter-btn {
+    border-radius: 9999px;
+    padding: 1.5px;
+    cursor: pointer;
+    transition: transform 0.26s var(--spring), opacity 0.2s ease, box-shadow 0.2s ease;
+}
+
+.wk-member-filter-btn:hover {
+    transform: translateY(-2px) scale(1.1);
+}
+
+.wk-member-filter-btn.is-active {
+    transform: scale(1.12);
+    box-shadow: 0 0 0 2.5px #14b8a6, 0 6px 16px rgba(20, 184, 166, 0.42);
+}
+
+/* Mobile GPU Shield for Work Studio */
+@media screen and (max-width: 768px) {
+    .wk-board-canvas,
+    .wk-list-col,
+    .wk-list-collapsed {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    .wk-list-col {
+        width: 272px;
+        min-width: 272px;
+    }
+
+    .wk-buddy-typing,
+    .wk-buddy-idle,
+    .wk-card-micro-fill.is-complete {
+        animation: none !important;
     }
 }

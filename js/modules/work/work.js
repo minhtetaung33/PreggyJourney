@@ -24,6 +24,7 @@ import { bindWorkEvents } from "./work-creator.js";
 export const workStore = {
     activeWorkTab: "projects", // 'projects' | 'timetracker' | 'schedule' | 'deadlines' | 'gear'
     projectViewMode: "board",  // 'board' | 'list'
+    cardDensity: "rich",       // 'rich' | 'compact'
     activeBoardId: "",
 
     // Board Filters
@@ -73,7 +74,7 @@ export const workStore = {
 };
 
 // ============================================================================
-// CONSTANTS: BOARDS, LIST COLORS, LABELS, PRIORITIES, WORKSTREAMS & STATUSES
+// CONSTANTS: STUDIO BACKDROPS, COVER STUDIO, LIST THEMES, LABELS & AVATARS
 // ============================================================================
 
 export const COLOR_SWATCHES = [
@@ -81,63 +82,144 @@ export const COLOR_SWATCHES = [
     "#f59e0b", "#10b981", "#14b8a6", "#f43f5e", "#64748b"
 ];
 
+export const TEAM_AVATAR_CHOICES = [
+    "🐻", "🐰", "🦊", "🐼", "🐨", "🐱", "🐶", "🐣",
+    "🦄", "🐹", "🐸", "🦁", "🐙", "🦋", "🐝", "🧸",
+    "🌸", "🍓", "🌈", "🌟"
+];
+
 export const BOARD_BACKDROPS = [
     {
-        id: "aurora_glass",
-        label: "Aurora Glass",
-        preview: "linear-gradient(135deg, #0ea5e9, #6366f1, #ec4899)",
-        bg: "linear-gradient(135deg, rgba(14,165,233,0.18), rgba(99,102,241,0.16), rgba(236,72,153,0.14))"
+        id: "aurora_studio",
+        label: "Aurora Studio",
+        desc: "Luminous sky & rose glow",
+        preview: "linear-gradient(135deg, #38bdf8, #818cf8, #ec4899)"
     },
     {
-        id: "midnight_velvet",
-        label: "Midnight Velvet",
-        preview: "linear-gradient(135deg, #1e1b4b, #4c1d95, #0f172a)",
-        bg: "linear-gradient(135deg, rgba(30,27,75,0.42), rgba(76,29,149,0.34), rgba(15,23,42,0.42))"
+        id: "blueprint_glass",
+        label: "Blueprint Glass",
+        desc: "Crisp studio drafting grid",
+        preview: "repeating-linear-gradient(0deg, rgba(255,255,255,0.22) 0 1px, transparent 1px 10px), repeating-linear-gradient(90deg, rgba(255,255,255,0.22) 0 1px, transparent 1px 10px), linear-gradient(135deg, #0284c7, #1e3a8a)"
     },
     {
-        id: "mint_breeze",
-        label: "Mint Lagoon",
-        preview: "linear-gradient(135deg, #14b8a6, #0ea5e9, #10b981)",
-        bg: "linear-gradient(135deg, rgba(20,184,166,0.18), rgba(14,165,233,0.15), rgba(16,185,129,0.14))"
+        id: "sakura_dusk",
+        label: "Sakura Dusk",
+        desc: "Peach blossom & violet",
+        preview: "linear-gradient(135deg, #fb923c, #f472b6, #a855f7)"
     },
     {
-        id: "sunset_bloom",
-        label: "Sunset Bloom",
-        preview: "linear-gradient(135deg, #fb923c, #f472b6, #a855f7)",
-        bg: "linear-gradient(135deg, rgba(251,146,60,0.18), rgba(244,114,182,0.16), rgba(168,85,247,0.14))"
+        id: "sunlit_studio",
+        label: "Sunlit Studio",
+        desc: "Warm honey & pastel mint",
+        preview: "linear-gradient(135deg, #fde047, #fbcfe8, #6ee7b7)"
     },
     {
-        id: "warm_slate",
-        label: "Studio Slate",
-        preview: "linear-gradient(135deg, #334155, #475569, #1e293b)",
-        bg: "linear-gradient(135deg, rgba(51,65,85,0.26), rgba(30,41,59,0.24), rgba(71,85,105,0.20))"
+        id: "midnight_nebula",
+        label: "Midnight Nebula",
+        desc: "Deep indigo starlight",
+        preview: "linear-gradient(135deg, #1e1b4b, #4c1d95, #0f172a)"
     },
     {
-        id: "frosted_clear",
-        label: "Frosted Clear",
-        preview: "linear-gradient(135deg, rgba(255,255,255,0.75), rgba(226,232,240,0.55))",
-        bg: "linear-gradient(135deg, rgba(255,255,255,0.16), rgba(148,163,184,0.08))"
+        id: "frosted_atelier",
+        label: "Frosted Atelier",
+        desc: "Minimal clear spatial glass",
+        preview: "linear-gradient(135deg, rgba(255,255,255,0.82), rgba(203,213,225,0.68))"
     }
 ];
 
+const LEGACY_BACKDROP_MAP = {
+    aurora_glass:    "aurora_studio",
+    midnight_velvet: "midnight_nebula",
+    mint_breeze:     "aurora_studio",
+    sunset_bloom:    "sakura_dusk",
+    warm_slate:      "frosted_atelier",
+    frosted_clear:   "frosted_atelier"
+};
+
+export const CARD_COVER_PRESETS = [
+    {
+        id: "aurora_mint",
+        label: "Aurora Mint",
+        css: "linear-gradient(135deg, #2dd4bf 0%, #38bdf8 55%, #818cf8 100%)",
+        tintLight: "linear-gradient(155deg, rgba(45,212,191,0.16), rgba(56,189,248,0.12), rgba(255,255,255,0.92))",
+        tintDark:  "linear-gradient(155deg, rgba(20,184,166,0.24), rgba(14,165,233,0.16), rgba(18,24,38,0.90))",
+        border: "rgba(45, 212, 191, 0.55)"
+    },
+    {
+        id: "sakura_sunset",
+        label: "Sakura Sunset",
+        css: "linear-gradient(135deg, #fb923c 0%, #f472b6 55%, #c084fc 100%)",
+        tintLight: "linear-gradient(155deg, rgba(251,146,60,0.15), rgba(244,114,182,0.13), rgba(255,255,255,0.92))",
+        tintDark:  "linear-gradient(155deg, rgba(249,115,22,0.22), rgba(236,72,153,0.18), rgba(22,22,38,0.90))",
+        border: "rgba(244, 114, 182, 0.55)"
+    },
+    {
+        id: "cosmic_lavender",
+        label: "Cosmic Lavender",
+        css: "linear-gradient(135deg, #8b5cf6 0%, #6366f1 55%, #38bdf8 100%)",
+        tintLight: "linear-gradient(155deg, rgba(139,92,246,0.16), rgba(99,102,241,0.12), rgba(255,255,255,0.92))",
+        tintDark:  "linear-gradient(155deg, rgba(139,92,246,0.26), rgba(99,102,241,0.18), rgba(20,22,42,0.90))",
+        border: "rgba(167, 139, 250, 0.55)"
+    },
+    {
+        id: "ocean_prism",
+        label: "Ocean Prism",
+        css: "linear-gradient(135deg, #0ea5e9 0%, #2563eb 55%, #4f46e5 100%)",
+        tintLight: "linear-gradient(155deg, rgba(14,165,233,0.16), rgba(59,130,246,0.12), rgba(255,255,255,0.92))",
+        tintDark:  "linear-gradient(155deg, rgba(14,165,233,0.24), rgba(37,99,235,0.18), rgba(16,24,42,0.90))",
+        border: "rgba(56, 189, 248, 0.55)"
+    },
+    {
+        id: "golden_honey",
+        label: "Golden Honey",
+        css: "linear-gradient(135deg, #facc15 0%, #fb923c 60%, #f43f5e 100%)",
+        tintLight: "linear-gradient(155deg, rgba(250,204,21,0.18), rgba(251,146,60,0.12), rgba(255,255,255,0.92))",
+        tintDark:  "linear-gradient(155deg, rgba(234,179,8,0.22), rgba(249,115,22,0.16), rgba(28,24,22,0.90))",
+        border: "rgba(251, 191, 36, 0.55)"
+    },
+    {
+        id: "emerald_glow",
+        label: "Emerald Glow",
+        css: "linear-gradient(135deg, #34d399 0%, #10b981 55%, #14b8a6 100%)",
+        tintLight: "linear-gradient(155deg, rgba(52,211,153,0.16), rgba(20,184,166,0.12), rgba(255,255,255,0.92))",
+        tintDark:  "linear-gradient(155deg, rgba(16,185,129,0.24), rgba(20,184,166,0.16), rgba(16,30,32,0.90))",
+        border: "rgba(52, 211, 153, 0.55)"
+    },
+    {
+        id: "rose_quartz",
+        label: "Rose Quartz",
+        css: "linear-gradient(135deg, #fb7185 0%, #ec4899 60%, #a855f7 100%)",
+        tintLight: "linear-gradient(155deg, rgba(251,113,133,0.16), rgba(236,72,153,0.12), rgba(255,255,255,0.92))",
+        tintDark:  "linear-gradient(155deg, rgba(244,63,94,0.24), rgba(236,72,153,0.18), rgba(32,18,32,0.90))",
+        border: "rgba(251, 113, 133, 0.55)"
+    }
+];
+
+export const CARD_COVER_PATTERNS = [
+    { id: "none",      label: "Clean Glow",  cls: "" },
+    { id: "blueprint", label: "Blueprint",   cls: "wk-pat-blueprint" },
+    { id: "dots",      label: "Sparkle Dots",cls: "wk-pat-dots" },
+    { id: "waves",     label: "Glass Stripes",cls: "wk-pat-waves" }
+];
+
 export const LIST_COLOR_THEMES = [
-    { id: "neutral", label: "Neutral Glass", swatch: "#64748b", bg: "rgba(15, 23, 42, 0.08)",    darkBg: "rgba(15, 23, 42, 0.44)",    accent: "#94a3b8" },
-    { id: "purple",  label: "Royal Purple",  swatch: "#8b5cf6", bg: "rgba(139, 92, 246, 0.16)", darkBg: "rgba(88, 28, 135, 0.48)",   accent: "#a78bfa" },
-    { id: "green",   label: "Sage Green",    swatch: "#10b981", bg: "rgba(16, 185, 129, 0.16)", darkBg: "rgba(20, 83, 45, 0.48)",    accent: "#34d399" },
-    { id: "gold",    label: "Warm Gold",     swatch: "#eab308", bg: "rgba(234, 179, 8, 0.17)",  darkBg: "rgba(113, 63, 18, 0.48)",   accent: "#facc15" },
-    { id: "blue",    label: "Ocean Blue",    swatch: "#0ea5e9", bg: "rgba(14, 165, 233, 0.16)", darkBg: "rgba(12, 74, 110, 0.48)",   accent: "#38bdf8" },
-    { id: "rose",    label: "Blush Rose",    swatch: "#ec4899", bg: "rgba(236, 72, 153, 0.16)", darkBg: "rgba(131, 24, 67, 0.48)",   accent: "#f472b6" },
-    { id: "teal",    label: "Teal Mint",     swatch: "#14b8a6", bg: "rgba(20, 184, 166, 0.16)", darkBg: "rgba(19, 78, 74, 0.48)",    accent: "#2dd4bf" }
+    { id: "neutral", label: "Neutral Glass", swatch: "#64748b", bg: "rgba(255, 255, 255, 0.58)", darkBg: "rgba(15, 23, 42, 0.52)",  accent: "#94a3b8" },
+    { id: "purple",  label: "Royal Purple",  swatch: "#8b5cf6", bg: "rgba(139, 92, 246, 0.16)", darkBg: "rgba(88, 28, 135, 0.48)", accent: "#a78bfa" },
+    { id: "green",   label: "Sage Green",    swatch: "#10b981", bg: "rgba(16, 185, 129, 0.16)", darkBg: "rgba(20, 83, 45, 0.48)",  accent: "#34d399" },
+    { id: "gold",    label: "Warm Gold",     swatch: "#eab308", bg: "rgba(234, 179, 8, 0.17)",  darkBg: "rgba(113, 63, 18, 0.48)", accent: "#facc15" },
+    { id: "blue",    label: "Ocean Blue",    swatch: "#0ea5e9", bg: "rgba(14, 165, 233, 0.16)", darkBg: "rgba(12, 74, 110, 0.48)", accent: "#38bdf8" },
+    { id: "rose",    label: "Blush Rose",    swatch: "#ec4899", bg: "rgba(236, 72, 153, 0.16)", darkBg: "rgba(131, 24, 67, 0.48)", accent: "#f472b6" },
+    { id: "teal",    label: "Teal Mint",     swatch: "#14b8a6", bg: "rgba(20, 184, 166, 0.16)", darkBg: "rgba(19, 78, 74, 0.48)",  accent: "#2dd4bf" }
 ];
 
 export const DEFAULT_CARD_LABELS = [
-    { id: "follow_up",     label: "FOLLOW UP", color: "#ef4444" },
-    { id: "pct_50",        label: "50%",       color: "#f97316" },
-    { id: "patio",         label: "PATIO",     color: "#0ea5e9" },
-    { id: "paused",        label: "PAUSED",    color: "#64748b" },
-    { id: "priority_gold", label: "HIGHLIGHT", color: "#eab308" },
-    { id: "plan_check",    label: "PLAN CHECK",color: "#8b5cf6" },
-    { id: "approved",      label: "APPROVED",  color: "#10b981" }
+    { id: "follow_up",     label: "FOLLOW UP",  color: "#ef4444" },
+    { id: "pct_50",        label: "50%",        color: "#f97316" },
+    { id: "patio",         label: "PATIO",      color: "#0ea5e9" },
+    { id: "paused",        label: "PAUSED",     color: "#64748b" },
+    { id: "priority_gold", label: "HIGHLIGHT",  color: "#eab308" },
+    { id: "plan_check",    label: "PLAN CHECK", color: "#8b5cf6" },
+    { id: "approved",      label: "APPROVED",   color: "#10b981" }
 ];
 
 export const PRIORITY_OPTIONS = [
@@ -226,14 +308,14 @@ export function cleanupWorkTimers() {
 }
 
 // ============================================================================
-// MULTI-BOARD, LIST, LABEL, MEMBER & ACTIVITY ENGINE
+// MULTI-BOARD, LIST, COVER STUDIO, EDITABLE LABELS & CHIBI MEMBER ENGINE
 // ============================================================================
 
 function buildStarterBoard() {
     return {
         id: "board_main",
         name: "Workspace Board",
-        backdrop: "aurora_glass",
+        backdrop: "aurora_studio",
         lists: [
             { id: "list_intake",   label: "Pending / Intake", color: "neutral", collapsed: false },
             { id: "list_active",   label: "In Progress",      color: "purple",  collapsed: false },
@@ -243,13 +325,18 @@ function buildStarterBoard() {
     };
 }
 
+export function normalizeBackdropId(rawId) {
+    const mapped = LEGACY_BACKDROP_MAP[rawId] || rawId;
+    return BOARD_BACKDROPS.some((b) => b.id === mapped) ? mapped : "aurora_studio";
+}
+
 export function getBoardsData() {
     const raw = state.userPrefs?.workBoards;
     if (Array.isArray(raw) && raw.length > 0) {
         return raw.map((b, bIdx) => ({
             id: String(b.id || `board_${bIdx}`),
             name: String(b.name || "Untitled Board"),
-            backdrop: String(b.backdrop || "aurora_glass"),
+            backdrop: normalizeBackdropId(b.backdrop),
             lists: Array.isArray(b.lists) && b.lists.length > 0
                 ? b.lists.map((l, lIdx) => ({
                     id: String(l.id || `list_${lIdx}`),
@@ -286,24 +373,79 @@ export function getListColorTheme(colorId) {
 }
 
 export function getBoardBackdropMeta(backdropId) {
-    return BOARD_BACKDROPS.find((b) => b.id === backdropId) || BOARD_BACKDROPS[0];
+    const cleanId = normalizeBackdropId(backdropId);
+    return BOARD_BACKDROPS.find((b) => b.id === cleanId) || BOARD_BACKDROPS[0];
 }
 
+export function resolveCardCoverVisual(card) {
+    const rawCover = String(card?.coverColor || "").trim();
+    if (!rawCover) return null;
+
+    const preset = CARD_COVER_PRESETS.find((p) => p.id === rawCover);
+    const patternObj = CARD_COVER_PATTERNS.find((p) => p.id === (card?.coverPattern || "none")) || CARD_COVER_PATTERNS[0];
+    const mode = card?.coverMode === "full" ? "full" : "banner";
+
+    if (preset) {
+        return {
+            id: preset.id,
+            css: preset.css,
+            tintLight: preset.tintLight,
+            tintDark: preset.tintDark,
+            border: preset.border,
+            patternCls: patternObj.cls,
+            mode
+        };
+    }
+
+    // Solid hex fallback
+    return {
+        id: rawCover,
+        css: rawCover,
+        tintLight: `linear-gradient(155deg, ${rawCover}24, rgba(255,255,255,0.92))`,
+        tintDark:  `linear-gradient(155deg, ${rawCover}30, rgba(18,24,38,0.90))`,
+        border: `${rawCover}88`,
+        patternCls: patternObj.cls,
+        mode
+    };
+}
+
+// Unified Editable & Deletable Labels Store
 export function getAllCardLabels() {
-    const custom = Array.isArray(state.userPrefs?.workBoardLabels) ? state.userPrefs.workBoardLabels : [];
+    if (Array.isArray(state.userPrefs?.workLabelsCatalog)) {
+        return state.userPrefs.workLabelsCatalog
+            .filter((lb) => lb && lb.id && lb.label)
+            .map((lb) => ({
+                id: String(lb.id),
+                label: String(lb.label),
+                color: String(lb.color || "#6366f1")
+            }));
+    }
+
+    // First-time seamless merge of defaults + any legacy custom labels
+    const legacyCustom = Array.isArray(state.userPrefs?.workBoardLabels) ? state.userPrefs.workBoardLabels : [];
     const seen = new Set();
-    const out = [];
-    [...DEFAULT_CARD_LABELS, ...custom].forEach((lb) => {
+    const merged = [];
+    [...DEFAULT_CARD_LABELS, ...legacyCustom].forEach((lb) => {
         if (!lb || !lb.id || seen.has(lb.id)) return;
         seen.add(lb.id);
-        out.push({
+        merged.push({
             id: String(lb.id),
             label: String(lb.label || "Label"),
-            color: String(lb.color || "#6366f1"),
-            isCustom: !DEFAULT_CARD_LABELS.some((d) => d.id === lb.id)
+            color: String(lb.color || "#6366f1")
         });
     });
-    return out;
+    return merged;
+}
+
+export async function saveCardLabels(nextLabels) {
+    const clean = (Array.isArray(nextLabels) ? nextLabels : [])
+        .filter((lb) => lb && lb.id && String(lb.label || "").trim())
+        .map((lb) => ({
+            id: String(lb.id),
+            label: String(lb.label).trim(),
+            color: String(lb.color || "#6366f1")
+        }));
+    await saveUserPrefs({ workLabelsCatalog: clean });
 }
 
 export function getPriorityMeta(priorityId) {
@@ -368,7 +510,7 @@ export function getShiftDays(block) {
     return block?.dayOfWeek && WEEKDAYS.includes(block.dayOfWeek) ? [block.dayOfWeek] : [];
 }
 
-// Multiple Named Checklists Normalizer (backward compatible with single `checklist`)
+// Multiple Named Checklists Normalizer
 export function getCardChecklists(card) {
     if (Array.isArray(card?.checklists) && card.checklists.length > 0) {
         return card.checklists.map((cl, idx) => ({
@@ -409,7 +551,8 @@ export function getCardChecklistStats(card) {
             if (it.done) done++;
         });
     });
-    return { total, done, allDone: total > 0 && done === total };
+    const pct = total > 0 ? Math.round((done / total) * 100) : (card?.completed ? 100 : 0);
+    return { total, done, pct, allDone: total > 0 && done === total };
 }
 
 export function getCardLinks(card) {
@@ -433,6 +576,32 @@ export function getCardActivity(card) {
     return Array.isArray(card?.activity) ? card.activity : [];
 }
 
+export function getCardWorkStats(card, timeLogs = [], workSchedule = []) {
+    const key = String(card?.title || "").trim().toLowerCase();
+    const trackedMins = (timeLogs || [])
+        .filter((l) => (l.projectId && l.projectId === card.id) || (key && `${l.title || ""}`.toLowerCase().includes(key)))
+        .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
+    const linkedSessions = (workSchedule || []).filter((s) =>
+        (s.projectId && s.projectId === card.id)
+        || (key && String(s.projectName || "").trim().toLowerCase() === key)
+    );
+    const estHours = Math.max(0, Number(card?.estimatedHours) || 0);
+    const trackedHours = Math.round((trackedMins / 60) * 10) / 10;
+    const budgetPct = estHours > 0 ? Math.min(100, Math.round((trackedHours / estHours) * 100)) : 0;
+    const overBudget = estHours > 0 && trackedHours > estHours;
+
+    return {
+        trackedMins,
+        trackedHours,
+        estHours,
+        budgetPct,
+        overBudget,
+        linkedSessions,
+        schedCount: linkedSessions.length
+    };
+}
+
+// Chibi & Photo Member Directory (Zero plain-initial circles)
 export function getBoardMembers() {
     const profiles = (state.profiles || []).filter((p) => p.relationship !== "pet" && !(p.lifeStages || []).includes("pet"));
     const customMembers = Array.isArray(state.userPrefs?.workBoardMembers) ? state.userPrefs.workBoardMembers : [];
@@ -441,13 +610,11 @@ export function getBoardMembers() {
 
     profiles.forEach((p, idx) => {
         const name = String(p.name || "Member").trim();
-        const initials = name.split(/\s+/).map((w) => w[0] || "").join("").toUpperCase().slice(0, 2) || "M";
         seen.add(p.id);
         out.push({
             id: p.id,
             name,
-            initials,
-            avatar: p.avatar || "",
+            avatar: p.avatar || TEAM_AVATAR_CHOICES[idx % TEAM_AVATAR_CHOICES.length],
             photoUrl: p.photoUrl || "",
             color: p.color || COLOR_SWATCHES[idx % COLOR_SWATCHES.length],
             isCustom: false
@@ -458,13 +625,11 @@ export function getBoardMembers() {
         if (!m || !m.id || seen.has(m.id)) return;
         seen.add(m.id);
         const name = String(m.name || "Teammate").trim();
-        const initials = String(m.initials || name.split(/\s+/).map((w) => w[0] || "").join("").toUpperCase().slice(0, 2) || "T");
         out.push({
             id: String(m.id),
             name,
-            initials,
-            avatar: "",
-            photoUrl: "",
+            avatar: m.avatar || TEAM_AVATAR_CHOICES[(idx + 4) % TEAM_AVATAR_CHOICES.length],
+            photoUrl: m.photoUrl || "",
             color: String(m.color || COLOR_SWATCHES[(idx + 3) % COLOR_SWATCHES.length]),
             isCustom: true
         });
@@ -476,16 +641,15 @@ export function getBoardMembers() {
 export function getCurrentActorMeta() {
     const active = state.activeProfileId && state.activeProfileId !== "all"
         ? getProfileById(state.activeProfileId)
-        : null;
+        : (state.profiles || []).find((p) => p.linkedUid === state.userId) || state.profiles?.[0] || null;
     const name = active?.name
         || state.user?.displayName
-        || (state.profiles?.[0]?.name)
         || "Me";
-    const initials = name.split(/\s+/).map((w) => w[0] || "").join("").toUpperCase().slice(0, 2) || "ME";
     return {
         uid: state.userId || "local",
         name,
-        initials,
+        avatar: active?.avatar || "🐻",
+        photoUrl: active?.photoUrl || "",
         color: active?.color || "#6366f1"
     };
 }
@@ -496,7 +660,8 @@ export function createActivityEntry(type, text, extra = {}) {
         id: `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         type, // 'comment' | 'system'
         authorName: actor.name,
-        authorInitials: actor.initials,
+        authorAvatar: actor.avatar,
+        authorPhotoUrl: actor.photoUrl,
         authorColor: actor.color,
         authorUid: actor.uid,
         text: String(text || ""),
@@ -748,6 +913,10 @@ export function canDeleteExtra(item) {
 export function renderWork(container, navigate, { animate = true } = {}) {
     if (!container) return;
     stopBoardAutoScroll();
+
+    if (state.userPrefs?.workCardDensity === "compact" || state.userPrefs?.workCardDensity === "rich") {
+        workStore.cardDensity = state.userPrefs.workCardDensity;
+    }
 
     const focusedProfile = state.activeProfileId && state.activeProfileId !== "all"
         ? getProfileById(state.activeProfileId)

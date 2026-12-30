@@ -19,6 +19,7 @@ import {
     formatDateShort,
     formatTime12h,
     formatCurrency,
+    renderLocationLinkHtml,
     escapeHtml
 } from "../../state.js";
 
@@ -32,13 +33,21 @@ import {
 } from "../../ui-core.js";
 
 import {
+    renderAnimatedAvatar,
+    renderKawaiiIcon
+} from "../../avatars.js";
+
+import {
     renderMemberBadge
 } from "./work-detail.js";
 
 import {
     workStore,
     COLOR_SWATCHES,
+    TEAM_AVATAR_CHOICES,
     BOARD_BACKDROPS,
+    CARD_COVER_PRESETS,
+    CARD_COVER_PATTERNS,
     LIST_COLOR_THEMES,
     PRIORITY_OPTIONS,
     DEFAULT_WORKSTREAMS,
@@ -50,13 +59,16 @@ import {
     getBoardsData,
     saveBoardsData,
     getAllCardLabels,
+    saveCardLabels,
     getBoardMembers,
     getPriorityMeta,
+    resolveCardCoverVisual,
     resolveWorkstreamMeta,
     resolveStatusMeta,
     getCardChecklists,
     getCardLinks,
     getCardActivity,
+    getCardWorkStats,
     createActivityEntry,
     formatRelativeTime,
     safeCssEscape,
@@ -149,7 +161,7 @@ function startStopwatchLoop() {
 }
 
 // ============================================================================
-// EXACT 2-COLUMN PROJECT CARD DETAIL MODAL (LIVE SYNC + COMMENTS & ACTIVITY)
+// EXACT 2-COLUMN PROJECT CARD DETAIL MODAL (COVER STUDIO + EDIT LABELS + PRO)
 // ============================================================================
 
 export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
@@ -159,7 +171,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
     const cardBoard = boards.find((b) => b.id === (cardObj.boardId || boards[0].id)) || boards[0];
     const lists = cardBoard.lists || [];
 
-    // Working local copy so every toggle/comment/checklist updates the modal instantaneously
     const liveCard = {
         ...cardObj,
         boardId: cardBoard.id,
@@ -174,14 +185,22 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
         watching: Boolean(cardObj.watching),
         completed: Boolean(cardObj.completed),
         coverColor: String(cardObj.coverColor || ""),
+        coverPattern: String(cardObj.coverPattern || "none"),
+        coverMode: cardObj.coverMode === "full" ? "full" : "banner",
+        client: String(cardObj.client || ""),
+        permitNumber: String(cardObj.permitNumber || ""),
+        location: String(cardObj.location || ""),
+        estimatedHours: Number(cardObj.estimatedHours) || 0,
         startDate: String(cardObj.startDate || ""),
         dueDate: String(cardObj.dueDate || "")
     };
 
-    let openPanel = ""; // "" | "labels" | "priority" | "dates" | "checklist" | "members" | "link" | "cover"
+    let openPanel = ""; // "" | "labels" | "priority" | "details" | "dates" | "checklist" | "members" | "link" | "cover"
     let replyToText = "";
     let newLabelColor = "#14b8a6";
-    let newMemberColor = "#6366f1";
+    let editingLabelId = "";
+    let editingLabelColor = "#6366f1";
+    let newMemberAvatar = TEAM_AVATAR_CHOICES[0];
 
     const persistCard = async (extraPatch = {}, activityMsg = "") => {
         if (!state.householdId) return;
@@ -208,6 +227,12 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             watching: liveCard.watching,
             completed: liveCard.completed,
             coverColor: liveCard.coverColor,
+            coverPattern: liveCard.coverPattern,
+            coverMode: liveCard.coverMode,
+            client: liveCard.client,
+            permitNumber: liveCard.permitNumber,
+            location: liveCard.location,
+            estimatedHours: liveCard.estimatedHours,
             startDate: liveCard.startDate,
             dueDate: liveCard.dueDate,
             progress,
@@ -218,33 +243,54 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
         await updateDoc(householdDocRef(state.householdId, "schoolWork", liveCard.id), payload);
     };
 
+    const resolveActivityAvatar = (act, allMembers) => {
+        if (act.authorAvatar || act.authorPhotoUrl) {
+            return renderAnimatedAvatar(act.authorAvatar || "🐻", {
+                size: "xs",
+                photoUrl: act.authorPhotoUrl || "",
+                name: act.authorName || "Member",
+                interactive: false,
+                className: "!w-7 !h-7 flex-shrink-0 mt-0.5"
+            });
+        }
+        const match = allMembers.find((m) => m.name.toLowerCase() === String(act.authorName || "").toLowerCase());
+        return renderAnimatedAvatar(match?.avatar || "🐻", {
+            size: "xs",
+            photoUrl: match?.photoUrl || "",
+            name: act.authorName || "Member",
+            interactive: false,
+            className: "!w-7 !h-7 flex-shrink-0 mt-0.5"
+        });
+    };
+
     const renderBody = (bodyEl) => {
         const allLabels = getAllCardLabels();
         const allMembers = getBoardMembers();
         const currentList = lists.find((l) => l.id === liveCard.listId) || lists[0];
         const prioMeta = getPriorityMeta(liveCard.priority);
+        const cover = resolveCardCoverVisual(liveCard);
         const activeLabels = liveCard.labels.map((id) => allLabels.find((x) => x.id === id)).filter(Boolean);
         const activeMembers = liveCard.memberIds.map((id) => allMembers.find((x) => x.id === id)).filter(Boolean);
-
-        // Connected Work stats (Time Tracker + Schedule)
-        const key = String(liveCard.title || "").trim().toLowerCase();
-        const trackedMins = (ctx.timeLogs || [])
-            .filter((l) => (l.projectId && l.projectId === liveCard.id) || (key && `${l.title || ""}`.toLowerCase().includes(key)))
-            .reduce((s, l) => s + (Number(l.durationMins) || 0), 0);
-        const linkedSessions = (ctx.workSchedule || []).filter((s) =>
-            (s.projectId && s.projectId === liveCard.id) || (key && String(s.projectName || "").trim().toLowerCase() === key)
-        );
+        const workStats = getCardWorkStats(liveCard, ctx.timeLogs || [], ctx.workSchedule || []);
 
         const visibleActivity = workStore.showActivityDetails
             ? liveCard.activity
             : liveCard.activity.filter((a) => a.type === "comment");
 
+        const hasDetailsSet = Boolean(liveCard.client || liveCard.permitNumber || liveCard.location || liveCard.estimatedHours > 0);
+
         bodyEl.innerHTML = `
             <div class="space-y-4">
-                <!-- Optional Top Cover Strip -->
-                ${liveCard.coverColor ? `<div class="h-9 -mx-1 -mt-1 rounded-2xl shadow-inner flex items-center justify-end px-3" style="background:${escapeHtml(liveCard.coverColor)};"><span class="text-[10px] font-extrabold text-white/90 uppercase tracking-wider">Card Cover</span></div>` : ""}
+                <!-- Luminous Cover Studio Hero -->
+                ${cover ? `
+                    <div class="wk-cd-cover-hero ${cover.patternCls} -mx-1 -mt-1" style="background:${escapeHtml(cover.css)};">
+                        <button type="button" data-cd-panel="cover" class="px-2.5 py-1 rounded-full bg-black/30 hover:bg-black/45 text-white text-[10px] font-extrabold backdrop-blur-sm cursor-pointer">
+                            🎨 Edit Cover
+                        </button>
+                    </div>
+                ` : ""}
 
-                <!-- Top Header Row: List Selector, Watch, Cover, Track Time, Copy, Delete -->
+                <!-- Top Header Row: List Selector, Watch, Cover Studio, Track Time, Copy, Delete -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b app-border">
                     <div class="flex flex-wrap items-center gap-2">
                         <select id="cd-list-select" class="app-input px-3 py-1.5 rounded-xl text-xs font-extrabold">
@@ -253,7 +299,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                         <button type="button" id="cd-watch-btn" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${liveCard.watching ? "bg-indigo-500/20 border-indigo-400/50 text-indigo-600 dark:text-indigo-300" : "subtle-card muted-text"}">
                             👁 ${liveCard.watching ? "Watching" : "Watch"}
                         </button>
-                        <button type="button" data-cd-panel="cover" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold subtle-card hover:brightness-105 cursor-pointer">
+                        <button type="button" data-cd-panel="cover" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "cover" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">
                             🎨 Cover
                         </button>
                     </div>
@@ -265,16 +311,60 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                     </div>
                 </div>
 
-                <!-- Cover Picker Popover -->
+                <!-- COVER STUDIO PANEL (Gradients + Solids + Patterns + Display Mode) -->
                 ${openPanel === "cover" ? `
-                    <div class="subtle-card p-3 rounded-2xl flex flex-wrap items-center gap-2 border border-teal-400/40">
-                        <span class="text-[11px] font-extrabold muted-text">Card Cover:</span>
-                        <button type="button" data-cd-set-cover="" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold btn-secondary">None</button>
-                        ${COLOR_SWATCHES.map((hex) => `<button type="button" data-cd-set-cover="${hex}" class="w-6 h-6 rounded-full border-2 ${liveCard.coverColor === hex ? "border-white scale-110 ring-2 ring-teal-400" : "border-white/40"}" style="background:${hex};"></button>`).join("")}
+                    <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-extrabold">🎨 Card Cover Studio</span>
+                            <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Luminous Gradients</p>
+                            <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                                <button type="button" data-cd-set-cover="" class="h-8 rounded-xl border text-[10px] font-bold btn-secondary ${!liveCard.coverColor ? "ring-2 ring-teal-400" : ""}">None</button>
+                                ${CARD_COVER_PRESETS.map((cp) => `
+                                    <button
+                                        type="button"
+                                        data-cd-set-cover="${cp.id}"
+                                        title="${escapeHtml(cp.label)}"
+                                        class="h-8 rounded-xl border-2 cursor-pointer transition-transform hover:scale-105 ${liveCard.coverColor === cp.id ? "border-white ring-2 ring-teal-400 scale-105" : "border-white/40"}"
+                                        style="background:${cp.css};"
+                                    ></button>
+                                `).join("")}
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text mr-1">Solids:</span>
+                            ${COLOR_SWATCHES.map((hex) => `
+                                <button type="button" data-cd-set-cover="${hex}" class="w-5 h-5 rounded-full border-2 cursor-pointer ${liveCard.coverColor === hex ? "border-white ring-2 ring-teal-400 scale-110" : "border-white/40"}" style="background:${hex};"></button>
+                            `).join("")}
+                        </div>
+
+                        ${liveCard.coverColor ? `
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t app-border">
+                                <div class="space-y-1">
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Pattern Overlay</span>
+                                    <div class="flex flex-wrap gap-1">
+                                        ${CARD_COVER_PATTERNS.map((pat) => `
+                                            <button type="button" data-cd-set-pattern="${pat.id}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${liveCard.coverPattern === pat.id ? "btn-primary" : "btn-secondary"}">${escapeHtml(pat.label)}</button>
+                                        `).join("")}
+                                    </div>
+                                </div>
+                                <div class="space-y-1">
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Card Display Style</span>
+                                    <div class="flex flex-wrap gap-1">
+                                        <button type="button" data-cd-set-cover-mode="banner" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${liveCard.coverMode === "banner" ? "btn-primary" : "btn-secondary"}">Top Banner</button>
+                                        <button type="button" data-cd-set-cover-mode="full" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${liveCard.coverMode === "full" ? "btn-primary" : "btn-secondary"}">✨ Full Tinted Glass</button>
+                                    </div>
+                                </div>
+                            </div>
+                        ` : ""}
                     </div>
                 ` : ""}
 
-                <!-- EXACT 2-COLUMN BODY (LEFT: CARD CONTENT • RIGHT: COMMENTS & ACTIVITY) -->
+                <!-- EXACT 2-COLUMN BODY (LEFT: CARD WORKSPACE • RIGHT: COMMENTS & ACTIVITY) -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
                     <!-- LEFT COLUMN (7 cols) -->
@@ -295,9 +385,10 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             >
                         </div>
 
-                        <!-- Quick-Add Action Strip (Labels, Dates, Checklist, Members, URL Link) -->
+                        <!-- Quick-Add Action Strip -->
                         <div class="flex flex-wrap items-center gap-1.5">
                             <button type="button" data-cd-panel="labels" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "labels" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🏷️ Labels</button>
+                            <button type="button" data-cd-panel="details" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "details" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">📋 Details</button>
                             <button type="button" data-cd-panel="dates" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "dates" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🕒 Dates</button>
                             <button type="button" data-cd-panel="checklist" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "checklist" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">☑️ Checklist</button>
                             <button type="button" data-cd-panel="members" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "members" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">👥 Members</button>
@@ -311,11 +402,11 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Labels</p>
                                 <div class="flex flex-wrap items-center gap-1.5">
                                     ${activeLabels.map((lb) => `
-                                        <button type="button" data-cd-panel="labels" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-white shadow-xs cursor-pointer" style="background:${escapeHtml(lb.color)};">
+                                        <button type="button" data-cd-panel="labels" class="wk-label-pill !text-[11px] !py-1 !px-2.5 cursor-pointer" style="background:${escapeHtml(lb.color)};">
                                             ${escapeHtml(lb.label)}
                                         </button>
                                     `).join("")}
-                                    <button type="button" data-cd-panel="labels" class="w-7 h-7 rounded-lg subtle-card font-extrabold text-sm flex items-center justify-center cursor-pointer" title="Add or edit labels">+</button>
+                                    <button type="button" data-cd-panel="labels" class="w-7 h-7 rounded-lg subtle-card font-extrabold text-sm flex items-center justify-center cursor-pointer" title="Toggle, Edit or Delete Labels">+</button>
                                 </div>
                             </div>
 
@@ -330,7 +421,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 >${prioMeta.id === "none" ? "Set priority" : `${prioMeta.icon} ${prioMeta.label}`}</button>
                             </div>
 
-                            <!-- Members (shown when assigned) -->
+                            <!-- Members (Real Chibi / Photo Avatars) -->
                             ${activeMembers.length > 0 ? `
                                 <div class="space-y-1">
                                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Members</p>
@@ -341,7 +432,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 </div>
                             ` : ""}
 
-                            <!-- Dates (shown when set) -->
+                            <!-- Dates -->
                             ${(liveCard.startDate || liveCard.dueDate) ? `
                                 <div class="space-y-1">
                                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Dates</p>
@@ -353,26 +444,67 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             ` : ""}
                         </div>
 
-                        <!-- ACTIVE INLINE DRAWER PANELS -->
+                        <!-- Optional Pro Details Display Card (Only visible when filled) -->
+                        ${hasDetailsSet ? `
+                            <div class="subtle-card p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    ${liveCard.permitNumber ? `<span class="wk-card-pro-pill font-mono font-bold">#${escapeHtml(liveCard.permitNumber)}</span>` : ""}
+                                    ${liveCard.client ? `<span class="wk-card-pro-pill">🏢 ${escapeHtml(liveCard.client)}</span>` : ""}
+                                    ${liveCard.estimatedHours > 0 ? `<span class="wk-card-pro-pill font-mono ${workStats.overBudget ? "text-rose-500 border-rose-400/50" : ""}">⏱️ Budget: ${workStats.trackedHours} / ${liveCard.estimatedHours}h (${workStats.budgetPct}%)</span>` : ""}
+                                    ${liveCard.location ? `<span class="inline-flex items-center gap-1 text-[11px]">${renderLocationLinkHtml(liveCard.location)}</span>` : ""}
+                                </div>
+                                <button type="button" data-cd-panel="details" class="text-[10.5px] font-extrabold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer">Edit</button>
+                            </div>
+                        ` : ""}
+
+                        <!-- EDITABLE & DELETABLE LABELS PANEL -->
                         ${openPanel === "labels" ? `
-                            <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/40">
+                            <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-extrabold">🏷️ Toggle or Create Labels</span>
+                                    <span class="text-xs font-extrabold">🏷️ Labels (Tap to Toggle • Edit or Delete Any)</span>
                                     <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
                                 </div>
-                                <div class="flex flex-wrap gap-1.5">
-                                    ${allLabels.map((lb) => {
+
+                                <div class="space-y-1.5 max-h-52 overflow-y-auto custom-scroll pr-0.5">
+                                    ${allLabels.length === 0 ? `
+                                        <p class="text-[11px] muted-text text-center py-2">No labels yet — create one below!</p>
+                                    ` : allLabels.map((lb) => {
                                         const on = liveCard.labels.includes(lb.id);
+                                        if (editingLabelId === lb.id) {
+                                            return `
+                                                <div class="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-teal-400/50 space-y-2">
+                                                    <div class="flex gap-1.5">
+                                                        <input id="cd-edit-lbl-name" value="${escapeHtml(lb.label)}" class="app-input flex-1 px-2.5 py-1 rounded-lg text-xs font-bold">
+                                                        <button type="button" id="cd-edit-lbl-save" class="btn-primary px-3 py-1 rounded-lg text-[11px] font-bold">Save</button>
+                                                        <button type="button" id="cd-edit-lbl-cancel" class="btn-secondary px-2 py-1 rounded-lg text-[11px]">✕</button>
+                                                    </div>
+                                                    <div class="flex flex-wrap gap-1.5">
+                                                        ${COLOR_SWATCHES.map((hex) => `<button type="button" data-cd-edit-lbl-color="${hex}" class="w-4 h-4 rounded-full border ${editingLabelColor === hex ? "ring-2 ring-teal-400 scale-110" : "border-white/50"}" style="background:${hex};"></button>`).join("")}
+                                                    </div>
+                                                </div>
+                                            `;
+                                        }
                                         return `
-                                            <button type="button" data-cd-toggle-label="${escapeHtml(lb.id)}" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer" style="${on ? `background:${escapeHtml(lb.color)}; color:#fff; border-color:transparent;` : `background:${escapeHtml(lb.color)}22; color:${escapeHtml(lb.color)}; border-color:${escapeHtml(lb.color)}55;`}">
-                                                ${on ? "✓ " : ""}${escapeHtml(lb.label)}
-                                            </button>
+                                            <div class="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    data-cd-toggle-label="${escapeHtml(lb.id)}"
+                                                    class="flex-1 text-left px-3 py-1.5 rounded-xl text-xs font-extrabold text-white flex items-center justify-between transition-all cursor-pointer shadow-xs ${on ? "ring-2 ring-white/90" : "opacity-80 hover:opacity-100"}"
+                                                    style="background:${escapeHtml(lb.color)};"
+                                                >
+                                                    <span>${escapeHtml(lb.label)}</span>
+                                                    <span>${on ? "✓" : ""}</span>
+                                                </button>
+                                                <button type="button" class="cd-start-edit-lbl icon-btn w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0" data-lbl-id="${escapeHtml(lb.id)}" title="Edit label">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
+                                                <button type="button" class="cd-delete-lbl icon-btn w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0" data-lbl-id="${escapeHtml(lb.id)}" title="Delete label">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
+                                            </div>
                                         `;
                                     }).join("")}
                                 </div>
+
                                 <div class="pt-2 border-t app-border space-y-2">
                                     <div class="flex gap-1.5">
-                                        <input id="cd-new-label-name" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Create custom label (e.g., 50%, ADU, VIP)...">
+                                        <input id="cd-new-label-name" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Create new label (e.g., 50%, ADU, VIP)...">
                                         <button type="button" id="cd-create-label-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs font-bold">+ Create</button>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-1.5">
@@ -382,8 +514,43 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </div>
                         ` : ""}
 
+                        <!-- OPTIONAL PRO DETAILS PANEL -->
+                        ${openPanel === "details" ? `
+                            <form id="cd-details-form" class="subtle-card p-3.5 rounded-2xl space-y-2.5 border border-teal-400/45">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-extrabold">📋 Optional Studio Details (Displayed on Rich Cards)</span>
+                                    <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block text-[10px] muted-text mb-0.5">Client / Jurisdiction</label>
+                                        <input name="client" value="${escapeHtml(liveCard.client)}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="e.g., West Covina, Smith Family">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] muted-text mb-0.5">Job / Permit #</label>
+                                        <input name="permitNumber" value="${escapeHtml(liveCard.permitNumber)}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-mono" placeholder="e.g., BLD-2026-410">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[10px] muted-text mb-0.5">Site Address (Maps Link)</label>
+                                        <input name="location" value="${escapeHtml(liveCard.location)}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="e.g., 816 S. Graybar West Covina, CA">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[10px] muted-text mb-0.5">Est. Hours Budget</label>
+                                        <input type="number" step="0.5" min="0" name="estimatedHours" value="${liveCard.estimatedHours > 0 ? liveCard.estimatedHours : ""}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-mono" placeholder="e.g., 12">
+                                    </div>
+                                </div>
+                                <div class="flex justify-end gap-2 pt-1">
+                                    <button type="button" data-cd-close-panel class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">Cancel</button>
+                                    <button type="submit" class="btn-primary px-4 py-1 rounded-full text-[11px] font-bold">Save Details</button>
+                                </div>
+                            </form>
+                        ` : ""}
+
+                        <!-- PRIORITY PANEL -->
                         ${openPanel === "priority" ? `
-                            <div class="subtle-card p-3 rounded-2xl space-y-2 border border-teal-400/40">
+                            <div class="subtle-card p-3 rounded-2xl space-y-2 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-extrabold">🚦 Set Card Priority</span>
                                     <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
@@ -398,8 +565,9 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </div>
                         ` : ""}
 
+                        <!-- DATES PANEL -->
                         ${openPanel === "dates" ? `
-                            <form id="cd-dates-form" class="subtle-card p-3.5 rounded-2xl space-y-2.5 border border-teal-400/40">
+                            <form id="cd-dates-form" class="subtle-card p-3.5 rounded-2xl space-y-2.5 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-extrabold">🕒 Start &amp; Due Date (Syncs w/ Calendar)</span>
                                     <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
@@ -415,8 +583,9 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </form>
                         ` : ""}
 
+                        <!-- CHECKLIST CREATOR PANEL -->
                         ${openPanel === "checklist" ? `
-                            <form id="cd-add-checklist-form" class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/40">
+                            <form id="cd-add-checklist-form" class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-extrabold">☑️ Add Named Checklist</span>
                                     <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
@@ -428,8 +597,9 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </form>
                         ` : ""}
 
+                        <!-- MEMBERS PANEL (REAL CHIBI AVATARS + QUICK ADD WITH AVATAR PICKER) -->
                         ${openPanel === "members" ? `
-                            <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/40">
+                            <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-extrabold">👥 Assign Board Members</span>
                                     <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
@@ -446,15 +616,23 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                         `;
                                     }).join("")}
                                 </div>
-                                <div class="pt-2 border-t app-border flex gap-1.5">
-                                    <input id="cd-new-member-name" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Add teammate (e.g., Daniel Gabay)...">
-                                    <button type="button" id="cd-add-member-btn" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">+ Add</button>
+                                <div class="pt-2 border-t app-border space-y-2">
+                                    <div class="flex gap-1.5">
+                                        <input id="cd-new-member-name" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Add teammate (e.g., Daniel Gabay)...">
+                                        <button type="button" id="cd-add-member-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs font-bold">+ Add</button>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        ${TEAM_AVATAR_CHOICES.slice(0, 12).map((av) => `
+                                            <button type="button" data-cd-new-mem-av="${av}" class="w-7 h-7 rounded-full flex items-center justify-center text-sm cursor-pointer transition-transform ${newMemberAvatar === av ? "ring-2 ring-teal-400 bg-teal-500/20 scale-110" : "subtle-card hover:scale-105"}">${av}</button>
+                                        `).join("")}
+                                    </div>
                                 </div>
                             </div>
                         ` : ""}
 
+                        <!-- URL LINK PANEL (URL ONLY — ZERO FILE/PDF UPLOADS) -->
                         ${openPanel === "link" ? `
-                            <form id="cd-add-link-form" class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/40">
+                            <form id="cd-add-link-form" class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-extrabold">🔗 Attach URL Link (Drive, City Portal, Folder)</span>
                                     <button type="button" data-cd-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
@@ -477,11 +655,11 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 id="cd-desc-input"
                                 rows="3"
                                 class="app-input w-full px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed"
-                                placeholder="Add a more detailed description, scope, permit #, or address notes..."
+                                placeholder="Add a more detailed description, plan check comments, or project notes..."
                             >${escapeHtml(liveCard.description)}</textarea>
                         </div>
 
-                        <!-- URL Links Section (Only visible when links exist) -->
+                        <!-- URL Links Section -->
                         ${liveCard.links.length > 0 ? `
                             <div class="space-y-2">
                                 <div class="flex items-center justify-between">
@@ -526,7 +704,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                     <div class="flex items-center gap-2">
                                         <span class="text-[10.5px] font-mono font-extrabold muted-text w-8">${pct}%</span>
                                         <div class="flex-1 h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                            <div class="h-full rounded-full transition-all" style="width:${pct}%; background:${pct === 100 ? "#10b981" : "linear-gradient(90deg, #38bdf8, #6366f1)"};"></div>
+                                            <div class="h-full rounded-full wk-cl-shimmer-bar ${pct === 100 ? "is-complete" : ""}" style="width:${pct}%;"></div>
                                         </div>
                                     </div>
                                     <div class="space-y-1.5">
@@ -551,14 +729,14 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                         <!-- Connected Time & Schedule Strip -->
                         <div class="subtle-card p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div class="flex flex-wrap items-center gap-3 font-bold">
-                                <span class="text-teal-600 dark:text-teal-300">⏱️ ${fmtDecimalHours(trackedMins)} tracked</span>
-                                <span class="text-indigo-600 dark:text-indigo-300">📅 ${linkedSessions.length} linked schedule block${linkedSessions.length === 1 ? "" : "s"}</span>
+                                <span class="${workStats.overBudget ? "text-rose-500" : "text-teal-600 dark:text-teal-300"}">⏱️ ${workStats.estHours > 0 ? `${workStats.trackedHours}/${workStats.estHours}h` : `${fmtDecimalHours(workStats.trackedMins)} tracked`}</span>
+                                <span class="text-indigo-600 dark:text-indigo-300">📅 ${workStats.schedCount} linked schedule block${workStats.schedCount === 1 ? "" : "s"}</span>
                             </div>
                             <span class="text-[10.5px] muted-text">In list: <strong>${escapeHtml(currentList?.label || "List")}</strong></span>
                         </div>
                     </div>
 
-                    <!-- RIGHT COLUMN (5 cols): COMMENTS & ACTIVITY STREAM -->
+                    <!-- RIGHT COLUMN (5 cols): COMMENTS & ACTIVITY WITH REAL CHIBI AVATARS -->
                     <div class="lg:col-span-5 lg:border-l app-border lg:pl-5 space-y-3.5">
                         <div class="flex items-center justify-between gap-2">
                             <h4 class="font-display font-extrabold text-sm flex items-center gap-1.5"><span>💬</span><span>Comments and activity</span></h4>
@@ -567,7 +745,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </button>
                         </div>
 
-                        <!-- Write a comment composer -->
                         <form id="cd-comment-form" class="space-y-2">
                             ${replyToText ? `
                                 <div class="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 text-[11px] flex items-center justify-between gap-2">
@@ -581,7 +758,6 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                             </div>
                         </form>
 
-                        <!-- Chronological Activity Feed -->
                         <div class="space-y-3 max-h-[420px] overflow-y-auto custom-scroll pr-1">
                             ${visibleActivity.length === 0 ? `
                                 <p class="text-xs muted-text text-center py-6 subtle-card rounded-2xl">
@@ -589,9 +765,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                                 </p>
                             ` : visibleActivity.map((act) => `
                                 <div class="flex items-start gap-2.5 text-xs">
-                                    <span class="w-7 h-7 rounded-full inline-flex items-center justify-center font-extrabold text-[10px] text-white flex-shrink-0 mt-0.5" style="background:${escapeHtml(act.authorColor || "#6366f1")};">
-                                        ${escapeHtml(act.authorInitials || "ME")}
-                                    </span>
+                                    ${resolveActivityAvatar(act, allMembers)}
                                     <div class="min-w-0 flex-1 space-y-1">
                                         ${act.type === "comment" ? `
                                             <div class="flex flex-wrap items-baseline gap-1.5">
@@ -620,16 +794,17 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             </div>
         `;
 
-        // --- Bind Modal Controls ---
+        // --- Panel Toggles ---
         bodyEl.querySelectorAll("[data-cd-panel]").forEach((btn) => {
             btn.addEventListener("click", () => {
                 const target = btn.dataset.cdPanel;
                 openPanel = openPanel === target ? "" : target;
+                editingLabelId = "";
                 renderBody(bodyEl);
             });
         });
         bodyEl.querySelectorAll("[data-cd-close-panel]").forEach((btn) => {
-            btn.addEventListener("click", () => { openPanel = ""; renderBody(bodyEl); });
+            btn.addEventListener("click", () => { openPanel = ""; editingLabelId = ""; renderBody(bodyEl); });
         });
 
         // List Move Dropdown
@@ -651,11 +826,28 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             renderBody(bodyEl);
         });
 
-        // Cover Color
+        // Cover Studio Controls
         bodyEl.querySelectorAll("[data-cd-set-cover]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 liveCard.coverColor = btn.dataset.cdSetCover || "";
-                openPanel = "";
+                if (!liveCard.coverColor) {
+                    liveCard.coverPattern = "none";
+                    liveCard.coverMode = "banner";
+                }
+                await persistCard({});
+                renderBody(bodyEl);
+            });
+        });
+        bodyEl.querySelectorAll("[data-cd-set-pattern]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveCard.coverPattern = btn.dataset.cdSetPattern || "none";
+                await persistCard({});
+                renderBody(bodyEl);
+            });
+        });
+        bodyEl.querySelectorAll("[data-cd-set-cover-mode]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveCard.coverMode = btn.dataset.cdSetCoverMode === "full" ? "full" : "banner";
                 await persistCard({});
                 renderBody(bodyEl);
             });
@@ -690,6 +882,12 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                 checklists: liveCard.checklists.map((cl) => ({ ...cl, items: cl.items.map((it) => ({ ...it, done: false })) })),
                 links: [...liveCard.links],
                 coverColor: liveCard.coverColor,
+                coverPattern: liveCard.coverPattern,
+                coverMode: liveCard.coverMode,
+                client: liveCard.client,
+                permitNumber: liveCard.permitNumber,
+                location: liveCard.location,
+                estimatedHours: liveCard.estimatedHours,
                 completed: false,
                 order: Date.now(),
                 activity: [createActivityEntry("system", `copied this card from "${liveCard.title}"`)],
@@ -744,13 +942,75 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             renderBody(bodyEl);
         });
 
-        // Labels Toggle & Create
+        // Pro Details Form
+        bodyEl.querySelector("#cd-details-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            liveCard.client = String(fd.get("client") || "").trim();
+            liveCard.permitNumber = String(fd.get("permitNumber") || "").trim();
+            liveCard.location = String(fd.get("location") || "").trim();
+            liveCard.estimatedHours = Math.max(0, parseFloat(fd.get("estimatedHours")) || 0);
+            openPanel = "";
+            await persistCard({}, "updated project details");
+            showToast("Project details saved!", "success");
+            renderBody(bodyEl);
+        });
+
+        // Labels: Toggle, Inline Edit, Delete & Create
         bodyEl.querySelectorAll("[data-cd-toggle-label]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 const id = btn.dataset.cdToggleLabel;
                 if (liveCard.labels.includes(id)) liveCard.labels = liveCard.labels.filter((x) => x !== id);
                 else liveCard.labels.push(id);
                 await persistCard({});
+                renderBody(bodyEl);
+            });
+        });
+        bodyEl.querySelectorAll(".cd-start-edit-lbl").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const found = allLabels.find((x) => x.id === btn.dataset.lblId);
+                if (!found) return;
+                editingLabelId = found.id;
+                editingLabelColor = found.color;
+                renderBody(bodyEl);
+            });
+        });
+        bodyEl.querySelectorAll("[data-cd-edit-lbl-color]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                editingLabelColor = btn.dataset.cdEditLblColor;
+                renderBody(bodyEl);
+            });
+        });
+        bodyEl.querySelector("#cd-edit-lbl-cancel")?.addEventListener("click", () => {
+            editingLabelId = "";
+            renderBody(bodyEl);
+        });
+        bodyEl.querySelector("#cd-edit-lbl-save")?.addEventListener("click", async () => {
+            const nextName = String(bodyEl.querySelector("#cd-edit-lbl-name")?.value || "").trim();
+            if (!nextName) { showToast("Label name cannot be empty.", "warning"); return; }
+            const updated = allLabels.map((lb) => lb.id === editingLabelId ? { ...lb, label: nextName, color: editingLabelColor } : lb);
+            await saveCardLabels(updated);
+            editingLabelId = "";
+            showToast(`Updated label "${nextName}"!`, "success");
+            renderBody(bodyEl);
+        });
+        bodyEl.querySelectorAll(".cd-delete-lbl").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const target = allLabels.find((x) => x.id === btn.dataset.lblId);
+                if (!target) return;
+                const ok = await confirmDeleteModal({
+                    title: "Delete this label?",
+                    itemName: target.label,
+                    message: "This removes the label from your board label library."
+                });
+                if (!ok) return;
+                const nextLabels = allLabels.filter((x) => x.id !== target.id);
+                await saveCardLabels(nextLabels);
+                if (liveCard.labels.includes(target.id)) {
+                    liveCard.labels = liveCard.labels.filter((x) => x !== target.id);
+                    await persistCard({});
+                }
+                showToast(`Deleted label "${target.label}".`, "info");
                 renderBody(bodyEl);
             });
         });
@@ -763,9 +1023,8 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
         bodyEl.querySelector("#cd-create-label-btn")?.addEventListener("click", async () => {
             const name = String(bodyEl.querySelector("#cd-new-label-name")?.value || "").trim();
             if (!name) { showToast("Enter a label name.", "warning"); return; }
-            const existingCustom = Array.isArray(state.userPrefs?.workBoardLabels) ? state.userPrefs.workBoardLabels : [];
             const newLbl = { id: `lbl_${Date.now().toString(36)}`, label: name, color: newLabelColor };
-            await saveUserPrefs({ workBoardLabels: [...existingCustom, newLbl] });
+            await saveCardLabels([...allLabels, newLbl]);
             liveCard.labels.push(newLbl.id);
             await persistCard({});
             renderBody(bodyEl);
@@ -803,7 +1062,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             renderBody(bodyEl);
         });
 
-        // Members Toggle & Quick Add
+        // Members Toggle & Quick Add (With Chibi Avatar Picker)
         bodyEl.querySelectorAll("[data-cd-toggle-member]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 const mid = btn.dataset.cdToggleMember;
@@ -814,13 +1073,22 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
                 renderBody(bodyEl);
             });
         });
+        bodyEl.querySelectorAll("[data-cd-new-mem-av]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                newMemberAvatar = btn.dataset.cdNewMemAv || TEAM_AVATAR_CHOICES[0];
+                renderBody(bodyEl);
+            });
+        });
         bodyEl.querySelector("#cd-add-member-btn")?.addEventListener("click", async () => {
             const name = String(bodyEl.querySelector("#cd-new-member-name")?.value || "").trim();
             if (!name) return;
-            const initials = name.split(/\s+/).map((w) => w[0] || "").join("").toUpperCase().slice(0, 2) || "T";
             const existing = Array.isArray(state.userPrefs?.workBoardMembers) ? state.userPrefs.workBoardMembers : [];
-            const newM = { id: `mem_${Date.now().toString(36)}`, name, initials, color: newMemberColor };
-            newMemberColor = COLOR_SWATCHES[(existing.length + 2) % COLOR_SWATCHES.length];
+            const newM = {
+                id: `mem_${Date.now().toString(36)}`,
+                name,
+                avatar: newMemberAvatar,
+                color: COLOR_SWATCHES[(existing.length + 2) % COLOR_SWATCHES.length]
+            };
             await saveUserPrefs({ workBoardMembers: [...existing, newM] });
             liveCard.memberIds.push(newM.id);
             await persistCard({}, `assigned ${name} to this card`);
@@ -848,7 +1116,7 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
             });
         });
 
-        // Checklists (Multiple Named Checklists)
+        // Multiple Named Checklists
         bodyEl.querySelector("#cd-add-checklist-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const title = String(new FormData(e.target).get("title") || "Checklist").trim();
@@ -950,15 +1218,15 @@ export function openProjectCardDetailModal(cardObj, ctx, container, navigate) {
 }
 
 // ============================================================================
-// BOARD, LIST & MEMBER MANAGEMENT MODALS
+// BOARD, LIST & CHIBI TEAMMATE MANAGEMENT MODALS
 // ============================================================================
 
 function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
     const isEdit = Boolean(existingBoard);
-    const b = existingBoard || { id: "", name: "", backdrop: "aurora_glass" };
-    let pickedBackdrop = b.backdrop || "aurora_glass";
+    const b = existingBoard || { id: "", name: "", backdrop: "aurora_studio" };
+    let pickedBackdrop = b.backdrop || "aurora_studio";
 
-    openModal(isEdit ? "🎨 Board Settings" : "✨ Create New Board", `
+    openModal(isEdit ? "🎨 Board Studio Settings" : "✨ Create New Board", `
         <form id="wk-board-meta-form" class="space-y-4">
             <div>
                 <label class="block text-xs font-semibold muted-text mb-1">Board Title</label>
@@ -966,12 +1234,13 @@ function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
             </div>
 
             <div>
-                <p class="text-xs font-semibold muted-text mb-2">Board Backdrop Theme</p>
-                <div class="grid grid-cols-3 gap-2">
+                <p class="text-xs font-semibold muted-text mb-2">Studio Backdrop Theme</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     ${BOARD_BACKDROPS.map((bd) => `
                         <button type="button" data-bd-pick="${bd.id}" class="p-2 rounded-2xl border text-left transition-all cursor-pointer ${pickedBackdrop === bd.id ? "ring-2 ring-teal-400 border-transparent" : "app-border"}">
-                            <div class="h-10 rounded-xl mb-1.5" style="background:${bd.preview};"></div>
-                            <span class="text-[11px] font-bold block truncate">${escapeHtml(bd.label)}</span>
+                            <div class="h-11 rounded-xl mb-1.5 shadow-inner" style="background:${bd.preview};"></div>
+                            <span class="text-[11px] font-extrabold block truncate">${escapeHtml(bd.label)}</span>
+                            <span class="text-[9.5px] muted-text block truncate">${escapeHtml(bd.desc)}</span>
                         </button>
                     `).join("")}
                 </div>
@@ -984,6 +1253,7 @@ function openBoardModal(existingBoard = null, boards = [], onSaved = null) {
             </div>
         </form>
     `, {
+        maxWidth: "max-w-lg",
         onMount: (bodyEl) => {
             bodyEl.querySelectorAll("[data-bd-pick]").forEach((btn) => {
                 btn.addEventListener("click", () => {
@@ -1131,27 +1401,36 @@ function openBoardMembersModal(onSaved = null) {
     let customMembers = Array.isArray(state.userPrefs?.workBoardMembers)
         ? state.userPrefs.workBoardMembers.map((m) => ({ ...m }))
         : [];
-    let pickedColor = "#0ea5e9";
+    let pickedAvatar = TEAM_AVATAR_CHOICES[0];
 
     openModal("👥 Manage Board Teammates", `
         <div class="space-y-4">
-            <p class="text-xs muted-text">Household profiles appear automatically. Add extra coworkers or collaborators here to assign them to cards and filter the board.</p>
-            <div id="wk-bm-list" class="space-y-1.5"></div>
-            <div class="subtle-card p-3 space-y-2.5">
-                <div class="grid grid-cols-12 gap-1.5">
-                    <input id="wk-bm-name" class="app-input col-span-6 px-3 py-1.5 rounded-xl text-xs" placeholder="Name (e.g., Daniel Gabay)">
-                    <input id="wk-bm-init" maxlength="3" class="app-input col-span-3 px-2 py-1.5 rounded-xl text-xs text-center uppercase font-bold" placeholder="DG">
-                    <button type="button" id="wk-bm-add" class="btn-primary col-span-3 rounded-xl text-xs font-bold">+ Add</button>
+            <p class="text-xs muted-text">Household profiles appear automatically with their Chibi avatars. Add coworkers or collaborators below with their own cute avatar.</p>
+            <div id="wk-bm-list" class="space-y-1.5 max-h-48 overflow-y-auto custom-scroll pr-1"></div>
+
+            <div class="subtle-card p-3.5 space-y-3">
+                <div class="flex gap-2">
+                    <input id="wk-bm-name" class="app-input flex-1 px-3 py-2 rounded-xl text-xs font-semibold" placeholder="Teammate name (e.g., Daniel Gabay, Jeff)...">
+                    <button type="button" id="wk-bm-add" class="btn-primary px-4 py-2 rounded-xl text-xs font-bold">+ Add</button>
                 </div>
-                <div class="flex flex-wrap gap-1.5">
-                    ${COLOR_SWATCHES.map((hex) => `<button type="button" data-bm-color="${hex}" class="w-5 h-5 rounded-full border-2 ${pickedColor === hex ? "border-white scale-110 ring-2 ring-teal-400" : "border-white/40"}" style="background:${hex};"></button>`).join("")}
+                <div class="space-y-1.5">
+                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Pick Chibi Avatar</p>
+                    <div id="wk-bm-avatar-grid" class="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                        ${TEAM_AVATAR_CHOICES.map((av) => `
+                            <button type="button" data-bm-avatar="${av}" class="p-1 rounded-2xl flex items-center justify-center transition-all cursor-pointer ${pickedAvatar === av ? "ring-2 ring-teal-400 bg-teal-500/20 scale-105" : "subtle-card hover:scale-105"}">
+                                ${renderAnimatedAvatar(av, { size: "xs", interactive: false })}
+                            </button>
+                        `).join("")}
+                    </div>
                 </div>
             </div>
+
             <div class="flex justify-end gap-2">
                 <button type="button" id="wk-bm-close" class="btn-primary px-5 py-2 rounded-full text-xs font-bold">Done</button>
             </div>
         </div>
     `, {
+        maxWidth: "max-w-lg",
         onMount: (bodyEl) => {
             const renderList = () => {
                 const el = bodyEl.querySelector("#wk-bm-list");
@@ -1160,11 +1439,11 @@ function openBoardMembersModal(onSaved = null) {
                     ? `<p class="text-xs muted-text text-center py-2">No custom teammates added yet.</p>`
                     : customMembers.map((m, idx) => `
                         <div class="subtle-card px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs">
-                            <div class="flex items-center gap-2">
-                                ${renderMemberBadge(m, { size: "sm" })}
+                            <div class="flex items-center gap-2.5">
+                                ${renderMemberBadge({ ...m, avatar: m.avatar || TEAM_AVATAR_CHOICES[idx % TEAM_AVATAR_CHOICES.length] }, { size: "md" })}
                                 <span class="font-bold">${escapeHtml(m.name)}</span>
                             </div>
-                            <button type="button" class="wk-bm-rm text-rose-500 font-bold px-1.5 cursor-pointer" data-idx="${idx}">✕</button>
+                            <button type="button" class="wk-bm-rm text-rose-500 font-bold px-1.5 cursor-pointer" data-idx="${idx}" title="Remove teammate">✕</button>
                         </div>
                     `).join("");
                 el.querySelectorAll(".wk-bm-rm").forEach((b) => b.addEventListener("click", async () => {
@@ -1175,24 +1454,30 @@ function openBoardMembersModal(onSaved = null) {
             };
             renderList();
 
-            bodyEl.querySelectorAll("[data-bm-color]").forEach((btn) => btn.addEventListener("click", () => {
-                pickedColor = btn.dataset.bmColor;
-                bodyEl.querySelectorAll("[data-bm-color]").forEach((x) => {
-                    x.classList.toggle("ring-2", x.dataset.bmColor === pickedColor);
-                    x.classList.toggle("ring-teal-400", x.dataset.bmColor === pickedColor);
+            bodyEl.querySelectorAll("[data-bm-avatar]").forEach((btn) => btn.addEventListener("click", () => {
+                pickedAvatar = btn.dataset.bmAvatar;
+                bodyEl.querySelectorAll("[data-bm-avatar]").forEach((x) => {
+                    const active = x.dataset.bmAvatar === pickedAvatar;
+                    x.classList.toggle("ring-2", active);
+                    x.classList.toggle("ring-teal-400", active);
+                    x.classList.toggle("bg-teal-500/20", active);
+                    x.classList.toggle("scale-105", active);
                 });
             }));
 
             bodyEl.querySelector("#wk-bm-add")?.addEventListener("click", async () => {
                 const name = String(bodyEl.querySelector("#wk-bm-name")?.value || "").trim();
-                if (!name) { showToast("Enter a name.", "warning"); return; }
-                const rawInit = String(bodyEl.querySelector("#wk-bm-init")?.value || "").trim().toUpperCase();
-                const initials = rawInit || name.split(/\s+/).map((w) => w[0] || "").join("").toUpperCase().slice(0, 2);
-                customMembers.push({ id: `mem_${Date.now().toString(36)}`, name, initials, color: pickedColor });
+                if (!name) { showToast("Enter a teammate name.", "warning"); return; }
+                customMembers.push({
+                    id: `mem_${Date.now().toString(36)}`,
+                    name,
+                    avatar: pickedAvatar,
+                    color: COLOR_SWATCHES[customMembers.length % COLOR_SWATCHES.length]
+                });
                 await saveUserPrefs({ workBoardMembers: customMembers });
                 bodyEl.querySelector("#wk-bm-name").value = "";
-                bodyEl.querySelector("#wk-bm-init").value = "";
                 renderList();
+                showToast(`Added ${name}!`, "success");
             });
 
             bodyEl.querySelector("#wk-bm-close")?.addEventListener("click", () => {
@@ -2053,7 +2338,7 @@ export function bindWorkEvents(container, navigate, ctx) {
     });
 
     // ========================================================================
-    // TAB 1: MULTI-BOARD, COLLAPSIBLE LISTS, 2D DRAG-AND-DROP & CARD DETAILS
+    // TAB 1: MULTI-BOARD, DRAGGABLE LISTS, 2D DRAGGABLE CARDS & CARD DETAILS
     // ========================================================================
 
     container.querySelector("#wk-board-switcher")?.addEventListener("change", async (e) => {
@@ -2067,6 +2352,14 @@ export function bindWorkEvents(container, navigate, ctx) {
 
     container.querySelectorAll("[data-wk-proj-view]").forEach((btn) => {
         btn.addEventListener("click", () => { workStore.projectViewMode = btn.dataset.wkProjView || "board"; rerender(); });
+    });
+
+    container.querySelectorAll("[data-wk-density]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+            workStore.cardDensity = btn.dataset.wkDensity === "compact" ? "compact" : "rich";
+            await saveUserPrefs({ workCardDensity: workStore.cardDensity });
+            rerender();
+        });
     });
 
     // Board Filters
@@ -2090,7 +2383,7 @@ export function bindWorkEvents(container, navigate, ctx) {
         rerender();
     });
 
-    // List Actions (Add, Collapse/Expand, Reorder, Options)
+    // List Actions (Add, Collapse/Expand, Options)
     const openAddList = () => openListOptionsModal(null, boards, activeBoard, boardProjects, rerender);
     container.querySelector("#wk-add-list-btn")?.addEventListener("click", openAddList);
     container.querySelector("#wk-board-add-list-col")?.addEventListener("click", openAddList);
@@ -2105,21 +2398,9 @@ export function bindWorkEvents(container, navigate, ctx) {
         btn.addEventListener("click", (e) => { e.stopPropagation(); toggleListCollapsed(btn.dataset.listId, true); });
     });
     container.querySelectorAll("[data-expand-list]").forEach((el) => {
-        el.addEventListener("click", () => toggleListCollapsed(el.dataset.expandList, false));
-    });
-
-    container.querySelectorAll(".wk-list-move").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            const idx = Number(btn.dataset.listIdx);
-            const dir = Number(btn.dataset.dir);
-            const target = idx + dir;
-            if (target < 0 || target >= activeBoard.lists.length) return;
-            const nextLists = [...activeBoard.lists];
-            [nextLists[idx], nextLists[target]] = [nextLists[target], nextLists[idx]];
-            const nextBoards = boards.map((b) => b.id === activeBoard.id ? { ...b, lists: nextLists } : b);
-            await saveBoardsData(nextBoards, activeBoard.id);
-            rerender();
+        el.addEventListener("click", () => {
+            if (Date.now() < workStore.suppressCardClickUntil) return;
+            toggleListCollapsed(el.dataset.expandList, false);
         });
     });
 
@@ -2158,6 +2439,12 @@ export function bindWorkEvents(container, navigate, ctx) {
                 checklists: [],
                 links: [],
                 coverColor: "",
+                coverPattern: "none",
+                coverMode: "banner",
+                client: "",
+                permitNumber: "",
+                location: "",
+                estimatedHours: 0,
                 watching: false,
                 completed: false,
                 order: maxOrder + 100,
@@ -2192,12 +2479,9 @@ export function bindWorkEvents(container, navigate, ctx) {
         });
     });
 
-    // Board Smooth Scroll & Edge Auto-Scroll during Drag
+    // Board Wheel Scroll & Automatic Edge-Scrolling While Dragging Lists OR Cards
     const boardScroller = container.querySelector("#wk-board-scroll");
     if (boardScroller) {
-        container.querySelector("#wk-board-scroll-left")?.addEventListener("click", () => boardScroller.scrollBy({ left: -310, behavior: "smooth" }));
-        container.querySelector("#wk-board-scroll-right")?.addEventListener("click", () => boardScroller.scrollBy({ left: 310, behavior: "smooth" }));
-
         boardScroller.addEventListener("wheel", (e) => {
             if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && boardScroller.scrollWidth > boardScroller.clientWidth) {
                 e.preventDefault();
@@ -2232,7 +2516,32 @@ export function bindWorkEvents(container, navigate, ctx) {
         boardScroller.addEventListener("drop", () => stopBoardAutoScroll());
     }
 
-    // Move Card Between Lists OR Reorder Up/Down Inside Same List
+    // Unified Drag State: Supports BOTH List Reordering AND 2D Card Dragging
+    let dragKind = null; // "card" | "list" | null
+    let draggedCardId = null;
+    let draggedListId = null;
+
+    const clearDropIndicators = () => {
+        container.querySelectorAll(".drag-over, .drop-before, .drop-after, .list-drop-left, .list-drop-right").forEach((el) => {
+            el.classList.remove("drag-over", "drop-before", "drop-after", "list-drop-left", "list-drop-right");
+        });
+    };
+
+    const reorderListsByDrag = async (sourceId, targetId, insertBefore = true) => {
+        if (!sourceId || !targetId || sourceId === targetId) return;
+        const lists = [...activeBoard.lists];
+        const srcIdx = lists.findIndex((l) => l.id === sourceId);
+        if (srcIdx < 0) return;
+        const [moved] = lists.splice(srcIdx, 1);
+        const destIdx = lists.findIndex((l) => l.id === targetId);
+        if (destIdx < 0) return;
+        lists.splice(insertBefore ? destIdx : destIdx + 1, 0, moved);
+        const nextBoards = boards.map((b) => b.id === activeBoard.id ? { ...b, lists } : b);
+        await saveBoardsData(nextBoards, activeBoard.id);
+        showToast(`Moved list "${moved.label}"!`, "success");
+        rerender();
+    };
+
     const moveOrReorderCard = async (cardId, targetListId, beforeCardId = null) => {
         if (!cardId || !targetListId || !state.householdId) return;
         const card = allProjects.find((c) => c.id === cardId);
@@ -2284,20 +2593,7 @@ export function bindWorkEvents(container, navigate, ctx) {
         }
     };
 
-    container.querySelectorAll(".wk-card-shift").forEach((btn) => {
-        btn.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            await moveOrReorderCard(btn.dataset.cardId, btn.dataset.targetList);
-        });
-    });
-
-    let draggedCardId = null;
-    const clearDropIndicators = () => {
-        container.querySelectorAll(".drag-over, .drop-before, .drop-after").forEach((el) => {
-            el.classList.remove("drag-over", "drop-before", "drop-after");
-        });
-    };
-
+    // Card Drag & Click Bindings
     container.querySelectorAll("[data-board-card-id]").forEach((cardEl) => {
         cardEl.addEventListener("click", (e) => {
             if (Date.now() < workStore.suppressCardClickUntil) return;
@@ -2307,10 +2603,13 @@ export function bindWorkEvents(container, navigate, ctx) {
         });
 
         cardEl.addEventListener("dragstart", (e) => {
+            e.stopPropagation(); // Keep parent list from dragging when dragging a card
+            dragKind = "card";
             draggedCardId = cardEl.dataset.boardCardId;
+            draggedListId = null;
             cardEl.classList.add("dragging");
             e.dataTransfer.effectAllowed = "move";
-            e.dataTransfer.setData("text/plain", draggedCardId);
+            e.dataTransfer.setData("text/plain", `card:${draggedCardId}`);
         });
 
         cardEl.addEventListener("dragend", () => {
@@ -2318,11 +2617,12 @@ export function bindWorkEvents(container, navigate, ctx) {
             stopBoardAutoScroll();
             cardEl.classList.remove("dragging");
             clearDropIndicators();
+            dragKind = null;
             draggedCardId = null;
         });
 
         cardEl.addEventListener("dragover", (e) => {
-            if (!draggedCardId || draggedCardId === cardEl.dataset.boardCardId) return;
+            if (dragKind !== "card" || !draggedCardId || draggedCardId === cardEl.dataset.boardCardId) return;
             e.preventDefault();
             e.stopPropagation();
             const rect = cardEl.getBoundingClientRect();
@@ -2336,7 +2636,7 @@ export function bindWorkEvents(container, navigate, ctx) {
         });
 
         cardEl.addEventListener("drop", async (e) => {
-            if (!draggedCardId || draggedCardId === cardEl.dataset.boardCardId) return;
+            if (dragKind !== "card" || !draggedCardId || draggedCardId === cardEl.dataset.boardCardId) return;
             e.preventDefault();
             e.stopPropagation();
             stopBoardAutoScroll();
@@ -2348,29 +2648,83 @@ export function bindWorkEvents(container, navigate, ctx) {
             const beforeId = isTopHalf
                 ? cardEl.dataset.boardCardId
                 : (siblingCards[selfIdx + 1]?.dataset?.boardCardId || null);
-            const movingId = e.dataTransfer.getData("text/plain") || draggedCardId;
+            const movingId = draggedCardId;
             clearDropIndicators();
+            dragKind = null;
+            draggedCardId = null;
             await moveOrReorderCard(movingId, targetListId, beforeId);
         });
     });
 
-    container.querySelectorAll("[data-board-drop-list]").forEach((col) => {
+    // List Column Drag & Drop Bindings (Works on Both Expanded & Collapsed Lists)
+    container.querySelectorAll("[data-list-drag-id]").forEach((col) => {
+        col.addEventListener("dragstart", (e) => {
+            if (e.target.closest("[data-board-card-id], input, textarea, button")) {
+                e.preventDefault();
+                return;
+            }
+            dragKind = "list";
+            draggedListId = col.dataset.listDragId;
+            draggedCardId = null;
+            col.classList.add("is-dragging-list");
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", `list:${draggedListId}`);
+        });
+
+        col.addEventListener("dragend", () => {
+            workStore.suppressCardClickUntil = Date.now() + 260;
+            stopBoardAutoScroll();
+            col.classList.remove("is-dragging-list");
+            clearDropIndicators();
+            dragKind = null;
+            draggedListId = null;
+        });
+
         col.addEventListener("dragover", (e) => {
             e.preventDefault();
             e.dataTransfer.dropEffect = "move";
-            col.classList.add("drag-over");
+            if (dragKind === "list" && draggedListId && draggedListId !== col.dataset.listDragId) {
+                const rect = col.getBoundingClientRect();
+                const isLeftHalf = e.clientX < rect.left + rect.width / 2;
+                col.classList.toggle("list-drop-left", isLeftHalf);
+                col.classList.toggle("list-drop-right", !isLeftHalf);
+            } else if (dragKind === "card") {
+                col.classList.add("drag-over");
+            }
         });
+
         col.addEventListener("dragleave", (e) => {
-            if (!col.contains(e.relatedTarget)) col.classList.remove("drag-over");
+            if (!col.contains(e.relatedTarget)) {
+                col.classList.remove("drag-over", "list-drop-left", "list-drop-right");
+            }
         });
+
         col.addEventListener("drop", async (e) => {
             e.preventDefault();
             stopBoardAutoScroll();
-            const id = e.dataTransfer.getData("text/plain") || draggedCardId;
-            const targetListId = col.dataset.boardDropList;
+            const targetListId = col.dataset.listDragId || col.dataset.boardDropList;
+
+            if (dragKind === "list" && draggedListId && targetListId && draggedListId !== targetListId) {
+                const rect = col.getBoundingClientRect();
+                const isLeftHalf = e.clientX < rect.left + rect.width / 2;
+                const movingListId = draggedListId;
+                clearDropIndicators();
+                dragKind = null;
+                draggedListId = null;
+                await reorderListsByDrag(movingListId, targetListId, isLeftHalf);
+                return;
+            }
+
+            if (dragKind === "card" && draggedCardId && targetListId) {
+                const movingCardId = draggedCardId;
+                clearDropIndicators();
+                dragKind = null;
+                draggedCardId = null;
+                await moveOrReorderCard(movingCardId, targetListId, null);
+                return;
+            }
+
             clearDropIndicators();
-            if (!id || !targetListId) return;
-            await moveOrReorderCard(id, targetListId, null);
         });
     });
 
@@ -2539,7 +2893,7 @@ export function bindWorkEvents(container, navigate, ctx) {
     }));
 
     // ========================================================================
-    // TAB 3: INDEPENDENT SCHEDULE & MEETINGS (DRAG-AND-DROP + PROJECT LINK)
+    // TAB 3: INDEPENDENT SCHEDULE & MEETINGS (PURE DRAG-AND-DROP + PROJECT LINK)
     // ========================================================================
 
     container.querySelector("#wk-sched-week-prev")?.addEventListener("click", () => { workStore.schedWeekOffset--; rerender(); });
@@ -2558,7 +2912,7 @@ export function bindWorkEvents(container, navigate, ctx) {
     });
     container.querySelector("#wk-sched-status-filter")?.addEventListener("change", (e) => { workStore.schedStatusFilter = e.target.value || "all"; rerender(); });
 
-    // Click Linked Project Pill -> Jump directly into the 2-column Card Detail Modal!
+    // Click Linked Project Pill -> Jump straight into the 2-column Card Detail Modal
     container.querySelectorAll(".wk-open-linked-proj").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -2601,10 +2955,6 @@ export function bindWorkEvents(container, navigate, ctx) {
         });
         showToast(`Moved block to ${formatDateShort(targetIso)}!`, "success");
     };
-
-    container.querySelectorAll(".wk-sched-nudge").forEach((btn) => {
-        btn.addEventListener("click", async (e) => { e.stopPropagation(); await moveScheduleToIso(btn.dataset.wkId, btn.dataset.targetIso); });
-    });
 
     let draggedSchedId = null;
     container.querySelectorAll("[data-sched-drag-id]").forEach((cardEl) => {
