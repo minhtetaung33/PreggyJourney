@@ -2,7 +2,7 @@
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
 // Pinned Pure-Orb Rail • Saved Custom Backdrops • Exact Deep-Link Navigation
-// Private-by-Default Work Quick Add + Optional Board Team Share
+// Celebrations Quick Add • Private-by-Default Work Quick Add + Board Team Share
 // ============================================================================
 
 import {
@@ -73,6 +73,14 @@ import {
     bindAppointmentFormFields,
     extractAppointmentFormData
 } from "./appointments.js";
+
+import {
+    CELEBRATION_TYPE_IDS,
+    CELEBRATION_CATEGORIES,
+    CELEBRATION_THEMES,
+    getCelebrationCategoryMeta,
+    launchFestiveParticles
+} from "./modules/celebrations.js";
 
 let navigateHandler = null;
 let clockInterval = null;
@@ -238,7 +246,6 @@ function getBackdropDisplayLabel(url, idx) {
 export function initUICore(onNavigate) {
     navigateHandler = onNavigate;
 
-    // Render all Kawaii SVGs in index.html immediately
     hydrateKawaiiIcons(document);
 
     setupAppSuiteSwitcher();
@@ -253,7 +260,6 @@ export function initUICore(onNavigate) {
     setupNestKnotMascot();
     startLiveClock();
 
-    // Keep shell badges, combined workspace switcher, Chibi avatar, NestVaca household & window controls live-synced
     subscribeState((changedKey) => {
         if (changedKey === "reset") {
             resetNestVacaStage();
@@ -553,7 +559,6 @@ function setupSpatialInteractions() {
 
             const canClosest = lastTargetEl && typeof lastTargetEl.closest === "function";
 
-            // 1. Gaze Back-Glow: track pointer locally on glass cards & orb buttons
             if (canClosest) {
                 const gazeEl = lastTargetEl.closest(".gaze-target, .surface-card");
                 if (gazeEl) {
@@ -565,7 +570,6 @@ function setupSpatialInteractions() {
 
             if (prefersReducedMotion) return;
 
-            // 2. Click-Safe 3D Floating Tilt for the Daily Hero Banner
             const heroEl = canClosest ? lastTargetEl.closest(".daily-hero") : null;
             const isOverInteractiveControl = Boolean(
                 canClosest && lastTargetEl.closest("button, a, input, select, textarea, [data-dash-nav]")
@@ -596,13 +600,11 @@ function setupSpatialInteractions() {
                 clearHeroTilt(activeTiltHero);
             }
 
-            // 3. Subtle Live Environment Depth Parallax
             const normX = (lastClientX / Math.max(1, window.innerWidth)) - 0.5;
             const normY = (lastClientY / Math.max(1, window.innerHeight)) - 0.5;
             document.documentElement.style.setProperty("--env-x", `${(-normX * 20).toFixed(1)}px`);
             document.documentElement.style.setProperty("--env-y", `${(-normY * 14).toFixed(1)}px`);
 
-            // 4. NestKnot Family Mascot Live Eye-Tracking
             document.querySelectorAll(".nk-mascot").forEach((mascot) => {
                 if (mascot.offsetParent === null) return;
                 const rect = mascot.getBoundingClientRect();
@@ -1036,6 +1038,23 @@ function setupUniversalSearch() {
     const input = document.getElementById("universal-search-input");
     const resultsBox = document.getElementById("universal-search-results");
 
+    const resolveSearchDeepLink = (item) => {
+        let subtab = item.subtab || "";
+        if (item.view === "calendar" && item.itemId) {
+            const rem = (state.reminders || []).find((r) => r.id === item.itemId);
+            if (rem && CELEBRATION_TYPE_IDS.has(rem.type)) {
+                subtab = "celebrations";
+            }
+        }
+        return {
+            view: item.view,
+            subtab,
+            itemId: item.itemId || "",
+            date: item.date || "",
+            kind: item.kind || ""
+        };
+    };
+
     const renderResultsInto = (container, queryText, onPick) => {
         const results = runUniversalSearch(queryText);
         if (!queryText || queryText.trim().length < 2) {
@@ -1075,13 +1094,7 @@ function setupUniversalSearch() {
             renderResultsInto(resultsBox, val, (item) => {
                 resultsBox.classList.add("hidden");
                 input.value = "";
-                setPendingDeepLink({
-                    view: item.view,
-                    subtab: item.subtab || "",
-                    itemId: item.itemId || "",
-                    date: item.date || "",
-                    kind: item.kind || ""
-                });
+                setPendingDeepLink(resolveSearchDeepLink(item));
                 goToView(item.view);
             });
             resultsBox.classList.remove("hidden");
@@ -1102,7 +1115,7 @@ function setupUniversalSearch() {
             if (input && window.innerWidth >= 640) {
                 input.focus();
             } else {
-                openMobileSearchModal(renderResultsInto);
+                openMobileSearchModal(renderResultsInto, resolveSearchDeepLink);
             }
         }
         if (e.key === "Escape") {
@@ -1121,11 +1134,11 @@ function setupUniversalSearch() {
     });
 
     document.getElementById("mobile-search-btn")?.addEventListener("click", () => {
-        openMobileSearchModal(renderResultsInto);
+        openMobileSearchModal(renderResultsInto, resolveSearchDeepLink);
     });
 }
 
-function openMobileSearchModal(renderResultsInto) {
+function openMobileSearchModal(renderResultsInto, resolveSearchDeepLink) {
     openModal("🔍 Universal Search", `
         <div class="space-y-3">
             <input type="search" id="mobile-search-input" class="app-input w-full px-4 py-2.5 rounded-full text-sm" placeholder="Search tasks, people, recipes, bills, notes..." autofocus>
@@ -1141,13 +1154,7 @@ function openMobileSearchModal(renderResultsInto) {
             inp?.addEventListener("input", () => {
                 renderResultsInto(list, inp.value, (item) => {
                     closeModal();
-                    setPendingDeepLink({
-                        view: item.view,
-                        subtab: item.subtab || "",
-                        itemId: item.itemId || "",
-                        date: item.date || "",
-                        kind: item.kind || ""
-                    });
+                    setPendingDeepLink(resolveSearchDeepLink(item));
                     goToView(item.view);
                 });
             });
@@ -1215,10 +1222,6 @@ function closeConfirmDeleteModal(confirmed) {
     }
 }
 
-/**
- * Opens the adorable, interactive Kawaii Yes/No delete confirmation modal.
- * Returns a Promise that resolves to `true` (Yes, Delete) or `false` (No, Keep It!).
- */
 export function confirmDeleteModal({
     title = "Say bye-bye?",
     itemName = "",
@@ -1373,12 +1376,13 @@ export function createSparkleAnimation(x, y) {
 }
 
 // ============================================================================
-// 9. UNIVERSAL QUICK ADD MODAL (KAWAII PILLS + SCHOOL + PRIVATE WORK + FINANCE)
+// 9. UNIVERSAL QUICK ADD MODAL (CELEBRATIONS + SCHOOL + PRIVATE WORK + FINANCE)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
     { id: "task",        label: "Task",        kwIcon: "my-day" },
     { id: "appointment", label: "Appointment", kwIcon: "appointment" },
+    { id: "celebration", label: "🎉 Celebration", kwIcon: "sparkles" },
     { id: "reminder",    label: "Reminder",    kwIcon: "bell" },
     { id: "inbox",       label: "Life Inbox",  kwIcon: "inbox" },
     { id: "expense",     label: "Expense",     kwIcon: "money" },
@@ -1393,6 +1397,13 @@ const QUICK_ADD_TYPES = [
 export function openQuickAddModal(initialType = "task") {
     let selectedType = initialType;
     const today = getTodayISO();
+
+    // Local Celebration Quick Add picker state
+    let qaCelTheme = "rose_gold";
+    let qaCelThemeManuallyPicked = false;
+    const qaCelHonorees = new Set(
+        state.activeProfileId && state.activeProfileId !== "all" ? [state.activeProfileId] : []
+    );
 
     const buildFormFields = (type) => {
         const profileSelect = `
@@ -1444,17 +1455,90 @@ export function openQuickAddModal(initialType = "task") {
             `;
         }
 
-        if (type === "reminder") {
+        if (type === "celebration") {
             return `
                 <div>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Celebration Title *</label>
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-semibold" placeholder="e.g., Our Wedding Anniversary, Baby's Birthday, Family Reunion">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 muted-text">Occasion Type</label>
+                        <select name="celType" id="qa-cel-type-select" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
+                            ${CELEBRATION_CATEGORIES.map((cat) => `<option value="${cat.id}">${cat.icon} ${escapeHtml(cat.label)}</option>`).join("")}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 muted-text">Original / Event Date * (Year calculates milestone)</label>
+                        <input type="date" name="date" value="${today}" required class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Time (Opt.)</label>
+                        <input type="time" name="time" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Repeat</label>
+                        <select name="recurring" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs font-semibold">
+                            <option value="yearly" selected>Every Year</option>
+                            <option value="once">One-Time</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold mb-1 muted-text">Budget ($)</label>
+                        <input type="number" min="0" step="5" name="budget" class="app-input w-full px-2.5 py-2 rounded-2xl text-xs" placeholder="Optional">
+                    </div>
+                </div>
+
+                ${(state.profiles || []).length > 0 ? `
+                    <div class="space-y-1.5">
+                        <p class="text-[11px] font-semibold muted-text">Who Are We Celebrating? (Pick 1 or More)</p>
+                        <div class="flex flex-wrap gap-1.5">
+                            ${state.profiles.map((p) => `
+                                <button type="button" data-qa-cel-honoree="${escapeHtml(p.id)}" class="pl-1 pr-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer ${qaCelHonorees.has(p.id) ? "bg-pink-500/20 border-pink-400 text-pink-700 dark:text-pink-200" : "subtle-card"}">
+                                    ${renderAnimatedAvatar(p.avatar, { size: "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
+                                    <span>${escapeHtml(p.name)}</span>
+                                </button>
+                            `).join("")}
+                        </div>
+                    </div>
+                ` : ""}
+
+                <div class="space-y-1.5">
+                    <p class="text-[11px] font-semibold muted-text">Celebration Theme</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${CELEBRATION_THEMES.map((t) => `
+                            <button type="button" data-qa-cel-theme="${t.id}" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${qaCelTheme === t.id ? "text-white ring-2 ring-teal-400" : "btn-secondary"}" style="${qaCelTheme === t.id ? `background:${t.bgCss};` : ""}">
+                                ${t.icon} ${escapeHtml(t.label.split(" ")[0])}
+                            </button>
+                        `).join("")}
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input name="venue" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Venue / Restaurant (optional)">
+                    <input name="customMessage" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Card greeting note (optional)">
+                </div>
+            `;
+        }
+
+        if (type === "reminder") {
+            const adminRemTypes = REMINDER_TYPES.filter((r) => !CELEBRATION_TYPE_IDS.has(r.id));
+            return `
+                <div class="subtle-card px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-[11px]">
+                    <span class="muted-text">Adding a Birthday, Anniversary, or Family Event?</span>
+                    <button type="button" id="qa-switch-to-cel" class="font-extrabold text-pink-600 dark:text-pink-300 hover:underline cursor-pointer">🎉 Use Celebration →</button>
+                </div>
+                <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Reminder Title</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Passport Renewal or Mom's Birthday">
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Passport Renewal, Car Registration, Rent">
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold mb-1 muted-text">Type</label>
                         <select name="remType" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                            ${REMINDER_TYPES.map((r) => `<option value="${r.id}">${r.icon} ${r.label}</option>`).join("")}
+                            ${adminRemTypes.map((r) => `<option value="${r.id}">${r.icon} ${r.label}</option>`).join("")}
                         </select>
                     </div>
                     <div>
@@ -1703,8 +1787,47 @@ export function openQuickAddModal(initialType = "task") {
         `;
     };
 
-    const bindDynamicFields = (fieldsEl) => {
+    const bindDynamicFields = (fieldsEl, bodyEl) => {
         if (!fieldsEl) return;
+
+        // Shortcut from Reminder -> Celebration tab
+        fieldsEl.querySelector("#qa-switch-to-cel")?.addEventListener("click", () => {
+            bodyEl.querySelector('[data-qa-type="celebration"]')?.click();
+        });
+
+        // Celebration Type -> Auto-Suggest Matching Theme + Honoree & Theme Pills
+        const syncCelThemeUI = () => {
+            fieldsEl.querySelectorAll("[data-qa-cel-theme]").forEach((b) => {
+                const t = CELEBRATION_THEMES.find((x) => x.id === b.dataset.qaCelTheme);
+                const on = b.dataset.qaCelTheme === qaCelTheme;
+                b.className = `px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${on ? "text-white ring-2 ring-teal-400" : "btn-secondary"}`;
+                b.style.background = on && t ? t.bgCss : "";
+            });
+        };
+
+        fieldsEl.querySelector("#qa-cel-type-select")?.addEventListener("change", (e) => {
+            if (qaCelThemeManuallyPicked) return;
+            qaCelTheme = getCelebrationCategoryMeta(e.target.value).defaultTheme;
+            syncCelThemeUI();
+        });
+
+        fieldsEl.querySelectorAll("[data-qa-cel-theme]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                qaCelThemeManuallyPicked = true;
+                qaCelTheme = btn.dataset.qaCelTheme || "rose_gold";
+                syncCelThemeUI();
+            });
+        });
+
+        fieldsEl.querySelectorAll("[data-qa-cel-honoree]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const id = btn.dataset.qaCelHonoree;
+                if (qaCelHonorees.has(id)) qaCelHonorees.delete(id);
+                else qaCelHonorees.add(id);
+                btn.className = `pl-1 pr-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border cursor-pointer ${qaCelHonorees.has(id) ? "bg-pink-500/20 border-pink-400 text-pink-700 dark:text-pink-200" : "subtle-card"}`;
+            });
+        });
+
         const catSel = fieldsEl.querySelector("#qa-task-category-select");
         const apptWrap = fieldsEl.querySelector("#qa-appt-fields-wrap");
         if (apptWrap) {
@@ -1777,7 +1900,7 @@ export function openQuickAddModal(initialType = "task") {
         maxWidth: "max-w-xl",
         onMount: (bodyEl) => {
             const fieldsEl = bodyEl.querySelector("#qa-fields");
-            bindDynamicFields(fieldsEl);
+            bindDynamicFields(fieldsEl, bodyEl);
 
             bodyEl.querySelectorAll(".qa-pill").forEach((pill) => {
                 pill.addEventListener("click", () => {
@@ -1786,7 +1909,7 @@ export function openQuickAddModal(initialType = "task") {
                         p.className = `qa-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${p.dataset.qaType === selectedType ? "btn-primary" : "btn-secondary"}`;
                     });
                     fieldsEl.innerHTML = buildFormFields(selectedType);
-                    bindDynamicFields(fieldsEl);
+                    bindDynamicFields(fieldsEl, bodyEl);
                 });
             });
 
@@ -1823,10 +1946,38 @@ export function openQuickAddModal(initialType = "task") {
                             createdBy: state.userId,
                             createdAt: serverTimestamp()
                         });
+                    } else if (selectedType === "celebration") {
+                        const honoreeArr = Array.from(qaCelHonorees);
+                        const celType = data.celType || "anniversary";
+                        const themeMeta = CELEBRATION_THEMES.find((t) => t.id === qaCelTheme) || CELEBRATION_THEMES[0];
+                        await addDoc(householdCol(state.householdId, "reminders"), {
+                            title: data.title.trim(),
+                            type: celType,
+                            date: data.date || today,
+                            time: data.time || "",
+                            recurring: data.recurring || "yearly",
+                            leadDays: 14,
+                            notifyPref: "In-App Banner",
+                            profileId: honoreeArr.length === 1 ? honoreeArr[0] : "all",
+                            honoreeIds: honoreeArr,
+                            celebrationTheme: themeMeta.id,
+                            venue: (data.venue || "").trim(),
+                            budget: Math.max(0, parseFloat(data.budget) || 0),
+                            giftLink: "",
+                            customMessage: (data.customMessage || "").trim(),
+                            prepChecklist: [],
+                            wishes: [],
+                            completed: false,
+                            createdBy: state.userId,
+                            createdAt: serverTimestamp(),
+                            updatedAt: serverTimestamp()
+                        });
+                        launchFestiveParticles(themeMeta.fx || "confetti", 2600);
+                        toastMessage = "Celebration added to your Studio! 🎉";
                     } else if (selectedType === "reminder") {
                         await addDoc(householdCol(state.householdId, "reminders"), {
                             title: data.title.trim(),
-                            type: data.remType || "family_event",
+                            type: data.remType || "bill",
                             date: data.date,
                             recurring: data.recurring || "once",
                             profileId: data.profileId || "all",
@@ -2100,6 +2251,7 @@ function renderLifeInboxBody() {
                             <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="task">→ Today's Task</button>
                             <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="grocery">→ Grocery</button>
                             <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="note">→ Note</button>
+                            <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="celebration">→ 🎉 Celebration</button>
                             <button class="inbox-move-btn btn-secondary text-[11px] font-semibold px-2.5 py-1 rounded-full" data-dest="reminder">→ Reminder</button>
                         </div>
                     </div>
@@ -2190,10 +2342,29 @@ function renderLifeInboxBody() {
                     createdBy: state.userId,
                     createdAt: serverTimestamp()
                 });
+            } else if (dest === "celebration") {
+                await addDoc(householdCol(state.householdId, "reminders"), {
+                    title: item.title,
+                    notes: item.notes || "",
+                    type: "family_event",
+                    date: today,
+                    recurring: "once",
+                    leadDays: 14,
+                    notifyPref: "In-App Banner",
+                    profileId: state.activeProfileId || "all",
+                    honoreeIds: [],
+                    celebrationTheme: "cozy_family",
+                    prepChecklist: [],
+                    wishes: [],
+                    completed: false,
+                    createdBy: state.userId,
+                    createdAt: serverTimestamp()
+                });
             } else if (dest === "reminder") {
                 await addDoc(householdCol(state.householdId, "reminders"), {
                     title: item.title,
-                    type: "family_event",
+                    notes: item.notes || "",
+                    type: "bill",
                     date: today,
                     recurring: "once",
                     profileId: state.activeProfileId || "all",
@@ -2295,9 +2466,16 @@ function renderNotificationsBody() {
             const alertObj = state.notifications.find((n) => n.id === alertId);
             const targetView = alertObj?.targetView || card.dataset.alertView || "home";
             if (alertObj) {
+                let targetSubtab = alertObj.targetSubtab || "";
+                if (targetView === "calendar" && alertObj.targetItemId) {
+                    const matchedRem = (state.reminders || []).find((r) => r.id === alertObj.targetItemId);
+                    if (matchedRem && CELEBRATION_TYPE_IDS.has(matchedRem.type)) {
+                        targetSubtab = "celebrations";
+                    }
+                }
                 setPendingDeepLink({
                     view: targetView,
-                    subtab: alertObj.targetSubtab || "",
+                    subtab: targetSubtab,
                     itemId: alertObj.targetItemId || "",
                     date: alertObj.targetDate || "",
                     kind: alertObj.targetKind || ""
@@ -2644,7 +2822,7 @@ function buildProfileAssignmentOptions(targetUid, linkedProfileId = "") {
 
 export function openHouseholdSettingsModal() {
     const hh = state.household;
-    const canAdmin = isAdmin(); // Owner & Parent
+    const canAdmin = isAdmin();
     const memberRoles = hh?.memberRoles || {};
     const memberNames = hh?.memberNames || {};
     const memberPerms = hh?.memberPermissions || {};

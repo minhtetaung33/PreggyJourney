@@ -14,6 +14,7 @@ import { shouldShowNavView } from "./life-stage.js";
 import { renderDashboard } from "./modules/dashboard/dashboard.js";
 import { renderPeople } from "./modules/people.js";
 import { renderMyDay, renderCalendar } from "./modules/planner.js";
+import { cleanupCelebrationsTimers } from "./modules/celebrations.js";
 import { renderHealth, cleanupHealthTimers } from "./modules/health.js";
 import { renderBabyCare, cleanupBabyCareTimers } from "./modules/baby-care/baby-care.js";
 import { renderMeals } from "./modules/meals.js";
@@ -77,8 +78,8 @@ const NAV_VISIBILITY_TRIGGER_KEYS = new Set([
 
 const VIEW_DEPENDENCIES = {
     "home":      new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "pantry", "groceries", "schoolWork", "finance", "homeItems", "notes", "timeline", "goals", "habits", "inbox", "extras", "notifications"]),
-    "my-day":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "mealPlans", "healthLogs", "schoolWork"]),
-    "calendar":  new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork"]),
+    "my-day":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "schoolWork"]),
+    "calendar":  new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork", "extras", "timeline"]),
     "people":    new Set(["all", "listenersReady", "household", "activeProfileId", "profiles"]),
     "baby-care": new Set(["all", "listenersReady", "activeProfileId", "profiles", "healthLogs", "pantry", "mealPlans", "recipes"]),
     "pet-care":  new Set(["all", "listenersReady", "activeProfileId", "profiles", "extras", "tasks", "reminders", "healthLogs"]),
@@ -490,6 +491,7 @@ function cleanupViewResources(viewId) {
     else if (viewId === "baby-care") cleanupBabyCareTimers();
     else if (viewId === "school") cleanupSchoolTimers();
     else if (viewId === "work") cleanupWorkTimers();
+    else if (viewId === "calendar" || viewId === "my-day") cleanupCelebrationsTimers();
     else if (viewId === "money") cleanupMoneyCharts();
     else if (viewId === "more") cleanupMoreTimers();
 }
@@ -499,6 +501,7 @@ function cleanupAllModuleResources() {
     cleanupBabyCareTimers();
     cleanupSchoolTimers();
     cleanupWorkTimers();
+    cleanupCelebrationsTimers();
     cleanupMoneyCharts();
     cleanupMoreTimers();
 }

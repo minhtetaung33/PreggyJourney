@@ -1,5 +1,6 @@
 // ============================================================================
 // NestKnot — Home Dashboard Visuals, Hero, Weather & Category Bento Cards
+// Celebrations Hero Pill & Spotlight Bento Card • 16 Work Cover Accents
 // Exports: renderHeroSection, renderTopMetricsSection, renderWidgetShell,
 //          renderWeatherCardContent, renderSevenDayForecastStrip,
 //          renderKawaiiLocationPinIcon, renderScrapbookInnerMarkup,
@@ -29,8 +30,7 @@ import {
 } from "../../state.js";
 
 import {
-    getOverdueTasks,
-    getUpcomingBirthdaysAndEvents
+    getOverdueTasks
 } from "../../rules-engine.js";
 
 import {
@@ -75,6 +75,12 @@ import {
 } from "../baby-care/baby-care.js";
 
 import {
+    getAllCelebrations,
+    getTodayCelebrations,
+    getCelebrationCategoryMeta
+} from "../celebrations.js";
+
+import {
     dashStore,
     ALL_LITTLE_CATALOG,
     DAYS_ORDER,
@@ -106,6 +112,14 @@ export function renderHeroSection({
     shortDateStr,
     now
 }) {
+    const todayCels = getTodayCelebrations();
+    const soonCel = todayCels.length === 0
+        ? getAllCelebrations({ respectProfileFilter: true }).find((c) => c.daysLeft !== null && c.daysLeft > 0 && c.daysLeft <= 7) || null
+        : null;
+    const hasTopControls = Boolean(
+        todayCels.length > 0 || soonCel || activeNap.running || heroCelebrations.length > 0 || overdueCount > 0 || alertCount > 0
+    );
+
     return `
         <style id="dash-futuristic-motion-styles">
             @keyframes nkKitchenGlide {
@@ -194,8 +208,31 @@ export function renderHeroSection({
 
                 <div class="hero-sheen-sweep" aria-hidden="true"></div>
 
-                ${(activeNap.running || heroCelebrations.length > 0 || overdueCount > 0 || alertCount > 0) ? `
+                ${hasTopControls ? `
                     <div class="hero-top-controls flex-wrap justify-end">
+                        ${todayCels.slice(0, 1).map((cel) => `
+                            <button
+                                type="button"
+                                data-dash-cel-celebrate="${escapeHtml(cel.celebrationKey)}"
+                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white text-[11px] font-extrabold shadow-lg hover:scale-105 transition-transform cursor-pointer whitespace-nowrap border border-white/50"
+                                style="background:${escapeHtml(cel.theme.bgCss)};"
+                                title="Tap to launch celebration!"
+                            >
+                                <span class="animate-bounce">🎉</span>
+                                <span>Today: ${escapeHtml(cel.title)} • Celebrate!</span>
+                            </button>
+                        `).join("")}
+                        ${soonCel ? `
+                            <button
+                                type="button"
+                                data-dash-cel-open="${escapeHtml(soonCel.celebrationKey)}"
+                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-500/88 hover:bg-pink-500 text-white text-[11px] font-extrabold shadow-sm transition-all cursor-pointer whitespace-nowrap"
+                                title="Open Celebration Studio"
+                            >
+                                <span>${getCelebrationCategoryMeta(soonCel.type).icon}</span>
+                                <span>${soonCel.daysLeft === 1 ? "Tomorrow" : `${soonCel.daysLeft}d`} • ${escapeHtml(soonCel.title)}</span>
+                            </button>
+                        ` : ""}
                         ${activeNap.running ? `
                             <button type="button" data-dash-nav="baby-care" class="hero-live-nap-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-600/90 hover:bg-violet-500 text-white text-[11px] font-extrabold shadow-md transition-all cursor-pointer whitespace-nowrap" title="Live Nap Timer running for ${escapeHtml(babyProfile.name)}">
                                 <span>🌙</span>
@@ -1055,7 +1092,7 @@ export function renderWidgetShell(widgetCfg, ctx) {
     const kwIcon = WIDGET_KW_ICON[widgetCfg.id] || "sparkles";
 
     let contentHtml = "";
-    let actionLink = { label: "Open →", view: "home" };
+    let actionLink = { label: "Open →", view: "home", subtab: "" };
     let customTitle = def.title;
     let customIconHtml = `
         <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center flex-shrink-0">
@@ -1138,7 +1175,8 @@ export function renderWidgetShell(widgetCfg, ctx) {
             break;
         case "events":
             contentHtml = renderEventsWidget();
-            actionLink = { label: "Dates →", view: "calendar" };
+            customTitle = "Celebrations & Special Moments";
+            actionLink = { label: "🎉 Studio →", view: "calendar", subtab: "celebrations" };
             break;
         case "inbox":
             contentHtml = renderInboxWidget();
@@ -1164,7 +1202,7 @@ export function renderWidgetShell(widgetCfg, ctx) {
                         ${ctx.isLayoutLocked ? "" : `<span class="dash-drag-grip text-[11px] muted-text opacity-50 select-none" title="Press &amp; hold to drag card">⋮⋮</span>`}
                         ${actionLink.drawer
                             ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
-                            : `<button type="button" data-dash-nav="${actionLink.view}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
+                            : `<button type="button" data-dash-nav="${actionLink.view}" ${actionLink.subtab ? `data-dash-subtab="${escapeHtml(actionLink.subtab)}"` : ""} class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
                         }
                     </div>
                 </div>
@@ -1768,7 +1806,16 @@ const COVER_PRESET_ACCENT = {
     ocean_prism:     "#0ea5e9",
     golden_honey:    "#f59e0b",
     emerald_glow:    "#10b981",
-    rose_quartz:     "#ec4899"
+    rose_quartz:     "#ec4899",
+    peach_sorbet:    "#fb923c",
+    cotton_candy:    "#f472b6",
+    matcha_latte:    "#34d399",
+    sunset_blvd:     "#f97316",
+    midnight_galaxy: "#6d28d9",
+    berry_fizz:      "#d946ef",
+    glacier_ice:     "#38bdf8",
+    champagne_gold:  "#f59e0b",
+    neon_cyber:      "#22d3ee"
 };
 
 const WORK_SLIDE_META = [
@@ -1823,7 +1870,6 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
     const swapCls = animateSwap ? "nk-live-swap-in" : "";
     const slideIdx = ((dashStore.activeWorkSlideIdx || 0) % 3 + 3) % 3;
 
-    // --- SLIDE 0: WEEKLY HOURS & BREAKS (STRICTLY PRIVATE TO ACCOUNT) ---
     if (slideIdx === 0) {
         const monday = new Date(weekId + "T00:00:00");
         const weekDates = [];
@@ -1895,7 +1941,6 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
         `;
     }
 
-    // --- SLIDE 1: ACTIVE PROJECTS PIPELINE (PRIVATE & INVITED TEAM BOARDS) ---
     if (slideIdx === 1) {
         const workBoards = Array.isArray(state.workBoards) ? state.workBoards : [];
         const legacyLists = Array.isArray(state.userPrefs?.workBoardLists) ? state.userPrefs.workBoardLists : [];
@@ -1956,7 +2001,6 @@ export function renderWorkLiveInnerMarkup({ weekId, todayISO }, { animateSwap = 
         `;
     }
 
-    // --- SLIDE 2: SCHEDULE & DEADLINES PULSE (PRIVATE + TEAM-SHARED) ---
     const upcomingSched = schoolWork
         .filter((s) => s.kind === "schedule" && (s.scheduleType === "work" || s.meetingScope === "work") && s.dueDate && String(s.dueDate).slice(0, 10) >= todayISO)
         .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || (a.startTime || "").localeCompare(b.startTime || ""))
@@ -2152,7 +2196,6 @@ export function renderSchoolSpotlightInnerMarkup({ todayISO }, { animateSwap = f
 
     return `
         <div class="space-y-3 ${swapCls}">
-            <!-- 3D Academic Prism Hero Strip -->
             <div class="bc-3d-card subtle-card p-3.5 flex items-center gap-3.5" style="background: ${theme.bg};">
                 <div class="flex-shrink-0 nk-prism-float">
                     ${render3DSchoolPrismSVG(completionPct)}
@@ -2184,7 +2227,6 @@ export function renderSchoolSpotlightInnerMarkup({ todayISO }, { animateSwap = f
                 </div>
             </div>
 
-            <!-- Today's Active Semester Classes -->
             ${todayClasses.length > 0 ? `
                 <div class="space-y-1.5">
                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">📅 Today's Classes</p>
@@ -2200,7 +2242,6 @@ export function renderSchoolSpotlightInnerMarkup({ todayISO }, { animateSwap = f
                 </div>
             ` : ""}
 
-            <!-- Up Next Assignments (1-Tap Inline Check-Off) -->
             ${openAssign.length === 0 ? `
                 <div class="subtle-card p-3.5 text-center text-xs muted-text flex items-center justify-center gap-2">
                     <span>🎉</span>
@@ -2964,7 +3005,6 @@ function renderFamilyWidget(todayISO) {
 
     return `
         <div class="space-y-3.5">
-            <!-- Live Family Momentum Bar -->
             <div class="subtle-card p-3 space-y-1.5" style="background: linear-gradient(135deg, rgba(244,114,182,0.14), rgba(251,146,60,0.10), rgba(168,85,247,0.08));">
                 <div class="flex items-center justify-between text-[11px] font-extrabold">
                     <span class="inline-flex items-center gap-1.5">
@@ -2978,7 +3018,6 @@ function renderFamilyWidget(todayISO) {
                 </div>
             </div>
 
-            <!-- Interactive Chibi Family Strip -->
             <div class="flex flex-wrap gap-2">
                 ${displayProfiles.length === 0
                     ? `<p class="text-xs muted-text">Add family members in People to see live family activity here.</p>`
@@ -2999,7 +3038,6 @@ function renderFamilyWidget(todayISO) {
                 }
             </div>
 
-            <!-- Today's Shared Family Moments -->
             ${sharedEventsToday.length > 0 ? `
                 <div class="space-y-1.5">
                     <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">✨ Together Today</p>
@@ -3014,7 +3052,6 @@ function renderFamilyWidget(todayISO) {
                 </div>
             ` : ""}
 
-            <!-- 1-Tap Shared Chores -->
             <div class="space-y-1.5">
                 <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider muted-text">
                     <span class="inline-flex items-center gap-1">
@@ -3051,27 +3088,82 @@ function renderFamilyWidget(todayISO) {
     `;
 }
 
+// ============================================================================
+// UPGRADED CELEBRATIONS & SPECIAL MOMENTS SPOTLIGHT BENTO CARD
+// ============================================================================
+
 function renderEventsWidget() {
-    const events = getUpcomingBirthdaysAndEvents(60);
-    if (events.length === 0) {
-        return `<div class="subtle-card p-5 text-center text-xs muted-text">Add dates of birth in People or anniversaries in Calendar to see countdowns here.</div>`;
+    const allCels = getAllCelebrations({ respectProfileFilter: true });
+    const upcoming = allCels.filter((c) => c.daysLeft === null || c.daysLeft >= 0);
+
+    if (upcoming.length === 0) {
+        return `
+            <div class="subtle-card p-5 text-center space-y-2.5">
+                <div class="text-3xl">🎉</div>
+                <p class="text-xs muted-text">Add anniversaries, birthdays, or special family traditions to unlock live countdowns, Secret Vaults &amp; PNG Keepsake Cards.</p>
+                <button type="button" id="dash-add-celebration-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-extrabold">+ Add Celebration</button>
+            </div>
+        `;
     }
+
+    const spotlight = upcoming[0];
+    const nextList = upcoming.slice(1, 4);
+    const spotCat = getCelebrationCategoryMeta(spotlight.type);
+
     return `
-        <div class="space-y-2">
-            ${events.slice(0, 5).map((ev) => `
-                <div class="subtle-card px-3.5 py-2 flex items-center justify-between gap-2">
+        <div class="space-y-2.5">
+            <!-- Next Big Moment Spotlight Banner -->
+            <div class="rounded-2xl p-3.5 text-white space-y-2.5 shadow-sm" style="background:${escapeHtml(spotlight.theme.bgCss)};">
+                <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        ${renderKawaiiIcon("calendar", { size: "sm", animate: false })}
+                        ${spotlight.honorees.length > 0 ? `
+                            <div class="flex -space-x-1.5 flex-shrink-0">
+                                ${spotlight.honorees.slice(0, 2).map((p) => renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name, interactive: false })).join("")}
+                            </div>
+                        ` : `<span class="text-2xl flex-shrink-0">${spotCat.icon}</span>`}
                         <div class="min-w-0">
-                            <p class="text-xs font-bold truncate">${escapeHtml(ev.title)}</p>
-                            <p class="text-[11px] muted-text">${escapeHtml(formatDateShort(ev.date))}</p>
+                            <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.2 rounded-full bg-black/20 inline-block">${escapeHtml(spotlight.milestone.badge)}</span>
+                            <p class="font-display font-extrabold text-sm truncate mt-0.5">${escapeHtml(spotlight.title)}</p>
+                            <p class="text-[10.5px] opacity-90 truncate">📅 ${escapeHtml(formatDateShort(spotlight.effectiveDate))}</p>
                         </div>
                     </div>
-                    <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full app-pill flex-shrink-0">
-                        ${ev.daysLeft === 0 ? "Today!" : `${ev.daysLeft}d`}
+                    <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full flex-shrink-0 ${spotlight.isToday ? "bg-white text-slate-900" : "bg-black/25"}">
+                        ${spotlight.isToday ? "🎉 TODAY!" : spotlight.daysLeft === 1 ? "Tomorrow!" : `${spotlight.daysLeft}d`}
                     </span>
                 </div>
-            `).join("")}
+
+                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/20">
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" data-dash-cel-celebrate="${escapeHtml(spotlight.celebrationKey)}" class="px-2.5 py-1 rounded-full bg-white text-slate-900 text-[10.5px] font-extrabold shadow-xs cursor-pointer">🎉 Celebrate</button>
+                        <button type="button" data-dash-cel-open="${escapeHtml(spotlight.celebrationKey)}" class="px-2.5 py-1 rounded-full bg-black/25 hover:bg-black/35 text-white text-[10.5px] font-bold cursor-pointer">✨ Studio</button>
+                    </div>
+                    <button type="button" id="dash-add-celebration-btn" class="px-2.5 py-1 rounded-full bg-black/20 hover:bg-black/30 text-white text-[10.5px] font-bold cursor-pointer">+ New</button>
+                </div>
+            </div>
+
+            ${nextList.length > 0 ? `
+                <div class="space-y-1.5">
+                    ${nextList.map((cel) => {
+                        const cat = getCelebrationCategoryMeta(cel.type);
+                        return `
+                            <button type="button" data-dash-cel-open="${escapeHtml(cel.celebrationKey)}" class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 hover:brightness-105 transition-all cursor-pointer">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    ${cel.honorees.length > 0
+                                        ? renderAnimatedAvatar(cel.honorees[0].avatar, { size: "xs", photoUrl: cel.honorees[0].photoUrl || "", name: cel.honorees[0].name, interactive: false })
+                                        : `<span class="text-base">${cat.icon}</span>`}
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold truncate">${escapeHtml(cel.title)}</p>
+                                        <p class="text-[10.5px] muted-text truncate">${escapeHtml(cel.milestone.badge)} • ${escapeHtml(formatDateShort(cel.effectiveDate))}</p>
+                                    </div>
+                                </div>
+                                <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">
+                                    ${cel.isToday ? "Today!" : `${cel.daysLeft}d`}
+                                </span>
+                            </button>
+                        `;
+                    }).join("")}
+                </div>
+            ` : ""}
         </div>
     `;
 }

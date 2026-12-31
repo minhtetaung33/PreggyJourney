@@ -1,5 +1,6 @@
 // ============================================================================
 // NestKnot — Home Dashboard Modals, Firestore Actions, Drag-Drop & Live Motion
+// Celebrations Takeover & Studio Wiring • Subtab Deep-Links • Storage-Aware Sync
 // Exports: stopDashTimersAndDrag, maybeFetchWeather, bindHeroImageLoader,
 //          bindDashboardEvents
 // ============================================================================
@@ -58,6 +59,14 @@ import {
     getActiveNapState,
     fmtMMSS
 } from "../baby-care/baby-care.js";
+
+import {
+    getAllCelebrations,
+    launchCelebrationTakeover,
+    openCelebrationStudioModal,
+    openCelebrationEditorModal,
+    maybeAutoShowTodayCelebration
+} from "../celebrations.js";
 
 import {
     dashStore,
@@ -1143,6 +1152,13 @@ function bindNavButtonsInScope(scopeEl, navigate) {
                 navigate(targetView);
                 return;
             }
+            const subtab = btn.dataset.dashSubtab || "";
+            if (subtab) {
+                setPendingDeepLink({
+                    view: btn.dataset.dashNav,
+                    subtab
+                });
+            }
             navigate(btn.dataset.dashNav);
         });
     });
@@ -1175,6 +1191,41 @@ function bindSwToggleCheckboxesInScope(scopeEl) {
 // ============================================================================
 
 export function bindDashboardEvents(container, navigate, { todayISO, weekId, dayKey, primaryProfile, waterGoal, babyProfile, activeNap }) {
+    const rerenderDash = () => renderDashboard(container, navigate, { animate: false });
+
+    // 0. Celebrations Studio, Hero Pill Launchers & Once-Per-Day Big-Day Takeover
+    if (state.listenersReady) {
+        maybeAutoShowTodayCelebration();
+    }
+
+    const allDashCels = getAllCelebrations({ respectProfileFilter: false });
+    const findDashCel = (key) => allDashCels.find((c) => c.celebrationKey === key);
+
+    container.querySelectorAll("[data-dash-cel-celebrate]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const cel = findDashCel(btn.dataset.dashCelCelebrate);
+            if (cel) {
+                launchCelebrationTakeover(cel, {
+                    onOpenStudio: (c) => openCelebrationStudioModal(c, { onSaved: rerenderDash })
+                });
+            }
+        });
+    });
+
+    container.querySelectorAll("[data-dash-cel-open]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const cel = findDashCel(btn.dataset.dashCelOpen);
+            if (cel) openCelebrationStudioModal(cel, { onSaved: rerenderDash });
+        });
+    });
+
+    container.querySelector("#dash-add-celebration-btn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openCelebrationEditorModal(null, { onSaved: rerenderDash });
+    });
+
     // 1. Lock / Unlock Toggle (Locks BOTH Dashboard cards & Left Sidebar order)
     container.querySelector("#toggle-layout-lock-btn")?.addEventListener("click", async () => {
         const nextLocked = !Boolean(state.userPrefs.layoutLocked);
@@ -1185,7 +1236,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
                 : "🔓 Layout unlocked — hold any card or menu item to rearrange",
             "info"
         );
-        renderDashboard(container, navigate, { animate: false });
+        rerenderDash();
     });
 
     // 2. Long-Press Drag & Drop Reorder for Dashboard Bento Cards (blocked when locked)
@@ -1352,7 +1403,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
                 if (dashStore.schoolStageMode === nextMode) return;
                 dashStore.schoolStageMode = nextMode;
                 await saveUserPrefs({ dashSchoolStageMode: nextMode });
-                renderDashboard(container, navigate, { animate: false });
+                rerenderDash();
             });
         });
 
@@ -1387,7 +1438,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         const nextVal = await quickIncrementDashboardWater(primaryProfile, weekId, dayKey, waterGoal);
         createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
         showToast(`Hydration +1 (${nextVal}/${waterGoal}) 💧`, "success");
-        renderDashboard(container, navigate, { animate: false });
+        rerenderDash();
     });
 
     // 7. Stacked Money Wallet Deck Interactions
@@ -1473,7 +1524,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
                 createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
                 showToast(`Marked ${slotId} pillbox taken! 💊`, "success");
             }
-            renderDashboard(container, navigate, { animate: false });
+            rerenderDash();
         });
     });
 
@@ -1533,7 +1584,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         });
     });
 
-    // 12. Core Navigation & Controls (with exact alert deep-linking)
+    // 12. Core Navigation & Controls (with exact alert & subtab deep-linking)
     bindNavButtonsInScope(container, navigate);
 
     container.querySelectorAll("[data-dash-drawer]").forEach((btn) => {
@@ -1574,7 +1625,7 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
             const cur = Boolean(state.healthLogs[`${focusedProfile.id}_${weekId}`]?.mealCheckins?.[dayKey]?.[slotKey]);
             const rect = btn.getBoundingClientRect();
             await toggleDashboardMealEaten(focusedProfile.id, weekId, dayKey, slotKey, !cur);
-            renderDashboard(container, navigate, { animate: false });
+            rerenderDash();
             if (!cur) {
                 createSparkleAnimation(rect.left + rect.width / 2, rect.top + rect.height / 2);
                 showToast(`Marked eaten for ${focusedProfile.name}!`, "success");

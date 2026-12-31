@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v51";
+const CACHE_NAME = "nestknot-shell-v52";
 
 const CORE_ASSETS = [
     "./",
@@ -25,6 +25,7 @@ const CORE_ASSETS = [
     "./js/modules/dashboard/dashboard-detail.js",
     "./js/modules/dashboard/dashboard-creator.js",
     "./js/modules/planner.js",
+    "./js/modules/celebrations.js"
     "./js/modules/people.js",
     "./js/modules/meals.js",
     "./js/modules/health.js",

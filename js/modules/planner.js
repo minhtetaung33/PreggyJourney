@@ -1,8 +1,8 @@
 // ============================================================================
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
-// Semester-Bounded Multi-Day Classes • Private & Team Work Sync • Zero Duplicates
-// Hourly Visual Timeline • Day Flow Chart • Appointments • Reminders
+// Celebrations Studio Tab • Semester-Bounded Classes • Private & Team Work Sync
+// Hourly Visual Timeline • Day Flow Chart • Appointments • Admin Reminders
 // ============================================================================
 
 import {
@@ -75,12 +75,26 @@ import {
     resolveMealPlanSlot
 } from "../life-stage.js";
 
+import {
+    CELEBRATION_TYPE_IDS,
+    isCelebrationReminder,
+    getCelebrationCategoryMeta,
+    getCelebrationThemeMeta,
+    getAllCelebrations,
+    cleanupCelebrationsTimers,
+    renderCelebrationsTab,
+    bindCelebrationsTabEvents,
+    launchCelebrationTakeover,
+    openCelebrationStudioModal,
+    openCelebrationEditorModal
+} from "./celebrations.js";
+
 let myDayDateISO = getTodayISO();
 let myDayCategoryFilter = "all";
 let myDayPriorityFilter = "all";
 let myDayShowCompleted = true;
 
-let calendarMode = "month";
+let calendarMode = "month"; // 'month' | 'week' | 'day' | 'celebrations' | 'reminders'
 let calendarCursorDate = new Date();
 let calendarSelectedISO = getTodayISO();
 let reminderTypeFilter = "all";
@@ -129,6 +143,18 @@ function getWeekdayNameForISO(isoStr) {
     const d = new Date(`${isoStr.slice(0, 10)}T00:00:00`);
     if (Number.isNaN(d.getTime())) return "";
     return WEEKDAY_NAMES[d.getDay()] || "";
+}
+
+function getCelebrationsForISO(isoStr) {
+    if (!isoStr || isoStr.length < 10) return [];
+    const target = isoStr.slice(0, 10);
+    const md = target.slice(5, 10);
+    return getAllCelebrations({ respectProfileFilter: true }).filter((c) => {
+        if ((c.recurring || "once") === "yearly") {
+            return String(c.originDate || c.date || "").slice(5, 10) === md;
+        }
+        return String(c.originDate || c.date || "").slice(0, 10) === target;
+    });
 }
 
 // ============================================================================
@@ -375,7 +401,7 @@ function getCategoryKawaiiIcon(catId) {
 }
 
 function getReminderMeta(typeId) {
-    return REMINDER_TYPES.find((r) => r.id === typeId) || { id: "family_event", label: "Reminder", icon: "🔔", leadDays: 14 };
+    return REMINDER_TYPES.find((r) => r.id === typeId) || { id: "bill", label: "Reminder", icon: "🔔", leadDays: 14 };
 }
 
 function getReminderKawaiiIcon(typeId) {
@@ -658,11 +684,12 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 }
 
 // ============================================================================
-// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED SEMESTER CLASSES, SHIFTS & WORK CARDS)
+// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED CLASSES, WORK & CELEBRATION BANNER)
 // ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
     if (!container) return;
+    cleanupCelebrationsTimers();
 
     const deepLink = consumePendingDeepLink("my-day");
     if (deepLink) {
@@ -682,8 +709,8 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const allFiltered = filterByActiveProfile(state.tasks);
     const dayTasksAll = allFiltered.filter((t) => t.date === myDayDateISO);
     const overdueTasks = getOverdueTasks(state.activeProfileId);
+    const dayCelebrations = getCelebrationsForISO(myDayDateISO);
 
-    // Live-mirrored Semester Classes, Private/Team Work Shifts, Assignments & Due Cards
     const mirroredSW = getMirroredSchoolWorkForDay(myDayDateISO);
 
     const completedCount = dayTasksAll.filter((t) => t.completed).length
@@ -790,6 +817,30 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     </button>
                 </div>
             </section>
+
+            ${dayCelebrations.length > 0 ? `
+                <section class="space-y-2.5 ${boxAnim}" style="--stagger-i: 1;">
+                    ${dayCelebrations.map((cel) => `
+                        <div class="surface-card rounded-3xl p-4 text-white flex flex-wrap items-center justify-between gap-3 shadow-md" style="background:${escapeHtml(cel.theme.bgCss)};">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="flex -space-x-1.5 flex-shrink-0">
+                                    ${cel.honorees.length > 0
+                                        ? cel.honorees.slice(0, 3).map((p) => renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name, interactive: false })).join("")
+                                        : `<span class="text-2xl">${getCelebrationCategoryMeta(cel.type).icon}</span>`}
+                                </div>
+                                <div class="min-w-0">
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-black/20">${escapeHtml(cel.milestone.badge)}</span>
+                                    <p class="font-display font-extrabold text-base sm:text-lg leading-tight truncate mt-0.5">🎉 ${escapeHtml(cel.title)}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                                <button type="button" data-myday-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs font-extrabold shadow-sm cursor-pointer">🎉 Celebrate!</button>
+                                <button type="button" data-myday-cel-studio="${escapeHtml(cel.celebrationKey)}" class="px-3 py-1.5 rounded-full bg-black/25 hover:bg-black/35 text-white text-xs font-bold cursor-pointer">✨ Studio</button>
+                            </div>
+                        </div>
+                    `).join("")}
+                </section>
+            ` : ""}
 
             <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div class="surface-card gaze-target ${boxAnim} rounded-2xl p-4 lg:col-span-6 flex flex-col justify-center" style="--stagger-i: 1;">
@@ -1028,7 +1079,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
         </div>
     `;
 
-    bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile });
+    bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile, dayCelebrations });
 
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
@@ -1438,6 +1489,36 @@ function renderCalendarDetailCard(ev) {
         `;
     }
 
+    // Festive Celebration Detail Card (Anniversaries, Birthdays & Special Occasions)
+    if (ev.isCelebration || ev.kind === "birthday") {
+        const celKey = ev.celebrationKey || (ev.kind === "birthday" ? `prof_bday_${raw.profileId}` : `rem_${ev.id}`);
+        const theme = ev.celebrationTheme || getCelebrationThemeMeta(raw.celebrationTheme, ev.kind === "birthday" ? "birthday" : raw.type);
+        const cat = getCelebrationCategoryMeta(ev.kind === "birthday" ? "birthday" : raw.type);
+
+        return `
+            <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card p-3.5 space-y-2.5" style="border-left: 4px solid ${escapeHtml(theme.accent)}; background:${escapeHtml(theme.softBg)};">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        <span class="text-xl leading-none mt-0.5 flex-shrink-0">${cat.icon}</span>
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <p class="text-sm font-extrabold break-words">${escapeHtml(ev.title)}</p>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full text-white" style="background:${escapeHtml(theme.bgCss)};">${escapeHtml(ev.milestoneBadge || cat.label)}</span>
+                                ${ev.time ? `<span class="text-[10.5px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">⏰ ${escapeHtml(formatTime12h(ev.time))}</span>` : ""}
+                                ${person ? renderMiniPersonPill(person) : ""}
+                            </div>
+                            ${raw.venue ? `<p class="text-xs">${renderLocationLinkHtml(raw.venue)}</p>` : ""}
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t app-border">
+                    <button type="button" data-cal-cel-celebrate="${escapeHtml(celKey)}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-extrabold">🎉 Celebrate</button>
+                    <button type="button" data-cal-cel-studio="${escapeHtml(celKey)}" class="btn-primary px-3 py-1 rounded-full text-[11px] font-bold">✨ Open Studio →</button>
+                </div>
+            </article>
+        `;
+    }
+
     if (ev.kind === "reminder") {
         const meta = getReminderMeta(raw.type);
         return `
@@ -1515,23 +1596,10 @@ function renderCalendarDetailCard(ev) {
         `;
     }
 
-    return `
-        <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card p-3.5 space-y-1.5" style="border-left: 4px solid ${ev.color};">
-            <div class="flex items-start gap-2.5">
-                <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
-                <div class="min-w-0 flex-1 space-y-1">
-                    <p class="text-sm font-extrabold break-words">${escapeHtml(ev.title)}</p>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">🎂 Family Birthday</span>
-                        ${person ? renderMiniPersonPill(person) : ""}
-                    </div>
-                </div>
-            </div>
-        </article>
-    `;
+    return "";
 }
 
-function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile } = {}) {
+function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedProfile, dayCelebrations = [] } = {}) {
     container.querySelector("#myday-prev-btn")?.addEventListener("click", () => {
         myDayDateISO = shiftISO(myDayDateISO, -1);
         renderMyDay(container, navigate, { animate: false });
@@ -1554,6 +1622,20 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
     container.querySelector("#myday-add-appt-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: myDayDateISO, category: "Appointment" }));
     container.querySelector("#myday-jump-calendar")?.addEventListener("click", () => navigate("calendar"));
     container.querySelector("#myday-jump-meals")?.addEventListener("click", () => navigate("meals"));
+
+    // Celebrations Banner Actions in My Day
+    container.querySelectorAll("[data-myday-cel-celebrate]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const cel = dayCelebrations.find((c) => c.celebrationKey === btn.dataset.mydayCelCelebrate);
+            if (cel) launchCelebrationTakeover(cel);
+        });
+    });
+    container.querySelectorAll("[data-myday-cel-studio]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const cel = dayCelebrations.find((c) => c.celebrationKey === btn.dataset.mydayCelStudio);
+            if (cel) openCelebrationStudioModal(cel);
+        });
+    });
 
     container.querySelectorAll("[data-myday-meal-eaten]").forEach((btn) => {
         btn.addEventListener("click", async (e) => {
@@ -1681,16 +1763,25 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
 }
 
 // ============================================================================
-// VIEW 2: CALENDAR & REMINDERS (SEMESTER-AWARE + PRIVATE/TEAM WORK SYNC)
+// VIEW 2: CALENDAR, CELEBRATIONS STUDIO & ADMIN REMINDERS
 // ============================================================================
 
 export function renderCalendar(container, navigate, { animate = true } = {}) {
     if (!container) return;
+    cleanupCelebrationsTimers();
 
     const deepLink = consumePendingDeepLink("calendar");
     if (deepLink) {
-        if (["month", "week", "day", "reminders"].includes(deepLink.subtab)) {
+        if (["month", "week", "day", "celebrations", "reminders"].includes(deepLink.subtab)) {
             calendarMode = deepLink.subtab;
+        }
+        if (deepLink.kind === "celebration") {
+            calendarMode = "celebrations";
+        } else if (deepLink.itemId && calendarMode === "reminders") {
+            const matchedRem = (state.reminders || []).find((r) => r.id === deepLink.itemId);
+            if (matchedRem && isCelebrationReminder(matchedRem)) {
+                calendarMode = "celebrations";
+            }
         }
         if (deepLink.date && /^\d{4}-\d{2}-\d{2}/.test(deepLink.date)) {
             calendarSelectedISO = deepLink.date.slice(0, 10);
@@ -1701,30 +1792,37 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
         }
     }
 
+    const allCelebrations = getAllCelebrations({ respectProfileFilter: true });
+    const hasTodayCelebration = allCelebrations.some((c) => c.isToday);
+    const adminRemindersCount = filterByActiveProfile(state.reminders || []).filter((r) => !isCelebrationReminder(r)).length;
     const boxAnim = animate ? "stagger-box" : "";
 
     container.innerHTML = `
         <div class="space-y-6 ${animate ? "view-enter" : ""}">
 
-            <section class="module-banner surface-card gaze-target ${boxAnim} flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(14,165,233,0.13), rgba(99,102,241,0.10));">
+            <section class="module-banner surface-card gaze-target ${boxAnim} flex flex-col lg:flex-row lg:items-center justify-between gap-4" style="--stagger-i: 0; background: linear-gradient(135deg, rgba(14,165,233,0.13), rgba(236,72,153,0.10), rgba(99,102,241,0.10));">
                 <div class="flex items-center gap-3.5 min-w-0">
                     <div class="w-12 h-12 rounded-2xl subtle-card flex items-center justify-center flex-shrink-0">
                         ${renderKawaiiIcon("calendar", { size: "lg" })}
                     </div>
                     <div class="min-w-0">
-                        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Personal &amp; Family Schedule + Important Dates</p>
-                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Reminders</h1>
-                        <p class="text-sm muted-text mt-0.5">Synced with semester classes, project card dates, work shifts, appointments, birthdays &amp; bills.</p>
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Schedule, Celebrations &amp; Important Dates</p>
+                        <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Celebrations</h1>
+                        <p class="text-sm muted-text mt-0.5">Synced with semester classes, project dates, work shifts, anniversaries, birthdays, appointments &amp; renewals.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button type="button" id="cal-add-reminder-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                    <button type="button" id="cal-add-celebration-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 border border-pink-400/45 text-pink-600 dark:text-pink-300">
+                        <span>🎉</span>
+                        <span>+ Celebration</span>
+                    </button>
+                    <button type="button" id="cal-add-reminder-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
                         ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
                         <span>+ Reminder</span>
                     </button>
-                    <button type="button" id="cal-add-appt-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                    <button type="button" id="cal-add-appt-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
                         ${renderKawaiiIcon("appointment", { size: "xs", animate: false })}
-                        <span>+ Appointment</span>
+                        <span>+ Appt</span>
                     </button>
                     <button type="button" id="cal-add-task-btn" class="btn-primary px-4 py-2.5 rounded-full text-xs sm:text-sm">
                         + Event / Task
@@ -1746,9 +1844,14 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                         ${renderKawaiiIcon("my-day", { size: "xs", animate: false })}
                         <span>Day Agenda</span>
                     </button>
+                    <button type="button" data-cal-mode="celebrations" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "celebrations" ? "active font-bold" : ""}">
+                        <span>🎉</span>
+                        <span>Celebrations (${allCelebrations.length})</span>
+                        ${hasTodayCelebration ? `<span class="w-2 h-2 rounded-full bg-pink-500 animate-pulse"></span>` : ""}
+                    </button>
                     <button type="button" data-cal-mode="reminders" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "reminders" ? "active" : ""}">
                         ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
-                        <span>Reminders &amp; Expirations (${state.reminders.length})</span>
+                        <span>Reminders &amp; Expirations (${adminRemindersCount})</span>
                     </button>
                 </div>
             </div>
@@ -1760,7 +1863,9 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                         ? renderWeekCalendarView()
                         : calendarMode === "day"
                             ? renderDayAgendaView()
-                            : renderRemindersManagerView()
+                            : calendarMode === "celebrations"
+                                ? renderCelebrationsTab()
+                                : renderRemindersManagerView()
                 }
             </div>
         </div>
@@ -1771,7 +1876,10 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
             const safeId = safeCssEscape(deepLink.itemId);
-            const targetEl = container.querySelector(`[data-rem-card="${safeId}"]`)
+            const targetEl = container.querySelector(`[data-cel-card="${safeId}"]`)
+                || container.querySelector(`[data-cel-card="rem_${safeId}"]`)
+                || container.querySelector(`[data-cel-card="prof_bday_${safeId}"]`)
+                || container.querySelector(`[data-rem-card="${safeId}"]`)
                 || container.querySelector(`[data-cal-item-id="${safeId}"]`)
                 || container.querySelector(`[data-week-task-id="${safeId}"]`);
             if (targetEl) {
@@ -1809,18 +1917,27 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         });
     });
 
+    const linkedBirthdayProfIds = new Set();
     filterByActiveProfile(state.reminders).forEach((r) => {
         if (!r.date) return;
+        if (r.type === "birthday" && r.linkedProfileId) linkedBirthdayProfIds.add(r.linkedProfileId);
         const dateToPlace = r.recurring === "yearly"
             ? `${yearForAnnual}-${r.date.slice(5, 10)}`
             : r.date;
+        const isCel = isCelebrationReminder(r);
+        const celTheme = isCel ? getCelebrationThemeMeta(r.celebrationTheme, r.type) : null;
+        const celCat = isCel ? getCelebrationCategoryMeta(r.type) : null;
         add(dateToPlace, {
             id: r.id,
             kind: "reminder",
-            title: r.title,
+            isCelebration: isCel,
+            celebrationKey: isCel ? `rem_${r.id}` : "",
+            celebrationTheme: celTheme,
+            milestoneBadge: celCat ? `${celCat.icon} ${celCat.label}` : "",
+            title: isCel ? `${celCat.icon} ${r.title}` : r.title,
             time: r.time || "",
             endTime: "",
-            color: "#ec4899",
+            color: isCel ? celTheme.accent : "#ec4899",
             kwIcon: getReminderKawaiiIcon(r.type),
             completed: !!r.completed,
             raw: r
@@ -1828,22 +1945,25 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
     });
 
     state.profiles.forEach((p) => {
-        if (!p.dob) return;
+        if (!p.dob || linkedBirthdayProfIds.has(p.id)) return;
         if (state.activeProfileId !== "all" && p.id !== state.activeProfileId) return;
         add(`${yearForAnnual}-${p.dob.slice(5, 10)}`, {
             id: `bday_${p.id}`,
             kind: "birthday",
-            title: `${p.name}'s Birthday`,
+            isCelebration: true,
+            celebrationKey: `prof_bday_${p.id}`,
+            celebrationTheme: getCelebrationThemeMeta("kawaii_confetti", "birthday"),
+            milestoneBadge: "🎂 Birthday",
+            title: `🎂 ${p.name}'s Birthday`,
             time: "",
             endTime: "",
-            color: "#f59e0b",
+            color: "#ec4899",
             kwIcon: "people",
             completed: false,
             raw: { profileId: p.id }
         });
     });
 
-    // Live-mirrored School & Private/Team Work items
     const datesByWeekday = {};
     (visibleDateISOs || []).forEach((iso) => {
         const wd = getWeekdayNameForISO(iso);
@@ -1927,16 +2047,20 @@ function renderMonthCalendarView() {
         const items = eventsMap[iso] || [];
         const isToday = iso === todayISO;
         const isSelected = iso === calendarSelectedISO;
+        const hasFestive = items.some((ev) => ev.isCelebration || ev.kind === "birthday");
 
         cells.push(`
-            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""}" data-cal-day="${iso}">
+            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""} ${hasFestive ? "border-pink-400/55" : ""}" data-cal-day="${iso}">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-bold ${isToday ? "px-1.5 py-0.5 rounded-full brand-logo-badge" : ""}">${d}</span>
-                    ${items.length > 0 ? `<span class="text-[10px] font-bold muted-text">${items.length}</span>` : ""}
+                    <div class="flex items-center gap-0.5">
+                        ${hasFestive ? `<span class="text-[10px]" title="Special Celebration!">🎉</span>` : ""}
+                        ${items.length > 0 ? `<span class="text-[10px] font-bold muted-text">${items.length}</span>` : ""}
+                    </div>
                 </div>
                 <div class="mt-1.5 space-y-1 overflow-hidden">
                     ${items.slice(0, 2).map((ev) => `
-                        <div class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-black/25 ${ev.completed ? "line-through opacity-55" : ""}" style="border-left: 3px solid ${ev.color};">
+                        <div class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md ${ev.isCelebration ? "bg-pink-500/18 text-pink-700 dark:text-pink-200 font-bold" : "bg-white/70 dark:bg-black/25"} ${ev.completed ? "line-through opacity-55" : ""}" style="border-left: 3px solid ${ev.color};">
                             ${escapeHtml(ev.title)}
                         </div>
                     `).join("")}
@@ -1951,7 +2075,7 @@ function renderMonthCalendarView() {
     }
 
     const selectedItems = (eventsMap[calendarSelectedISO] || [])
-        .sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+        .sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)) || (a.time || "99:99").localeCompare(b.time || "99:99"));
 
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -2023,14 +2147,14 @@ function renderWeekCalendarView() {
                 <button type="button" id="cal-prev-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev Week</button>
                 <div class="text-center">
                     <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
-                    <p class="text-[11px] muted-text">Drag tasks across days • Active semester classes &amp; shifts auto-populate</p>
+                    <p class="text-[11px] muted-text">Drag tasks across days • Active semester classes, shifts &amp; celebrations auto-populate</p>
                 </div>
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-7 gap-2.5">
                 ${weekDays.map((wd) => {
-                    const items = (eventsMap[wd.iso] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+                    const items = (eventsMap[wd.iso] || []).sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)) || (a.time || "99:99").localeCompare(b.time || "99:99"));
                     const isToday = wd.iso === todayISO;
                     return `
                         <div class="week-drop-col subtle-card p-2.5 min-h-[220px] flex flex-col gap-2 ${isToday ? "ring-2 ring-indigo-500" : ""}" data-week-drop-iso="${wd.iso}">
@@ -2045,18 +2169,20 @@ function renderWeekCalendarView() {
                                     return `
                                         <div
                                             ${ev.kind === "task" ? `draggable="true" data-week-task-id="${escapeHtml(ev.id)}"` : ""}
-                                            class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}"
+                                            class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl ${ev.isCelebration ? "bg-pink-500/15 border-pink-400/45" : "bg-white/80 dark:bg-slate-900/70"} border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}"
                                             style="border-left: 3px solid ${ev.completed ? "#10b981" : ev.color};"
                                         >
                                             <div class="flex items-start justify-between gap-1">
                                                 <p class="font-bold break-words flex items-start gap-1 min-w-0">
-                                                    ${renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
+                                                    ${ev.isCelebration ? "" : renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
                                                     <span class="truncate">${escapeHtml(ev.title)}</span>
                                                 </p>
                                                 ${ev.kind === "task" ? `
                                                     <button type="button" class="edit-task-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" title="Edit">
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                                     </button>
+                                                ` : ev.isCelebration ? `
+                                                    <button type="button" data-cal-cel-studio="${escapeHtml(ev.celebrationKey)}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0" title="Open Celebration Studio">✨</button>
                                                 ` : ev.kind === "reminder" ? `
                                                     <button type="button" class="edit-rem-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
@@ -2089,7 +2215,7 @@ function renderWeekCalendarView() {
 function renderDayAgendaView() {
     const iso = calendarSelectedISO;
     const eventsMap = buildCalendarEventsMap(Number(iso.slice(0, 4)), [iso]);
-    const items = (eventsMap[iso] || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+    const items = (eventsMap[iso] || []).sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)) || (a.time || "99:99").localeCompare(b.time || "99:99"));
 
     return `
         <div class="surface-card rounded-3xl p-5 space-y-4">
@@ -2114,7 +2240,9 @@ function renderDayAgendaView() {
 }
 
 function renderRemindersManagerView() {
-    const reminders = filterByActiveProfile(state.reminders)
+    const adminTypes = REMINDER_TYPES.filter((rt) => !CELEBRATION_TYPE_IDS.has(rt.id));
+    const adminRemindersAll = filterByActiveProfile(state.reminders || []).filter((r) => !isCelebrationReminder(r));
+    const reminders = adminRemindersAll
         .filter((r) => reminderTypeFilter === "all" || r.type === reminderTypeFilter)
         .map((r) => {
             const effDate = r.recurring === "yearly" ? getNextAnnualDate(r.date) : r.date;
@@ -2122,20 +2250,17 @@ function renderRemindersManagerView() {
         })
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999));
 
-    const autoBirthdays = state.profiles
-        .filter((p) => p.dob)
-        .map((p) => {
-            const nextDate = getNextAnnualDate(p.dob);
-            return { name: p.name, avatar: p.avatar, photoUrl: p.photoUrl || "", date: nextDate, daysLeft: getDaysFromToday(nextDate) };
-        })
-        .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999));
-
     return `
         <div class="space-y-5">
+            <div class="subtle-card px-4 py-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="muted-text">🎉 <strong>Birthdays, Anniversaries &amp; Family Events</strong> now have their own festive studio with live countdowns, Secret Vaults &amp; PNG Keepsake Cards!</span>
+                <button type="button" id="rem-jump-celebrations" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-extrabold text-pink-600 dark:text-pink-300">Open 🎉 Celebrations →</button>
+            </div>
+
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap gap-1.5">
-                    <button type="button" data-rem-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${reminderTypeFilter === "all" ? "app-pill" : "btn-secondary"}">All (${state.reminders.length})</button>
-                    ${REMINDER_TYPES.slice(0, 8).map((rt) => `
+                    <button type="button" data-rem-filter="all" class="px-3 py-1.5 rounded-full text-xs font-bold ${reminderTypeFilter === "all" ? "app-pill" : "btn-secondary"}">All (${adminRemindersAll.length})</button>
+                    ${adminTypes.slice(0, 7).map((rt) => `
                         <button type="button" data-rem-filter="${rt.id}" class="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 ${reminderTypeFilter === rt.id ? "app-pill" : "btn-secondary"}">
                             ${renderKawaiiIcon(getReminderKawaiiIcon(rt.id), { size: "xs", animate: false })}
                             <span>${escapeHtml(rt.label.split(" / ")[0])}</span>
@@ -2143,35 +2268,16 @@ function renderRemindersManagerView() {
                     `).join("")}
                 </div>
                 <select id="rem-filter-select" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
-                    <option value="all" ${reminderTypeFilter === "all" ? "selected" : ""}>All Types</option>
-                    ${REMINDER_TYPES.map((rt) => `<option value="${rt.id}" ${reminderTypeFilter === rt.id ? "selected" : ""}>${rt.icon} ${rt.label}</option>`).join("")}
+                    <option value="all" ${reminderTypeFilter === "all" ? "selected" : ""}>All Admin Types</option>
+                    ${adminTypes.map((rt) => `<option value="${rt.id}" ${reminderTypeFilter === rt.id ? "selected" : ""}>${rt.icon} ${rt.label}</option>`).join("")}
                 </select>
             </div>
-
-            ${autoBirthdays.length > 0 && (reminderTypeFilter === "all" || reminderTypeFilter === "birthday") ? `
-                <div class="surface-card rounded-3xl p-4 space-y-2.5">
-                    <p class="text-xs font-extrabold uppercase tracking-wider muted-text flex items-center gap-1.5">
-                        ${renderKawaiiIcon("people", { size: "xs", animate: false })}
-                        <span>Family Birthdays (Auto-Synced from People Profiles)</span>
-                    </p>
-                    <div class="flex flex-wrap gap-2">
-                        ${autoBirthdays.map((b) => `
-                            <div class="subtle-card pl-1.5 pr-3 py-1.5 rounded-full flex items-center gap-2 text-xs">
-                                ${renderAnimatedAvatar(b.avatar, { size: "xs", photoUrl: b.photoUrl, name: b.name, interactive: false })}
-                                <span class="font-bold">${escapeHtml(b.name)}</span>
-                                <span class="muted-text">${escapeHtml(formatDateShort(b.date))}</span>
-                                <span class="font-extrabold px-2 py-0.5 rounded-full app-pill">${b.daysLeft === 0 ? "Today!" : `${b.daysLeft}d`}</span>
-                            </div>
-                        `).join("")}
-                    </div>
-                </div>
-            ` : ""}
 
             ${reminders.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2">
                     <div class="mb-1 flex justify-center">${renderKawaiiIcon("bell", { size: "xl" })}</div>
-                    <h3 class="font-display font-bold text-lg">No reminders in this category</h3>
-                    <p class="text-xs muted-text">Track birthdays, anniversaries, bills, rent, insurance renewals, passports, driver's licenses, vehicle registration, and warranties.</p>
+                    <h3 class="font-display font-bold text-lg">No admin reminders in this category</h3>
+                    <p class="text-xs muted-text">Track bills, rent, insurance renewals, passports, driver's licenses, vehicle registration, and warranties here.</p>
                 </div>
             ` : `
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -2226,35 +2332,66 @@ function renderRemindersManagerView() {
 }
 
 function bindCalendarEvents(container, navigate) {
+    const rerenderCal = () => renderCalendar(container, navigate, { animate: false });
+
     container.querySelector("#cal-add-task-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: calendarSelectedISO }));
     container.querySelector("#cal-add-appt-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: calendarSelectedISO, category: "Appointment" }));
-    container.querySelector("#cal-add-reminder-btn")?.addEventListener("click", () => openReminderEditorModal(null));
+    container.querySelector("#cal-add-reminder-btn")?.addEventListener("click", () => openReminderEditorModal(null, rerenderCal));
+    container.querySelector("#cal-add-celebration-btn")?.addEventListener("click", () => openCelebrationEditorModal(null, { onSaved: rerenderCal }));
 
     container.querySelectorAll("[data-cal-mode]").forEach((btn) => {
         btn.addEventListener("click", () => {
+            cleanupCelebrationsTimers();
             calendarMode = btn.dataset.calMode;
-            renderCalendar(container, navigate, { animate: false });
+            rerenderCal();
         });
+    });
+
+    if (calendarMode === "celebrations") {
+        bindCelebrationsTabEvents(container, rerenderCal);
+        return;
+    }
+
+    // Celebration Launchers inside Month / Week / Day Agenda views
+    const allCels = getAllCelebrations({ respectProfileFilter: false });
+    container.querySelectorAll("[data-cal-cel-celebrate]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const cel = allCels.find((c) => c.celebrationKey === btn.dataset.calCelCelebrate);
+            if (cel) launchCelebrationTakeover(cel, { onOpenStudio: (c) => openCelebrationStudioModal(c, { onSaved: rerenderCal }) });
+        });
+    });
+    container.querySelectorAll("[data-cal-cel-studio]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const cel = allCels.find((c) => c.celebrationKey === btn.dataset.calCelStudio);
+            if (cel) openCelebrationStudioModal(cel, { onSaved: rerenderCal });
+        });
+    });
+
+    container.querySelector("#rem-jump-celebrations")?.addEventListener("click", () => {
+        calendarMode = "celebrations";
+        rerenderCal();
     });
 
     container.querySelector("#cal-prev-month")?.addEventListener("click", () => {
         calendarCursorDate = new Date(calendarCursorDate.getFullYear(), calendarCursorDate.getMonth() - 1, 1);
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
     container.querySelector("#cal-next-month")?.addEventListener("click", () => {
         calendarCursorDate = new Date(calendarCursorDate.getFullYear(), calendarCursorDate.getMonth() + 1, 1);
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
     container.querySelector("#cal-today-month")?.addEventListener("click", () => {
         calendarCursorDate = new Date();
         calendarSelectedISO = getTodayISO();
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
 
     container.querySelectorAll("[data-cal-day]").forEach((cell) => {
         cell.addEventListener("click", () => {
             calendarSelectedISO = cell.dataset.calDay;
-            renderCalendar(container, navigate, { animate: false });
+            rerenderCal();
         });
     });
 
@@ -2269,11 +2406,11 @@ function bindCalendarEvents(container, navigate) {
 
     container.querySelector("#cal-prev-week")?.addEventListener("click", () => {
         calendarCursorDate.setDate(calendarCursorDate.getDate() - 7);
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
     container.querySelector("#cal-next-week")?.addEventListener("click", () => {
         calendarCursorDate.setDate(calendarCursorDate.getDate() + 7);
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
 
     container.querySelectorAll(".week-quick-add").forEach((btn) => {
@@ -2312,22 +2449,22 @@ function bindCalendarEvents(container, navigate) {
 
     container.querySelector("#cal-day-prev")?.addEventListener("click", () => {
         calendarSelectedISO = shiftISO(calendarSelectedISO, -1);
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
     container.querySelector("#cal-day-next")?.addEventListener("click", () => {
         calendarSelectedISO = shiftISO(calendarSelectedISO, 1);
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
 
     container.querySelectorAll("[data-rem-filter]").forEach((btn) => {
         btn.addEventListener("click", () => {
             reminderTypeFilter = btn.dataset.remFilter;
-            renderCalendar(container, navigate, { animate: false });
+            rerenderCal();
         });
     });
     container.querySelector("#rem-filter-select")?.addEventListener("change", (e) => {
         reminderTypeFilter = e.target.value;
-        renderCalendar(container, navigate, { animate: false });
+        rerenderCal();
     });
 
     container.querySelectorAll(".toggle-rem-btn").forEach((btn) => {
@@ -2354,7 +2491,7 @@ function bindCalendarEvents(container, navigate) {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const rem = state.reminders.find((r) => r.id === btn.dataset.remId);
-            if (rem) openReminderEditorModal(rem);
+            if (rem) openReminderEditorModal(rem, rerenderCal);
         });
     });
 
@@ -2376,7 +2513,6 @@ function bindCalendarEvents(container, navigate) {
 }
 
 function bindSharedTaskActions(container, navigate) {
-    // Storage-aware inline checkbox completion for School, Private Work & Team Board items
     container.querySelectorAll(".sw-mirror-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const swId = cb.dataset.swId;
@@ -2836,8 +2972,9 @@ function openTaskEditorModal(existingTask = null, defaults = {}) {
     );
 }
 
-function openReminderEditorModal(existingRem = null) {
+function openReminderEditorModal(existingRem = null, onSaved = null) {
     const isEdit = Boolean(existingRem);
+    const adminTypes = REMINDER_TYPES.filter((rt) => !CELEBRATION_TYPE_IDS.has(rt.id));
     const r = existingRem || {
         title: "",
         type: "bill",
@@ -2850,8 +2987,15 @@ function openReminderEditorModal(existingRem = null) {
         notes: ""
     };
 
-    openModal(isEdit ? "Edit Important Date / Reminder" : "New Reminder / Expiration", `
+    openModal(isEdit ? "Edit Admin Reminder / Expiration" : "New Admin Reminder / Expiration", `
         <form id="rem-editor-form" class="space-y-3.5">
+            ${!isEdit ? `
+                <div class="subtle-card px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-[11px]">
+                    <span class="muted-text">Adding a Birthday, Anniversary, or Family Event?</span>
+                    <button type="button" id="rem-switch-to-cel" class="font-extrabold text-pink-600 dark:text-pink-300 hover:underline cursor-pointer">🎉 Use Celebrations →</button>
+                </div>
+            ` : ""}
+
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Title *</label>
                 <input name="title" required value="${escapeHtml(r.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Car Registration Renewal, Passport Expiry, Rent">
@@ -2861,7 +3005,7 @@ function openReminderEditorModal(existingRem = null) {
                 <div>
                     <label class="block text-xs font-semibold mb-1 muted-text">Reminder Category</label>
                     <select name="type" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
-                        ${REMINDER_TYPES.map((rt) => `<option value="${rt.id}" ${r.type === rt.id ? "selected" : ""}>${rt.icon} ${rt.label}</option>`).join("")}
+                        ${adminTypes.map((rt) => `<option value="${rt.id}" ${r.type === rt.id ? "selected" : ""}>${rt.icon} ${rt.label}</option>`).join("")}
                     </select>
                 </div>
                 <div>
@@ -2922,6 +3066,11 @@ function openReminderEditorModal(existingRem = null) {
         </form>
     `, {
         onMount: (bodyEl) => {
+            bodyEl.querySelector("#rem-switch-to-cel")?.addEventListener("click", () => {
+                closeModal();
+                setTimeout(() => openCelebrationEditorModal(null, { onSaved }), 240);
+            });
+
             bodyEl.querySelector("#rem-modal-delete")?.addEventListener("click", async () => {
                 const ok = await confirmDeleteModal({
                     title: "Delete reminder?",
@@ -2940,7 +3089,7 @@ function openReminderEditorModal(existingRem = null) {
                 const fd = new FormData(e.target);
                 const payload = {
                     title: fd.get("title").trim(),
-                    type: fd.get("type") || "family_event",
+                    type: fd.get("type") || "bill",
                     date: fd.get("date"),
                     time: fd.get("time") || "",
                     recurring: fd.get("recurring") || "once",
