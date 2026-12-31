@@ -1,6 +1,6 @@
 // ============================================================================
 // NestKnot — Celebrations & Special Moments Studio (Unified Luminous Edition)
-// Year-Aware Milestone & Rich Detail Engine (Alerts • Search • Calendar • Home)
+// 4-Phase Realistic 1-Week Visibility • 7 Anniversary Subtypes • Timeline Sync
 // 14 Backdrops • 16 Gradients • 8 Patterns • 20 Colors + Wheel • Rich/Compact
 // Before (Countdown, Prep, Secret Vault) • During (Takeover, FX, PNG Card)
 // After (Post-Event Wrap-Up -> Universal Life Timeline & Memory Lane)
@@ -57,8 +57,10 @@ import {
 } from "./work/work.js";
 
 // ============================================================================
-// CONSTANTS: OCCASION TYPES, LEGACY THEMES, LABELS, ANNIVERSARY GUIDE & TEMPLATES
+// CONSTANTS: OCCASION TYPES, 7 ANNIVERSARY SUBTYPES, THEMES, LABELS & TEMPLATES
 // ============================================================================
+
+export const CELEBRATION_WINDOW_DAYS = 7;
 
 export const CELEBRATION_TYPE_IDS = new Set([
     "anniversary",
@@ -76,6 +78,86 @@ export const CELEBRATION_CATEGORIES = [
     { id: "milestone",    label: "Special Milestone",   icon: "🌟", defaultTheme: "golden_milestone", defaultCover: "golden_honey",   fx: "fireworks", recurring: "once"   },
     { id: "graduation",   label: "Graduation / Win",    icon: "🎓", defaultTheme: "golden_milestone", defaultCover: "champagne_gold", fx: "fireworks", recurring: "once"   },
     { id: "holiday",      label: "Holiday / Tradition", icon: "✨", defaultTheme: "candlelight",      defaultCover: "midnight_galaxy",fx: "fireworks", recurring: "yearly" }
+];
+
+export const ANNIVERSARY_SUBTYPES = [
+    {
+        id: "wedding",
+        label: "Wedding Anniversary",
+        shortLabel: "Wedding Anniv.",
+        icon: "💍",
+        defaultCover: "rose_quartz",
+        defaultTheme: "rose_gold",
+        fx: "hearts",
+        useGiftGuide: true,
+        timelineArt: "wedding"
+    },
+    {
+        id: "dating",
+        label: "Dating / Together Anniversary",
+        shortLabel: "Dating Anniv.",
+        icon: "💕",
+        defaultCover: "sakura_sunset",
+        defaultTheme: "rose_gold",
+        fx: "hearts",
+        useGiftGuide: false,
+        timelineArt: "dating"
+    },
+    {
+        id: "engagement",
+        label: "Engagement Anniversary",
+        shortLabel: "Engagement",
+        icon: "💎",
+        defaultCover: "cosmic_lavender",
+        defaultTheme: "candlelight",
+        fx: "hearts",
+        useGiftGuide: false,
+        timelineArt: "engagement"
+    },
+    {
+        id: "home",
+        label: "Home / Move-In Anniversary",
+        shortLabel: "Home Anniv.",
+        icon: "🏡",
+        defaultCover: "matcha_latte",
+        defaultTheme: "cozy_family",
+        fx: "confetti",
+        useGiftGuide: false,
+        timelineArt: "home"
+    },
+    {
+        id: "work",
+        label: "Work / Career Anniversary",
+        shortLabel: "Work Anniv.",
+        icon: "💼",
+        defaultCover: "ocean_prism",
+        defaultTheme: "golden_milestone",
+        fx: "fireworks",
+        useGiftGuide: false,
+        timelineArt: "work"
+    },
+    {
+        id: "pet_gotcha",
+        label: "Pet Gotcha Day",
+        shortLabel: "Gotcha Day",
+        icon: "🐾",
+        defaultCover: "peach_sorbet",
+        defaultTheme: "kawaii_confetti",
+        fx: "confetti",
+        useGiftGuide: false,
+        timelineArt: "pet"
+    },
+    {
+        id: "custom",
+        label: "Custom Anniversary",
+        shortLabel: "Anniversary",
+        icon: "✨",
+        defaultCover: "golden_honey",
+        defaultTheme: "golden_milestone",
+        fx: "fireworks",
+        useGiftGuide: false,
+        timelineArt: "milestone"
+    }
 ];
 
 export const CELEBRATION_THEMES = [
@@ -302,7 +384,7 @@ export function cleanupCelebrationsTimers() {
 }
 
 // ============================================================================
-// COVER STUDIO, LABELS & COLOR HELPERS (SYNCED WITH PROJECTS STUDIO)
+// REALISTIC 4-PHASE VISIBILITY + SUBTYPE & COVER HELPERS
 // ============================================================================
 
 export function isCelebrationReminder(rem) {
@@ -311,6 +393,95 @@ export function isCelebrationReminder(rem) {
 
 export function getCelebrationCategoryMeta(typeId) {
     return CELEBRATION_CATEGORIES.find((c) => c.id === typeId) || CELEBRATION_CATEGORIES[2];
+}
+
+export function inferAnniversarySubtype(item) {
+    const explicit = String(item?.anniversarySubtype || "").trim();
+    if (explicit && ANNIVERSARY_SUBTYPES.some((s) => s.id === explicit)) return explicit;
+    const hay = String(item?.title || "").toLowerCase();
+    if (/\bgotcha\b|\badopt/.test(hay)) return "pet_gotcha";
+    if (/\bmove[\s-]?in\b|\bhome\b|\bhouse\b/.test(hay)) return "home";
+    if (/\bwork\b|\bcareer\b|\bjob\b|\bcompany\b/.test(hay)) return "work";
+    if (/\bengag|\bpropos/.test(hay)) return "engagement";
+    if (/\bdating\b|\btogether\b|\bfirst date\b|\bcouple\b/.test(hay)) return "dating";
+    return "wedding";
+}
+
+export function getAnniversarySubtypeMeta(subtypeOrItem) {
+    const id = typeof subtypeOrItem === "string"
+        ? subtypeOrItem
+        : inferAnniversarySubtype(subtypeOrItem);
+    return ANNIVERSARY_SUBTYPES.find((s) => s.id === id) || ANNIVERSARY_SUBTYPES[0];
+}
+
+export function getCelebrationIcon(cel) {
+    if (cel?.type === "anniversary") {
+        return getAnniversarySubtypeMeta(cel).icon;
+    }
+    return getCelebrationCategoryMeta(cel?.type).icon;
+}
+
+/**
+ * 4-Phase Realistic Celebration Visibility Rule (Default: 7 days before event):
+ *  - today     (0d):     Big Day Live — glowing, bouncing Chibis, Celebrate! button
+ *  - countdown (1–7d):   Countdown Week — festive 🎉 icon wakes up across Home & Calendar
+ *  - memory    (-1–-5d): Memory Window — switches to 📸 Capture Memory
+ *  - planning  (> 7d):   Quiet Planning — calm countdown & Open Studio, no party clutter
+ */
+export function getCelebrationPhase(cel, windowDays = CELEBRATION_WINDOW_DAYS) {
+    const daysLeft = cel?.daysLeft ?? null;
+    const recentPastDays = cel?.recentPastDays ?? null;
+
+    if (daysLeft === 0) {
+        return {
+            id: "today",
+            label: "Big Day Live",
+            showFestiveIcon: true,
+            isToday: true,
+            isCountdown: false,
+            isMemory: false,
+            isQuiet: false
+        };
+    }
+
+    if (daysLeft !== null && daysLeft >= 1 && daysLeft <= windowDays) {
+        return {
+            id: "countdown",
+            label: "Countdown Week",
+            showFestiveIcon: true,
+            isToday: false,
+            isCountdown: true,
+            isMemory: false,
+            isQuiet: false
+        };
+    }
+
+    if ((recentPastDays && recentPastDays > 0) || (daysLeft !== null && daysLeft < 0 && daysLeft >= -5)) {
+        return {
+            id: "memory",
+            label: "Memory Window",
+            showFestiveIcon: false,
+            isToday: false,
+            isCountdown: false,
+            isMemory: true,
+            isQuiet: false
+        };
+    }
+
+    return {
+        id: "planning",
+        label: "Quiet Planning",
+        showFestiveIcon: false,
+        isToday: false,
+        isCountdown: false,
+        isMemory: false,
+        isQuiet: true
+    };
+}
+
+export function hasActiveCelebrationWindow(list = null, windowDays = CELEBRATION_WINDOW_DAYS) {
+    const source = Array.isArray(list) ? list : getAllCelebrations({ respectProfileFilter: true });
+    return source.some((c) => getCelebrationPhase(c, windowDays).showFestiveIcon);
 }
 
 export function getCelebrationThemeMeta(themeId, fallbackType = "anniversary") {
@@ -352,6 +523,7 @@ function extractCanvasStopsFromCss(cssStr, fallbackStops) {
 }
 
 export function resolveCelebrationCoverVisual(cel) {
+    const subFx = cel?.type === "anniversary" ? getAnniversarySubtypeMeta(cel).fx : null;
     const fallbackTheme = getCelebrationThemeMeta(cel?.celebrationTheme, cel?.type);
     const cat = getCelebrationCategoryMeta(cel?.type);
     const hasCustomCover = Boolean(String(cel?.coverColor || "").trim());
@@ -364,7 +536,7 @@ export function resolveCelebrationCoverVisual(cel) {
                 ...workCover,
                 accent: stops[1] || fallbackTheme.accent,
                 canvasStops: stops,
-                fx: fallbackTheme.fx || cat.fx || "confetti"
+                fx: subFx || fallbackTheme.fx || cat.fx || "confetti"
             };
         }
     }
@@ -380,7 +552,7 @@ export function resolveCelebrationCoverVisual(cel) {
         mode: cel?.coverMode === "full" ? "full" : "banner",
         accent: fallbackTheme.accent,
         canvasStops: fallbackTheme.canvasStops,
-        fx: fallbackTheme.fx || cat.fx || "confetti"
+        fx: subFx || fallbackTheme.fx || cat.fx || "confetti"
     };
 }
 
@@ -463,8 +635,8 @@ function computeRecentPastDays(originDate, recurring) {
 }
 
 /**
- * Computes exact year-aware milestone info (e.g., 3rd Anniversary, 34th Birthday).
- * Pass targetYearOverride (e.g. 2027) when browsing future/past years in Calendar.
+ * Computes exact year-aware milestone info (e.g., 3rd Wedding Anniversary,
+ * 2nd Pet Gotcha Day, 4th Home Anniversary, 34th Birthday).
  */
 export function computeCelebrationMilestone(item, targetYearOverride = null) {
     const originISO = String(item?.originDate || item?.date || "").slice(0, 10);
@@ -478,18 +650,50 @@ export function computeCelebrationMilestone(item, targetYearOverride = null) {
     const years = Math.max(0, nextDt.getFullYear() - originDt.getFullYear());
     const totalDays = Math.max(0, Math.round((nextDt - originDt) / 86400000));
 
-    if (item?.type === "anniversary" && years > 0) {
-        const ord = getOrdinalSuffix(years);
-        const giftGuide = ANNIVERSARY_MILESTONES[years] || null;
+    if (item?.type === "anniversary") {
+        const sub = getAnniversarySubtypeMeta(item);
+        const ord = years > 0 ? getOrdinalSuffix(years) : "";
+        const giftGuide = (sub.useGiftGuide && years > 0) ? (ANNIVERSARY_MILESTONES[years] || null) : null;
+
+        let subline = "A meaningful anniversary worth celebrating";
+        let specialTag = sub.shortLabel;
+        if (years > 0) {
+            if (sub.id === "wedding" || sub.id === "dating" || sub.id === "engagement") {
+                specialTag = totalDays > 0 ? `${totalDays.toLocaleString()} days together` : `${years} year${years === 1 ? "" : "s"}`;
+                subline = totalDays > 0 ? `${totalDays.toLocaleString()} wonderful days together` : `Celebrating ${years} year${years === 1 ? "" : "s"} together`;
+            } else if (sub.id === "home") {
+                specialTag = `${years} yr${years === 1 ? "" : "s"} at home`;
+                subline = `Celebrating ${years} cozy year${years === 1 ? "" : "s"} in your home`;
+            } else if (sub.id === "work") {
+                specialTag = `${years} yr${years === 1 ? "" : "s"} career`;
+                subline = `Celebrating ${years} proud year${years === 1 ? "" : "s"} of growth and hard work`;
+            } else if (sub.id === "pet_gotcha") {
+                specialTag = `${years} yr${years === 1 ? "" : "s"} adopted`;
+                subline = `${years} paw-some year${years === 1 ? "" : "s"} since adoption day!`;
+            } else {
+                specialTag = `${ord} Year`;
+                subline = `Celebrating ${years} special year${years === 1 ? "" : "s"}`;
+            }
+        }
+
+        const badge = years > 0
+            ? `${sub.icon} ${ord} ${sub.shortLabel}`
+            : `${sub.icon} ${sub.label}`;
+        const headline = years > 0
+            ? `Happy ${ord} ${sub.id === "pet_gotcha" ? "Gotcha Day!" : sub.label + "!"}`
+            : `Happy ${sub.label}!`;
+
         return {
             years,
             ordinal: ord,
             totalDays,
-            badge: `💍 ${ord} Anniversary`,
-            shortTag: `${ord} Anniv.`,
-            specialTag: totalDays > 0 ? `${totalDays.toLocaleString()} days together` : `${years} year${years === 1 ? "" : "s"}`,
-            headline: `Happy ${ord} Anniversary!`,
-            subline: totalDays > 0 ? `${totalDays.toLocaleString()} wonderful days together` : `Celebrating ${years} year${years === 1 ? "" : "s"} together`,
+            subtypeId: sub.id,
+            subtypeLabel: sub.label,
+            badge,
+            shortTag: years > 0 ? `${ord} ${sub.shortLabel}` : sub.shortLabel,
+            specialTag,
+            headline,
+            subline,
             traditionalGift: giftGuide?.traditional || "",
             modernGift: giftGuide?.modern || "",
             gem: giftGuide?.gem || "",
@@ -542,12 +746,6 @@ export function computeCelebrationMilestone(item, targetYearOverride = null) {
     };
 }
 
-/**
- * Formats natural, non-repetitive celebration titles with the exact ordinal milestone:
- *   "Min's Birthday" (34)          -> "Min's 34th Birthday"
- *   "Our Wedding Anniversary" (3)  -> "Our 3rd Wedding Anniversary"
- *   "Min & Aki" (anniversary, 3)   -> "3rd Anniversary — Min & Aki"
- */
 export function formatCelebrationRichTitle(cel, milestone = null) {
     const ms = milestone || cel?.milestone || computeCelebrationMilestone(cel);
     const rawTitle = String(cel?.title || "Special Occasion").trim();
@@ -564,25 +762,28 @@ export function formatCelebrationRichTitle(cel, milestone = null) {
     }
 
     if (cel?.type === "anniversary") {
+        const sub = getAnniversarySubtypeMeta(cel);
+        if (sub.id === "pet_gotcha") {
+            if (/\bgotcha\b/i.test(rawTitle)) {
+                return rawTitle.replace(/\bgotcha\b/i, `${ord} Gotcha`);
+            }
+            return `${ord} Gotcha Day — ${rawTitle}`;
+        }
         if (/^our\s+/i.test(rawTitle) && /\banniversary\b/i.test(rawTitle)) {
             return rawTitle.replace(/^our\s+/i, `Our ${ord} `);
         }
         if (/\banniversary\b/i.test(rawTitle)) {
-            return `${ord} Anniversary — ${rawTitle.replace(/\banniversary\b/i, "").trim() || rawTitle}`.replace(/\s+—\s*$/, "");
+            return `${ord} ${sub.shortLabel} — ${rawTitle.replace(/\banniversary\b/i, "").trim() || rawTitle}`.replace(/\s+—\s*$/, "");
         }
-        return `${ord} Anniversary — ${rawTitle}`;
+        return `${ord} ${sub.shortLabel} — ${rawTitle}`;
     }
 
     return `${rawTitle} (${ord} Year)`;
 }
 
-/**
- * Single shared rich-detail builder for Notifications, Universal Search,
- * Calendar Month/Week/Day, My Day, Home Hero, and Home Celebrations Bento.
- */
 export function getCelebrationSummaryForYear(cel, targetYear = null) {
     if (!cel) return null;
-    const cat = getCelebrationCategoryMeta(cel.type);
+    const icon = getCelebrationIcon(cel);
     const isYearly = (cel.recurring || "once") === "yearly";
     const yearToUse = targetYear && isYearly ? Number(targetYear) : null;
     const ms = computeCelebrationMilestone(cel, yearToUse);
@@ -592,15 +793,16 @@ export function getCelebrationSummaryForYear(cel, targetYear = null) {
         ? `${yearToUse}-${String(cel.originDate || cel.date || "01-01").slice(5, 10)}`
         : String(cel.effectiveDate || cel.date || "");
     const daysLeft = getDaysFromToday(effectiveDate);
+    const phase = getCelebrationPhase({ ...cel, daysLeft });
 
-    // Compact label for tight Month/Week grid cells
-    let compactCellTitle = `${cat.icon} ${richTitle}`;
+    let compactCellTitle = `${icon} ${richTitle}`;
     if (cel.type === "birthday" && ms.years > 0) {
         const firstHonoree = cel.honorees?.[0]?.name || String(cel.title || "").replace(/('s)?\s*birthday$/i, "").trim();
         compactCellTitle = firstHonoree ? `🎂 ${ms.ordinal} Bday • ${firstHonoree}` : `🎂 ${ms.ordinal} Birthday`;
     } else if (cel.type === "anniversary" && ms.years > 0) {
-        const stripped = String(cel.title || "").replace(/^(our\s+)?(wedding\s+)?anniversary$/i, "").trim();
-        compactCellTitle = stripped ? `💍 ${ms.ordinal} Anniv. • ${stripped}` : `💍 ${ms.ordinal} Anniversary`;
+        const sub = getAnniversarySubtypeMeta(cel);
+        const stripped = String(cel.title || "").replace(/^(our\s+)?(wedding\s+|dating\s+|home\s+|work\s+)?(anniversary|gotcha day)$/i, "").trim();
+        compactCellTitle = stripped ? `${sub.icon} ${ms.ordinal} ${sub.shortLabel} • ${stripped}` : `${sub.icon} ${ms.ordinal} ${sub.shortLabel}`;
     }
 
     const prepList = Array.isArray(cel.prepChecklist) ? cel.prepChecklist : [];
@@ -611,8 +813,8 @@ export function getCelebrationSummaryForYear(cel, targetYear = null) {
     const honoreeNames = (cel.honorees || []).map((p) => p.name).filter(Boolean).join(" & ");
 
     const detailParts = [];
-    if (cel.type === "anniversary" && ms.totalDays > 0) {
-        detailParts.push(`${ms.totalDays.toLocaleString()} days together`);
+    if (cel.type === "anniversary" && ms.years > 0) {
+        detailParts.push(ms.specialTag);
     } else if (cel.type === "birthday" && ms.years > 0) {
         detailParts.push(ms.specialTag);
     }
@@ -648,6 +850,8 @@ export function getCelebrationSummaryForYear(cel, targetYear = null) {
 
     return {
         milestone: ms,
+        phase,
+        icon,
         richTitle,
         compactCellTitle,
         effectiveDate,
@@ -702,12 +906,14 @@ export function getAllCelebrations({ respectProfileFilter = true } = {}) {
             : (r.profileId && r.profileId !== "all" ? [r.profileId] : []);
         const honorees = honoreeIds.map((id) => getProfileById(id)).filter(Boolean);
 
-        const cover = resolveCelebrationCoverVisual(r);
+        const anniversarySubtype = r.type === "anniversary" ? inferAnniversarySubtype(r) : "";
+        const cover = resolveCelebrationCoverVisual({ ...r, anniversarySubtype });
         const baseTheme = getCelebrationThemeMeta(r.celebrationTheme, r.type);
         const celebrationKey = r.linkedProfileId ? `prof_bday_${r.linkedProfileId}` : `rem_${r.id}`;
 
         const base = {
             ...r,
+            anniversarySubtype,
             celebrationKey,
             source: "reminder",
             originDate: r.date,
@@ -738,6 +944,7 @@ export function getAllCelebrations({ respectProfileFilter = true } = {}) {
             giftLink: String(r.giftLink || "")
         };
         base.milestone = computeCelebrationMilestone(base);
+        base.phase = getCelebrationPhase(base);
         base.summary = getCelebrationSummaryForYear(base);
         items.push(base);
     });
@@ -766,6 +973,7 @@ export function getAllCelebrations({ respectProfileFilter = true } = {}) {
             celebrationKey: `prof_bday_${p.id}`,
             source: "profile_birthday",
             type: "birthday",
+            anniversarySubtype: "",
             title: `${p.name}'s Birthday`,
             date: p.dob,
             originDate: p.dob,
@@ -800,6 +1008,7 @@ export function getAllCelebrations({ respectProfileFilter = true } = {}) {
             notes: ""
         };
         base.milestone = computeCelebrationMilestone(base);
+        base.phase = getCelebrationPhase(base);
         base.summary = getCelebrationSummaryForYear(base);
         items.push(base);
     });
@@ -825,6 +1034,7 @@ async function ensureCelebrationReminderPersisted(cel) {
     const payload = {
         title: cel.title,
         type: cel.type || "birthday",
+        anniversarySubtype: cel.type === "anniversary" ? inferAnniversarySubtype(cel) : "",
         date: cel.originDate || cel.date,
         time: cel.time || "",
         recurring: cel.recurring || "yearly",
@@ -1122,7 +1332,7 @@ export function downloadKeepsakeCardPNG(cel, customMessageOverride = "") {
     if (!cel) return;
     const cover = resolveCelebrationCoverVisual(cel);
     const milestone = cel.milestone || computeCelebrationMilestone(cel);
-    const cat = getCelebrationCategoryMeta(cel.type);
+    const emblemIcon = getCelebrationIcon(cel);
     const honoreeNames = (cel.honorees || []).map((p) => p.name).filter(Boolean).join(" & ");
     const message = String(customMessageOverride || cel.customMessage || milestone.subline || "Wishing you endless joy, love, and unforgettable memories!").trim();
 
@@ -1178,13 +1388,13 @@ export function downloadKeepsakeCardPNG(cel, customMessageOverride = "") {
     ctx.strokeStyle = `${cover.accent}44`;
     ctx.stroke();
 
-    drawRoundedRectPath(ctx, 360, 220, 480, 62, 31);
+    drawRoundedRectPath(ctx, 320, 220, 560, 62, 31);
     ctx.fillStyle = `${cover.accent}1f`;
     ctx.fill();
-    ctx.font = "800 28px 'Plus Jakarta Sans', system-ui, sans-serif";
+    ctx.font = "800 26px 'Plus Jakarta Sans', system-ui, sans-serif";
     ctx.fillStyle = cover.accent;
     ctx.textAlign = "center";
-    ctx.fillText(milestone.badge.toUpperCase(), 600, 261);
+    ctx.fillText(milestone.badge.toUpperCase(), 600, 260);
 
     ctx.save();
     ctx.beginPath();
@@ -1192,12 +1402,12 @@ export function downloadKeepsakeCardPNG(cel, customMessageOverride = "") {
     ctx.fillStyle = `${cover.accent}18`;
     ctx.fill();
     ctx.font = "92px 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif";
-    ctx.fillText(cat.icon, 600, 452);
+    ctx.fillText(emblemIcon, 600, 452);
     ctx.restore();
 
     ctx.fillStyle = "#0f172a";
-    ctx.font = "800 62px 'Plus Jakarta Sans', system-ui, sans-serif";
-    let nextY = drawWrappedCanvasText(ctx, milestone.headline, 600, 595, 860, 74, 2);
+    ctx.font = "800 58px 'Plus Jakarta Sans', system-ui, sans-serif";
+    let nextY = drawWrappedCanvasText(ctx, milestone.headline, 600, 595, 860, 72, 2);
 
     ctx.fillStyle = cover.accent;
     ctx.font = "700 38px 'Plus Jakarta Sans', system-ui, sans-serif";
@@ -1271,8 +1481,8 @@ export function launchCelebrationTakeover(cel, { onOpenStudio = null } = {}) {
     const cover = resolveCelebrationCoverVisual(cel);
     const milestone = cel.milestone || computeCelebrationMilestone(cel);
     const richTitle = formatCelebrationRichTitle(cel, milestone);
-    const cat = getCelebrationCategoryMeta(cel.type);
-    const stopFx = launchFestiveParticles(cover.fx || cat.fx || "confetti", 4800);
+    const emblemIcon = getCelebrationIcon(cel);
+    const stopFx = launchFestiveParticles(cover.fx || "confetti", 4800);
 
     const overlay = document.createElement("div");
     overlay.className = "cel-takeover-backdrop";
@@ -1293,7 +1503,7 @@ export function launchCelebrationTakeover(cel, { onOpenStudio = null } = {}) {
                             <span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-black/20">${escapeHtml(p.name)}</span>
                         </div>
                     `).join("") : `
-                        <div class="cel-float-emblem text-6xl drop-shadow-lg">${cat.icon}</div>
+                        <div class="cel-float-emblem text-6xl drop-shadow-lg">${emblemIcon}</div>
                     `}
                 </div>
 
@@ -1449,7 +1659,7 @@ export function renderCelebrationsTab() {
         if (celStore.honoreeFilter !== "all" && !(c.honoreeIds || []).includes(celStore.honoreeFilter)) return false;
         if (celStore.labelFilter !== "all" && !(c.labels || []).includes(celStore.labelFilter)) return false;
         if (q) {
-            const hay = `${c.title || ""} ${c.summary?.richTitle || ""} ${c.milestone?.badge || ""} ${c.venue || ""} ${c.customMessage || ""} ${c.notes || ""} ${(c.honorees || []).map((h) => h.name).join(" ")}`.toLowerCase();
+            const hay = `${c.title || ""} ${c.summary?.richTitle || ""} ${c.milestone?.badge || ""} ${c.milestone?.subtypeLabel || ""} ${c.venue || ""} ${c.customMessage || ""} ${c.notes || ""} ${(c.honorees || []).map((h) => h.name).join(" ")}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
         return true;
@@ -1461,33 +1671,34 @@ export function renderCelebrationsTab() {
     return `
         <div class="wk-board-canvas wk-bd-${escapeHtml(backdrop.id)} space-y-4" id="nk-celebrations-root">
 
-            <!-- 1. NEXT BIG MOMENT ANIMATED SPOTLIGHT -->
+            <!-- 1. NEXT BIG MOMENT SPOTLIGHT (PHASE-AWARE) -->
             ${spotlight ? (() => {
                 const cd = formatLiveCountdownParts(spotlight.effectiveDate);
-                const cat = getCelebrationCategoryMeta(spotlight.type);
+                const spotIcon = getCelebrationIcon(spotlight);
                 const spotCover = spotlight.cover;
                 const spotSummary = spotlight.summary || getCelebrationSummaryForYear(spotlight);
+                const spotPhase = spotlight.phase || getCelebrationPhase(spotlight);
                 return `
                     <section
-                        class="surface-card rounded-3xl p-5 sm:p-6 text-white relative overflow-hidden ${spotCover.patternCls} ${spotlight.isToday ? "cel-today-glow" : ""}"
+                        class="surface-card rounded-3xl p-5 sm:p-6 text-white relative overflow-hidden ${spotCover.patternCls} ${spotPhase.isToday ? "cel-today-glow" : ""}"
                         style="background:${escapeHtml(spotCover.css)};"
                     >
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10">
                             <div class="flex items-start sm:items-center gap-4 min-w-0">
                                 <div class="flex -space-x-2 flex-shrink-0">
                                     ${spotlight.honorees.length > 0 ? spotlight.honorees.slice(0, 3).map((p, i) => `
-                                        <div class="${spotlight.isToday ? "cel-chibi-party" : ""}" style="animation-delay:${i * 0.2}s;">
+                                        <div class="${spotPhase.isToday ? "cel-chibi-party" : ""}" style="animation-delay:${i * 0.2}s;">
                                             ${renderAnimatedAvatar(p.avatar, { size: "lg", photoUrl: p.photoUrl || "", name: p.name, interactive: false })}
                                         </div>
                                     `).join("") : `
-                                        <div class="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center text-4xl cel-float-emblem">${cat.icon}</div>
+                                        <div class="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center text-4xl ${spotPhase.showFestiveIcon ? "cel-float-emblem" : ""}">${spotIcon}</div>
                                     `}
                                 </div>
 
                                 <div class="min-w-0 space-y-1">
                                     <div class="flex flex-wrap items-center gap-1.5">
                                         <span class="text-[10.5px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white/25 backdrop-blur-sm">
-                                            ${spotlight.isToday ? "🎉 HAPPENING TODAY!" : "✨ NEXT BIG MOMENT"}
+                                            ${spotPhase.isToday ? "🎉 HAPPENING TODAY!" : spotPhase.isCountdown ? "🎉 COUNTDOWN WEEK" : "📅 NEXT UPCOMING MOMENT"}
                                         </span>
                                         <span class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-black/20">
                                             ${escapeHtml(spotlight.milestone.badge)}
@@ -1503,7 +1714,7 @@ export function renderCelebrationsTab() {
                             </div>
 
                             <div class="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 flex-shrink-0">
-                                ${spotlight.isToday ? `
+                                ${spotPhase.isToday ? `
                                     <button type="button" data-cel-celebrate="${escapeHtml(spotlight.celebrationKey)}" class="px-5 py-2.5 rounded-full bg-white text-slate-900 font-extrabold text-xs sm:text-sm shadow-lg hover:scale-105 transition-transform cursor-pointer">
                                         🎉 Launch Celebration!
                                     </button>
@@ -1525,6 +1736,7 @@ export function renderCelebrationsTab() {
                                 `}
 
                                 <div class="flex flex-wrap gap-1.5">
+                                    ${spotPhase.isCountdown ? `<button type="button" data-cel-celebrate="${escapeHtml(spotlight.celebrationKey)}" class="px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs font-extrabold cursor-pointer">🎉 Preview</button>` : ""}
                                     <button type="button" data-cel-open="${escapeHtml(spotlight.celebrationKey)}" class="px-3.5 py-1.5 rounded-full bg-white/25 hover:bg-white/35 text-white text-xs font-extrabold cursor-pointer">✨ Open Studio</button>
                                     <button type="button" data-cel-png="${escapeHtml(spotlight.celebrationKey)}" class="px-3.5 py-1.5 rounded-full bg-black/25 hover:bg-black/35 text-white text-xs font-bold cursor-pointer">🖼️ PNG Card</button>
                                 </div>
@@ -1534,7 +1746,7 @@ export function renderCelebrationsTab() {
                 `;
             })() : ""}
 
-            <!-- 2. POST-EVENT WRAP-UP BANNER -->
+            <!-- 2. POST-EVENT WRAP-UP BANNER (1–5 DAYS AFTER) -->
             ${recentForWrapUp.length > 0 ? `
                 <section class="surface-card rounded-2xl p-3.5 border border-emerald-400/45 flex flex-wrap items-center justify-between gap-2" style="background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.10));">
                     <div class="flex items-center gap-2 text-xs font-bold">
@@ -1595,50 +1807,53 @@ export function renderCelebrationsTab() {
                         ${hasActiveFilter ? `<button type="button" id="cel-clear-filters" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/18 text-rose-600 dark:text-rose-300 cursor-pointer">Clear ✕</button>` : ""}
                     </div>
 
-                    <button type="button" id="cel-add-new-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-extrabold">🎉 + New Celebration</button>
+                    <button type="button" id="cel-add-new-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-extrabold">+ New Celebration</button>
                 </div>
             </div>
 
             <!-- 4. LUMINOUS CELEBRATION CARDS GRID -->
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2.5">
-                    <div class="text-5xl cel-float-emblem">🎉</div>
+                    <div class="text-5xl">✨</div>
                     <h3 class="font-display font-extrabold text-lg">${hasActiveFilter ? "No celebrations match your filters" : "No celebrations added yet"}</h3>
-                    <p class="text-xs muted-text max-w-md mx-auto">Add your wedding anniversary, birthdays, family gatherings, or special traditions to unlock live countdowns, Cover Studio, Secret Surprise Vaults, PNG Keepsake Cards, and Memory Lane.</p>
-                    <button type="button" id="cel-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold mt-1">🎉 Add Your First Celebration</button>
+                    <p class="text-xs muted-text max-w-md mx-auto">Add wedding, dating, home, work, or pet gotcha anniversaries, birthdays, and family gatherings to unlock smart countdowns, Cover Studio, Secret Vaults, and your Clothesline Life Timeline.</p>
+                    <button type="button" id="cel-empty-add-btn" class="btn-primary px-5 py-2.5 rounded-full text-xs font-bold mt-1">+ Add Your First Celebration</button>
                 </div>
             ` : `
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     ${filtered.map((cel) => {
-                        const cat = getCelebrationCategoryMeta(cel.type);
+                        const celIcon = getCelebrationIcon(cel);
                         const cover = cel.cover;
                         const summary = cel.summary || getCelebrationSummaryForYear(cel);
+                        const phase = cel.phase || getCelebrationPhase(cel);
                         const labels = (cel.labels || []).map((lid) => allLabels.find((x) => x.id === lid)).filter(Boolean);
                         const prepTotal = cel.prepChecklist.length;
                         const prepDone = cel.prepChecklist.filter((x) => x.done).length;
-                        const prepPct = prepTotal > 0 ? Math.round((prepDone / prepTotal) * 100) : (cel.isToday ? 100 : 0);
+                        const prepPct = prepTotal > 0 ? Math.round((prepDone / prepTotal) * 100) : (phase.isToday ? 100 : 0);
                         const nextPrep = isRich ? cel.prepChecklist.find((x) => !x.done) : null;
                         const secret = getSecretVaultForCelebration(cel.celebrationKey);
                         const hasSecret = Boolean(secret.giftIdeas || secret.hidingSpot || secret.surprisePlan);
                         const memoriesCount = getPastMemoriesForCelebration(cel).length;
                         const linksCount = (cel.links || []).length;
-                        const countChip = cel.isToday
+                        const countChip = phase.isToday
                             ? "🎉 TODAY!"
                             : (cel.daysLeft !== null && cel.daysLeft < 0)
                                 ? `${Math.abs(cel.daysLeft)}d ago`
                                 : cel.daysLeft === 1
-                                    ? "✨ Tomorrow!"
-                                    : `In ${cel.daysLeft}d`;
+                                    ? "🎉 Tomorrow!"
+                                    : phase.isCountdown
+                                        ? `🎉 In ${cel.daysLeft}d`
+                                        : `In ${cel.daysLeft}d`;
 
                         const fullTintStyle = cover.mode === "full"
                             ? `--card-tint-bg:${cover.tintLight}; --card-tint-bg-dark:${cover.tintDark}; --card-tint-border:${cover.border};`
                             : "";
-                        const showMicroBar = prepTotal > 0 || cel.isToday;
+                        const showMicroBar = prepTotal > 0 || phase.isToday;
 
                         return `
                             <article
                                 data-cel-card="${escapeHtml(cel.celebrationKey)}"
-                                class="wk-project-card rounded-2xl overflow-hidden flex flex-col justify-between !cursor-pointer ${cover.mode === "full" ? "is-full-tint" : ""} ${!isRich ? "is-compact" : ""} ${cel.isToday ? "cel-today-glow" : ""}"
+                                class="wk-project-card rounded-2xl overflow-hidden flex flex-col justify-between !cursor-pointer ${cover.mode === "full" ? "is-full-tint" : ""} ${!isRich ? "is-compact" : ""} ${phase.isToday ? "cel-today-glow" : ""}"
                                 style="${fullTintStyle}"
                             >
                                 <div class="wk-card-cover-banner ${isRich ? cover.patternCls : ""}" style="background:${escapeHtml(cover.css)}; ${cover.mode === "full" ? "height: 8px;" : ""}"></div>
@@ -1653,7 +1868,7 @@ export function renderCelebrationsTab() {
                                                 <span class="wk-label-pill" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>
                                             `).join("")}
                                         </div>
-                                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${cel.isToday ? "bg-rose-500 text-white" : "app-pill"}">
+                                        <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full flex-shrink-0 ${phase.isToday ? "bg-rose-500 text-white" : phase.isCountdown ? "bg-pink-500/20 text-pink-600 dark:text-pink-300" : "app-pill"}">
                                             ${escapeHtml(countChip)}
                                         </span>
                                     </div>
@@ -1664,7 +1879,7 @@ export function renderCelebrationsTab() {
                                             <p class="text-[11px] font-semibold muted-text">
                                                 📅 ${escapeHtml(formatDateShort(cel.effectiveDate))}
                                                 ${cel.time ? ` • ${escapeHtml(formatTime12h(cel.time))}` : ""}
-                                                ${cel.milestone.years > 0 && cel.type === "anniversary" && cel.milestone.totalDays > 0 ? ` • ${cel.milestone.totalDays.toLocaleString()}d` : ""}
+                                                ${cel.type === "anniversary" && cel.milestone.years > 0 ? ` • ${escapeHtml(cel.milestone.specialTag)}` : ""}
                                                 ${cel.recurring === "yearly" ? " • 🔁 Yearly" : ""}
                                             </p>
                                         </div>
@@ -1672,7 +1887,7 @@ export function renderCelebrationsTab() {
                                             <div class="flex items-center -space-x-1.5 flex-shrink-0">
                                                 ${cel.honorees.slice(0, 3).map((p) => renderAnimatedAvatar(p.avatar, { size: isRich ? "sm" : "xs", photoUrl: p.photoUrl || "", name: p.name, interactive: false })).join("")}
                                             </div>
-                                        ` : `<span class="text-xl flex-shrink-0">${cat.icon}</span>`}
+                                        ` : `<span class="text-xl flex-shrink-0">${celIcon}</span>`}
                                     </div>
 
                                     ${isRich ? `
@@ -1705,7 +1920,8 @@ export function renderCelebrationsTab() {
                                         </div>
 
                                         <div class="flex items-center gap-1 ml-auto">
-                                            <button type="button" data-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold">🎉</button>
+                                            ${phase.showFestiveIcon ? `<button type="button" data-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold" title="Launch Celebration FX">🎉</button>` : ""}
+                                            ${phase.isMemory ? `<button type="button" data-cel-open-memory="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold">📸 Memory</button>` : ""}
                                             <button type="button" data-cel-open="${escapeHtml(cel.celebrationKey)}" class="btn-primary px-2.5 py-0.5 rounded-full text-[10.5px] font-bold">Open →</button>
                                         </div>
                                     </div>
@@ -1855,6 +2071,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
 
     let liveCel = {
         ...celObj,
+        anniversarySubtype: celObj.type === "anniversary" ? inferAnniversarySubtype(celObj) : "",
         originDate: String(celObj.originDate || celObj.date || getTodayISO()).slice(0, 10),
         time: String(celObj.time || ""),
         recurring: celObj.recurring || "yearly",
@@ -1889,6 +2106,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
         liveCel.honorees = (liveCel.honoreeIds || []).map((id) => getProfileById(id)).filter(Boolean);
         liveCel.cover = resolveCelebrationCoverVisual(liveCel);
         liveCel.milestone = computeCelebrationMilestone(liveCel);
+        liveCel.phase = getCelebrationPhase(liveCel);
         liveCel.summary = getCelebrationSummaryForYear(liveCel);
     };
 
@@ -1899,6 +2117,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
         await updateDoc(householdDocRef(state.householdId, "reminders", liveCel.id), {
             title: liveCel.title,
             type: liveCel.type,
+            anniversarySubtype: liveCel.type === "anniversary" ? inferAnniversarySubtype(liveCel) : "",
             date: liveCel.originDate,
             time: liveCel.time,
             recurring: liveCel.recurring,
@@ -1926,7 +2145,10 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
         recomputeDerived();
         const cover = liveCel.cover;
         const milestone = liveCel.milestone;
+        const phase = liveCel.phase;
+        const celIcon = getCelebrationIcon(liveCel);
         const cat = getCelebrationCategoryMeta(liveCel.type);
+        const subMeta = liveCel.type === "anniversary" ? getAnniversarySubtypeMeta(liveCel) : null;
         const allLabels = getCelebrationLabelsCatalog();
         const activeLabels = liveCel.labels.map((id) => allLabels.find((x) => x.id === id)).filter(Boolean);
         const secret = getSecretVaultForCelebration(liveCel.celebrationKey);
@@ -1942,8 +2164,8 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
         bodyEl.innerHTML = `
             <div class="space-y-4">
                 <div class="wk-cd-cover-hero ${cover.patternCls} -mx-1 -mt-1" style="background:${escapeHtml(cover.css)};">
-                    <span class="${liveCel.isToday ? "wk-session-live-pill" : "wk-session-countdown-pill"}">
-                        ${liveCel.isToday ? "🎉 HAPPENING TODAY!" : `${escapeHtml(milestone.badge)}${liveCel.daysLeft > 0 ? ` • In ${liveCel.daysLeft}d` : ""}`}
+                    <span class="${phase.isToday ? "wk-session-live-pill" : "wk-session-countdown-pill"}">
+                        ${phase.isToday ? "🎉 HAPPENING TODAY!" : `${escapeHtml(milestone.badge)}${liveCel.daysLeft > 0 ? ` • In ${liveCel.daysLeft}d` : ""}`}
                     </span>
                     <button type="button" data-cs-panel="cover" class="px-2.5 py-1 rounded-full bg-black/30 hover:bg-black/45 text-white text-[10px] font-extrabold backdrop-blur-sm cursor-pointer">
                         🎨 Edit Cover
@@ -1953,7 +2175,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b app-border">
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold subtle-card">
-                            ${cat.icon} ${escapeHtml(cat.label)}
+                            ${celIcon} ${escapeHtml(subMeta ? subMeta.label : cat.label)}
                         </span>
                         <button type="button" data-cs-panel="cover" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "cover" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">
                             🎨 Cover
@@ -1964,7 +2186,9 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
                     </div>
 
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" id="cs-celebrate-now" class="btn-primary px-3.5 py-1.5 rounded-full text-[11px] font-extrabold">🎉 Celebrate</button>
+                        <button type="button" id="cs-celebrate-now" class="${phase.showFestiveIcon ? "btn-primary" : "btn-secondary"} px-3.5 py-1.5 rounded-full text-[11px] font-extrabold">
+                            ${phase.isToday ? "🎉 Celebrate!" : phase.isCountdown ? "🎉 Celebrate" : "✨ Preview FX"}
+                        </button>
                         <button type="button" id="cs-dl-png" class="btn-secondary px-3 py-1.5 rounded-full text-[11px] font-bold">🖼️ PNG Card</button>
                         ${liveCel.source === "reminder" ? `<button type="button" id="cs-del-cel" class="btn-danger px-2.5 py-1.5 rounded-full text-[11px] font-bold" title="Delete celebration">🗑</button>` : ""}
                     </div>
@@ -2029,7 +2253,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                     <div class="lg:col-span-7 space-y-4">
                         <div class="flex items-center gap-2">
-                            <span class="text-2xl flex-shrink-0">${cat.icon}</span>
+                            <span class="text-2xl flex-shrink-0">${celIcon}</span>
                             <input id="cs-title-input" value="${escapeHtml(liveCel.title)}" class="font-display text-lg sm:text-xl font-extrabold bg-transparent border border-transparent focus:border-teal-400/60 focus:bg-white/40 dark:focus:bg-black/25 rounded-xl px-2 py-1 flex-1 min-w-0 outline-none" placeholder="Celebration title...">
                         </div>
 
@@ -2070,10 +2294,10 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
                             </div>
                         </div>
 
-                        ${(milestone.traditionalGift || liveCel.venue || liveCel.budget > 0 || (liveCel.type === "anniversary" && milestone.totalDays > 0)) ? `
+                        ${(milestone.traditionalGift || liveCel.venue || liveCel.budget > 0 || (liveCel.type === "anniversary" && milestone.years > 0)) ? `
                             <div class="subtle-card p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    ${liveCel.type === "anniversary" && milestone.totalDays > 0 ? `<span class="wk-card-pro-pill font-bold">💖 ${milestone.totalDays.toLocaleString()} days together</span>` : ""}
+                                    ${liveCel.type === "anniversary" && milestone.years > 0 ? `<span class="wk-card-pro-pill font-bold">${celIcon} ${escapeHtml(milestone.specialTag)}</span>` : ""}
                                     ${milestone.traditionalGift ? `<span class="wk-card-pro-pill">🎁 ${escapeHtml(milestone.ordinal)} Yr: ${escapeHtml(milestone.traditionalGift)} • ${escapeHtml(milestone.modernGift)}${milestone.flower ? ` • 🌸 ${escapeHtml(milestone.flower)}` : ""}</span>` : ""}
                                     ${liveCel.budget > 0 ? `<span class="wk-card-pro-pill font-mono font-bold">💰 Budget: ${formatCurrency(liveCel.budget)}</span>` : ""}
                                     ${liveCel.venue ? `<span class="inline-flex items-center gap-1 text-[11px]">${renderLocationLinkHtml(liveCel.venue)}</span>` : ""}
@@ -2091,7 +2315,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <div>
                                         <label class="block text-[10px] muted-text mb-0.5">Occasion Type</label>
-                                        <select name="type" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                                        <select name="type" id="cs-det-type" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold">
                                             ${CELEBRATION_CATEGORIES.map((c) => `<option value="${c.id}" ${liveCel.type === c.id ? "selected" : ""}>${c.icon} ${escapeHtml(c.label)}</option>`).join("")}
                                         </select>
                                     </div>
@@ -2099,6 +2323,12 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
                                         <label class="block text-[10px] muted-text mb-0.5">Budget ($)</label>
                                         <input type="number" min="0" step="5" name="budget" value="${liveCel.budget > 0 ? liveCel.budget : ""}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-mono" placeholder="e.g., 250">
                                     </div>
+                                </div>
+                                <div id="cs-det-subtype-wrap" class="${liveCel.type === "anniversary" ? "" : "hidden"}">
+                                    <label class="block text-[10px] muted-text mb-0.5">Anniversary Type (Syncs to Life Timeline)</label>
+                                    <select name="anniversarySubtype" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                                        ${ANNIVERSARY_SUBTYPES.map((s) => `<option value="${s.id}" ${inferAnniversarySubtype(liveCel) === s.id ? "selected" : ""}>${s.icon} ${escapeHtml(s.label)}</option>`).join("")}
+                                    </select>
                                 </div>
                                 <div>
                                     <label class="block text-[10px] muted-text mb-0.5">Venue / Restaurant / Address (Clickable Maps Link)</label>
@@ -2345,7 +2575,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
                                 <div class="rounded-3xl p-4 text-center text-white space-y-2 shadow-md relative overflow-hidden ${cover.patternCls}" style="background:${escapeHtml(cover.css)};">
                                     <div class="rounded-2xl bg-white/92 text-slate-900 p-4 space-y-2 relative z-10">
                                         <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full" style="background:${escapeHtml(cover.accent)}22; color:${escapeHtml(cover.accent)};">${escapeHtml(milestone.badge)}</span>
-                                        <div class="text-3xl">${cat.icon}</div>
+                                        <div class="text-3xl">${celIcon}</div>
                                         <p class="font-display font-extrabold text-base leading-tight">${escapeHtml(milestone.headline)}</p>
                                         <p class="text-xs font-bold" style="color:${escapeHtml(cover.accent)};">${escapeHtml(liveCel.honorees.map((p) => p.name).join(" & ") || liveCel.title)}</p>
                                         <p class="text-[11px] italic text-slate-600 leading-relaxed">"${escapeHtml(liveCel.customMessage || milestone.subline)}"</p>
@@ -2467,10 +2697,19 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
             });
         });
 
+        const detTypeSel = bodyEl.querySelector("#cs-det-type");
+        const detSubWrap = bodyEl.querySelector("#cs-det-subtype-wrap");
+        detTypeSel?.addEventListener("change", () => {
+            detSubWrap?.classList.toggle("hidden", detTypeSel.value !== "anniversary");
+        });
+
         bodyEl.querySelector("#cs-details-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
             liveCel.type = String(fd.get("type") || liveCel.type);
+            liveCel.anniversarySubtype = liveCel.type === "anniversary"
+                ? String(fd.get("anniversarySubtype") || "wedding")
+                : "";
             liveCel.budget = Math.max(0, parseFloat(fd.get("budget")) || 0);
             liveCel.venue = String(fd.get("venue") || "").trim();
             liveCel.customMessage = String(fd.get("customMessage") || "").trim();
@@ -2697,6 +2936,7 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
             await addDoc(householdCol(state.householdId, "timeline"), {
                 title: String(fd.get("title") || liveCel.title).trim(),
                 category: liveCel.type === "anniversary" ? "anniversary" : liveCel.type === "birthday" ? "birthday" : "memory",
+                anniversarySubtype: liveCel.type === "anniversary" ? inferAnniversarySubtype(liveCel) : "",
                 date: liveCel.effectiveDate || getTodayISO(),
                 profileId: liveCel.honoreeIds?.[0] || "all",
                 imageUrl: String(fd.get("imageUrl") || "").trim(),
@@ -2712,14 +2952,14 @@ export function openCelebrationStudioModal(celObj, { initialRightTab = "wishes",
         });
     };
 
-    openModal("🎉 Celebration Studio", `<div id="cs-modal-root"></div>`, {
+    openModal("✨ Celebration Studio", `<div id="cs-modal-root"></div>`, {
         maxWidth: "max-w-4xl",
         onMount: (bodyEl) => renderBody(bodyEl)
     });
 }
 
 // ============================================================================
-// CREATE NEW CELEBRATION MODAL (WITH COVER STUDIO PRESETS)
+// CREATE NEW CELEBRATION MODAL (WITH 7 ANNIVERSARY SUBTYPES & COVER PRESETS)
 // ============================================================================
 
 export function openCelebrationEditorModal(existing = null, { onSaved = null } = {}) {
@@ -2729,15 +2969,16 @@ export function openCelebrationEditorModal(existing = null, { onSaved = null } =
     }
 
     let pickedType = "anniversary";
-    let pickedCover = getCelebrationCategoryMeta(pickedType).defaultCover;
+    let pickedSubtype = "wedding";
+    let pickedCover = getAnniversarySubtypeMeta(pickedSubtype).defaultCover;
     let userPickedCover = false;
     const pickedHonorees = new Set(
         state.activeProfileId && state.activeProfileId !== "all" ? [state.activeProfileId] : []
     );
 
-    openModal("🎉 Create Celebration / Special Occasion", `
+    openModal("✨ Create Celebration / Special Occasion", `
         <form id="cel-editor-form" class="space-y-3.5">
-            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="e.g., Our Wedding Anniversary, Baby's 1st Birthday, Family Reunion">
+            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="e.g., Our Wedding Anniversary, Baby's 1st Birthday, Pet Gotcha Day">
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
@@ -2749,6 +2990,18 @@ export function openCelebrationEditorModal(existing = null, { onSaved = null } =
                 <div>
                     <label class="block text-[10.5px] font-semibold muted-text mb-1">Original / Event Date * (Year calculates milestone!)</label>
                     <input type="date" name="date" required value="${escapeHtml(getTodayISO())}" class="app-input w-full px-3 py-2 rounded-2xl text-xs">
+                </div>
+            </div>
+
+            <!-- 7 Anniversary Subtypes (Auto-shown when Occasion Type = Anniversary) -->
+            <div id="cel-ed-subtype-wrap" class="space-y-1.5">
+                <label class="block text-[10.5px] font-semibold muted-text">Anniversary Type (Tailors milestone badge, gift guide &amp; Life Timeline)</label>
+                <div class="flex flex-wrap gap-1.5">
+                    ${ANNIVERSARY_SUBTYPES.map((sub) => `
+                        <button type="button" data-cel-ed-subtype="${sub.id}" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${pickedSubtype === sub.id ? "btn-primary" : "btn-secondary"}">
+                            ${sub.icon} ${escapeHtml(sub.shortLabel)}
+                        </button>
+                    `).join("")}
                 </div>
             </div>
 
@@ -2808,12 +3061,14 @@ export function openCelebrationEditorModal(existing = null, { onSaved = null } =
 
             <div class="flex gap-2 pt-1">
                 <button type="button" id="cel-ed-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">🎉 Save Celebration</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Save Celebration</button>
             </div>
         </form>
     `, {
         maxWidth: "max-w-lg",
         onMount: (bodyEl) => {
+            const subWrap = bodyEl.querySelector("#cel-ed-subtype-wrap");
+
             const syncCoverUI = () => {
                 bodyEl.querySelectorAll("[data-cel-ed-cover]").forEach((b) => {
                     const on = b.dataset.celEdCover === pickedCover;
@@ -2825,12 +3080,33 @@ export function openCelebrationEditorModal(existing = null, { onSaved = null } =
                 });
             };
 
+            const syncSubtypeUI = () => {
+                bodyEl.querySelectorAll("[data-cel-ed-subtype]").forEach((b) => {
+                    const on = b.dataset.celEdSubtype === pickedSubtype;
+                    b.className = `px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${on ? "btn-primary" : "btn-secondary"}`;
+                });
+            };
+
             bodyEl.querySelector("#cel-ed-type")?.addEventListener("change", (e) => {
                 pickedType = e.target.value;
+                subWrap?.classList.toggle("hidden", pickedType !== "anniversary");
                 if (!userPickedCover) {
-                    pickedCover = getCelebrationCategoryMeta(pickedType).defaultCover;
+                    pickedCover = pickedType === "anniversary"
+                        ? getAnniversarySubtypeMeta(pickedSubtype).defaultCover
+                        : getCelebrationCategoryMeta(pickedType).defaultCover;
                     syncCoverUI();
                 }
+            });
+
+            bodyEl.querySelectorAll("[data-cel-ed-subtype]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    pickedSubtype = btn.dataset.celEdSubtype || "wedding";
+                    syncSubtypeUI();
+                    if (!userPickedCover) {
+                        pickedCover = getAnniversarySubtypeMeta(pickedSubtype).defaultCover;
+                        syncCoverUI();
+                    }
+                });
             });
 
             bodyEl.querySelectorAll("[data-cel-ed-cover]").forEach((btn) => {
@@ -2857,11 +3133,13 @@ export function openCelebrationEditorModal(existing = null, { onSaved = null } =
                 const fd = new FormData(e.target);
                 const honoreeArr = Array.from(pickedHonorees);
                 const catMeta = getCelebrationCategoryMeta(String(fd.get("type") || "anniversary"));
+                const subMeta = catMeta.id === "anniversary" ? getAnniversarySubtypeMeta(pickedSubtype) : null;
                 const giftUrl = String(fd.get("giftLink") || "").trim();
 
                 await addDoc(householdCol(state.householdId, "reminders"), {
                     title: String(fd.get("title") || "").trim(),
                     type: catMeta.id,
+                    anniversarySubtype: subMeta ? subMeta.id : "",
                     date: String(fd.get("date") || getTodayISO()),
                     time: String(fd.get("time") || ""),
                     recurring: String(fd.get("recurring") || "yearly"),
@@ -2869,7 +3147,7 @@ export function openCelebrationEditorModal(existing = null, { onSaved = null } =
                     notifyPref: "In-App Banner",
                     profileId: honoreeArr.length === 1 ? honoreeArr[0] : "all",
                     honoreeIds: honoreeArr,
-                    celebrationTheme: catMeta.defaultTheme,
+                    celebrationTheme: subMeta ? subMeta.defaultTheme : catMeta.defaultTheme,
                     coverColor: pickedCover,
                     coverPattern: "none",
                     coverMode: "banner",
@@ -2887,9 +3165,8 @@ export function openCelebrationEditorModal(existing = null, { onSaved = null } =
                     updatedAt: serverTimestamp()
                 });
 
-                launchFestiveParticles(catMeta.fx || "confetti", 2600);
                 closeModal();
-                showToast("Celebration added to your Studio! 🎉", "success");
+                showToast("Celebration saved to your Studio & Life Timeline! ✨", "success");
                 if (typeof onSaved === "function") onSaved();
             });
         }

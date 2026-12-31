@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v54";
+const CACHE_NAME = "nestknot-shell-v55";
 
 const CORE_ASSETS = [
     "./",
@@ -9,6 +9,7 @@ const CORE_ASSETS = [
     "./assets/nestvaca-logo.png",
     "./css/style.css",
     "./css/style-detail.css",
+    "./css/style-studios.css",
     "./css/style-creator.css",
     "./js/main.js",
     "./js/firebase.js",

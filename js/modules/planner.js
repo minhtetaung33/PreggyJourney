@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
-// Year-Aware Celebration Milestones • Cover-Synced Calendar & My Day Cards
+// 1-Week Realistic Celebration Visibility • 7 Anniversary Subtypes
 // Semester-Bounded Classes • Private & Team Work Sync • Hourly Timeline
 // ============================================================================
 
@@ -79,7 +79,9 @@ import {
 import {
     CELEBRATION_TYPE_IDS,
     isCelebrationReminder,
-    getCelebrationCategoryMeta,
+    getCelebrationIcon,
+    getCelebrationPhase,
+    hasActiveCelebrationWindow,
     resolveCelebrationCoverVisual,
     getCelebrationLabelsCatalog,
     getAllCelebrations,
@@ -687,7 +689,7 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 }
 
 // ============================================================================
-// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED CLASSES, WORK & RICH CELEBRATION BANNER)
+// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED CLASSES, WORK & PHASE-AWARE BANNERS)
 // ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
@@ -828,7 +830,10 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     ${dayCelebrations.map((cel) => {
                         const cover = cel.cover || resolveCelebrationCoverVisual(cel);
                         const summary = getCelebrationSummaryForYear(cel, viewingYear);
+                        const phase = summary.phase || getCelebrationPhase(cel);
+                        const celIcon = getCelebrationIcon(cel);
                         const labels = (cel.labels || []).map((lid) => celLabelCatalog.find((x) => x.id === lid)).filter(Boolean);
+                        const showCelebrateBtn = isViewingToday || phase.showFestiveIcon;
                         return `
                             <div class="surface-card rounded-3xl p-4 sm:p-5 text-white relative overflow-hidden shadow-md ${cover.patternCls}" style="background:${escapeHtml(cover.css)};">
                                 <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -836,7 +841,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                                         <div class="flex -space-x-1.5 flex-shrink-0">
                                             ${cel.honorees.length > 0
                                                 ? cel.honorees.slice(0, 3).map((p) => renderAnimatedAvatar(p.avatar, { size: "md", photoUrl: p.photoUrl || "", name: p.name, interactive: false })).join("")
-                                                : `<span class="text-3xl">${getCelebrationCategoryMeta(cel.type).icon}</span>`}
+                                                : `<span class="text-3xl">${celIcon}</span>`}
                                         </div>
                                         <div class="min-w-0 space-y-1">
                                             <div class="flex flex-wrap items-center gap-1.5">
@@ -844,13 +849,16 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                                                 ${cel.time ? `<span class="text-[10px] font-mono font-extrabold px-2 py-0.5 rounded-full bg-white/20">⏰ ${escapeHtml(formatTime12h(cel.time))}</span>` : ""}
                                                 ${labels.slice(0, 2).map((lb) => `<span class="text-[9.5px] font-extrabold px-2 py-0.5 rounded-full" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>`).join("")}
                                             </div>
-                                            <p class="font-display font-extrabold text-base sm:text-xl leading-tight break-words">🎉 ${escapeHtml(summary.richTitle)}</p>
+                                            <p class="font-display font-extrabold text-base sm:text-xl leading-tight break-words">
+                                                ${showCelebrateBtn ? "🎉 " : `${celIcon} `}${escapeHtml(summary.richTitle)}
+                                            </p>
                                             ${summary.detailLine ? `<p class="text-xs font-semibold opacity-95 break-words">${escapeHtml(summary.detailLine)}</p>` : ""}
                                             ${cel.customMessage ? `<p class="text-[11px] italic opacity-90 line-clamp-1">"${escapeHtml(cel.customMessage)}"</p>` : ""}
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-1.5 flex-shrink-0 self-end sm:self-center">
-                                        <button type="button" data-myday-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs font-extrabold shadow-sm cursor-pointer">🎉 Celebrate!</button>
+                                        ${showCelebrateBtn ? `<button type="button" data-myday-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs font-extrabold shadow-sm cursor-pointer">🎉 Celebrate!</button>` : ""}
+                                        ${phase.isMemory ? `<button type="button" data-myday-cel-memory="${escapeHtml(cel.celebrationKey)}" class="px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs font-extrabold shadow-sm cursor-pointer">📸 Memory</button>` : ""}
                                         <button type="button" data-myday-cel-studio="${escapeHtml(cel.celebrationKey)}" class="px-3 py-1.5 rounded-full bg-black/25 hover:bg-black/35 text-white text-xs font-bold cursor-pointer">✨ Studio</button>
                                     </div>
                                 </div>
@@ -1507,13 +1515,14 @@ function renderCalendarDetailCard(ev) {
         `;
     }
 
-    // Rich Cover-Synced Celebration Card (Anniversaries, Birthdays & Special Occasions)
+    // Rich Cover-Synced & Phase-Aware Celebration Card
     if (ev.isCelebration && ev.celebration) {
         const cel = ev.celebration;
         const summary = ev.summary || getCelebrationSummaryForYear(cel);
         const ms = summary.milestone;
+        const phase = ev.phase || summary.phase || getCelebrationPhase(cel);
         const cover = ev.cover || resolveCelebrationCoverVisual(cel);
-        const cat = getCelebrationCategoryMeta(cel.type);
+        const celIcon = getCelebrationIcon(cel);
         const labelCatalog = getCelebrationLabelsCatalog();
         const labels = (cel.labels || []).map((lid) => labelCatalog.find((x) => x.id === lid)).filter(Boolean);
 
@@ -1531,8 +1540,8 @@ function renderCalendarDetailCard(ev) {
 
                             <p class="font-display text-sm sm:text-base font-extrabold break-words">${escapeHtml(summary.richTitle)}</p>
 
-                            ${(cel.type === "anniversary" && ms.totalDays > 0)
-                                ? `<p class="text-[11px] font-bold secondary-text">💖 ${ms.totalDays.toLocaleString()} days together</p>`
+                            ${(cel.type === "anniversary" && ms.years > 0)
+                                ? `<p class="text-[11px] font-bold secondary-text">${celIcon} ${escapeHtml(ms.specialTag)}</p>`
                                 : (cel.type === "birthday" && ms.years > 0)
                                     ? `<p class="text-[11px] font-bold secondary-text">🎈 ${escapeHtml(ms.specialTag)}</p>`
                                     : ""}
@@ -1542,7 +1551,7 @@ function renderCalendarDetailCard(ev) {
                             <div class="flex items-center -space-x-1.5 flex-shrink-0">
                                 ${cel.honorees.slice(0, 3).map((p) => renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name, interactive: false })).join("")}
                             </div>
-                        ` : `<span class="text-2xl flex-shrink-0">${cat.icon}</span>`}
+                        ` : `<span class="text-2xl flex-shrink-0">${celIcon}</span>`}
                     </div>
 
                     ${(ms.traditionalGift || cel.budget > 0 || summary.prepTotal > 0 || summary.wishCount > 0) ? `
@@ -1559,7 +1568,8 @@ function renderCalendarDetailCard(ev) {
                     ${cel.customMessage ? `<p class="text-xs italic secondary-text">"${escapeHtml(cel.customMessage)}"</p>` : ""}
 
                     <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t app-border">
-                        <button type="button" data-cal-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-extrabold">🎉 Celebrate</button>
+                        ${phase.showFestiveIcon ? `<button type="button" data-cal-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-extrabold">🎉 Celebrate</button>` : ""}
+                        ${phase.isMemory ? `<button type="button" data-cal-cel-memory="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-extrabold">📸 Capture Memory</button>` : ""}
                         <button type="button" data-cal-cel-studio="${escapeHtml(cel.celebrationKey)}" class="btn-primary px-3 py-1 rounded-full text-[11px] font-bold">✨ Open Studio →</button>
                     </div>
                 </div>
@@ -1675,6 +1685,12 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
         btn.addEventListener("click", () => {
             const cel = dayCelebrations.find((c) => c.celebrationKey === btn.dataset.mydayCelCelebrate);
             if (cel) launchCelebrationTakeover(cel);
+        });
+    });
+    container.querySelectorAll("[data-myday-cel-memory]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const cel = dayCelebrations.find((c) => c.celebrationKey === btn.dataset.mydayCelMemory);
+            if (cel) openCelebrationStudioModal(cel, { initialRightTab: "memory" });
         });
     });
     container.querySelectorAll("[data-myday-cel-studio]").forEach((btn) => {
@@ -1840,7 +1856,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
     }
 
     const allCelebrations = getAllCelebrations({ respectProfileFilter: true });
-    const hasTodayCelebration = allCelebrations.some((c) => c.isToday);
+    const hasActiveWindow = hasActiveCelebrationWindow(allCelebrations);
     const adminRemindersCount = filterByActiveProfile(state.reminders || []).filter((r) => !isCelebrationReminder(r)).length;
     const boxAnim = animate ? "stagger-box" : "";
 
@@ -1860,7 +1876,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" id="cal-add-celebration-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold inline-flex items-center gap-1.5 border border-pink-400/45 text-pink-600 dark:text-pink-300">
-                        <span>🎉</span>
+                        <span>${hasActiveWindow ? "🎉" : "✨"}</span>
                         <span>+ Celebration</span>
                     </button>
                     <button type="button" id="cal-add-reminder-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
@@ -1892,9 +1908,9 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                         <span>Day Agenda</span>
                     </button>
                     <button type="button" data-cal-mode="celebrations" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "celebrations" ? "active font-bold" : ""}">
-                        <span>🎉</span>
+                        <span>${hasActiveWindow ? "🎉" : "✨"}</span>
                         <span>Celebrations (${allCelebrations.length})</span>
-                        ${hasTodayCelebration ? `<span class="w-2 h-2 rounded-full bg-pink-500 animate-pulse"></span>` : ""}
+                        ${hasActiveWindow ? `<span class="w-2 h-2 rounded-full bg-pink-500 animate-pulse" title="Celebration within 7 days!"></span>` : ""}
                     </button>
                     <button type="button" data-cal-mode="reminders" class="subtab-btn inline-flex items-center gap-1.5 ${calendarMode === "reminders" ? "active" : ""}">
                         ${renderKawaiiIcon("bell", { size: "xs", animate: false })}
@@ -1912,7 +1928,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                             ? renderDayAgendaView()
                             : calendarMode === "celebrations"
                                 ? renderCelebrationsTab()
-                                : renderRemindersManagerView()
+                                : renderRemindersManagerView(hasActiveWindow)
                 }
             </div>
         </div>
@@ -1964,7 +1980,6 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         });
     });
 
-    // Admin Reminders Only (Celebrations are placed richly below)
     filterByActiveProfile(state.reminders).forEach((r) => {
         if (!r.date || isCelebrationReminder(r)) return;
         const dateToPlace = r.recurring === "yearly"
@@ -1984,8 +1999,6 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         });
     });
 
-    // Unified Celebrations (Anniversaries, Profile Birthdays, Family Events & Milestones)
-    // Computes year-accurate ordinals across any year visible in Month/Week/Day views
     const visibleYears = new Set([Number(yearForAnnual)]);
     (visibleDateISOs || []).forEach((iso) => {
         const yr = Number(String(iso || "").slice(0, 4));
@@ -2009,6 +2022,7 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
                     celebrationKey: cel.celebrationKey,
                     celebration: cel,
                     summary,
+                    phase: summary.phase,
                     cover,
                     title: summary.richTitle,
                     cellTitle: summary.compactCellTitle,
@@ -2030,6 +2044,7 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
                 celebrationKey: cel.celebrationKey,
                 celebration: cel,
                 summary,
+                phase: summary.phase,
                 cover,
                 title: summary.richTitle,
                 cellTitle: summary.compactCellTitle,
@@ -2127,14 +2142,15 @@ function renderMonthCalendarView() {
         const items = (eventsMap[iso] || []).sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)));
         const isToday = iso === todayISO;
         const isSelected = iso === calendarSelectedISO;
-        const hasFestive = items.some((ev) => ev.isCelebration);
+        const hasAnyCel = items.some((ev) => ev.isCelebration);
+        const hasSoonCel = items.some((ev) => ev.isCelebration && ev.phase?.showFestiveIcon);
 
         cells.push(`
-            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""} ${hasFestive ? "border-pink-400/55" : ""}" data-cal-day="${iso}">
+            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""} ${hasAnyCel ? "border-pink-400/55" : ""}" data-cal-day="${iso}">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-bold ${isToday ? "px-1.5 py-0.5 rounded-full brand-logo-badge" : ""}">${d}</span>
                     <div class="flex items-center gap-0.5">
-                        ${hasFestive ? `<span class="text-[10px]" title="Special Celebration!">🎉</span>` : ""}
+                        ${hasSoonCel ? `<span class="text-[10px]" title="Celebration within 7 days!">🎉</span>` : ""}
                         ${items.length > 0 ? `<span class="text-[10px] font-bold muted-text">${items.length}</span>` : ""}
                     </div>
                 </div>
@@ -2270,7 +2286,7 @@ function renderWeekCalendarView() {
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                                     </button>
                                                 ` : ev.isCelebration ? `
-                                                    <button type="button" data-cal-cel-studio="${escapeHtml(ev.celebrationKey)}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0" title="Open Celebration Studio">✨</button>
+                                                    <button type="button" data-cal-cel-studio="${escapeHtml(ev.celebrationKey)}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0" title="Open Celebration Studio">${ev.phase?.showFestiveIcon ? "🎉" : "✨"}</button>
                                                 ` : ev.kind === "reminder" ? `
                                                     <button type="button" class="edit-rem-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
@@ -2328,7 +2344,7 @@ function renderDayAgendaView() {
     `;
 }
 
-function renderRemindersManagerView() {
+function renderRemindersManagerView(hasActiveWindow = false) {
     const adminTypes = REMINDER_TYPES.filter((rt) => !CELEBRATION_TYPE_IDS.has(rt.id));
     const adminRemindersAll = filterByActiveProfile(state.reminders || []).filter((r) => !isCelebrationReminder(r));
     const reminders = adminRemindersAll
@@ -2342,8 +2358,8 @@ function renderRemindersManagerView() {
     return `
         <div class="space-y-5">
             <div class="subtle-card px-4 py-3 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="muted-text">🎉 <strong>Birthdays, Anniversaries &amp; Family Events</strong> now have their own festive studio with live countdowns, Secret Vaults &amp; PNG Keepsake Cards!</span>
-                <button type="button" id="rem-jump-celebrations" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-extrabold text-pink-600 dark:text-pink-300">Open 🎉 Celebrations →</button>
+                <span class="muted-text">${hasActiveWindow ? "🎉" : "✨"} <strong>Birthdays, Anniversaries &amp; Family Events</strong> live in their own studio with countdowns, Secret Vaults &amp; PNG Keepsake Cards.</span>
+                <button type="button" id="rem-jump-celebrations" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-extrabold text-pink-600 dark:text-pink-300">Open ${hasActiveWindow ? "🎉" : "✨"} Celebrations →</button>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -2447,6 +2463,13 @@ function bindCalendarEvents(container, navigate) {
             e.stopPropagation();
             const cel = allCels.find((c) => c.celebrationKey === btn.dataset.calCelCelebrate);
             if (cel) launchCelebrationTakeover(cel, { onOpenStudio: (c) => openCelebrationStudioModal(c, { onSaved: rerenderCal }) });
+        });
+    });
+    container.querySelectorAll("[data-cal-cel-memory]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const cel = allCels.find((c) => c.celebrationKey === btn.dataset.calCelMemory);
+            if (cel) openCelebrationStudioModal(cel, { initialRightTab: "memory", onSaved: rerenderCal });
         });
     });
     container.querySelectorAll("[data-cal-cel-studio]").forEach((btn) => {
@@ -3080,7 +3103,7 @@ function openReminderEditorModal(existingRem = null, onSaved = null) {
             ${!isEdit ? `
                 <div class="subtle-card px-3 py-2 rounded-2xl flex items-center justify-between gap-2 text-[11px]">
                     <span class="muted-text">Adding a Birthday, Anniversary, or Family Event?</span>
-                    <button type="button" id="rem-switch-to-cel" class="font-extrabold text-pink-600 dark:text-pink-300 hover:underline cursor-pointer">🎉 Use Celebrations →</button>
+                    <button type="button" id="rem-switch-to-cel" class="font-extrabold text-pink-600 dark:text-pink-300 hover:underline cursor-pointer">✨ Use Celebrations →</button>
                 </div>
             ` : ""}
 

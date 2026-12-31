@@ -1454,7 +1454,7 @@ function openPetRecordModal({ existing = null, defaultCategory = "Vet & Vaccine"
                             const pet = getProfileById(profileId);
                             await addDoc(householdCol(state.householdId, "reminders"), {
                                 title: `🐾 ${pet ? `${pet.name}: ` : ""}${title}`,
-                                type: "family_event",
+                                type: "medical",
                                 date: dueDate,
                                 recurring: repeatDays === 30 ? "monthly" : repeatDays === 365 ? "yearly" : "once",
                                 profileId,
@@ -1759,7 +1759,7 @@ function bindPetCareEvents(container, navigate, focusedPet, petProfiles, species
 
             await addDoc(householdCol(state.householdId, "reminders"), {
                 title: `🐾 ${pet ? `${pet.name}: ` : ""}${item.title}`,
-                type: "family_event",
+                type: "medical",
                 date: item.dueDate,
                 recurring: repeatDays === 30 ? "monthly" : repeatDays === 365 ? "yearly" : "once",
                 profileId: item.profileId || "all",

@@ -39,7 +39,8 @@
 }
 
 .nk-nest-sway {
-    transform-origin: 70px 72px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: nkNestFloat 4.2s ease-in-out infinite;
 }
 
@@ -49,7 +50,8 @@
 }
 
 .nk-char-left {
-    transform-origin: 55px 78px;
+    transform-box: fill-box;
+    transform-origin: center bottom;
     animation: nkSnuggleLeft 3.4s ease-in-out infinite;
 }
 
@@ -59,7 +61,8 @@
 }
 
 .nk-char-right {
-    transform-origin: 87px 78px;
+    transform-box: fill-box;
+    transform-origin: center bottom;
     animation: nkSnuggleRight 3.4s ease-in-out infinite;
     animation-delay: -1.1s;
 }
@@ -70,7 +73,8 @@
 }
 
 .nk-char-baby {
-    transform-origin: 71px 88px;
+    transform-box: fill-box;
+    transform-origin: center bottom;
     animation: nkBabyBounce 2.2s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
 }
 
@@ -106,7 +110,8 @@
 }
 
 .nk-eyes {
-    transform-origin: 55.5px 66px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: nkNaturalBlink 5s ease-in-out infinite;
 }
 
@@ -121,12 +126,14 @@
 }
 
 .nk-mascot.nk-wink .nk-eye-right {
-    transform-origin: 62px 66px;
+    transform-box: fill-box;
+    transform-origin: center;
     transform: scaleY(0.15);
 }
 
 .nk-heart-main {
-    transform-origin: 72px 48px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: nkHeartBeat 2.4s ease-in-out infinite;
 }
 
@@ -138,11 +145,13 @@
 }
 
 .nk-heart-float-1 {
+    transform-box: fill-box;
     transform-origin: center;
     animation: nkHeartDrift 3.6s ease-in-out infinite alternate;
 }
 
 .nk-heart-float-2 {
+    transform-box: fill-box;
     transform-origin: center;
     animation: nkHeartDrift 4.1s ease-in-out infinite alternate-reverse;
 }
@@ -153,6 +162,7 @@
 }
 
 .nk-sparkle {
+    transform-box: fill-box;
     transform-origin: center;
     animation: nkSparkleTwinkle 2.6s ease-in-out infinite;
 }
@@ -254,7 +264,8 @@ html[data-mode="dark"] .nk-word-knot {
 }
 
 .cute-avatar-svg .av-bob {
-    transform-origin: 50px 60px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: avGentleBob 3.4s ease-in-out infinite;
 }
 
@@ -264,7 +275,8 @@ html[data-mode="dark"] .nk-word-knot {
 }
 
 .cute-avatar-svg .av-ears {
-    transform-origin: 50px 44px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: avEarWiggle 4.4s ease-in-out infinite;
 }
 
@@ -275,7 +287,8 @@ html[data-mode="dark"] .nk-word-knot {
 }
 
 .cute-avatar-svg .av-eyes {
-    transform-origin: 50px 54px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: avEyeBlink 4.8s ease-in-out infinite;
 }
 
@@ -285,7 +298,8 @@ html[data-mode="dark"] .nk-word-knot {
 }
 
 .cute-avatar-svg .av-acc {
-    transform-origin: 50px 30px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: avAccessoryBounce 2.8s ease-in-out infinite alternate;
 }
 
@@ -295,7 +309,8 @@ html[data-mode="dark"] .nk-word-knot {
 }
 
 .cute-avatar-svg .av-sparkle {
-    transform-origin: 86px 20px;
+    transform-box: fill-box;
+    transform-origin: center;
     animation: avSparkleTwinkle 2.6s ease-in-out infinite;
 }
 
@@ -358,7 +373,8 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
 }
 
 .kw-del-body {
-    transform-origin: 70px 96px;
+    transform-box: fill-box;
+    transform-origin: center bottom;
     animation: kwDelFloat 3s ease-in-out infinite;
     transition: transform 0.32s var(--spring);
 }
@@ -378,7 +394,8 @@ button:hover .orb-utility-circle > .kw-ui-icon-live,
 }
 
 .kw-del-sparkles {
-    transform-origin: 70px 44px;
+    transform-box: fill-box;
+    transform-origin: center;
     opacity: 0.55;
     transform: scale(0.92);
     transition: opacity 0.28s ease, transform 0.34s var(--spring);
@@ -659,7 +676,7 @@ html[data-mode="dark"] .freshness-expired {
 }
 
 /* ==========================================================================
-   MOBILE GPU PROTECTION: STRIP HEAVY SVG DROP-SHADOWS & INFINITE LOOPS
+   MOBILE GPU PROTECTION: STRIP HEAVY BLURS & DROP-SHADOWS, KEEP CUTE SVG MOTION
    ========================================================================== */
 
 @media screen and (max-width: 768px) {
@@ -684,27 +701,5 @@ html[data-mode="dark"] .freshness-expired {
 
     html[data-mode="dark"] .luma-speech-pill {
         background: rgba(15, 23, 42, 0.96) !important;
-    }
-
-    /* Pause infinite ambient SVG animations on phones to keep GPU tile memory free */
-    .nk-nest-sway,
-    .nk-char-left,
-    .nk-char-right,
-    .nk-char-baby,
-    .nk-wing-left,
-    .nk-wing-right,
-    .nk-eyes,
-    .nk-heart-main,
-    .nk-heart-float-1,
-    .nk-heart-float-2,
-    .nk-sparkle,
-    .cute-avatar-svg .av-bob,
-    .cute-avatar-svg .av-ears,
-    .cute-avatar-svg .av-eyes,
-    .cute-avatar-svg .av-acc,
-    .cute-avatar-svg .av-sparkle,
-    .kw-del-body,
-    .kw-del-sweat {
-        animation: none !important;
     }
 }
