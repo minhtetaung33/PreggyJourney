@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
 // Zero AI: 100% predictable rules, lookup tables, and user-defined triggers.
-// Split School & Work Routing • Trello & Resource Schedule Search • Deep-Links
+// Rich Celebration Milestones & Alerts • Split School & Work • Deep-Links
 // ============================================================================
 
 import {
@@ -29,6 +29,13 @@ import {
     REMINDER_TYPES,
     getRecommendedModulesForStages
 } from "./data-catalog.js";
+
+import {
+    isCelebrationReminder,
+    getCelebrationCategoryMeta,
+    getAllCelebrations,
+    getCelebrationSummaryForYear
+} from "./modules/celebrations.js";
 
 // ============================================================================
 // 0. SHARED SCHOOL VS. WORK CLASSIFICATION HELPER
@@ -64,9 +71,9 @@ export const BUILTIN_RULES_INFO = [
     },
     {
         id: "builtin_birthdays",
-        name: "Birthday & Special Date Watch",
-        trigger: "IF a family profile birthday or anniversary is within 14 days",
-        action: "THEN show an upcoming countdown reminder on the dashboard and alerts."
+        name: "Birthday, Anniversary & Celebration Watch",
+        trigger: "IF a family birthday, anniversary, or special occasion is within 14 days",
+        action: "THEN show a rich milestone countdown with gift themes & prep status on Home and Alerts."
     },
     {
         id: "builtin_bills",
@@ -134,8 +141,9 @@ const REMINDER_LEAD_MAP = REMINDER_TYPES.reduce((acc, r) => {
 }, {});
 
 /**
- * Recomputes all deterministic alerts across tasks, reminders, profiles,
- * pantry items, school assignments, work deadlines, bills, and home warranties.
+ * Recomputes all deterministic alerts across tasks, admin reminders,
+ * celebrations & birthdays (with exact milestone details), pantry items,
+ * school assignments, work deadlines, bills, and home warranties.
  */
 export function computeAllNotifications() {
     const alerts = [];
@@ -178,9 +186,9 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- B. Centralized Reminders & Expiration Dates ---
+    // --- B. Admin Reminders & Expiration Dates (Bills, Passports, Licenses, etc.) ---
     state.reminders.forEach((rem) => {
-        if (rem.completed || !rem.date) return;
+        if (rem.completed || !rem.date || isCelebrationReminder(rem)) return;
         const effectiveDate = rem.recurring === "yearly" ? getNextAnnualDate(rem.date) : rem.date;
         const daysLeft = getDaysFromToday(effectiveDate);
         const leadDays = Number(rem.leadDays) || REMINDER_LEAD_MAP[rem.type] || 14;
@@ -216,27 +224,35 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- C. Family Profile Birthdays (Auto-Derived from DOB) ---
-    state.profiles.forEach((prof) => {
-        if (!prof.dob) return;
-        const nextBday = getNextAnnualDate(prof.dob);
-        const daysLeft = getDaysFromToday(nextBday);
-        if (daysLeft === null || daysLeft < 0 || daysLeft > 14) return;
+    // --- C. Celebrations, Anniversaries & Family Birthdays (Rich Milestone Details) ---
+    getAllCelebrations({ respectProfileFilter: false }).forEach((cel) => {
+        if (cel.completed) return;
+        const daysLeft = cel.daysLeft;
+        const leadDays = Number(cel.leadDays) || REMINDER_LEAD_MAP[cel.type] || 14;
+        if (daysLeft === null || daysLeft > leadDays) return;
+        if (daysLeft < -5) return; // Keep recent 5-day post-event wrap-up window only
+
+        const cat = getCelebrationCategoryMeta(cel.type);
+        const summary = cel.summary || getCelebrationSummaryForYear(cel);
+        const severity = daysLeft <= 2 ? "urgent" : daysLeft <= 14 ? "soon" : "info";
+        const message = daysLeft < 0
+            ? `Celebrated ${Math.abs(daysLeft)}d ago • Tap to capture a keepsake memory! 📸`
+            : summary.alertMessage;
 
         alerts.push({
-            id: `bday_${prof.id}_${nextBday}`,
-            title: `${prof.name}'s Birthday`,
-            message: daysLeft === 0 ? "Happy Birthday TODAY! 🎉" : `Coming up in ${daysLeft} ${daysLeft === 1 ? "day" : "days"} (${nextBday})`,
-            icon: "🎂",
-            category: "Birthday",
-            severity: daysLeft <= 2 ? "urgent" : "soon",
+            id: `cel_${cel.celebrationKey}_${cel.effectiveDate}`,
+            title: summary.richTitle,
+            message,
+            icon: cat.icon,
+            category: summary.milestone.badge,
+            severity,
             daysLeft,
-            targetView: "people",
-            targetSubtab: "",
-            targetItemId: prof.id,
-            targetDate: nextBday,
-            targetKind: "profile",
-            profileId: prof.id
+            targetView: "calendar",
+            targetSubtab: "celebrations",
+            targetItemId: cel.celebrationKey,
+            targetDate: cel.effectiveDate,
+            targetKind: "celebration",
+            profileId: cel.honoreeIds?.[0] || cel.profileId || "all"
         });
     });
 
@@ -270,7 +286,7 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- D2. Work Deadlines & Trello Project Due Dates ---
+    // --- D2. Work Deadlines & Project Card Due Dates ---
     state.schoolWork.forEach((item) => {
         if (item.completed || item.stage === "done" || !item.dueDate) return;
         if (!["work_deadline", "work_project"].includes(item.kind)) return;
@@ -456,43 +472,24 @@ export function getWorkDeadlinesDueSoon(daysAhead = 3) {
 }
 
 export function getUpcomingBirthdaysAndEvents(daysAhead = 45) {
-    const events = [];
-
-    state.profiles.forEach((p) => {
-        if (!p.dob) return;
-        const nextDate = getNextAnnualDate(p.dob);
-        const daysLeft = getDaysFromToday(nextDate);
-        if (daysLeft !== null && daysLeft >= 0 && daysLeft <= daysAhead) {
-            events.push({
-                id: `bday_${p.id}`,
-                title: `${p.name}'s Birthday`,
-                date: nextDate,
-                daysLeft,
-                icon: "🎂",
-                profileId: p.id
-            });
-        }
-    });
-
-    state.reminders.forEach((r) => {
-        if (!["birthday", "anniversary", "family_event"].includes(r.type) || !r.date) return;
-        const effectiveDate = r.recurring === "yearly" ? getNextAnnualDate(r.date) : r.date;
-        const daysLeft = getDaysFromToday(effectiveDate);
-        if (daysLeft !== null && daysLeft >= 0 && daysLeft <= daysAhead) {
-            const meta = REMINDER_TYPES.find((m) => m.id === r.type);
-            events.push({
-                id: r.id,
-                title: r.title,
-                date: effectiveDate,
-                daysLeft,
-                icon: meta?.icon || "🎉",
-                profileId: r.profileId || "all"
-            });
-        }
-    });
-
-    events.sort((a, b) => a.daysLeft - b.daysLeft);
-    return events;
+    return getAllCelebrations({ respectProfileFilter: false })
+        .filter((cel) => !cel.completed && cel.daysLeft !== null && cel.daysLeft >= 0 && cel.daysLeft <= daysAhead)
+        .map((cel) => {
+            const cat = getCelebrationCategoryMeta(cel.type);
+            const summary = cel.summary || getCelebrationSummaryForYear(cel);
+            return {
+                id: cel.celebrationKey,
+                celebrationKey: cel.celebrationKey,
+                title: summary.richTitle,
+                badge: summary.milestone.badge,
+                detailLine: summary.detailLine,
+                date: cel.effectiveDate,
+                daysLeft: cel.daysLeft,
+                icon: cat.icon,
+                profileId: cel.honoreeIds?.[0] || cel.profileId || "all"
+            };
+        })
+        .sort((a, b) => a.daysLeft - b.daysLeft);
 }
 
 // ============================================================================
@@ -782,6 +779,39 @@ export function runUniversalSearch(rawQuery) {
         });
     });
 
+    // Celebrations, Anniversaries & Synced Birthdays (Rich Milestone Search)
+    getAllCelebrations({ respectProfileFilter: false }).forEach((cel) => {
+        const cat = getCelebrationCategoryMeta(cel.type);
+        const summary = cel.summary || getCelebrationSummaryForYear(cel);
+        const ms = summary.milestone;
+        const haystack = [
+            cel.title,
+            summary.richTitle,
+            cel.type,
+            cat.label,
+            ms.badge,
+            ms.ordinal,
+            ms.traditionalGift,
+            ms.modernGift,
+            cel.venue,
+            cel.customMessage,
+            cel.notes,
+            summary.honoreeNames
+        ].filter(Boolean).join(" ");
+
+        pushIfMatch(haystack, {
+            title: summary.richTitle,
+            subtitle: summary.alertMessage,
+            icon: cat.icon,
+            view: "calendar",
+            subtab: "celebrations",
+            itemId: cel.celebrationKey,
+            date: cel.effectiveDate || "",
+            kind: "celebration",
+            badge: ms.badge
+        });
+    });
+
     state.tasks.forEach((t) => {
         pushIfMatch(`${t.title || t.text} ${t.category} ${t.location || ""} ${t.appointment?.address || ""} ${t.notes || ""}`, {
             title: t.title || t.text,
@@ -797,6 +827,7 @@ export function runUniversalSearch(rawQuery) {
     });
 
     state.reminders.forEach((r) => {
+        if (isCelebrationReminder(r)) return;
         pushIfMatch(`${r.title} ${r.type} ${r.notes || ""}`, {
             title: r.title,
             subtitle: `Date: ${r.date || "Unscheduled"}`,
@@ -839,7 +870,6 @@ export function runUniversalSearch(rawQuery) {
     });
 
     state.schoolWork.forEach((s) => {
-        // Skip retired reading, flashcard, child-development, and PTO docs
         if (["reading", "flashcard", "dev_milestone", "work_pto"].includes(s.kind)) return;
 
         const isWork = isWorkSchoolWorkEntry(s);

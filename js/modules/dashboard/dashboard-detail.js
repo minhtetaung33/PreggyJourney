@@ -1,6 +1,6 @@
 // ============================================================================
 // NestKnot — Home Dashboard Visuals, Hero, Weather & Category Bento Cards
-// Celebrations Hero Pill & Spotlight Bento Card • 16 Work Cover Accents
+// Rich Milestone Celebrations (Hero, Spotlight & Alerts) • 16 Work Cover Accents
 // Exports: renderHeroSection, renderTopMetricsSection, renderWidgetShell,
 //          renderWeatherCardContent, renderSevenDayForecastStrip,
 //          renderKawaiiLocationPinIcon, renderScrapbookInnerMarkup,
@@ -77,7 +77,10 @@ import {
 import {
     getAllCelebrations,
     getTodayCelebrations,
-    getCelebrationCategoryMeta
+    getCelebrationCategoryMeta,
+    getCelebrationLabelsCatalog,
+    getCelebrationSummaryForYear,
+    resolveCelebrationCoverVisual
 } from "../celebrations.js";
 
 import {
@@ -210,29 +213,38 @@ export function renderHeroSection({
 
                 ${hasTopControls ? `
                     <div class="hero-top-controls flex-wrap justify-end">
-                        ${todayCels.slice(0, 1).map((cel) => `
-                            <button
-                                type="button"
-                                data-dash-cel-celebrate="${escapeHtml(cel.celebrationKey)}"
-                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white text-[11px] font-extrabold shadow-lg hover:scale-105 transition-transform cursor-pointer whitespace-nowrap border border-white/50"
-                                style="background:${escapeHtml(cel.theme.bgCss)};"
-                                title="Tap to launch celebration!"
-                            >
-                                <span class="animate-bounce">🎉</span>
-                                <span>Today: ${escapeHtml(cel.title)} • Celebrate!</span>
-                            </button>
-                        `).join("")}
-                        ${soonCel ? `
-                            <button
-                                type="button"
-                                data-dash-cel-open="${escapeHtml(soonCel.celebrationKey)}"
-                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pink-500/88 hover:bg-pink-500 text-white text-[11px] font-extrabold shadow-sm transition-all cursor-pointer whitespace-nowrap"
-                                title="Open Celebration Studio"
-                            >
-                                <span>${getCelebrationCategoryMeta(soonCel.type).icon}</span>
-                                <span>${soonCel.daysLeft === 1 ? "Tomorrow" : `${soonCel.daysLeft}d`} • ${escapeHtml(soonCel.title)}</span>
-                            </button>
-                        ` : ""}
+                        ${todayCels.slice(0, 1).map((cel) => {
+                            const celCover = cel.cover || resolveCelebrationCoverVisual(cel);
+                            const celSummary = cel.summary || getCelebrationSummaryForYear(cel);
+                            return `
+                                <button
+                                    type="button"
+                                    data-dash-cel-celebrate="${escapeHtml(cel.celebrationKey)}"
+                                    class="relative overflow-hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white text-[11px] font-extrabold shadow-lg hover:scale-105 transition-transform cursor-pointer whitespace-nowrap border border-white/55 ${celCover.patternCls}"
+                                    style="background:${escapeHtml(celCover.css)};"
+                                    title="${escapeHtml(celSummary.alertMessage)}"
+                                >
+                                    <span class="relative z-10 animate-bounce">🎉</span>
+                                    <span class="relative z-10">Today: ${escapeHtml(celSummary.richTitle)} • Celebrate!</span>
+                                </button>
+                            `;
+                        }).join("")}
+                        ${soonCel ? (() => {
+                            const soonCover = soonCel.cover || resolveCelebrationCoverVisual(soonCel);
+                            const soonSummary = soonCel.summary || getCelebrationSummaryForYear(soonCel);
+                            return `
+                                <button
+                                    type="button"
+                                    data-dash-cel-open="${escapeHtml(soonCel.celebrationKey)}"
+                                    class="relative overflow-hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white text-[11px] font-extrabold shadow-sm hover:scale-105 transition-transform cursor-pointer whitespace-nowrap border border-white/40 ${soonCover.patternCls}"
+                                    style="background:${escapeHtml(soonCover.css)};"
+                                    title="${escapeHtml(soonSummary.alertMessage)}"
+                                >
+                                    <span class="relative z-10">${getCelebrationCategoryMeta(soonCel.type).icon}</span>
+                                    <span class="relative z-10">${soonCel.daysLeft === 1 ? "Tomorrow" : `${soonCel.daysLeft}d`} • ${escapeHtml(soonSummary.richTitle)}</span>
+                                </button>
+                            `;
+                        })() : ""}
                         ${activeNap.running ? `
                             <button type="button" data-dash-nav="baby-care" class="hero-live-nap-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-600/90 hover:bg-violet-500 text-white text-[11px] font-extrabold shadow-md transition-all cursor-pointer whitespace-nowrap" title="Live Nap Timer running for ${escapeHtml(babyProfile.name)}">
                                 <span>🌙</span>
@@ -2813,20 +2825,30 @@ function renderRemindersWidget() {
     }
     return `
         <div class="space-y-2">
-            ${alerts.map((a) => `
-                <button
-                    type="button"
-                    data-dash-nav="${escapeHtml(a.targetView || "calendar")}"
-                    data-dash-alert-id="${escapeHtml(a.id)}"
-                    class="subtle-card gaze-target w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-all cursor-pointer"
-                >
-                    <span class="flex-shrink-0">${renderKawaiiIcon(a.targetView || "bell", { size: "sm", animate: false })}</span>
-                    <div class="flex-1 min-w-0">
-                        <p class="text-xs font-bold truncate">${escapeHtml(a.title)}</p>
-                        <p class="text-[11px] ${a.severity === "urgent" ? "text-rose-500 font-semibold" : "muted-text"} truncate">${escapeHtml(a.message)}</p>
-                    </div>
-                </button>
-            `).join("")}
+            ${alerts.map((a) => {
+                const isCel = a.targetKind === "celebration";
+                return `
+                    <button
+                        type="button"
+                        data-dash-nav="${escapeHtml(a.targetView || "calendar")}"
+                        data-dash-alert-id="${escapeHtml(a.id)}"
+                        class="subtle-card gaze-target w-full text-left px-3.5 py-2.5 flex items-start gap-2.5 transition-all cursor-pointer ${isCel ? "border border-pink-400/35" : ""}"
+                    >
+                        <span class="flex-shrink-0 mt-0.5">
+                            ${isCel
+                                ? `<span class="w-7 h-7 rounded-full bg-pink-500/18 inline-flex items-center justify-center text-sm">${escapeHtml(a.icon || "🎉")}</span>`
+                                : renderKawaiiIcon(a.targetView || "bell", { size: "sm", animate: false })}
+                        </span>
+                        <div class="flex-1 min-w-0 space-y-0.5">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <p class="text-xs font-bold truncate">${escapeHtml(a.title)}</p>
+                                ${isCel && a.category ? `<span class="text-[9.5px] font-extrabold px-2 py-0.2 rounded-full bg-pink-500/18 text-pink-600 dark:text-pink-300 flex-shrink-0">${escapeHtml(a.category)}</span>` : ""}
+                            </div>
+                            <p class="text-[11px] leading-snug ${a.severity === "urgent" ? "text-rose-500 font-semibold" : "muted-text"} ${isCel ? "line-clamp-2" : "truncate"}">${escapeHtml(a.message)}</p>
+                        </div>
+                    </button>
+                `;
+            }).join("")}
         </div>
     `;
 }
@@ -3089,7 +3111,7 @@ function renderFamilyWidget(todayISO) {
 }
 
 // ============================================================================
-// UPGRADED CELEBRATIONS & SPECIAL MOMENTS SPOTLIGHT BENTO CARD
+// COVER-SYNCED CELEBRATIONS & SPECIAL MOMENTS SPOTLIGHT BENTO CARD
 // ============================================================================
 
 function renderEventsWidget() {
@@ -3100,60 +3122,94 @@ function renderEventsWidget() {
         return `
             <div class="subtle-card p-5 text-center space-y-2.5">
                 <div class="text-3xl">🎉</div>
-                <p class="text-xs muted-text">Add anniversaries, birthdays, or special family traditions to unlock live countdowns, Secret Vaults &amp; PNG Keepsake Cards.</p>
+                <p class="text-xs muted-text">Add anniversaries, birthdays, or special family traditions to unlock live countdowns, Cover Studio, Secret Vaults &amp; PNG Keepsake Cards.</p>
                 <button type="button" id="dash-add-celebration-btn" class="btn-primary px-4 py-1.5 rounded-full text-xs font-extrabold">+ Add Celebration</button>
             </div>
         `;
     }
 
+    const labelCatalog = getCelebrationLabelsCatalog();
     const spotlight = upcoming[0];
     const nextList = upcoming.slice(1, 4);
     const spotCat = getCelebrationCategoryMeta(spotlight.type);
+    const spotCover = spotlight.cover || resolveCelebrationCoverVisual(spotlight);
+    const spotSummary = spotlight.summary || getCelebrationSummaryForYear(spotlight);
+    const spotLabels = (spotlight.labels || [])
+        .map((lid) => labelCatalog.find((x) => x.id === lid))
+        .filter(Boolean);
+    const prepTotal = spotSummary.prepTotal;
+    const prepPct = spotSummary.prepPct;
+    const spotSubDetails = spotSummary.detailParts.slice(0, 3).join(" • ");
 
     return `
         <div class="space-y-2.5">
-            <!-- Next Big Moment Spotlight Banner -->
-            <div class="rounded-2xl p-3.5 text-white space-y-2.5 shadow-sm" style="background:${escapeHtml(spotlight.theme.bgCss)};">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        ${spotlight.honorees.length > 0 ? `
-                            <div class="flex -space-x-1.5 flex-shrink-0">
-                                ${spotlight.honorees.slice(0, 2).map((p) => renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name, interactive: false })).join("")}
+            <!-- Next Big Moment Cover-Synced Spotlight Banner -->
+            <div class="rounded-2xl overflow-hidden text-white shadow-sm relative ${spotCover.patternCls}" style="background:${escapeHtml(spotCover.css)};">
+                <div class="p-3.5 space-y-2.5 relative z-10">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-start gap-2.5 min-w-0">
+                            ${spotlight.honorees.length > 0 ? `
+                                <div class="flex -space-x-1.5 flex-shrink-0 pt-0.5">
+                                    ${spotlight.honorees.slice(0, 2).map((p) => renderAnimatedAvatar(p.avatar, { size: "sm", photoUrl: p.photoUrl || "", name: p.name, interactive: false })).join("")}
+                                </div>
+                            ` : `<span class="text-2xl flex-shrink-0">${spotCat.icon}</span>`}
+                            <div class="min-w-0 space-y-0.5">
+                                <div class="flex flex-wrap items-center gap-1">
+                                    <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.2 rounded-full bg-black/25 inline-block">${escapeHtml(spotSummary.milestone.badge)}</span>
+                                    ${spotLabels.slice(0, 1).map((lb) => `<span class="text-[9px] font-extrabold px-2 py-0.2 rounded-full" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>`).join("")}
+                                </div>
+                                <p class="font-display font-extrabold text-sm sm:text-[15px] leading-snug truncate">${escapeHtml(spotSummary.richTitle)}</p>
+                                <p class="text-[10.5px] font-semibold opacity-95 truncate">
+                                    📅 ${escapeHtml(formatDateShort(spotlight.effectiveDate))}${spotSubDetails ? ` • ${escapeHtml(spotSubDetails)}` : ""}
+                                </p>
+                                ${spotlight.customMessage ? `<p class="text-[10px] italic opacity-85 truncate">"${escapeHtml(spotlight.customMessage)}"</p>` : ""}
                             </div>
-                        ` : `<span class="text-2xl flex-shrink-0">${spotCat.icon}</span>`}
-                        <div class="min-w-0">
-                            <span class="text-[9.5px] font-extrabold uppercase tracking-wider px-2 py-0.2 rounded-full bg-black/20 inline-block">${escapeHtml(spotlight.milestone.badge)}</span>
-                            <p class="font-display font-extrabold text-sm truncate mt-0.5">${escapeHtml(spotlight.title)}</p>
-                            <p class="text-[10.5px] opacity-90 truncate">📅 ${escapeHtml(formatDateShort(spotlight.effectiveDate))}</p>
                         </div>
+                        <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full flex-shrink-0 ${spotlight.isToday ? "bg-white text-slate-900" : "bg-black/25"}">
+                            ${spotlight.isToday ? "🎉 TODAY!" : spotlight.daysLeft === 1 ? "Tomorrow!" : `${spotlight.daysLeft}d`}
+                        </span>
                     </div>
-                    <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full flex-shrink-0 ${spotlight.isToday ? "bg-white text-slate-900" : "bg-black/25"}">
-                        ${spotlight.isToday ? "🎉 TODAY!" : spotlight.daysLeft === 1 ? "Tomorrow!" : `${spotlight.daysLeft}d`}
-                    </span>
+
+                    <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/25">
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" data-dash-cel-celebrate="${escapeHtml(spotlight.celebrationKey)}" class="px-2.5 py-1 rounded-full bg-white text-slate-900 text-[10.5px] font-extrabold shadow-xs cursor-pointer">🎉 Celebrate</button>
+                            <button type="button" data-dash-cel-open="${escapeHtml(spotlight.celebrationKey)}" class="px-2.5 py-1 rounded-full bg-black/25 hover:bg-black/35 text-white text-[10.5px] font-bold cursor-pointer">✨ Studio</button>
+                        </div>
+                        <button type="button" id="dash-add-celebration-btn" class="px-2.5 py-1 rounded-full bg-black/20 hover:bg-black/30 text-white text-[10.5px] font-bold cursor-pointer">+ New</button>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-white/20">
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" data-dash-cel-celebrate="${escapeHtml(spotlight.celebrationKey)}" class="px-2.5 py-1 rounded-full bg-white text-slate-900 text-[10.5px] font-extrabold shadow-xs cursor-pointer">🎉 Celebrate</button>
-                        <button type="button" data-dash-cel-open="${escapeHtml(spotlight.celebrationKey)}" class="px-2.5 py-1 rounded-full bg-black/25 hover:bg-black/35 text-white text-[10.5px] font-bold cursor-pointer">✨ Studio</button>
+                ${prepTotal > 0 ? `
+                    <div class="wk-card-micro-bar relative z-10" title="Prep checklist: ${prepPct}%">
+                        <div class="wk-card-micro-fill ${prepPct >= 100 ? "is-complete" : ""}" style="width:${prepPct}%;"></div>
                     </div>
-                    <button type="button" id="dash-add-celebration-btn" class="px-2.5 py-1 rounded-full bg-black/20 hover:bg-black/30 text-white text-[10.5px] font-bold cursor-pointer">+ New</button>
-                </div>
+                ` : ""}
             </div>
 
             ${nextList.length > 0 ? `
                 <div class="space-y-1.5">
                     ${nextList.map((cel) => {
                         const cat = getCelebrationCategoryMeta(cel.type);
+                        const cCover = cel.cover || resolveCelebrationCoverVisual(cel);
+                        const cSummary = cel.summary || getCelebrationSummaryForYear(cel);
+                        const extraHint = cSummary.detailParts.slice(0, 2).join(" • ");
                         return `
-                            <button type="button" data-dash-cel-open="${escapeHtml(cel.celebrationKey)}" class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 hover:brightness-105 transition-all cursor-pointer">
+                            <button
+                                type="button"
+                                data-dash-cel-open="${escapeHtml(cel.celebrationKey)}"
+                                class="subtle-card w-full text-left px-3 py-2 flex items-center justify-between gap-2 hover:brightness-105 transition-all cursor-pointer"
+                                style="border-left: 3.5px solid ${escapeHtml(cCover.accent)};"
+                                title="${escapeHtml(cSummary.alertMessage)}"
+                            >
                                 <div class="flex items-center gap-2 min-w-0">
                                     ${cel.honorees.length > 0
                                         ? renderAnimatedAvatar(cel.honorees[0].avatar, { size: "xs", photoUrl: cel.honorees[0].photoUrl || "", name: cel.honorees[0].name, interactive: false })
                                         : `<span class="text-base">${cat.icon}</span>`}
                                     <div class="min-w-0">
-                                        <p class="text-xs font-bold truncate">${escapeHtml(cel.title)}</p>
-                                        <p class="text-[10.5px] muted-text truncate">${escapeHtml(cel.milestone.badge)} • ${escapeHtml(formatDateShort(cel.effectiveDate))}</p>
+                                        <p class="text-xs font-bold truncate">${escapeHtml(cSummary.richTitle)}</p>
+                                        <p class="text-[10.5px] muted-text truncate">
+                                            📅 ${escapeHtml(formatDateShort(cel.effectiveDate))}${extraHint ? ` • ${escapeHtml(extraHint)}` : ""}
+                                        </p>
                                     </div>
                                 </div>
                                 <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">
