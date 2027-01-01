@@ -2,7 +2,7 @@
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
 // Pinned Pure-Orb Rail • Saved Custom Backdrops • Exact Deep-Link Navigation
-// Celebrations Quick Add • Private-by-Default Work Quick Add + Board Team Share
+// Celebrations & Home/Car Quick Add • Private-by-Default Work Quick Add
 // ============================================================================
 
 import {
@@ -1039,15 +1039,25 @@ function setupUniversalSearch() {
     const resultsBox = document.getElementById("universal-search-results");
 
     const resolveSearchDeepLink = (item) => {
+        let view = item.view;
         let subtab = item.subtab || "";
-        if (item.view === "calendar" && item.itemId) {
+        if (view === "more") {
+            if (subtab === "vehicle") {
+                view = "household";
+                subtab = "vehicle";
+            } else {
+                view = "home";
+                subtab = "";
+            }
+        }
+        if (view === "calendar" && item.itemId) {
             const rem = (state.reminders || []).find((r) => r.id === item.itemId);
             if (rem && CELEBRATION_TYPE_IDS.has(rem.type)) {
                 subtab = "celebrations";
             }
         }
         return {
-            view: item.view,
+            view,
             subtab,
             itemId: item.itemId || "",
             date: item.date || "",
@@ -1067,7 +1077,7 @@ function setupUniversalSearch() {
         }
         container.innerHTML = results.map((r, idx) => `
             <button type="button" data-search-idx="${idx}" class="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/20 transition-colors">
-                <span class="flex-shrink-0">${renderKawaiiIcon(r.view || "sparkles", { size: "sm", animate: false })}</span>
+                <span class="flex-shrink-0">${renderKawaiiIcon(r.view === "more" ? "household" : (r.view || "sparkles"), { size: "sm", animate: false })}</span>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-semibold truncate">${escapeHtml(r.title)}</p>
                     <p class="text-xs muted-text truncate">${escapeHtml(r.subtitle || "")}</p>
@@ -1094,8 +1104,9 @@ function setupUniversalSearch() {
             renderResultsInto(resultsBox, val, (item) => {
                 resultsBox.classList.add("hidden");
                 input.value = "";
-                setPendingDeepLink(resolveSearchDeepLink(item));
-                goToView(item.view);
+                const resolved = resolveSearchDeepLink(item);
+                setPendingDeepLink(resolved);
+                goToView(resolved.view);
             });
             resultsBox.classList.remove("hidden");
         });
@@ -1154,8 +1165,9 @@ function openMobileSearchModal(renderResultsInto, resolveSearchDeepLink) {
             inp?.addEventListener("input", () => {
                 renderResultsInto(list, inp.value, (item) => {
                     closeModal();
-                    setPendingDeepLink(resolveSearchDeepLink(item));
-                    goToView(item.view);
+                    const resolved = resolveSearchDeepLink(item);
+                    setPendingDeepLink(resolved);
+                    goToView(resolved.view);
                 });
             });
         }
@@ -1376,26 +1388,26 @@ export function createSparkleAnimation(x, y) {
 }
 
 // ============================================================================
-// 9. UNIVERSAL QUICK ADD MODAL (CELEBRATIONS + SCHOOL + PRIVATE WORK + FINANCE)
+// 9. UNIVERSAL QUICK ADD MODAL (CELEBRATIONS + HOME/CAR + SCHOOL + WORK)
 // ============================================================================
 
 const QUICK_ADD_TYPES = [
-    { id: "task",        label: "Task",        kwIcon: "my-day" },
-    { id: "appointment", label: "Appointment", kwIcon: "appointment" },
+    { id: "task",        label: "Task",           kwIcon: "my-day" },
+    { id: "appointment", label: "Appointment",    kwIcon: "appointment" },
     { id: "celebration", label: "🎉 Celebration", kwIcon: "sparkles" },
-    { id: "reminder",    label: "Reminder",    kwIcon: "bell" },
-    { id: "inbox",       label: "Life Inbox",  kwIcon: "inbox" },
-    { id: "expense",     label: "Expense",     kwIcon: "money" },
-    { id: "income",      label: "Income",      kwIcon: "sparkles" },
-    { id: "grocery",     label: "Shopping",    kwIcon: "meals" },
-    { id: "homework",    label: "School / HW", kwIcon: "school" },
-    { id: "work_item",   label: "Work / Time", kwIcon: "work" },
-    { id: "note",        label: "Note / Doc",  kwIcon: "notes" },
-    { id: "event",       label: "Event",       kwIcon: "goals" }
+    { id: "reminder",    label: "Reminder",       kwIcon: "bell" },
+    { id: "inbox",       label: "Life Inbox",     kwIcon: "inbox" },
+    { id: "expense",     label: "Expense",        kwIcon: "money" },
+    { id: "income",      label: "Income",         kwIcon: "sparkles" },
+    { id: "grocery",     label: "Shopping",       kwIcon: "meals" },
+    { id: "home_item",   label: "🏡 Home / Car",  kwIcon: "household" },
+    { id: "homework",    label: "School / HW",    kwIcon: "school" },
+    { id: "work_item",   label: "Work / Time",    kwIcon: "work" },
+    { id: "note",        label: "Note / Doc",     kwIcon: "notes" }
 ];
 
 export function openQuickAddModal(initialType = "task") {
-    let selectedType = initialType;
+    let selectedType = QUICK_ADD_TYPES.some((t) => t.id === initialType) ? initialType : "task";
     const today = getTodayISO();
 
     // Local Celebration Quick Add picker state
@@ -1557,6 +1569,39 @@ export function openQuickAddModal(initialType = "task") {
                     </div>
                     ${profileSelect}
                 </div>
+            `;
+        }
+
+        if (type === "home_item") {
+            return `
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 muted-text">Home / Vehicle Type</label>
+                        <select name="homeRecordType" id="qa-home-type-select" class="app-input w-full px-3 py-2 rounded-2xl text-sm font-semibold">
+                            <option value="chore">🧹 Chore / Cleaning</option>
+                            <option value="vehicle">🚗 Vehicle Maintenance</option>
+                            <option value="maintenance">🔧 Home Maintenance</option>
+                            <option value="project">🏡 Home Project</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 muted-text">Due / Service Date</label>
+                        <input type="date" name="dueDate" value="${today}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold mb-1 muted-text">Title *</label>
+                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Vacuum living room, Oil Change, Replace HVAC Filter">
+                </div>
+                <div id="qa-home-vehicle-fields" class="hidden grid grid-cols-2 gap-3">
+                    <input name="vehicleName" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Vehicle (e.g., 2024 Honda CR-V)">
+                    <input name="mileage" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mileage (e.g., 32,500)">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <input name="vendor" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Room / Shop / Vendor (optional)">
+                    <input type="number" step="0.01" min="0" name="cost" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Est. Cost / Budget ($)">
+                </div>
+                ${profileSelect}
             `;
         }
 
@@ -1755,26 +1800,6 @@ export function openQuickAddModal(initialType = "task") {
             `;
         }
 
-        if (type === "event") {
-            return `
-                <div>
-                    <label class="block text-xs font-semibold mb-1 muted-text">Event Name</label>
-                    <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm" placeholder="e.g., Saturday Family Picnic">
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold mb-1 muted-text">Date</label>
-                        <input type="date" name="dueDate" value="${today}" class="app-input w-full px-3 py-2 rounded-2xl text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold mb-1 muted-text">Location</label>
-                        <input name="location" class="app-input w-full px-3 py-2 rounded-2xl text-sm" placeholder="Park / Address">
-                    </div>
-                </div>
-                ${profileSelect}
-            `;
-        }
-
         return `
             <div>
                 <label class="block text-xs font-semibold mb-1 muted-text">Quick Capture (Organize Later in Life Inbox)</label>
@@ -1793,6 +1818,13 @@ export function openQuickAddModal(initialType = "task") {
         // Shortcut from Reminder -> Celebration tab
         fieldsEl.querySelector("#qa-switch-to-cel")?.addEventListener("click", () => {
             bodyEl.querySelector('[data-qa-type="celebration"]')?.click();
+        });
+
+        // Home / Car sub-type toggle
+        const homeTypeSel = fieldsEl.querySelector("#qa-home-type-select");
+        const homeVehWrap = fieldsEl.querySelector("#qa-home-vehicle-fields");
+        homeTypeSel?.addEventListener("change", () => {
+            homeVehWrap?.classList.toggle("hidden", homeTypeSel.value !== "vehicle");
         });
 
         // Celebration Type -> Auto-Suggest Matching Theme + Honoree & Theme Pills
@@ -1985,6 +2017,44 @@ export function openQuickAddModal(initialType = "task") {
                             createdBy: state.userId,
                             createdAt: serverTimestamp()
                         });
+                    } else if (selectedType === "home_item") {
+                        const rType = data.homeRecordType || "chore";
+                        const numCost = Math.max(0, parseFloat(data.cost) || 0);
+                        const vendorOrRoom = (data.vendor || "").trim();
+                        await addDoc(householdCol(state.householdId, "home"), {
+                            recordType: rType,
+                            title: data.title.trim(),
+                            room: rType === "vehicle" ? "Garage" : (rType === "chore" && vendorOrRoom ? vendorOrRoom : "Whole House"),
+                            boardId: "default",
+                            listId: "",
+                            assignedTo: data.profileId || "all",
+                            frequency: rType === "chore" ? "weekly" : "once",
+                            startDate: rType === "vehicle" ? today : "",
+                            dueDate: data.dueDate || today,
+                            status: "planned",
+                            progress: 0,
+                            completed: false,
+                            completionCount: 0,
+                            vehicleName: (data.vehicleName || "").trim(),
+                            mileage: (data.mileage || "").trim(),
+                            vendor: rType !== "chore" ? vendorOrRoom : "",
+                            cost: rType === "project" ? 0 : numCost,
+                            budget: rType === "project" ? numCost : 0,
+                            notes: "",
+                            coverColor: "",
+                            coverPattern: "none",
+                            coverMode: "banner",
+                            labels: [],
+                            checklist: [],
+                            links: [],
+                            comments: [],
+                            createdBy: state.userId,
+                            createdAt: serverTimestamp(),
+                            updatedAt: serverTimestamp()
+                        });
+                        toastMessage = rType === "vehicle"
+                            ? "Added to Home & Vehicle Maintenance (synced to Calendar)!"
+                            : "Added to Home & Household Studio (synced to Calendar)!";
                     } else if (selectedType === "expense" || selectedType === "income") {
                         const amount = parseFloat(data.amount) || 0;
                         const isPersonal = data.scope === "personal";
@@ -2117,20 +2187,16 @@ export function openQuickAddModal(initialType = "task") {
                             title: data.title.trim(),
                             content: data.content.trim(),
                             noteType: "note",
+                            notebook: "General",
                             color: "lavender",
+                            tapePattern: "solid",
+                            paperColor: "white",
+                            paperStyle: "clean",
+                            checklist: [],
+                            labels: [],
+                            links: [],
                             isPrivate: isPriv,
                             isVault: false,
-                            createdBy: state.userId,
-                            createdAt: serverTimestamp()
-                        });
-                    } else if (selectedType === "event") {
-                        await addDoc(householdCol(state.householdId, "extras"), {
-                            moduleType: "event",
-                            title: data.title.trim(),
-                            dueDate: data.dueDate || today,
-                            location: data.location || "",
-                            profileId: data.profileId || "all",
-                            completed: false,
                             createdBy: state.userId,
                             createdAt: serverTimestamp()
                         });
@@ -2336,7 +2402,14 @@ function renderLifeInboxBody() {
                     title: item.title,
                     content: item.notes || item.title,
                     noteType: "note",
+                    notebook: "General",
                     color: "teal",
+                    tapePattern: "solid",
+                    paperColor: "white",
+                    paperStyle: "clean",
+                    checklist: [],
+                    labels: [],
+                    links: [],
                     isPrivate: false,
                     isVault: false,
                     createdBy: state.userId,
@@ -2436,9 +2509,10 @@ function renderNotificationsBody() {
                 const badgeClass = alert.severity === "urgent"
                     ? "bg-rose-500/20 text-rose-500 dark:text-rose-300 border-rose-500/35"
                     : "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/35";
+                const iconView = alert.targetView === "more" ? "household" : (alert.targetView || "bell");
                 return `
                     <div class="subtle-card gaze-target p-3.5 flex items-start gap-3 cursor-pointer" data-alert-view="${escapeHtml(alert.targetView)}" data-alert-id="${escapeHtml(alert.id)}">
-                        <span class="flex-shrink-0 mt-0.5">${renderKawaiiIcon(alert.targetView || "bell", { size: "sm", animate: false })}</span>
+                        <span class="flex-shrink-0 mt-0.5">${renderKawaiiIcon(iconView, { size: "sm", animate: false })}</span>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(alert.category)}</span>
@@ -2464,9 +2538,20 @@ function renderNotificationsBody() {
                 return;
             }
             const alertObj = state.notifications.find((n) => n.id === alertId);
-            const targetView = alertObj?.targetView || card.dataset.alertView || "home";
+            let targetView = alertObj?.targetView || card.dataset.alertView || "home";
+            let targetSubtab = alertObj?.targetSubtab || "";
+
+            if (targetView === "more") {
+                if (targetSubtab === "vehicle") {
+                    targetView = "household";
+                    targetSubtab = "vehicle";
+                } else {
+                    targetView = "home";
+                    targetSubtab = "";
+                }
+            }
+
             if (alertObj) {
-                let targetSubtab = alertObj.targetSubtab || "";
                 if (targetView === "calendar" && alertObj.targetItemId) {
                     const matchedRem = (state.reminders || []).find((r) => r.id === alertObj.targetItemId);
                     if (matchedRem && CELEBRATION_TYPE_IDS.has(matchedRem.type)) {

@@ -1,8 +1,8 @@
 // ============================================================================
 // NestKnot — Luminous Home & Household Studio (Single-File Edition)
 // Exports: renderHomeManager, advanceByFrequency, openHomeStudioModal
-// 14 Backdrops • 16 Gradients • 8 Patterns • Drag-and-Drop Kanban • Rich/Compact
-// 2-Column Home Studio • 1-Click Checklists • Photo/Receipt Upload • Full CRUD
+// Vehicle Maintenance Merged • + New Board & Custom Lists • Drag-and-Drop
+// 14 Backdrops • 16 Gradients • 8 Patterns • 2-Col Home Studio • Full CRUD
 // ============================================================================
 
 import {
@@ -20,6 +20,7 @@ import {
     getProfileById,
     consumePendingDeepLink,
     highlightTargetElement,
+    renderLocationLinkHtml,
     getTodayISO,
     formatDateShort,
     formatCurrency,
@@ -63,7 +64,7 @@ import {
 } from "./work/work.js";
 
 // ============================================================================
-// CONSTANTS: ROOMS, FREQUENCIES, KANBAN COLUMNS, LABELS & CHECKLIST TEMPLATES
+// CONSTANTS: ROOMS, FREQUENCIES, RECORD TYPES, BOARDS, LABELS & TEMPLATES
 // ============================================================================
 
 const HOME_ROOMS = [
@@ -82,13 +83,14 @@ const FREQUENCIES = [
 ];
 
 const RECORD_TYPE_META = {
-    chore:       { id: "chore",       label: "Chore / Cleaning",    short: "Chore",       icon: "🧹", defaultCover: "aurora_mint",     accent: "#14b8a6" },
+    chore:       { id: "chore",       label: "Chore / Cleaning",     short: "Chore",       icon: "🧹", defaultCover: "aurora_mint",     accent: "#14b8a6" },
     maintenance: { id: "maintenance", label: "Maintenance / Repair", short: "Maintenance", icon: "🔧", defaultCover: "peach_sorbet",    accent: "#f97316" },
-    project:     { id: "project",     label: "Home Project",        short: "Project",     icon: "🏡", defaultCover: "ocean_prism",     accent: "#0ea5e9" },
-    appliance:   { id: "appliance",   label: "Appliance / Warranty", short: "Appliance",  icon: "🔌", defaultCover: "cosmic_lavender", accent: "#8b5cf6" },
-    inventory:   { id: "inventory",   label: "Home Inventory",      short: "Inventory",   icon: "📦", defaultCover: "matcha_latte",    accent: "#10b981" },
-    utility:     { id: "utility",     label: "Utility Provider",    short: "Utility",     icon: "⚡", defaultCover: "golden_honey",    accent: "#f59e0b" },
-    document:    { id: "document",    label: "Home Document",       short: "Document",    icon: "📄", defaultCover: "glacier_ice",     accent: "#38bdf8" }
+    project:     { id: "project",     label: "Home Project",         short: "Project",     icon: "🏡", defaultCover: "ocean_prism",     accent: "#0ea5e9" },
+    vehicle:     { id: "vehicle",     label: "Vehicle Maintenance",  short: "Vehicle",     icon: "🚗", defaultCover: "sakura_sunset",   accent: "#ec4899" },
+    appliance:   { id: "appliance",   label: "Appliance / Warranty", short: "Appliance",   icon: "🔌", defaultCover: "cosmic_lavender", accent: "#8b5cf6" },
+    inventory:   { id: "inventory",   label: "Home Inventory",       short: "Inventory",   icon: "📦", defaultCover: "matcha_latte",    accent: "#10b981" },
+    utility:     { id: "utility",     label: "Utility Provider",     short: "Utility",     icon: "⚡", defaultCover: "golden_honey",    accent: "#f59e0b" },
+    document:    { id: "document",    label: "Home Document",        short: "Document",    icon: "📄", defaultCover: "glacier_ice",     accent: "#38bdf8" }
 };
 
 const CHORE_BOARD_COLS = [
@@ -105,16 +107,40 @@ const MAINT_BOARD_COLS = [
     { id: "done",        label: "Completed",        icon: "✓",  light: "rgba(236, 253, 245, 0.78)", dark: "rgba(14, 52, 42, 0.58)",  accent: "#10b981" }
 ];
 
+const CUSTOM_LIST_PALETTE = [
+    { light: "rgba(241, 245, 249, 0.78)", dark: "rgba(22, 32, 52, 0.60)",  accent: "#6366f1" },
+    { light: "rgba(240, 249, 255, 0.78)", dark: "rgba(18, 38, 62, 0.58)",  accent: "#0ea5e9" },
+    { light: "rgba(255, 247, 237, 0.78)", dark: "rgba(66, 38, 18, 0.58)",  accent: "#f97316" },
+    { light: "rgba(245, 243, 255, 0.78)", dark: "rgba(44, 28, 72, 0.58)",  accent: "#8b5cf6" },
+    { light: "rgba(236, 253, 245, 0.78)", dark: "rgba(14, 52, 42, 0.58)",  accent: "#10b981" },
+    { light: "rgba(255, 241, 242, 0.78)", dark: "rgba(76, 20, 34, 0.56)",  accent: "#f43f5e" }
+];
+
+const BOARD_ICON_CHOICES = ["🏡", "🧹", "🔧", "🚗", "🌿", "✨", "🛠️", "📦", "🎨", "🫧", "🔑", "☀️"];
+
 const DEFAULT_HOME_LABELS = [
     { id: "hm_lbl_urgent",   label: "URGENT",     color: "#f43f5e" },
     { id: "hm_lbl_diy",      label: "DIY",        color: "#0ea5e9" },
     { id: "hm_lbl_vendor",   label: "CONTRACTOR", color: "#8b5cf6" },
     { id: "hm_lbl_seasonal", label: "SEASONAL",   color: "#f59e0b" },
     { id: "hm_lbl_clean",    label: "DEEP CLEAN", color: "#14b8a6" },
+    { id: "hm_lbl_vehicle",  label: "AUTO CARE",  color: "#ec4899" },
     { id: "hm_lbl_warranty", label: "WARRANTY",   color: "#10b981" }
 ];
 
 const HOME_CHECKLIST_TEMPLATES = [
+    {
+        id: "vehicle_service",
+        icon: "🚗",
+        label: "Vehicle Service Check",
+        items: [
+            "Record current odometer mileage & service date",
+            "Oil & filter change + top off fluids",
+            "Check tire tread, pressure & rotate tires",
+            "Inspect brakes, wipers & cabin air filter",
+            "Snap receipt photo & set next due date"
+        ]
+    },
     {
         id: "deep_clean_kitchen",
         icon: "✨",
@@ -177,10 +203,12 @@ const HOME_CHECKLIST_TEMPLATES = [
 // --- Local Module UI State ---
 const homeStore = {
     activeTab: "chores",         // 'chores' | 'maintenance' | 'appliances' | 'docs'
+    activeChoreBoardId: "default",
+    activeMaintBoardId: "default",
     assigneeFilter: "all",
     roomFilter: "all",
     labelFilter: "all",
-    maintTypeFilter: "all",      // 'all' | 'maintenance' | 'project'
+    maintTypeFilter: "all",      // 'all' | 'maintenance' | 'project' | 'vehicle'
     searchTerm: "",
     choreViewMode: "board",      // 'board' | 'grid'
     maintViewMode: "board",      // 'board' | 'grid'
@@ -190,7 +218,99 @@ const homeStore = {
 };
 
 // ============================================================================
-// CORE HELPERS: DATES, COVER VISUALS, LABELS, CHECKLISTS & PHOTO COMPRESSOR
+// CUSTOM BOARDS STORAGE HELPERS (CHORES & MAINTENANCE/PROJECTS)
+// ============================================================================
+
+function getHomeBoardsStore() {
+    const raw = state.userPrefs?.homeBoards;
+    return {
+        chores: Array.isArray(raw?.chores) ? raw.chores : [],
+        maintenance: Array.isArray(raw?.maintenance) ? raw.maintenance : []
+    };
+}
+
+function getBoardsForScope(scope) {
+    const saved = getHomeBoardsStore()[scope] || [];
+    const defaultBoard = scope === "chores"
+        ? { id: "default", name: "Household Chores", icon: "🧹", isDefault: true, backdrop: "", lists: CHORE_BOARD_COLS }
+        : { id: "default", name: "Maintenance & Projects", icon: "🔧", isDefault: true, backdrop: "", lists: MAINT_BOARD_COLS };
+
+    const custom = saved
+        .filter((b) => b && b.id && b.id !== "default" && String(b.name || "").trim())
+        .map((b) => ({
+            id: String(b.id),
+            name: String(b.name).trim(),
+            icon: String(b.icon || (scope === "chores" ? "✨" : "🏡")),
+            isDefault: false,
+            backdrop: String(b.backdrop || ""),
+            lists: Array.isArray(b.lists) && b.lists.length > 0
+                ? b.lists.map((l, idx) => {
+                    const pal = CUSTOM_LIST_PALETTE[idx % CUSTOM_LIST_PALETTE.length];
+                    return {
+                        id: String(l.id || `lst_${idx}`),
+                        label: String(l.label || "List"),
+                        icon: String(l.icon || "📌"),
+                        light: l.light || pal.light,
+                        dark: l.dark || pal.dark,
+                        accent: l.accent || pal.accent
+                    };
+                })
+                : [
+                    { id: "todo",  label: "To Do",       icon: "📋", ...CUSTOM_LIST_PALETTE[0] },
+                    { id: "doing", label: "In Progress", icon: "✨", ...CUSTOM_LIST_PALETTE[2] },
+                    { id: "done",  label: "Completed",   icon: "✓",  ...CUSTOM_LIST_PALETTE[4] }
+                ]
+        }));
+
+    return [defaultBoard, ...custom];
+}
+
+async function saveBoardsForScope(scope, nextCustomBoards) {
+    const store = getHomeBoardsStore();
+    const clean = (Array.isArray(nextCustomBoards) ? nextCustomBoards : [])
+        .filter((b) => b && b.id && b.id !== "default" && String(b.name || "").trim())
+        .map((b) => ({
+            id: String(b.id),
+            name: String(b.name).trim(),
+            icon: String(b.icon || "🏡"),
+            backdrop: String(b.backdrop || ""),
+            lists: (Array.isArray(b.lists) ? b.lists : []).map((l, idx) => ({
+                id: String(l.id || `lst_${idx}`),
+                label: String(l.label || "List").trim(),
+                icon: String(l.icon || "📌")
+            }))
+        }));
+
+    await saveUserPrefs({
+        homeBoards: {
+            ...store,
+            [scope]: clean
+        }
+    });
+}
+
+function getActiveBoardForTab() {
+    if (homeStore.activeTab === "chores") {
+        const boards = getBoardsForScope("chores");
+        const found = boards.find((b) => b.id === homeStore.activeChoreBoardId);
+        if (!found) homeStore.activeChoreBoardId = "default";
+        return found || boards[0];
+    }
+    if (homeStore.activeTab === "maintenance") {
+        const boards = getBoardsForScope("maintenance");
+        const found = boards.find((b) => b.id === homeStore.activeMaintBoardId);
+        if (!found) homeStore.activeMaintBoardId = "default";
+        return found || boards[0];
+    }
+    return null;
+}
+
+function isDoneListLabel(label = "") {
+    return /\b(done|complete|completed|finished)\b/i.test(String(label || ""));
+}
+
+// ============================================================================
+// CORE HELPERS: LEGACY VEHICLE MERGE, DATES, COVER, LABELS & PHOTO COMPRESSOR
 // ============================================================================
 
 function safeCssEscape(val) {
@@ -214,6 +334,76 @@ export function advanceByFrequency(isoStr, freq) {
 
 function getRecordMeta(typeId) {
     return RECORD_TYPE_META[typeId] || RECORD_TYPE_META.chore;
+}
+
+/**
+ * Merges state.homeItems with any legacy Vehicle Maintenance records still
+ * sitting in state.extras (moduleType === 'vehicle') so nothing is lost.
+ */
+function getCombinedHomeItems() {
+    const primary = Array.isArray(state.homeItems) ? state.homeItems : [];
+    const migratedExtrasIds = new Set(primary.map((i) => i.migratedFromExtrasId).filter(Boolean));
+    const legacyVehicles = (state.extras || [])
+        .filter((e) => e && e.moduleType === "vehicle" && !migratedExtrasIds.has(e.id))
+        .map((e) => ({
+            id: `legacy_veh_${e.id}`,
+            _legacyExtrasId: e.id,
+            recordType: "vehicle",
+            title: e.title || "Vehicle Service",
+            vehicleName: e.vehicleName || "",
+            mileage: e.mileage || "",
+            startDate: e.startDate || "",
+            dueDate: e.dueDate || "",
+            cost: Number(e.price) || 0,
+            vendor: e.location || "",
+            room: "Garage",
+            frequency: "once",
+            assignedTo: e.profileId || "all",
+            status: e.completed ? "done" : "planned",
+            progress: e.completed ? 100 : 0,
+            completed: Boolean(e.completed),
+            notes: e.notes || "",
+            boardId: "default",
+            listId: "",
+            labels: [],
+            checklist: [],
+            links: e.link ? [{ id: "hlk_leg", title: "Link", url: e.link }] : [],
+            comments: [],
+            createdBy: e.createdBy || state.userId
+        }));
+
+    return [...primary, ...legacyVehicles];
+}
+
+async function ensureHomeItemInPrimaryCollection(item, patch = {}) {
+    if (!item || !state.householdId) return item;
+    if (!item._legacyExtrasId) {
+        await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+            ...patch,
+            updatedAt: serverTimestamp()
+        });
+        return { ...item, ...patch };
+    }
+
+    const legacyId = item._legacyExtrasId;
+    const { id: _ignoreId, _legacyExtrasId: _ignoreLeg, ...cleanBase } = item;
+    const ref = await addDoc(householdCol(state.householdId, "home"), {
+        ...cleanBase,
+        ...patch,
+        recordType: "vehicle",
+        migratedFromExtrasId: legacyId,
+        createdBy: item.createdBy || state.userId,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+    });
+
+    try {
+        await deleteDoc(householdDocRef(state.householdId, "extras", legacyId));
+    } catch (_) {
+        // Safe fallback: migratedFromExtrasId deduplicates it automatically
+    }
+
+    return { ...cleanBase, ...patch, id: ref.id, migratedFromExtrasId: legacyId };
 }
 
 function resolveHomeCoverVisual(item) {
@@ -287,14 +477,37 @@ function normalizeHomeLinks(item) {
     return links;
 }
 
-function resolveChoreColumnId(chore, todayISO) {
+function resolveItemBoardId(item, validBoardIds) {
+    const bid = String(item?.boardId || "default");
+    return validBoardIds.has(bid) ? bid : "default";
+}
+
+function resolveChoreColumnId(chore, todayISO, board) {
+    if (board && !board.isDefault) {
+        const validIds = new Set(board.lists.map((l) => l.id));
+        if (chore.listId && validIds.has(chore.listId)) return chore.listId;
+        if (chore.completed) {
+            const doneCol = board.lists.find((l) => isDoneListLabel(l.label));
+            if (doneCol) return doneCol.id;
+        }
+        return board.lists[0]?.id || "todo";
+    }
     if (chore.completed) return "done";
     if (!chore.dueDate || chore.dueDate === todayISO) return "today";
     if (chore.dueDate < todayISO) return "overdue";
     return "upcoming";
 }
 
-function resolveMaintColumnId(item) {
+function resolveMaintColumnId(item, board = null) {
+    if (board && !board.isDefault) {
+        const validIds = new Set(board.lists.map((l) => l.id));
+        if (item.listId && validIds.has(item.listId)) return item.listId;
+        if (item.completed) {
+            const doneCol = board.lists.find((l) => isDoneListLabel(l.label));
+            if (doneCol) return doneCol.id;
+        }
+        return board.lists[0]?.id || "todo";
+    }
     if (item.completed || item.status === "done" || Number(item.progress) >= 100) return "done";
     if (item.status === "waiting") return "waiting";
     if (item.status === "in_progress" || (Number(item.progress) > 0 && Number(item.progress) < 100)) return "in_progress";
@@ -352,20 +565,18 @@ async function toggleHomeItemCompletion(item, anchorEl = null) {
 
         if (isDone && item.frequency && item.frequency !== "once") {
             const nextDue = advanceByFrequency(item.dueDate, item.frequency);
-            await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+            await ensureHomeItemInPrimaryCollection(item, {
                 dueDate: nextDue,
                 completionCount: nextCount,
                 lastCompletedAt: new Date().toISOString(),
-                completed: false,
-                updatedAt: serverTimestamp()
+                completed: false
             });
             showToast(`Nice work! "${item.title}" rescheduled for ${formatDateShort(nextDue)}.`, "success");
         } else {
-            await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+            await ensureHomeItemInPrimaryCollection(item, {
                 completed: isDone,
                 completionCount: nextCount,
-                lastCompletedAt: isDone ? new Date().toISOString() : null,
-                updatedAt: serverTimestamp()
+                lastCompletedAt: isDone ? new Date().toISOString() : null
             });
         }
 
@@ -383,25 +594,23 @@ async function toggleHomeItemCompletion(item, anchorEl = null) {
         return;
     }
 
-    if (item.recordType === "maintenance" || item.recordType === "project") {
+    if (["maintenance", "project", "vehicle"].includes(item.recordType)) {
         const nextDone = !Boolean(item.completed);
-        if (nextDone && item.recordType === "maintenance" && item.frequency && item.frequency !== "once") {
+        if (nextDone && (item.recordType === "maintenance" || item.recordType === "vehicle") && item.frequency && item.frequency !== "once") {
             const nextDue = advanceByFrequency(item.dueDate, item.frequency);
-            await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+            await ensureHomeItemInPrimaryCollection(item, {
                 dueDate: nextDue,
                 lastCompletedAt: getTodayISO(),
                 status: "planned",
-                completed: false,
-                updatedAt: serverTimestamp()
+                completed: false
             });
-            showToast(`Logged! Next ${item.frequency} maintenance due ${formatDateShort(nextDue)}.`, "success");
+            showToast(`Logged! Next ${item.frequency} service due ${formatDateShort(nextDue)}.`, "success");
         } else {
-            await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+            await ensureHomeItemInPrimaryCollection(item, {
                 completed: nextDone,
                 status: nextDone ? "done" : "in_progress",
                 progress: nextDone ? 100 : (Number(item.progress) >= 100 ? 50 : (Number(item.progress) || 0)),
-                lastCompletedAt: nextDone ? getTodayISO() : (item.lastCompletedAt || null),
-                updatedAt: serverTimestamp()
+                lastCompletedAt: nextDone ? getTodayISO() : (item.lastCompletedAt || null)
             });
             if (nextDone) showToast(`Completed "${item.title}"! ✨`, "success");
         }
@@ -412,11 +621,17 @@ async function toggleHomeItemCompletion(item, anchorEl = null) {
     }
 }
 
-function openHomeBackdropModal(currentBackdrop, onSaved = null) {
+// ============================================================================
+// BOARD MANAGEMENT MODALS (+ NEW BOARD, RENAME/DELETE, + ADD LIST, BACKDROP)
+// ============================================================================
+
+function openHomeBackdropModal(currentBackdrop, { boardScope = "", boardId = "default", onSaved = null } = {}) {
     let picked = normalizeBackdropId(currentBackdrop || "sunlit_studio");
-    openModal("🎨 Home & Household Studio Backdrop", `
+    const isCustomBoard = Boolean(boardScope && boardId && boardId !== "default");
+
+    openModal(isCustomBoard ? "🎨 Board Backdrop Theme" : "🎨 Home & Household Studio Backdrop", `
         <div class="space-y-4">
-            <p class="text-xs muted-text">Pick any of the 14 Luminous Studio backdrops for your Home &amp; Household canvas.</p>
+            <p class="text-xs muted-text">Pick any of the 14 Luminous Studio backdrops${isCustomBoard ? " for this board" : " for your Home & Household canvas"}.</p>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto custom-scroll pr-1">
                 ${BOARD_BACKDROPS.map((bd) => `
                     <button type="button" data-hm-bd-pick="${bd.id}" class="p-2 rounded-2xl border text-left transition-all cursor-pointer ${picked === bd.id ? "ring-2 ring-teal-400 border-transparent" : "app-border"}">
@@ -445,10 +660,195 @@ function openHomeBackdropModal(currentBackdrop, onSaved = null) {
             });
             bodyEl.querySelector("#hm-bd-cancel")?.addEventListener("click", closeModal);
             bodyEl.querySelector("#hm-bd-save")?.addEventListener("click", async () => {
-                homeStore.backdrop = picked;
-                await saveUserPrefs({ homeBackdrop: picked });
+                if (isCustomBoard) {
+                    const customBoards = getBoardsForScope(boardScope).filter((b) => !b.isDefault);
+                    const updated = customBoards.map((b) => b.id === boardId ? { ...b, backdrop: picked } : b);
+                    await saveBoardsForScope(boardScope, updated);
+                } else {
+                    homeStore.backdrop = picked;
+                    await saveUserPrefs({ homeBackdrop: picked });
+                }
                 closeModal();
-                showToast("Home Studio backdrop updated!", "success");
+                showToast("Studio backdrop updated!", "success");
+                if (typeof onSaved === "function") onSaved();
+            });
+        }
+    });
+}
+
+function openBoardEditorModal(scope, existingBoard = null, { onSaved = null } = {}) {
+    const isEdit = Boolean(existingBoard && !existingBoard.isDefault);
+    let pickedIcon = existingBoard?.icon || (scope === "chores" ? "✨" : "🏡");
+    let pickedBackdrop = normalizeBackdropId(existingBoard?.backdrop || homeStore.backdrop || "sunlit_studio");
+    const defaultListText = scope === "chores"
+        ? "Daily Reset\nWeekly Deep Clean\nCompleted"
+        : "Planned\nIn Progress\nWaiting / Parts\nCompleted";
+    const initListsText = isEdit
+        ? (existingBoard.lists || []).map((l) => l.label).join("\n")
+        : defaultListText;
+
+    openModal(
+        isEdit ? `Edit ${scope === "chores" ? "Chore" : "Maintenance"} Board` : `+ New ${scope === "chores" ? "Chores" : "Maintenance & Projects"} Board`,
+        `
+        <form id="hm-board-form" class="space-y-3.5">
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Board Name *</label>
+                <input name="name" required value="${escapeHtml(existingBoard?.name || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="${scope === "chores" ? "e.g., Spring Deep Clean, Kids Chore Chart, Laundry Day" : "e.g., Garage & Cars, Backyard Remodel, Seasonal Upkeep"}">
+            </div>
+
+            <div class="space-y-1.5">
+                <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Board Icon</p>
+                <div class="flex flex-wrap gap-1.5">
+                    ${BOARD_ICON_CHOICES.map((ic) => `
+                        <button type="button" data-hmb-icon="${ic}" class="w-8 h-8 rounded-xl text-base flex items-center justify-center cursor-pointer ${pickedIcon === ic ? "btn-primary" : "subtle-card hover:brightness-105"}">${ic}</button>
+                    `).join("")}
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold muted-text mb-1">Kanban Columns / Lists (one per line)</label>
+                <textarea name="lists" rows="3" required class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="To Do&#10;In Progress&#10;Completed">${escapeHtml(initListsText)}</textarea>
+            </div>
+
+            <div class="space-y-1.5">
+                <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">Board Backdrop Theme</p>
+                <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5 max-h-36 overflow-y-auto custom-scroll pr-0.5">
+                    ${BOARD_BACKDROPS.map((bd) => `
+                        <button type="button" data-hmb-bd="${bd.id}" title="${escapeHtml(bd.label)}" class="h-8 rounded-xl border-2 cursor-pointer ${pickedBackdrop === bd.id ? "border-white ring-2 ring-teal-400 scale-105" : "border-white/30"}" style="background:${bd.preview};"></button>
+                    `).join("")}
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-1">
+                ${isEdit ? `<button type="button" id="hm-board-del" class="btn-danger px-4 py-2.5 rounded-full text-xs font-bold">🗑 Delete Board</button>` : ""}
+                <button type="button" id="hm-board-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">${isEdit ? "Save Board" : "Create Board"}</button>
+            </div>
+        </form>
+        `,
+        {
+            maxWidth: "max-w-lg",
+            onMount: (bodyEl) => {
+                bodyEl.querySelectorAll("[data-hmb-icon]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        pickedIcon = btn.dataset.hmbIcon;
+                        bodyEl.querySelectorAll("[data-hmb-icon]").forEach((b) => {
+                            b.className = `w-8 h-8 rounded-xl text-base flex items-center justify-center cursor-pointer ${b.dataset.hmbIcon === pickedIcon ? "btn-primary" : "subtle-card hover:brightness-105"}`;
+                        });
+                    });
+                });
+                bodyEl.querySelectorAll("[data-hmb-bd]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        pickedBackdrop = btn.dataset.hmbBd;
+                        bodyEl.querySelectorAll("[data-hmb-bd]").forEach((b) => {
+                            const on = b.dataset.hmbBd === pickedBackdrop;
+                            b.classList.toggle("border-white", on);
+                            b.classList.toggle("ring-2", on);
+                            b.classList.toggle("ring-teal-400", on);
+                            b.classList.toggle("scale-105", on);
+                        });
+                    });
+                });
+
+                bodyEl.querySelector("#hm-board-cancel")?.addEventListener("click", closeModal);
+
+                bodyEl.querySelector("#hm-board-del")?.addEventListener("click", async () => {
+                    const ok = await confirmDeleteModal({
+                        title: "Delete this board?",
+                        itemName: existingBoard.name,
+                        message: "Any cards on this board will safely move back to the default board."
+                    });
+                    if (!ok) return;
+                    const customBoards = getBoardsForScope(scope).filter((b) => !b.isDefault && b.id !== existingBoard.id);
+                    await saveBoardsForScope(scope, customBoards);
+                    if (scope === "chores") homeStore.activeChoreBoardId = "default";
+                    else homeStore.activeMaintBoardId = "default";
+                    closeModal();
+                    showToast(`Deleted board "${existingBoard.name}". Cards moved to default board.`, "info");
+                    if (typeof onSaved === "function") onSaved();
+                });
+
+                bodyEl.querySelector("#hm-board-form")?.addEventListener("submit", async (e) => {
+                    e.preventDefault();
+                    const fd = new FormData(e.target);
+                    const name = String(fd.get("name") || "").trim();
+                    if (!name) return;
+
+                    const rawLines = String(fd.get("lists") || "")
+                        .split("\n")
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                    if (rawLines.length === 0) {
+                        showToast("Add at least one column/list name.", "warning");
+                        return;
+                    }
+
+                    const existingByLabel = new Map((existingBoard?.lists || []).map((l) => [l.label.toLowerCase(), l]));
+                    const ts = Date.now().toString(36);
+                    const nextLists = rawLines.map((label, idx) => {
+                        const prev = existingByLabel.get(label.toLowerCase());
+                        return {
+                            id: prev?.id || `lst_${ts}_${idx}`,
+                            label,
+                            icon: prev?.icon || (isDoneListLabel(label) ? "✓" : "📌")
+                        };
+                    });
+
+                    const customBoards = getBoardsForScope(scope).filter((b) => !b.isDefault);
+                    if (isEdit) {
+                        const updated = customBoards.map((b) => b.id === existingBoard.id
+                            ? { ...b, name, icon: pickedIcon, backdrop: pickedBackdrop, lists: nextLists }
+                            : b
+                        );
+                        await saveBoardsForScope(scope, updated);
+                        showToast(`Updated board "${name}"!`, "success");
+                    } else {
+                        const newId = `hmb_${scope}_${ts}`;
+                        await saveBoardsForScope(scope, [
+                            ...customBoards,
+                            { id: newId, name, icon: pickedIcon, backdrop: pickedBackdrop, lists: nextLists }
+                        ]);
+                        if (scope === "chores") homeStore.activeChoreBoardId = newId;
+                        else homeStore.activeMaintBoardId = newId;
+                        showToast(`Created board "${name}"! ✨`, "success");
+                    }
+                    closeModal();
+                    if (typeof onSaved === "function") onSaved();
+                });
+            }
+        }
+    );
+}
+
+function openAddCustomListModal(scope, board, onSaved = null) {
+    if (!board || board.isDefault) return;
+    openModal(`+ Add List to "${board.name}"`, `
+        <form id="hm-add-list-form" class="space-y-3.5">
+            <input name="label" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="e.g., Waiting on Parts, Weekend Sprint, Inspect">
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="hm-list-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm font-bold">Add List</button>
+            </div>
+        </form>
+    `, {
+        maxWidth: "max-w-md",
+        onMount: (bodyEl) => {
+            bodyEl.querySelector("#hm-list-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#hm-add-list-form")?.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const label = String(new FormData(e.target).get("label") || "").trim();
+                if (!label) return;
+                const customBoards = getBoardsForScope(scope).filter((b) => !b.isDefault);
+                const updated = customBoards.map((b) => {
+                    if (b.id !== board.id) return b;
+                    return {
+                        ...b,
+                        lists: [...b.lists, { id: `lst_${Date.now().toString(36)}`, label, icon: isDoneListLabel(label) ? "✓" : "📌" }]
+                    };
+                });
+                await saveBoardsForScope(scope, updated);
+                closeModal();
+                showToast(`Added list "${label}"!`, "success");
                 if (typeof onSaved === "function") onSaved();
             });
         }
@@ -476,13 +876,15 @@ export function renderHomeManager(container, navigate) {
         const sub = deepLink.subtab || "";
         if (sub === "chore" || sub === "chores") {
             homeStore.activeTab = "chores";
+            homeStore.activeChoreBoardId = "default";
             homeStore.assigneeFilter = "all";
             homeStore.roomFilter = "all";
             homeStore.labelFilter = "all";
             homeStore.searchTerm = "";
-        } else if (sub === "maintenance" || sub === "project") {
+        } else if (sub === "maintenance" || sub === "project" || sub === "vehicle") {
             homeStore.activeTab = "maintenance";
-            homeStore.maintTypeFilter = "all";
+            homeStore.activeMaintBoardId = "default";
+            homeStore.maintTypeFilter = sub === "vehicle" ? "vehicle" : "all";
             homeStore.roomFilter = "all";
             homeStore.labelFilter = "all";
             homeStore.searchTerm = "";
@@ -509,22 +911,27 @@ export function renderHomeManager(container, navigate) {
     }
     const isChoresOnly = Boolean(rawTrackers.isChoresOnly && !homeStore.showAllTabs);
 
-    const allHome = state.homeItems || [];
+    const allHome = getCombinedHomeItems();
     const chores = allHome.filter((i) => i.recordType === "chore");
     const maintenance = allHome.filter((i) => i.recordType === "maintenance");
     const projects = allHome.filter((i) => i.recordType === "project");
+    const vehicles = allHome.filter((i) => i.recordType === "vehicle");
     const appliances = allHome.filter((i) => i.recordType === "appliance");
     const inventory = allHome.filter((i) => i.recordType === "inventory");
     const utilities = allHome.filter((i) => i.recordType === "utility");
     const homeDocs = allHome.filter((i) => i.recordType === "document");
 
     const openChoresCount = chores.filter((c) => !c.completed).length;
-    const dueMaintCount = maintenance.filter((m) => !m.completed && m.dueDate && (getDaysFromToday(m.dueDate) ?? 99) <= 14).length;
+    const dueUpkeepCount = [...maintenance, ...vehicles].filter((m) => !m.completed && m.dueDate && (getDaysFromToday(m.dueDate) ?? 99) <= 14).length;
     const expiringWarranties = appliances.filter((a) => a.warrantyExpiry && (getDaysFromToday(a.warrantyExpiry) ?? 999) <= 45).length;
     const totalInventoryVal = inventory.reduce((sum, item) => sum + ((Number(item.value) || 0) * (Number(item.quantity) || 1)), 0);
 
+    const activeBoard = getActiveBoardForTab();
+    const effectiveBackdropId = (activeBoard && !activeBoard.isDefault && activeBoard.backdrop)
+        ? normalizeBackdropId(activeBoard.backdrop)
+        : homeStore.backdrop;
+    const backdrop = getBoardBackdropMeta(effectiveBackdropId);
     const canDelete = isAdultOrCaregiver();
-    const backdrop = getBoardBackdropMeta(homeStore.backdrop);
 
     container.innerHTML = `
         <div class="space-y-5 view-enter">
@@ -537,7 +944,7 @@ export function renderHomeManager(container, navigate) {
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-400">
-                            ${isChoresOnly ? "Family Chores, Cleaning &amp; Helper Streaks" : "Chores, Maintenance Boards, Projects, Appliances &amp; Docs • Synced to Calendar"}
+                            ${isChoresOnly ? "Family Chores, Cleaning &amp; Helper Streaks" : "Chores, Home &amp; Vehicle Maintenance, Projects, Appliances &amp; Docs • Synced to Calendar"}
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">
                             ${isChoresOnly ? "Chores &amp; Helpers" : "Home &amp; Household Studio"}
@@ -545,7 +952,7 @@ export function renderHomeManager(container, navigate) {
                         <p class="text-sm muted-text mt-0.5">
                             ${isChoresOnly
                                 ? "Check off daily and weekly chores to build your household helper streak."
-                                : "Organize chores, repairs, improvement projects, warranties, utilities &amp; documents—auto-synced with Calendar &amp; My Day."
+                                : "Create custom boards for chores, home &amp; vehicle maintenance, projects, warranties, utilities &amp; documents—auto-synced with Calendar &amp; My Day."
                             }
                         </p>
                     </div>
@@ -553,7 +960,11 @@ export function renderHomeManager(container, navigate) {
 
                 <div class="flex flex-wrap gap-2 flex-shrink-0">
                     ${!isChoresOnly ? `
-                        <button type="button" id="home-add-maint-btn" class="btn-secondary px-4 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                        <button type="button" id="home-add-vehicle-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
+                            <span>🚗</span>
+                            <span>+ Vehicle</span>
+                        </button>
+                        <button type="button" id="home-add-maint-btn" class="btn-secondary px-3.5 py-2.5 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-1.5">
                             <span>🔧</span>
                             <span>+ Maint / Project</span>
                         </button>
@@ -573,9 +984,9 @@ export function renderHomeManager(container, navigate) {
                         <p class="text-[11px] muted-text mt-0.5">${chores.length} total scheduled</p>
                     </div>
                     <div class="surface-card rounded-2xl p-4">
-                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Upcoming Maintenance</p>
-                        <p class="font-display text-2xl font-extrabold ${dueMaintCount > 0 ? "text-amber-600 dark:text-amber-400" : ""} mt-1">${dueMaintCount}</p>
-                        <p class="text-[11px] muted-text mt-0.5">${projects.filter((p) => !p.completed).length} active project(s)</p>
+                        <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Home &amp; Vehicle Due</p>
+                        <p class="font-display text-2xl font-extrabold ${dueUpkeepCount > 0 ? "text-amber-600 dark:text-amber-400" : ""} mt-1">${dueUpkeepCount}</p>
+                        <p class="text-[11px] muted-text mt-0.5">${vehicles.length} vehicle • ${projects.filter((p) => !p.completed).length} project(s)</p>
                     </div>
                     <div class="surface-card rounded-2xl p-4">
                         <p class="text-[11px] font-bold uppercase tracking-wider muted-text">Appliances &amp; Warranties</p>
@@ -602,7 +1013,7 @@ export function renderHomeManager(container, navigate) {
                     ${homeTrackers.maintenance ? `
                         <button type="button" data-home-tab="maintenance" class="subtab-btn inline-flex items-center gap-1.5 ${homeStore.activeTab === "maintenance" ? "active font-bold" : ""}">
                             ${renderKawaiiIcon("customize", { size: "xs", animate: false })}
-                            <span>Maintenance &amp; Projects (${maintenance.length + projects.length})</span>
+                            <span>Maintenance, Vehicles &amp; Projects (${maintenance.length + projects.length + vehicles.length})</span>
                         </button>
                     ` : ""}
                     ${homeTrackers.appliances ? `
@@ -628,13 +1039,20 @@ export function renderHomeManager(container, navigate) {
 
             <!-- LUMINOUS STUDIO CANVAS -->
             <div class="wk-board-canvas wk-bd-${escapeHtml(backdrop.id)} space-y-4">
+                ${(homeStore.activeTab === "chores" && !isChoresOnly)
+                    ? renderBoardSwitcherBar("chores", chores)
+                    : homeStore.activeTab === "maintenance"
+                        ? renderBoardSwitcherBar("maintenance", [...maintenance, ...projects, ...vehicles])
+                        : ""
+                }
+
                 ${renderStudioControlBar(isChoresOnly)}
 
                 <div>
                     ${homeStore.activeTab === "chores"
                         ? renderChoresStudioTab(chores, deepLink?.itemId || "")
                         : homeStore.activeTab === "maintenance"
-                            ? renderMaintenanceProjectsStudioTab(maintenance, projects, deepLink?.itemId || "")
+                            ? renderMaintenanceProjectsStudioTab(maintenance, projects, vehicles, deepLink?.itemId || "")
                             : homeStore.activeTab === "appliances"
                                 ? renderAppliancesInventoryStudioTab(appliances, inventory)
                                 : renderUtilitiesDocsStudioTab(utilities, homeDocs)
@@ -649,12 +1067,67 @@ export function renderHomeManager(container, navigate) {
     if (deepLink?.itemId) {
         requestAnimationFrame(() => {
             const safeId = safeCssEscape(deepLink.itemId);
-            const targetEl = container.querySelector(`[data-home-card="${safeId}"]`);
+            const targetEl = container.querySelector(`[data-home-card="${safeId}"]`)
+                || container.querySelector(`[data-home-card="legacy_veh_${safeId}"]`);
             if (targetEl) {
                 highlightTargetElement(targetEl);
             }
         });
     }
+}
+
+// ============================================================================
+// CUSTOM BOARD SWITCHER BAR (CHORES & MAINTENANCE/PROJECTS)
+// ============================================================================
+
+function renderBoardSwitcherBar(scope, scopeItems) {
+    const boards = getBoardsForScope(scope);
+    const validIds = new Set(boards.map((b) => b.id));
+    const activeId = scope === "chores" ? homeStore.activeChoreBoardId : homeStore.activeMaintBoardId;
+    const activeBoard = boards.find((b) => b.id === activeId) || boards[0];
+
+    const counts = {};
+    scopeItems.forEach((it) => {
+        const bid = resolveItemBoardId(it, validIds);
+        counts[bid] = (counts[bid] || 0) + 1;
+    });
+
+    return `
+        <div class="hm-board-bar">
+            <div class="hm-board-pills">
+                ${boards.map((b) => `
+                    <button
+                        type="button"
+                        data-hm-switch-board="${escapeHtml(b.id)}"
+                        data-hm-board-scope="${scope}"
+                        class="hm-board-pill ${b.id === activeBoard.id ? "is-active" : ""}"
+                    >
+                        <span>${escapeHtml(b.icon)}</span>
+                        <span>${escapeHtml(b.name)}</span>
+                        <span class="hm-board-pill-count">${counts[b.id] || 0}</span>
+                    </button>
+                `).join("")}
+
+                <button
+                    type="button"
+                    data-hm-new-board="${scope}"
+                    class="hm-board-pill !border-dashed !border-teal-500/55 text-teal-700 dark:text-teal-300"
+                    title="Create a new custom board"
+                >
+                    <span>+ New Board</span>
+                </button>
+            </div>
+
+            ${!activeBoard.isDefault ? `
+                <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <button type="button" data-hm-add-list="${scope}" class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">+ Add List</button>
+                    <button type="button" data-hm-edit-board="${scope}" class="icon-btn w-7 h-7 rounded-full flex items-center justify-center" title="Edit or delete board">
+                        ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
+                    </button>
+                </div>
+            ` : ""}
+        </div>
+    `;
 }
 
 // ============================================================================
@@ -679,7 +1152,7 @@ function renderStudioControlBar(isChoresOnly) {
         <div class="surface-card rounded-2xl p-3 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-1.5">
-                    <input type="search" id="home-search-inp" value="${escapeHtml(homeStore.searchTerm)}" class="app-input px-3 py-1.5 rounded-full text-xs w-44 sm:w-56" placeholder="Search home items, rooms, vendors...">
+                    <input type="search" id="home-search-inp" value="${escapeHtml(homeStore.searchTerm)}" class="app-input px-3 py-1.5 rounded-full text-xs w-44 sm:w-56" placeholder="Search items, vehicles, rooms, vendors...">
 
                     ${homeStore.activeTab !== "docs" ? `
                         <select id="home-room-filter" class="app-input px-2.5 py-1.5 rounded-full text-[11px] font-semibold">
@@ -698,7 +1171,8 @@ function renderStudioControlBar(isChoresOnly) {
                             ${[
                                 { id: "all",         label: "All" },
                                 { id: "maintenance", label: "🔧 Maint" },
-                                { id: "project",     label: "🏡 Projects" }
+                                { id: "project",     label: "🏡 Projects" },
+                                { id: "vehicle",     label: "🚗 Vehicles" }
                             ].map((opt) => `
                                 <button type="button" data-maint-type-filter="${opt.id}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${homeStore.maintTypeFilter === opt.id ? "btn-primary" : "muted-text"}">${opt.label}</button>
                             `).join("")}
@@ -734,7 +1208,7 @@ function renderStudioControlBar(isChoresOnly) {
                         <button type="button" data-home-density="compact" class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold cursor-pointer ${!isRich ? "btn-primary" : "muted-text"}">Compact</button>
                     </div>
 
-                    ${!isChoresOnly ? `<button type="button" id="home-backdrop-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Home Studio Backdrop Theme (14 Themes)">🎨</button>` : ""}
+                    ${!isChoresOnly ? `<button type="button" id="home-backdrop-btn" class="icon-btn w-8 h-8 rounded-full text-xs flex items-center justify-center" title="Studio Backdrop Theme (14 Themes)">🎨</button>` : ""}
                 </div>
             </div>
         </div>
@@ -759,7 +1233,7 @@ function renderLuminousHomeCard(item, { draggable = false, colKind = "" } = {}) 
     const commentsCount = Array.isArray(item.comments) ? item.comments.length : 0;
     const assignee = getProfileById(item.assignedTo);
 
-    const canCheck = ["chore", "maintenance", "project"].includes(item.recordType);
+    const canCheck = ["chore", "maintenance", "project", "vehicle"].includes(item.recordType);
     const pct = clTotal > 0
         ? Math.round((clDone / clTotal) * 100)
         : (item.recordType === "project" ? (Number(item.progress) || 0) : (item.completed ? 100 : 0));
@@ -782,6 +1256,8 @@ function renderLuminousHomeCard(item, { draggable = false, colKind = "" } = {}) 
                 : `<span class="wk-card-pro-pill bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">🛡️ Until ${escapeHtml(formatDateShort(item.warrantyExpiry))}</span>`)
         : "";
 
+    const showTypeBadge = ["maintenance", "project", "vehicle"].includes(item.recordType);
+
     return `
         <article
             data-home-card="${escapeHtml(item.id)}"
@@ -793,9 +1269,9 @@ function renderLuminousHomeCard(item, { draggable = false, colKind = "" } = {}) 
             <div class="wk-card-cover-banner ${isRich ? cover.patternCls : ""}" style="background:${escapeHtml(cover.css)}; ${cover.mode === "full" ? "height: 7px;" : ""}"></div>
 
             <div class="wk-card-body p-3 flex flex-col gap-2 flex-1">
-                ${(labels.length > 0 || item.recordType === "maintenance" || item.recordType === "project") ? `
+                ${(labels.length > 0 || showTypeBadge) ? `
                     <div class="flex flex-wrap items-center gap-1">
-                        ${(item.recordType === "maintenance" || item.recordType === "project") ? `
+                        ${showTypeBadge ? `
                             <span class="wk-label-pill" style="background:${escapeHtml(meta.accent)};">${meta.icon} ${escapeHtml(meta.short)}</span>
                         ` : ""}
                         ${labels.map((lb) => `<span class="wk-label-pill" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>`).join("")}
@@ -817,6 +1293,9 @@ function renderLuminousHomeCard(item, { draggable = false, colKind = "" } = {}) 
                             ${escapeHtml(item.title || item.name || "Untitled")}
                             ${item.recordType === "inventory" && Number(item.quantity) > 1 ? `<span class="text-[11px] font-bold muted-text">×${Number(item.quantity)}</span>` : ""}
                         </h3>
+                        ${item.recordType === "vehicle" && (item.vehicleName || item.mileage) ? `
+                            <p class="text-[10.5px] font-bold secondary-text truncate">🚗 ${escapeHtml(item.vehicleName || "Vehicle")}${item.mileage ? ` • ${escapeHtml(item.mileage)} mi` : ""}</p>
+                        ` : ""}
                         ${item.recordType === "appliance" && (item.brand || item.model) ? `
                             <p class="text-[10.5px] font-semibold muted-text truncate">${escapeHtml([item.brand, item.model].filter(Boolean).join(" • "))}</p>
                         ` : ""}
@@ -834,14 +1313,15 @@ function renderLuminousHomeCard(item, { draggable = false, colKind = "" } = {}) 
 
                 ${isRich ? `
                     <div class="flex flex-wrap items-center gap-1">
-                        ${item.room ? `<span class="wk-card-pro-pill">🏠 ${escapeHtml(item.room)}</span>` : ""}
+                        ${item.room && item.recordType !== "vehicle" ? `<span class="wk-card-pro-pill">🏠 ${escapeHtml(item.room)}</span>` : ""}
+                        ${item.recordType === "vehicle" && item.startDate ? `<span class="wk-card-pro-pill">🗓️ Start ${escapeHtml(formatDateShort(item.startDate).split(",")[0])}</span>` : ""}
                         ${item.dueDate ? `
                             <span class="wk-card-pro-pill ${isOverdue ? "bg-rose-500/18 text-rose-600 dark:text-rose-300 border-rose-400/40 font-extrabold" : isDueToday ? "bg-amber-500/18 text-amber-700 dark:text-amber-300 font-extrabold" : ""}">
                                 📅 ${isOverdue ? `Late ${Math.abs(dueDays)}d` : isDueToday ? "Today" : escapeHtml(formatDateShort(item.dueDate).split(",")[0])}
                             </span>
                         ` : ""}
                         ${item.frequency && item.frequency !== "once" ? `<span class="wk-card-pro-pill">🔁 ${escapeHtml(item.frequency)}</span>` : ""}
-                        ${item.vendor && item.recordType !== "utility" ? `<span class="wk-card-pro-pill truncate max-w-[130px]">👷 ${escapeHtml(item.vendor)}</span>` : ""}
+                        ${item.vendor && item.recordType !== "utility" ? `<span class="wk-card-pro-pill truncate max-w-[130px]">${item.recordType === "vehicle" ? "🔧" : "👷"} ${escapeHtml(item.vendor)}</span>` : ""}
                         ${Number(item.budget) > 0 ? `<span class="wk-card-pro-pill font-mono">💰 ${formatCurrency(item.budget)}</span>` : ""}
                         ${Number(item.cost) > 0 ? `<span class="wk-card-pro-pill font-mono">💵 ${formatCurrency(item.cost)}${item.recordType === "utility" ? "/mo" : ""}</span>` : ""}
                         ${Number(item.value) > 0 ? `<span class="wk-card-pro-pill font-mono">💎 ${formatCurrency(item.value)}</span>` : ""}
@@ -856,7 +1336,7 @@ function renderLuminousHomeCard(item, { draggable = false, colKind = "" } = {}) 
                     ` : (item.notes ? `<p class="text-[11px] muted-text line-clamp-2 leading-snug">${escapeHtml(item.notes)}</p>` : "")}
                 ` : `
                     <div class="flex flex-wrap items-center gap-1 text-[9.5px] muted-text font-bold">
-                        ${item.room ? `<span>${escapeHtml(item.room)}</span>` : ""}
+                        ${item.recordType === "vehicle" && item.vehicleName ? `<span>${escapeHtml(item.vehicleName)}</span>` : (item.room ? `<span>${escapeHtml(item.room)}</span>` : "")}
                         ${item.dueDate ? `<span>• ${escapeHtml(formatDateShort(item.dueDate).split(",")[0])}</span>` : ""}
                         ${Number(item.cost) > 0 ? `<span>• ${formatCurrency(item.cost)}</span>` : ""}
                         ${Number(item.budget) > 0 ? `<span>• ${formatCurrency(item.budget)}</span>` : ""}
@@ -898,12 +1378,12 @@ function filterHomeItems(list, { highlightId = "", checkAssignee = false, checkR
         : homeStore.assigneeFilter;
 
     return list.filter((item) => {
-        if (highlightId && item.id === highlightId) return true;
+        if (highlightId && (item.id === highlightId || item._legacyExtrasId === highlightId)) return true;
         if (checkAssignee && effectivePerson !== "all" && item.assignedTo !== effectivePerson && item.assignedTo !== "all") return false;
         if (checkRoom && homeStore.roomFilter !== "all" && (item.room || "Whole House") !== homeStore.roomFilter) return false;
         if (homeStore.labelFilter !== "all" && !(item.labels || []).includes(homeStore.labelFilter)) return false;
         if (q) {
-            const hay = `${item.title || ""} ${item.name || ""} ${item.room || ""} ${item.vendor || ""} ${item.brand || ""} ${item.model || ""} ${item.notes || ""} ${item.accountNo || ""}`.toLowerCase();
+            const hay = `${item.title || ""} ${item.name || ""} ${item.vehicleName || ""} ${item.mileage || ""} ${item.room || ""} ${item.vendor || ""} ${item.brand || ""} ${item.model || ""} ${item.notes || ""} ${item.accountNo || ""}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
         return true;
@@ -911,12 +1391,17 @@ function filterHomeItems(list, { highlightId = "", checkAssignee = false, checkR
 }
 
 // ============================================================================
-// TAB 1: CHORES & CLEANING STUDIO (DRAG-AND-DROP BOARD / GRID + HELPERS)
+// TAB 1: CHORES & CLEANING STUDIO (CUSTOM BOARDS + DRAG-AND-DROP + HELPERS)
 // ============================================================================
 
 function renderChoresStudioTab(chores, highlightId = "") {
     const todayISO = getTodayISO();
-    const filtered = filterHomeItems(chores, { highlightId, checkAssignee: true, checkRoom: true })
+    const boards = getBoardsForScope("chores");
+    const validIds = new Set(boards.map((b) => b.id));
+    const activeBoard = boards.find((b) => b.id === homeStore.activeChoreBoardId) || boards[0];
+
+    const boardScoped = chores.filter((c) => resolveItemBoardId(c, validIds) === activeBoard.id);
+    const filtered = filterHomeItems(boardScoped, { highlightId, checkAssignee: true, checkRoom: true })
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
 
     const scoreboard = (state.profiles || [])
@@ -928,16 +1413,20 @@ function renderChoresStudioTab(chores, highlightId = "") {
             return { profile: p, completions, pending };
         });
 
+    const cols = activeBoard.lists || CHORE_BOARD_COLS;
+
     const boardHtml = homeStore.choreViewMode === "board"
         ? `
             <div class="wk-board-scroll">
-                ${CHORE_BOARD_COLS.map((col) => {
-                    const colItems = filtered.filter((c) => resolveChoreColumnId(c, todayISO) === col.id);
+                ${cols.map((col) => {
+                    const colItems = filtered.filter((c) => resolveChoreColumnId(c, todayISO, activeBoard) === col.id);
                     return `
                         <section
                             class="wk-list-col rounded-3xl p-3 flex flex-col gap-2.5"
-                            data-home-drop-col="${col.id}"
+                            data-home-drop-col="${escapeHtml(col.id)}"
                             data-home-drop-kind="chore"
+                            data-home-drop-custom="${activeBoard.isDefault ? "0" : "1"}"
+                            data-home-drop-label="${escapeHtml(col.label)}"
                             style="--list-bg-light:${col.light}; --list-bg-dark:${col.dark};"
                         >
                             <div class="flex items-center justify-between gap-2 px-1 pb-1">
@@ -956,8 +1445,8 @@ function renderChoresStudioTab(chores, highlightId = "") {
                                 ` : colItems.map((c) => renderLuminousHomeCard(c, { draggable: true, colKind: "chore" })).join("")}
                             </div>
 
-                            ${col.id !== "overdue" && col.id !== "done" ? `
-                                <button type="button" data-quick-add-home="chore" data-quick-col="${col.id}" class="w-full py-1.5 rounded-xl text-[11px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer">
+                            ${(!activeBoard.isDefault || (col.id !== "overdue" && col.id !== "done")) ? `
+                                <button type="button" data-quick-add-home="chore" data-quick-col="${escapeHtml(col.id)}" data-quick-board="${escapeHtml(activeBoard.id)}" class="w-full py-1.5 rounded-xl text-[11px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer">
                                     + Add Chore
                                 </button>
                             ` : ""}
@@ -967,7 +1456,7 @@ function renderChoresStudioTab(chores, highlightId = "") {
             </div>
         `
         : (filtered.length === 0
-            ? `<div class="surface-card rounded-3xl p-10 text-center space-y-2"><div class="flex justify-center">${renderKawaiiIcon("sparkles", { size: "lg" })}</div><p class="font-bold text-sm">No chores match this filter</p></div>`
+            ? `<div class="surface-card rounded-3xl p-10 text-center space-y-2"><div class="flex justify-center">${renderKawaiiIcon("sparkles", { size: "lg" })}</div><p class="font-bold text-sm">No chores on "${escapeHtml(activeBoard.name)}"</p></div>`
             : `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">${filtered.map((c) => renderLuminousHomeCard(c)).join("")}</div>`
         );
 
@@ -998,28 +1487,34 @@ function renderChoresStudioTab(chores, highlightId = "") {
 }
 
 // ============================================================================
-// TAB 2: MAINTENANCE & HOME PROJECTS STUDIO (DRAG-AND-DROP KANBAN BOARD / GRID)
+// TAB 2: MAINTENANCE, VEHICLES & HOME PROJECTS STUDIO (CUSTOM BOARDS + KANBAN)
 // ============================================================================
 
-function renderMaintenanceProjectsStudioTab(maintenance, projects, highlightId = "") {
-    const combined = [...maintenance, ...projects].filter((it) =>
-        homeStore.maintTypeFilter === "all" || it.recordType === homeStore.maintTypeFilter
-    );
+function renderMaintenanceProjectsStudioTab(maintenance, projects, vehicles, highlightId = "") {
+    const boards = getBoardsForScope("maintenance");
+    const validIds = new Set(boards.map((b) => b.id));
+    const activeBoard = boards.find((b) => b.id === homeStore.activeMaintBoardId) || boards[0];
+
+    const combined = [...maintenance, ...projects, ...vehicles]
+        .filter((it) => resolveItemBoardId(it, validIds) === activeBoard.id)
+        .filter((it) => homeStore.maintTypeFilter === "all" || it.recordType === homeStore.maintTypeFilter);
+
     const filtered = filterHomeItems(combined, { highlightId, checkAssignee: true, checkRoom: true })
         .sort((a, b) => Number(a.completed) - Number(b.completed) || (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
 
     if (homeStore.maintViewMode === "grid") {
         return `
             <div class="space-y-3">
-                <div class="flex justify-end gap-2">
-                    <button type="button" data-quick-add-home="maintenance" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Maintenance</button>
-                    <button type="button" data-quick-add-home="project" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold">+ Home Project</button>
+                <div class="flex flex-wrap justify-end gap-2">
+                    <button type="button" data-quick-add-home="vehicle" data-quick-board="${escapeHtml(activeBoard.id)}" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">🚗 + Vehicle</button>
+                    <button type="button" data-quick-add-home="maintenance" data-quick-board="${escapeHtml(activeBoard.id)}" class="btn-secondary px-3.5 py-1.5 rounded-full text-xs font-bold">🔧 + Maintenance</button>
+                    <button type="button" data-quick-add-home="project" data-quick-board="${escapeHtml(activeBoard.id)}" class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold">🏡 + Project</button>
                 </div>
                 ${filtered.length === 0 ? `
                     <div class="surface-card rounded-3xl p-10 text-center space-y-2">
                         <div class="text-4xl">🏡</div>
-                        <p class="font-display font-bold text-base">No maintenance or home projects yet</p>
-                        <p class="text-xs muted-text">Track HVAC filters, repairs, patio builds, painting rooms, and vendor quotes in one Kanban studio.</p>
+                        <p class="font-display font-bold text-base">No items on "${escapeHtml(activeBoard.name)}"</p>
+                        <p class="text-xs muted-text">Track home repairs, oil changes, tire rotations, patio builds, painting rooms, and vendor quotes in one Kanban studio.</p>
                     </div>
                 ` : `
                     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
@@ -1030,15 +1525,19 @@ function renderMaintenanceProjectsStudioTab(maintenance, projects, highlightId =
         `;
     }
 
+    const cols = activeBoard.lists || MAINT_BOARD_COLS;
+
     return `
         <div class="wk-board-scroll">
-            ${MAINT_BOARD_COLS.map((col) => {
-                const colItems = filtered.filter((it) => resolveMaintColumnId(it) === col.id);
+            ${cols.map((col) => {
+                const colItems = filtered.filter((it) => resolveMaintColumnId(it, activeBoard) === col.id);
                 return `
                     <section
                         class="wk-list-col rounded-3xl p-3 flex flex-col gap-2.5"
-                        data-home-drop-col="${col.id}"
+                        data-home-drop-col="${escapeHtml(col.id)}"
                         data-home-drop-kind="maint"
+                        data-home-drop-custom="${activeBoard.isDefault ? "0" : "1"}"
+                        data-home-drop-label="${escapeHtml(col.label)}"
                         style="--list-bg-light:${col.light}; --list-bg-dark:${col.dark};"
                     >
                         <div class="flex items-center justify-between gap-2 px-1 pb-1">
@@ -1057,11 +1556,14 @@ function renderMaintenanceProjectsStudioTab(maintenance, projects, highlightId =
                             ` : colItems.map((it) => renderLuminousHomeCard(it, { draggable: true, colKind: "maint" })).join("")}
                         </div>
 
-                        <div class="flex gap-1.5 pt-0.5">
-                            <button type="button" data-quick-add-home="maintenance" data-quick-col="${col.id}" class="flex-1 py-1.5 rounded-xl text-[10.5px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer">
+                        <div class="flex gap-1 pt-0.5">
+                            <button type="button" data-quick-add-home="maintenance" data-quick-col="${escapeHtml(col.id)}" data-quick-board="${escapeHtml(activeBoard.id)}" class="flex-1 py-1.5 rounded-xl text-[10px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer">
                                 + Maint
                             </button>
-                            <button type="button" data-quick-add-home="project" data-quick-col="${col.id}" class="flex-1 py-1.5 rounded-xl text-[10.5px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer">
+                            <button type="button" data-quick-add-home="vehicle" data-quick-col="${escapeHtml(col.id)}" data-quick-board="${escapeHtml(activeBoard.id)}" class="flex-1 py-1.5 rounded-xl text-[10px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer">
+                                + Car
+                            </button>
+                            <button type="button" data-quick-add-home="project" data-quick-col="${escapeHtml(col.id)}" data-quick-board="${escapeHtml(activeBoard.id)}" class="flex-1 py-1.5 rounded-xl text-[10px] font-bold muted-text hover:text-current hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer">
                                 + Project
                             </button>
                         </div>
@@ -1131,7 +1633,6 @@ function renderUtilitiesDocsStudioTab(utilities, homeDocs) {
 
     return `
         <div class="space-y-5">
-            <!-- Quick Household Supplies -> Shared Shopping List -->
             <section class="surface-card rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5 min-w-0">
                     ${renderProductIcon("cleaning", { size: "sm" })}
@@ -1186,7 +1687,7 @@ function renderUtilitiesDocsStudioTab(utilities, homeDocs) {
 }
 
 // ============================================================================
-// 2-COLUMN HOME STUDIO MODAL (UNIFIED INLINE EDITOR FOR ALL 7 RECORD TYPES)
+// 2-COLUMN HOME STUDIO MODAL (ALL 8 RECORD TYPES + VEHICLE + BOARD MOVER)
 // ============================================================================
 
 export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
@@ -1197,13 +1698,18 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
         ...itemObj,
         title: String(itemObj.title || itemObj.name || ""),
         recordType: String(itemObj.recordType || "chore"),
-        room: String(itemObj.room || "Whole House"),
+        room: String(itemObj.room || (itemObj.recordType === "vehicle" ? "Garage" : "Whole House")),
+        boardId: String(itemObj.boardId || "default"),
+        listId: String(itemObj.listId || ""),
         assignedTo: String(itemObj.assignedTo || "all"),
         frequency: String(itemObj.frequency || "once"),
+        startDate: String(itemObj.startDate || ""),
         dueDate: String(itemObj.dueDate || ""),
         status: String(itemObj.status || (itemObj.completed ? "done" : "planned")),
         progress: Number(itemObj.progress) || 0,
         completed: Boolean(itemObj.completed),
+        vehicleName: String(itemObj.vehicleName || ""),
+        mileage: String(itemObj.mileage || ""),
         vendor: String(itemObj.vendor || ""),
         cost: Number(itemObj.cost) || 0,
         budget: Number(itemObj.budget) || 0,
@@ -1237,12 +1743,17 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             title: liveItem.title,
             recordType: liveItem.recordType,
             room: liveItem.room,
+            boardId: liveItem.boardId,
+            listId: liveItem.listId,
             assignedTo: liveItem.assignedTo,
             frequency: liveItem.frequency,
+            startDate: liveItem.startDate,
             dueDate: liveItem.dueDate,
             status: liveItem.status,
             progress: liveItem.progress,
             completed: liveItem.completed,
+            vehicleName: liveItem.vehicleName,
+            mileage: liveItem.mileage,
             vendor: liveItem.vendor,
             cost: liveItem.cost,
             budget: liveItem.budget,
@@ -1264,10 +1775,9 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             links: liveItem.links,
             url: liveItem.links[0]?.url || "",
             comments: liveItem.comments,
-            updatedAt: serverTimestamp(),
             ...extraPatch
         };
-        await updateDoc(householdDocRef(state.householdId, "home", liveItem.id), payload);
+        liveItem = await ensureHomeItemInPrimaryCollection(liveItem, payload);
         if (typeof onSaved === "function") onSaved();
     };
 
@@ -1280,8 +1790,12 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
         const clTotal = liveItem.checklist.length;
         const clDone = liveItem.checklist.filter((c) => c.done).length;
         const clPct = clTotal > 0 ? Math.round((clDone / clTotal) * 100) : liveItem.progress;
-        const canCheck = ["chore", "maintenance", "project"].includes(liveItem.recordType);
-        const showStagePicker = liveItem.recordType === "maintenance" || liveItem.recordType === "project";
+        const canCheck = ["chore", "maintenance", "project", "vehicle"].includes(liveItem.recordType);
+        const showStagePicker = ["maintenance", "project", "vehicle"].includes(liveItem.recordType);
+        const boardScope = liveItem.recordType === "chore"
+            ? "chores"
+            : (showStagePicker ? "maintenance" : "");
+        const scopeBoards = boardScope ? getBoardsForScope(boardScope) : [];
         const customHex = /^#[0-9a-f]{6}$/i.test(liveItem.coverColor) ? liveItem.coverColor : cover.accent;
         const safeEditHex = /^#[0-9a-f]{6}$/i.test(editingLabelColor) ? editingLabelColor : "#6366f1";
         const safeNewHex = /^#[0-9a-f]{6}$/i.test(newLabelColor) ? newLabelColor : "#f97316";
@@ -1292,7 +1806,7 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                 <!-- Cover Hero -->
                 <div class="wk-cd-cover-hero ${cover.patternCls} -mx-1 -mt-1" style="background:${escapeHtml(cover.css)};">
                     <span class="wk-session-countdown-pill">
-                        ${meta.icon} ${escapeHtml(meta.label)}${liveItem.room ? ` • ${escapeHtml(liveItem.room)}` : ""}
+                        ${meta.icon} ${escapeHtml(meta.label)}${liveItem.recordType === "vehicle" && liveItem.vehicleName ? ` • ${escapeHtml(liveItem.vehicleName)}` : (liveItem.room ? ` • ${escapeHtml(liveItem.room)}` : "")}
                     </span>
                     <button type="button" data-hs-panel="cover" class="px-2.5 py-1 rounded-full bg-black/30 hover:bg-black/45 text-white text-[10px] font-extrabold backdrop-blur-sm cursor-pointer">
                         🎨 Edit Cover
@@ -1374,7 +1888,7 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                         <!-- Quick-Action Drawers -->
                         <div class="flex flex-wrap items-center gap-1.5">
                             <button type="button" data-hs-panel="details" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "details" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">📋 Details</button>
-                            ${["chore", "maintenance", "project", "utility", "appliance"].includes(liveItem.recordType) ? `
+                            ${["chore", "maintenance", "project", "vehicle", "utility", "appliance"].includes(liveItem.recordType) ? `
                                 <button type="button" data-hs-panel="dates" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "dates" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🕒 Dates</button>
                             ` : ""}
                             <button type="button" data-hs-panel="labels" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "labels" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🏷️ Labels</button>
@@ -1395,9 +1909,11 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                                     <span>${escapeHtml(assignee.name)}</span>
                                 </button>
                             ` : ""}
+                            ${liveItem.vehicleName ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-bold">🚗 ${escapeHtml(liveItem.vehicleName)}${liveItem.mileage ? ` • ${escapeHtml(liveItem.mileage)} mi` : ""}</span>` : ""}
+                            ${liveItem.startDate ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-bold">🗓️ Start ${escapeHtml(formatDateShort(liveItem.startDate))}</span>` : ""}
                             ${liveItem.dueDate ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-bold">📅 Due ${escapeHtml(formatDateShort(liveItem.dueDate))}${liveItem.frequency && liveItem.frequency !== "once" ? ` • 🔁 ${escapeHtml(liveItem.frequency)}` : ""}</span>` : ""}
                             ${liveItem.warrantyExpiry ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-bold">🛡️ Warranty: ${escapeHtml(formatDateShort(liveItem.warrantyExpiry))}</span>` : ""}
-                            ${liveItem.vendor ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-bold">👷 ${escapeHtml(liveItem.vendor)}</span>` : ""}
+                            ${liveItem.vendor ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-bold">${liveItem.recordType === "vehicle" ? renderLocationLinkHtml(liveItem.vendor) : `👷 ${escapeHtml(liveItem.vendor)}`}</span>` : ""}
                             ${liveItem.budget > 0 ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold">💰 Budget ${formatCurrency(liveItem.budget)}</span>` : ""}
                             ${liveItem.cost > 0 ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold">💵 ${formatCurrency(liveItem.cost)}${liveItem.recordType === "utility" ? "/mo" : ""}</span>` : ""}
                             ${liveItem.brand || liveItem.model ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[11px] font-bold">${escapeHtml([liveItem.brand, liveItem.model].filter(Boolean).join(" • "))}</span>` : ""}
@@ -1405,43 +1921,70 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                             ${liveItem.accountNo ? `<span class="subtle-card px-2.5 py-0.5 rounded-full text-[10.5px] font-mono">Acct: ${escapeHtml(liveItem.accountNo)}</span>` : ""}
                         </div>
 
-                        <!-- DRAWER: DETAILS (TAILORED TO RECORD TYPE) -->
+                        <!-- DRAWER: DETAILS (TAILORED TO ALL 8 TYPES + BOARD MOVER) -->
                         ${openPanel === "details" ? `
                             <form id="hs-details-form" class="subtle-card p-3.5 rounded-2xl space-y-2.5 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
                                     <span class="text-xs font-extrabold">📋 Edit ${escapeHtml(meta.label)} Details</span>
                                     <button type="button" data-hs-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
                                 </div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+
+                                ${scopeBoards.length > 1 ? `
                                     <div>
-                                        <label class="block text-[10px] muted-text mb-0.5">Room / Area</label>
-                                        <select name="room" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold">
-                                            ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${liveItem.room === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
+                                        <label class="block text-[10px] muted-text mb-0.5">Board</label>
+                                        <select name="boardId" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-bold">
+                                            ${scopeBoards.map((b) => `<option value="${escapeHtml(b.id)}" ${liveItem.boardId === b.id ? "selected" : ""}>${escapeHtml(b.icon)} ${escapeHtml(b.name)}</option>`).join("")}
                                         </select>
                                     </div>
-                                    ${liveItem.recordType === "project" ? `
+                                ` : ""}
+
+                                ${liveItem.recordType === "vehicle" ? `
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div>
-                                            <label class="block text-[10px] muted-text mb-0.5">Budget ($)</label>
-                                            <input type="number" min="0" step="1" name="budget" value="${liveItem.budget || ""}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-mono" placeholder="0">
+                                            <label class="block text-[10px] muted-text mb-0.5">Vehicle (Year / Make / Model)</label>
+                                            <input name="vehicleName" value="${escapeHtml(liveItem.vehicleName)}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="e.g., 2024 Honda CR-V">
                                         </div>
-                                    ` : liveItem.recordType === "maintenance" || liveItem.recordType === "utility" ? `
                                         <div>
-                                            <label class="block text-[10px] muted-text mb-0.5">${liveItem.recordType === "utility" ? "Avg Monthly ($)" : "Cost ($)"}</label>
+                                            <label class="block text-[10px] muted-text mb-0.5">Mileage</label>
+                                            <input name="mileage" value="${escapeHtml(liveItem.mileage)}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="e.g., 32,500">
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="block text-[10px] muted-text mb-0.5">Mechanic / Dealership</label>
+                                            <input name="vendor" value="${escapeHtml(liveItem.vendor)}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="Shop name or address">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] muted-text mb-0.5">Service Cost ($)</label>
                                             <input type="number" min="0" step="0.01" name="cost" value="${liveItem.cost || ""}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-mono" placeholder="0.00">
                                         </div>
-                                    ` : liveItem.recordType === "inventory" ? `
-                                        <div class="grid grid-cols-2 gap-1.5">
-                                            <div>
-                                                <label class="block text-[10px] muted-text mb-0.5">Qty</label>
-                                                <input type="number" min="1" name="quantity" value="${liveItem.quantity}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                            </div>
-                                            <div>
-                                                <label class="block text-[10px] muted-text mb-0.5">Est. Value ($)</label>
-                                                <input type="number" min="0" step="1" name="value" value="${liveItem.value || ""}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs">
-                                            </div>
+                                    </div>
+                                ` : `
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="block text-[10px] muted-text mb-0.5">Room / Area</label>
+                                            <select name="room" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                                                ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${liveItem.room === r ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
+                                            </select>
                                         </div>
-                                    ` : `<div></div>`}
-                                </div>
+                                        ${liveItem.recordType === "project" ? `
+                                            <div>
+                                                <label class="block text-[10px] muted-text mb-0.5">Budget ($)</label>
+                                                <input type="number" min="0" step="1" name="budget" value="${liveItem.budget || ""}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-mono" placeholder="0">
+                                            </div>
+                                        ` : liveItem.recordType === "maintenance" || liveItem.recordType === "utility" ? `
+                                            <div>
+                                                <label class="block text-[10px] muted-text mb-0.5">${liveItem.recordType === "utility" ? "Avg Monthly ($)" : "Cost ($)"}</label>
+                                                <input type="number" min="0" step="0.01" name="cost" value="${liveItem.cost || ""}" class="app-input w-full px-3 py-1.5 rounded-xl text-xs font-mono" placeholder="0.00">
+                                            </div>
+                                        ` : liveItem.recordType === "inventory" ? `
+                                            <div class="grid grid-cols-2 gap-1.5">
+                                                <div><label class="block text-[10px] muted-text mb-0.5">Qty</label><input type="number" min="1" name="quantity" value="${liveItem.quantity}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs"></div>
+                                                <div><label class="block text-[10px] muted-text mb-0.5">Est. Value ($)</label><input type="number" min="0" step="1" name="value" value="${liveItem.value || ""}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs"></div>
+                                            </div>
+                                        ` : `<div></div>`}
+                                    </div>
+                                `}
 
                                 ${(liveItem.recordType === "maintenance" || liveItem.recordType === "utility" || liveItem.recordType === "project") ? `
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1458,7 +2001,7 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                                     </div>
                                 ` : ""}
 
-                                <textarea name="notes" rows="2" class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="Specs, filter size, measurements, policy info...">${escapeHtml(liveItem.notes)}</textarea>
+                                <textarea name="notes" rows="2" class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="Specs, oil grade, filter size, measurements, policy info...">${escapeHtml(liveItem.notes)}</textarea>
                                 <div class="flex justify-end gap-2">
                                     <button type="button" data-hs-close-panel class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">Cancel</button>
                                     <button type="submit" class="btn-primary px-4 py-1 rounded-full text-[11px] font-bold">Save Details</button>
@@ -1477,6 +2020,17 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                                     <div class="grid grid-cols-2 gap-2">
                                         <div><label class="block text-[10px] muted-text mb-0.5">Purchase Date</label><input type="date" name="purchaseDate" value="${escapeHtml(liveItem.purchaseDate)}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs"></div>
                                         <div><label class="block text-[10px] muted-text mb-0.5">Warranty Expiry</label><input type="date" name="warrantyExpiry" value="${escapeHtml(liveItem.warrantyExpiry)}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs"></div>
+                                    </div>
+                                ` : liveItem.recordType === "vehicle" ? `
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <div><label class="block text-[10px] muted-text mb-0.5">Start / Service Date</label><input type="date" name="startDate" value="${escapeHtml(liveItem.startDate)}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs"></div>
+                                        <div><label class="block text-[10px] muted-text mb-0.5">Next Due / Renewal</label><input type="date" name="dueDate" value="${escapeHtml(liveItem.dueDate)}" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs"></div>
+                                        <div>
+                                            <label class="block text-[10px] muted-text mb-0.5">Repeat</label>
+                                            <select name="frequency" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                                                ${FREQUENCIES.map((f) => `<option value="${f.id}" ${liveItem.frequency === f.id ? "selected" : ""}>${f.label}</option>`).join("")}
+                                            </select>
+                                        </div>
                                     </div>
                                 ` : `
                                     <div class="grid grid-cols-2 gap-2">
@@ -1569,7 +2123,7 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                         ${openPanel === "templates" ? `
                             <div class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/45">
                                 <div class="flex items-center justify-between">
-                                    <span class="text-xs font-extrabold">☑️ 1-Click Home Prep Checklists</span>
+                                    <span class="text-xs font-extrabold">☑️ 1-Click Home &amp; Vehicle Checklists</span>
                                     <button type="button" data-hs-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
                                 </div>
                                 <div class="flex flex-wrap gap-1.5">
@@ -1655,7 +2209,7 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                                             </div>
                                         `).join("")}
                                     </div>
-                                ` : `<p class="text-xs muted-text">Add step-by-step subtasks below or use a 1-click Home Template.</p>`}
+                                ` : `<p class="text-xs muted-text">Add step-by-step subtasks below or use a 1-click Home/Vehicle Template.</p>`}
                                 <form id="hs-cl-add-form" class="flex gap-1.5 pt-1">
                                     <input name="title" required class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Add step...">
                                     <button type="submit" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">Add</button>
@@ -1688,9 +2242,7 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
 
                     <!-- Right Column (5 cols): Service History & Family Notes -->
                     <div class="lg:col-span-5 lg:border-l app-border lg:pl-5 space-y-3.5">
-                        <div class="flex items-center justify-between">
-                            <h4 class="font-display font-extrabold text-sm">💬 Service Log &amp; Family Notes (${liveItem.comments.length})</h4>
-                        </div>
+                        <h4 class="font-display font-extrabold text-sm">💬 Service Log &amp; Family Notes (${liveItem.comments.length})</h4>
 
                         ${(liveItem.lastCompletedAt || Number(liveItem.completionCount) > 0) ? `
                             <div class="subtle-card px-3 py-2 rounded-2xl text-[11px] font-semibold secondary-text space-y-0.5">
@@ -1700,7 +2252,7 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
                         ` : ""}
 
                         <form id="hs-comment-form" class="space-y-2">
-                            <textarea id="hs-comment-inp" rows="2" required class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Log repair visit, filter size, contractor phone, or family note..."></textarea>
+                            <textarea id="hs-comment-inp" rows="2" required class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="Log repair visit, oil grade, contractor phone, or family note..."></textarea>
                             <div class="flex justify-end">
                                 <button type="submit" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">Post Update</button>
                             </div>
@@ -1727,7 +2279,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             </div>
         `;
 
-        // Panel toggles
         bodyEl.querySelectorAll("[data-hs-panel]").forEach((btn) => {
             btn.addEventListener("click", () => {
                 const target = btn.dataset.hsPanel;
@@ -1740,10 +2291,9 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             btn.addEventListener("click", () => { openPanel = ""; editingLabelId = ""; rerender(); });
         });
 
-        // Top Bar Actions
         bodyEl.querySelector("#hs-toggle-done")?.addEventListener("click", async (e) => {
             await toggleHomeItemCompletion(liveItem, e.currentTarget);
-            const refreshed = (state.homeItems || []).find((x) => x.id === liveItem.id);
+            const refreshed = getCombinedHomeItems().find((x) => x.id === liveItem.id || (liveItem.migratedFromExtrasId && x.migratedFromExtrasId === liveItem.migratedFromExtrasId));
             if (refreshed) {
                 liveItem = { ...liveItem, ...refreshed, checklist: normalizeHomeChecklist(refreshed), links: normalizeHomeLinks(refreshed) };
             } else {
@@ -1768,13 +2318,16 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
         bodyEl.querySelector("#hs-del-item")?.addEventListener("click", async () => {
             const ok = await confirmDeleteModal({ title: "Delete home record?", itemName: liveItem.title || "Home item" });
             if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "home", liveItem.id));
+            if (liveItem._legacyExtrasId) {
+                await deleteDoc(householdDocRef(state.householdId, "extras", liveItem._legacyExtrasId));
+            } else {
+                await deleteDoc(householdDocRef(state.householdId, "home", liveItem.id));
+            }
             closeModal();
             showToast("Removed home record.", "info");
             if (typeof onSaved === "function") onSaved();
         });
 
-        // Inline Title
         const titleInp = bodyEl.querySelector("#hs-title-inp");
         const saveTitle = async () => {
             const nextT = String(titleInp?.value || "").trim();
@@ -1787,7 +2340,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
         titleInp?.addEventListener("blur", saveTitle);
         titleInp?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); titleInp.blur(); } });
 
-        // Cover Controls
         bodyEl.querySelectorAll("[data-hs-cover]").forEach((btn) => {
             btn.addEventListener("click", async () => { liveItem.coverColor = btn.dataset.hsCover || ""; await persistItem(); rerender(); });
         });
@@ -1803,11 +2355,19 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             btn.addEventListener("click", async () => { liveItem.coverMode = btn.dataset.hsMode === "full" ? "full" : "banner"; await persistItem(); rerender(); });
         });
 
-        // Details Form
         bodyEl.querySelector("#hs-details-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
-            liveItem.room = String(fd.get("room") || liveItem.room);
+            if (fd.has("boardId")) {
+                const nextBid = String(fd.get("boardId") || "default");
+                if (nextBid !== liveItem.boardId) {
+                    liveItem.boardId = nextBid;
+                    liveItem.listId = "";
+                }
+            }
+            if (fd.has("room")) liveItem.room = String(fd.get("room") || liveItem.room);
+            if (fd.has("vehicleName")) liveItem.vehicleName = String(fd.get("vehicleName") || "").trim();
+            if (fd.has("mileage")) liveItem.mileage = String(fd.get("mileage") || "").trim();
             if (fd.has("budget")) liveItem.budget = Math.max(0, parseFloat(fd.get("budget")) || 0);
             if (fd.has("cost")) liveItem.cost = Math.max(0, parseFloat(fd.get("cost")) || 0);
             if (fd.has("vendor")) liveItem.vendor = String(fd.get("vendor") || "").trim();
@@ -1824,12 +2384,12 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             rerender();
         });
 
-        // Dates Form
         bodyEl.querySelector("#hs-dates-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
             if (fd.has("purchaseDate")) liveItem.purchaseDate = String(fd.get("purchaseDate") || "");
             if (fd.has("warrantyExpiry")) liveItem.warrantyExpiry = String(fd.get("warrantyExpiry") || "");
+            if (fd.has("startDate")) liveItem.startDate = String(fd.get("startDate") || "");
             if (fd.has("dueDate")) liveItem.dueDate = String(fd.get("dueDate") || "");
             if (fd.has("frequency")) liveItem.frequency = String(fd.get("frequency") || "once");
             openPanel = "";
@@ -1838,7 +2398,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             rerender();
         });
 
-        // Labels Drawer
         bodyEl.querySelectorAll("[data-hs-toggle-label]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 const id = btn.dataset.hsToggleLabel;
@@ -1898,7 +2457,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             rerender();
         });
 
-        // Assignee
         bodyEl.querySelectorAll("[data-hs-assign]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 liveItem.assignedTo = btn.dataset.hsAssign || "all";
@@ -1908,7 +2466,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             });
         });
 
-        // 1-Click Templates
         bodyEl.querySelectorAll("[data-hs-tpl]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 const tpl = HOME_CHECKLIST_TEMPLATES.find((t) => t.id === btn.dataset.hsTpl);
@@ -1922,7 +2479,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             });
         });
 
-        // Photo Upload & URL
         bodyEl.querySelector("#hs-photo-file")?.addEventListener("change", async (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
@@ -1943,7 +2499,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             rerender();
         });
 
-        // Links
         bodyEl.querySelector("#hs-link-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
@@ -1963,7 +2518,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             });
         });
 
-        // Project Slider
         bodyEl.querySelector("#hs-proj-slider")?.addEventListener("change", async (e) => {
             const val = Number(e.target.value) || 0;
             liveItem.progress = val;
@@ -1974,7 +2528,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             rerender();
         });
 
-        // Checklist
         bodyEl.querySelector("#hs-cl-add-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const title = String(new FormData(e.target).get("title") || "").trim();
@@ -2007,7 +2560,6 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
             });
         });
 
-        // Comments / Service Log
         bodyEl.querySelector("#hs-comment-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const txt = String(bodyEl.querySelector("#hs-comment-inp")?.value || "").trim();
@@ -2042,10 +2594,10 @@ export function openHomeStudioModal(itemObj, { onSaved = null } = {}) {
 }
 
 // ============================================================================
-// CREATE NEW HOME ITEM MODAL (SUPPORTS ALL 7 TYPES + COVER + PHOTO UPLOAD)
+// CREATE NEW HOME ITEM MODAL (ALL 8 TYPES INCLUDING VEHICLE + BOARD TARGET)
 // ============================================================================
 
-function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "" } = {}) {
+function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "", defaultBoardId = "" } = {}) {
     let pickedType = RECORD_TYPE_META[defaultType] ? defaultType : "chore";
     let pickedCover = getRecordMeta(pickedType).defaultCover;
     let userPickedCover = false;
@@ -2060,6 +2612,14 @@ function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "" } = {}
 
     const renderForm = (bodyEl) => {
         const meta = getRecordMeta(pickedType);
+        const targetScope = pickedType === "chore"
+            ? "chores"
+            : (["maintenance", "project", "vehicle"].includes(pickedType) ? "maintenance" : "");
+        const scopeBoards = targetScope ? getBoardsForScope(targetScope) : [];
+        const initBoardId = defaultBoardId && scopeBoards.some((b) => b.id === defaultBoardId)
+            ? defaultBoardId
+            : (targetScope === "chores" ? homeStore.activeChoreBoardId : targetScope === "maintenance" ? homeStore.activeMaintBoardId : "default");
+
         bodyEl.innerHTML = `
             <form id="home-create-form" class="space-y-3.5">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2071,18 +2631,37 @@ function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "" } = {}
                             `).join("")}
                         </select>
                     </div>
+                    ${scopeBoards.length > 1 ? `
+                        <div>
+                            <label class="block text-[10.5px] font-semibold muted-text mb-1">Board</label>
+                            <select name="boardId" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                                ${scopeBoards.map((b) => `<option value="${escapeHtml(b.id)}" ${initBoardId === b.id ? "selected" : ""}>${escapeHtml(b.icon)} ${escapeHtml(b.name)}</option>`).join("")}
+                            </select>
+                        </div>
+                    ` : `
+                        <div>
+                            <label class="block text-[10.5px] font-semibold muted-text mb-1">Room / Area</label>
+                            <select name="room" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
+                                ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}" ${(pickedType === "vehicle" && r === "Garage") ? "selected" : ""}>${escapeHtml(r)}</option>`).join("")}
+                            </select>
+                        </div>
+                    `}
+                </div>
+
+                ${scopeBoards.length > 1 && pickedType !== "vehicle" ? `
                     <div>
                         <label class="block text-[10.5px] font-semibold muted-text mb-1">Room / Area</label>
                         <select name="room" class="app-input w-full px-3 py-2 rounded-2xl text-xs font-semibold">
                             ${HOME_ROOMS.map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join("")}
                         </select>
                     </div>
-                </div>
+                ` : ""}
 
                 <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="${
                     pickedType === "chore" ? "e.g., Vacuum living room, Take out trash"
                     : pickedType === "maintenance" ? "e.g., Replace HVAC air filter, Clean gutters"
                     : pickedType === "project" ? "e.g., Repaint nursery, Build backyard pergola"
+                    : pickedType === "vehicle" ? "e.g., Oil Change, Tire Rotation, Brake Check, Registration"
                     : pickedType === "appliance" ? "e.g., Kitchen Refrigerator, Bosch Dishwasher"
                     : pickedType === "inventory" ? "e.g., 65-inch OLED TV, Cordless Drill Set"
                     : pickedType === "utility" ? "e.g., Electricity, Fiber Internet, Water"
@@ -2098,6 +2677,27 @@ function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "" } = {}
                             ${FREQUENCIES.map((f) => `<option value="${f.id}" ${f.id === "weekly" ? "selected" : ""}>${f.label}</option>`).join("")}
                         </select>
                         <input type="date" name="dueDate" value="${escapeHtml(initDue)}" class="app-input px-2.5 py-2 rounded-2xl text-xs">
+                    </div>
+                ` : ""}
+
+                ${pickedType === "vehicle" ? `
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <input name="vehicleName" required class="app-input px-3 py-2 rounded-2xl text-xs font-semibold" placeholder="Vehicle (e.g., 2024 Honda CR-V)">
+                        <input name="mileage" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mileage (e.g., 32,500)">
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                        <div><label class="block text-[10px] muted-text mb-0.5">Start Date</label><input type="date" name="startDate" value="${getTodayISO()}" class="app-input w-full px-2 py-2 rounded-2xl text-xs"></div>
+                        <div><label class="block text-[10px] muted-text mb-0.5">Due / Next Service</label><input type="date" name="dueDate" class="app-input w-full px-2 py-2 rounded-2xl text-xs"></div>
+                        <div>
+                            <label class="block text-[10px] muted-text mb-0.5">Repeat</label>
+                            <select name="frequency" class="app-input w-full px-2 py-2 rounded-2xl text-xs font-semibold">
+                                ${FREQUENCIES.map((f) => `<option value="${f.id}">${f.label}</option>`).join("")}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <input name="vendor" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Mechanic / Dealership">
+                        <input type="number" step="0.01" min="0" name="cost" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Service Cost ($)">
                     </div>
                 ` : ""}
 
@@ -2169,7 +2769,7 @@ function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "" } = {}
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <textarea name="notes" rows="2" class="app-input flex-1 px-3 py-2 rounded-2xl text-xs" placeholder="Notes, measurements, or details..."></textarea>
+                    <textarea name="notes" rows="2" class="app-input flex-1 px-3 py-2 rounded-2xl text-xs" placeholder="Notes, oil grade, measurements, or details..."></textarea>
                     <label class="btn-secondary px-3 py-3 rounded-2xl text-xs font-bold cursor-pointer flex-shrink-0 text-center" title="Attach photo or receipt">
                         📷<span class="block text-[9px] mt-0.5">${uploadedPhoto ? "Added" : "Photo"}</span>
                         <input type="file" id="hc-photo-inp" accept="image/*" class="hidden">
@@ -2221,19 +2821,27 @@ function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "" } = {}
             if (!state.householdId) return;
             const fd = new FormData(e.target);
             const urlVal = String(fd.get("url") || "").trim();
-            const initStatus = defaultCol && MAINT_BOARD_COLS.some((c) => c.id === defaultCol) ? defaultCol : "planned";
+            const chosenBoardId = String(fd.get("boardId") || initBoardId || "default");
+            const isDefaultBoard = chosenBoardId === "default";
+            const initStatus = isDefaultBoard && defaultCol && MAINT_BOARD_COLS.some((c) => c.id === defaultCol) ? defaultCol : "planned";
+            const initListId = !isDefaultBoard ? (defaultCol || "") : "";
 
             await addDoc(householdCol(state.householdId, "home"), {
                 recordType: pickedType,
                 title: String(fd.get("title") || "").trim(),
-                room: String(fd.get("room") || "Whole House"),
+                room: String(fd.get("room") || (pickedType === "vehicle" ? "Garage" : "Whole House")),
+                boardId: chosenBoardId,
+                listId: initListId,
                 assignedTo: String(fd.get("assignedTo") || "all"),
                 frequency: String(fd.get("frequency") || (pickedType === "chore" ? "weekly" : "once")),
+                startDate: String(fd.get("startDate") || ""),
                 dueDate: String(fd.get("dueDate") || ""),
                 status: initStatus,
                 progress: initStatus === "done" ? 100 : (initStatus === "in_progress" ? 40 : (initStatus === "waiting" ? 75 : 0)),
                 completed: initStatus === "done",
                 completionCount: 0,
+                vehicleName: String(fd.get("vehicleName") || "").trim(),
+                mileage: String(fd.get("mileage") || "").trim(),
                 vendor: String(fd.get("vendor") || "").trim(),
                 cost: Math.max(0, parseFloat(fd.get("cost")) || 0),
                 budget: Math.max(0, parseFloat(fd.get("budget")) || 0),
@@ -2272,18 +2880,28 @@ function openCreateHomeItemModal(defaultType = "chore", { defaultCol = "" } = {}
 }
 
 // ============================================================================
-// EVENT BINDINGS & KANBAN DRAG-AND-DROP
+// EVENT BINDINGS, BOARD SWITCHING & KANBAN DRAG-AND-DROP
 // ============================================================================
 
 function bindHomeEvents(container, navigate, allHome, canDelete) {
     const rerender = () => renderHomeManager(container, navigate);
 
-    container.querySelector("#home-add-chore-btn")?.addEventListener("click", () => openCreateHomeItemModal("chore"));
-    container.querySelector("#home-add-maint-btn")?.addEventListener("click", () => openCreateHomeItemModal("maintenance"));
+    container.querySelector("#home-add-chore-btn")?.addEventListener("click", () => {
+        openCreateHomeItemModal("chore", { defaultBoardId: homeStore.activeChoreBoardId });
+    });
+    container.querySelector("#home-add-maint-btn")?.addEventListener("click", () => {
+        openCreateHomeItemModal("maintenance", { defaultBoardId: homeStore.activeMaintBoardId });
+    });
+    container.querySelector("#home-add-vehicle-btn")?.addEventListener("click", () => {
+        openCreateHomeItemModal("vehicle", { defaultBoardId: homeStore.activeMaintBoardId });
+    });
 
     container.querySelectorAll("[data-quick-add-home]").forEach((btn) => {
         btn.addEventListener("click", () => {
-            openCreateHomeItemModal(btn.dataset.quickAddHome || "chore", { defaultCol: btn.dataset.quickCol || "" });
+            openCreateHomeItemModal(btn.dataset.quickAddHome || "chore", {
+                defaultCol: btn.dataset.quickCol || "",
+                defaultBoardId: btn.dataset.quickBoard || ""
+            });
         });
     });
 
@@ -2296,6 +2914,45 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         btn.addEventListener("click", () => {
             homeStore.activeTab = btn.dataset.homeTab;
             rerender();
+        });
+    });
+
+    // Custom Board Switcher Events
+    container.querySelectorAll("[data-hm-switch-board]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const scope = btn.dataset.hmBoardScope;
+            const bid = btn.dataset.hmSwitchBoard || "default";
+            if (scope === "chores") homeStore.activeChoreBoardId = bid;
+            else homeStore.activeMaintBoardId = bid;
+            rerender();
+        });
+    });
+
+    container.querySelectorAll("[data-hm-new-board]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            openBoardEditorModal(btn.dataset.hmNewBoard || "chores", null, { onSaved: rerender });
+        });
+    });
+
+    container.querySelectorAll("[data-hm-edit-board]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const scope = btn.dataset.hmEditBoard || "chores";
+            const activeId = scope === "chores" ? homeStore.activeChoreBoardId : homeStore.activeMaintBoardId;
+            const board = getBoardsForScope(scope).find((b) => b.id === activeId);
+            if (board && !board.isDefault) {
+                openBoardEditorModal(scope, board, { onSaved: rerender });
+            }
+        });
+    });
+
+    container.querySelectorAll("[data-hm-add-list]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const scope = btn.dataset.hmAddList || "chores";
+            const activeId = scope === "chores" ? homeStore.activeChoreBoardId : homeStore.activeMaintBoardId;
+            const board = getBoardsForScope(scope).find((b) => b.id === activeId);
+            if (board && !board.isDefault) {
+                openAddCustomListModal(scope, board, rerender);
+            }
         });
     });
 
@@ -2355,7 +3012,14 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
     });
 
     container.querySelector("#home-backdrop-btn")?.addEventListener("click", () => {
-        openHomeBackdropModal(homeStore.backdrop, rerender);
+        const activeBoard = getActiveBoardForTab();
+        const scope = homeStore.activeTab === "chores" ? "chores" : homeStore.activeTab === "maintenance" ? "maintenance" : "";
+        const curBd = (activeBoard && !activeBoard.isDefault && activeBoard.backdrop) ? activeBoard.backdrop : homeStore.backdrop;
+        openHomeBackdropModal(curBd, {
+            boardScope: scope,
+            boardId: activeBoard?.id || "default",
+            onSaved: rerender
+        });
     });
 
     // 1-Tap Completion Circle on Card Front
@@ -2376,7 +3040,7 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
         });
     });
 
-    // Drag-and-Drop Across Kanban Columns (Chores & Maintenance/Projects)
+    // Drag-and-Drop Across Default & Custom Kanban Columns
     let draggedHomeId = null;
     container.querySelectorAll("[data-home-drag-id]").forEach((card) => {
         card.addEventListener("dragstart", (e) => {
@@ -2403,33 +3067,36 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
             const id = e.dataTransfer.getData("text/plain") || draggedHomeId;
             const targetCol = colEl.dataset.homeDropCol;
             const kind = colEl.dataset.homeDropKind;
+            const isCustomBoard = colEl.dataset.homeDropCustom === "1";
+            const colLabel = colEl.dataset.homeDropLabel || targetCol;
             const item = allHome.find((h) => h.id === id);
             if (!item || !targetCol || !state.householdId) return;
+
+            if (isCustomBoard) {
+                const marksDone = isDoneListLabel(colLabel);
+                await ensureHomeItemInPrimaryCollection(item, {
+                    listId: targetCol,
+                    completed: marksDone,
+                    status: marksDone ? "done" : (item.status === "done" ? "in_progress" : item.status),
+                    progress: marksDone ? 100 : (Number(item.progress) >= 100 ? 50 : (Number(item.progress) || 0))
+                });
+                showToast(`Moved "${item.title}" to ${colLabel}.`, "success");
+                return;
+            }
 
             if (kind === "chore") {
                 const todayISO = getTodayISO();
                 if (targetCol === "done") {
                     if (!item.completed) await toggleHomeItemCompletion(item, colEl);
                 } else if (targetCol === "today") {
-                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
-                        dueDate: todayISO,
-                        completed: false,
-                        updatedAt: serverTimestamp()
-                    });
+                    await ensureHomeItemInPrimaryCollection(item, { dueDate: todayISO, completed: false });
                     showToast(`Scheduled "${item.title}" for Today!`, "success");
                 } else if (targetCol === "upcoming") {
                     const nextDt = item.dueDate && item.dueDate > todayISO ? item.dueDate : advanceByFrequency(todayISO, "daily");
-                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
-                        dueDate: nextDt,
-                        completed: false,
-                        updatedAt: serverTimestamp()
-                    });
+                    await ensureHomeItemInPrimaryCollection(item, { dueDate: nextDt, completed: false });
                     showToast(`Moved "${item.title}" to ${formatDateShort(nextDt)}.`, "info");
                 } else if (targetCol === "overdue") {
-                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
-                        completed: false,
-                        updatedAt: serverTimestamp()
-                    });
+                    await ensureHomeItemInPrimaryCollection(item, { completed: false });
                 }
                 return;
             }
@@ -2443,11 +3110,10 @@ function bindHomeEvents(container, navigate, allHome, canDelete) {
                         : targetCol === "in_progress"
                             ? (Number(item.progress) > 0 && Number(item.progress) < 100 ? Number(item.progress) : 40)
                             : (Number(item.progress) >= 60 && Number(item.progress) < 100 ? Number(item.progress) : 75);
-                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+                    await ensureHomeItemInPrimaryCollection(item, {
                         status: targetCol,
                         progress: nextProg,
-                        completed: false,
-                        updatedAt: serverTimestamp()
+                        completed: false
                     });
                     showToast(`Moved "${item.title}" to ${MAINT_BOARD_COLS.find((c) => c.id === targetCol)?.label || targetCol}.`, "success");
                 }

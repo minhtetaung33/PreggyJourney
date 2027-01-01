@@ -10,8 +10,7 @@ export const NAV_MODULES = [
     { id: "money",       label: "Money",            icon: "🐷", color: "teal" },
     { id: "household",   label: "Home & Chores",    icon: "🪴", color: "orange" },
     { id: "notes",       label: "Notes & Timeline", icon: "💌", color: "violet" },
-    { id: "goals",       label: "Goals & Habits",   icon: "🌟", color: "yellow" },
-    { id: "more",        label: "More Modules",     icon: "🧁", color: "slate" }
+    { id: "goals",       label: "Goals & Habits",   icon: "🌟", color: "yellow" }
 ];
 
 export const THEMES = [
@@ -106,7 +105,7 @@ export const DAILY_HERO_THEMES = [
             { label: "Track",  icon: "📊", view: "goals" },
             { label: "Family", icon: "🧸", view: "people" },
             { label: "Budget", icon: "🐷", view: "money" },
-            { label: "More",   icon: "🧁", view: "more" }
+            { label: "Home",   icon: "🪴", view: "household" }
         ]
     },
     {
@@ -142,7 +141,7 @@ export const DAILY_HERO_THEMES = [
             { label: "Journal",  icon: "💌", view: "notes" },
             { label: "Goals",    icon: "🌟", view: "goals" },
             { label: "Wellness", icon: "🪷", view: "health" },
-            { label: "More",     icon: "🧁", view: "more" }
+            { label: "Calendar", icon: "📅", view: "calendar" }
         ]
     },
     {
@@ -160,7 +159,7 @@ export const DAILY_HERO_THEMES = [
             { label: "Meals",    icon: "🍓", view: "meals" },
             { label: "Health",   icon: "💖", view: "health" },
             { label: "Budget",   icon: "🐷", view: "money" },
-            { label: "More",     icon: "🧁", view: "more" }
+            { label: "Home",     icon: "🪴", view: "household" }
         ]
     },
     {
@@ -174,11 +173,11 @@ export const DAILY_HERO_THEMES = [
         particleType: "shimmer",
         customArtPath: "./assets/hero-05.png",
         tiles: [
-            { label: "Planner", icon: "📅", view: "my-day" },
-            { label: "Travel",  icon: "✈️", view: "more" },
-            { label: "Fitness", icon: "💖", view: "health" },
-            { label: "Budget",  icon: "🐷", view: "money" },
-            { label: "More",    icon: "🧁", view: "more" }
+            { label: "Planner",  icon: "🌤️", view: "my-day" },
+            { label: "Calendar", icon: "📅", view: "calendar" },
+            { label: "Fitness",  icon: "💖", view: "health" },
+            { label: "Budget",   icon: "🐷", view: "money" },
+            { label: "Notes",    icon: "💌", view: "notes" }
         ]
     },
     {
@@ -196,7 +195,7 @@ export const DAILY_HERO_THEMES = [
             { label: "Tasks",    icon: "✅", view: "my-day" },
             { label: "Finance",  icon: "🐷", view: "money" },
             { label: "Schedule", icon: "📅", view: "calendar" },
-            { label: "More",     icon: "🧁", view: "more" }
+            { label: "Notes",    icon: "💌", view: "notes" }
         ]
     },
     {
@@ -214,7 +213,7 @@ export const DAILY_HERO_THEMES = [
             { label: "Home",   icon: "🪴", view: "household" },
             { label: "Budget", icon: "🐷", view: "money" },
             { label: "Notes",  icon: "💌", view: "notes" },
-            { label: "More",   icon: "🧁", view: "more" }
+            { label: "Family", icon: "🧸", view: "people" }
         ]
     },
     {
@@ -231,8 +230,8 @@ export const DAILY_HERO_THEMES = [
             { label: "Wellness", icon: "💖", view: "health" },
             { label: "Journal",  icon: "💌", view: "notes" },
             { label: "Goals",    icon: "🌟", view: "goals" },
-            { label: "Plan",     icon: "📅", view: "my-day" },
-            { label: "More",     icon: "🧁", view: "more" }
+            { label: "Plan",     icon: "🌤️", view: "my-day" },
+            { label: "Calendar", icon: "📅", view: "calendar" }
         ]
     },
     {
@@ -250,7 +249,7 @@ export const DAILY_HERO_THEMES = [
             { label: "Calendar", icon: "📅", view: "calendar" },
             { label: "Notes",    icon: "💌", view: "notes" },
             { label: "Goals",    icon: "🌟", view: "goals" },
-            { label: "More",     icon: "🧁", view: "more" }
+            { label: "Home",     icon: "🪴", view: "household" }
         ]
     },
     {
@@ -268,7 +267,7 @@ export const DAILY_HERO_THEMES = [
             { label: "Wellness", icon: "🪷", view: "health" },
             { label: "Journal",  icon: "💌", view: "notes" },
             { label: "Goals",    icon: "🌟", view: "goals" },
-            { label: "More",     icon: "🧁", view: "more" }
+            { label: "Calendar", icon: "📅", view: "calendar" }
         ]
     }
 ];

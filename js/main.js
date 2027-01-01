@@ -22,8 +22,7 @@ import { renderSchool, cleanupSchoolTimers } from "./modules/school.js";
 import { renderWork, cleanupWorkTimers } from "./modules/work/work.js";
 import { renderMoney, cleanupMoneyCharts } from "./modules/money.js";
 import { renderHomeManager } from "./modules/home-manager.js";
-import { renderNotes, renderGoals } from "./modules/notes-goals.js";
-import { renderMoreModules, cleanupMoreTimers } from "./modules/more-modules.js";
+import { renderNotes, renderGoals } from "./modules/notes-goals/notes-goals.js";
 import { renderPetCare } from "./modules/pet-care.js";
 
 const VIEW_RENDERERS = {
@@ -40,8 +39,7 @@ const VIEW_RENDERERS = {
     "money":     renderMoney,
     "household": renderHomeManager,
     "notes":     renderNotes,
-    "goals":     renderGoals,
-    "more":      renderMoreModules
+    "goals":     renderGoals
 };
 
 const TRACKER_CONTROLLED_VIEWS = [
@@ -78,8 +76,8 @@ const NAV_VISIBILITY_TRIGGER_KEYS = new Set([
 
 const VIEW_DEPENDENCIES = {
     "home":      new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "pantry", "groceries", "schoolWork", "finance", "homeItems", "notes", "timeline", "goals", "habits", "inbox", "extras", "notifications"]),
-    "my-day":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "schoolWork"]),
-    "calendar":  new Set(["all", "listenersReady", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork", "extras", "timeline"]),
+    "my-day":    new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "schoolWork", "homeItems", "extras"]),
+    "calendar":  new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork", "homeItems", "extras", "timeline"]),
     "people":    new Set(["all", "listenersReady", "household", "activeProfileId", "profiles"]),
     "baby-care": new Set(["all", "listenersReady", "activeProfileId", "profiles", "healthLogs", "pantry", "mealPlans", "recipes"]),
     "pet-care":  new Set(["all", "listenersReady", "activeProfileId", "profiles", "extras", "tasks", "reminders", "healthLogs"]),
@@ -88,10 +86,9 @@ const VIEW_DEPENDENCIES = {
     "school":    new Set(["all", "listenersReady", "activeProfileId", "profiles", "schoolWork", "extras"]),
     "work":      new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "schoolWork", "extras"]),
     "money":     new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "finance"]),
-    "household": new Set(["all", "listenersReady", "household", "activeProfileId", "profiles", "homeItems"]),
-    "notes":     new Set(["all", "listenersReady", "household", "activeProfileId", "profiles", "notes", "timeline", "goals", "extras"]),
-    "goals":     new Set(["all", "listenersReady", "activeProfileId", "profiles", "goals", "habits"]),
-    "more":      new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "extras", "rules"])
+    "household": new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "homeItems", "extras"]),
+    "notes":     new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "notes", "timeline", "reminders", "goals", "extras"]),
+    "goals":     new Set(["all", "listenersReady", "activeProfileId", "profiles", "goals", "habits"])
 };
 
 const VIEW_ENTER_DURATION_MS = 1900;
@@ -493,7 +490,6 @@ function cleanupViewResources(viewId) {
     else if (viewId === "work") cleanupWorkTimers();
     else if (viewId === "calendar" || viewId === "my-day") cleanupCelebrationsTimers();
     else if (viewId === "money") cleanupMoneyCharts();
-    else if (viewId === "more") cleanupMoreTimers();
 }
 
 function cleanupAllModuleResources() {
@@ -503,14 +499,13 @@ function cleanupAllModuleResources() {
     cleanupWorkTimers();
     cleanupCelebrationsTimers();
     cleanupMoneyCharts();
-    cleanupMoreTimers();
 }
 
 function syncTrackerNavVisibility() {
     TRACKER_CONTROLLED_VIEWS.forEach((viewId) => {
         const isVisible = shouldShowNavView(viewId, state.profiles, state.activeProfileId);
         document.querySelectorAll(`[data-view="${viewId}"]`).forEach((btn) => {
-            if (btn.closest("#modal-overlay") || btn.closest("#drawer-overlay")) return;
+            if (btn.closest("#modal-overlay") || btn.closest("#drawer-overlay") || btn.closest("#mobile-bottom-nav")) return;
             btn.classList.toggle("tracker-hidden", !isVisible);
             btn.setAttribute("aria-hidden", isVisible ? "false" : "true");
         });

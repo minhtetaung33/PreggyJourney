@@ -1,6 +1,6 @@
 /* ==========================================================================
    NestKnot — Luminous Studios, 3D/4D Endless Twine Clothesline Scrapbook,
-   Sticky-Note Washi Cards, Kawaii Entrances & Mobile-Safe Layer (Loads Last)
+   Sticky-Note Washi Paper Colors, Board Switcher & Mobile-Safe Layer
    ========================================================================== */
 
 /* ==========================================================================
@@ -456,7 +456,7 @@ html[data-mode="dark"] .tl-polaroid-frame {
 .tl-pin-sky      { --pin-c1: #60a5fa; --pin-c2: #bae6fd; }
 
 /* ==========================================================================
-   2B. REALISTIC STICKY-NOTE WASHI-TAPE QUICK NOTES (PAPER CURL & TEXTURES)
+   2B. REALISTIC STICKY-NOTE WASHI CARDS (PAPER COLORS + TEXTURES + CURL)
    ========================================================================== */
 
 .nt-washi-grid {
@@ -482,11 +482,11 @@ html[data-mode="dark"] .tl-polaroid-frame {
     position: relative;
     border-radius: 18px 18px 20px 20px;
     padding: 1.38rem 1.05rem 1.02rem;
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.94);
+    background-color: var(--nt-paper-bg, rgba(255, 255, 255, 0.92));
+    border: 1px solid var(--nt-paper-border, rgba(255, 255, 255, 0.94));
     box-shadow:
         0 10px 22px -12px rgba(15, 23, 42, 0.18),
-        inset 0 1px 0 rgba(255, 255, 255, 0.96);
+        inset 0 1px 0 rgba(255, 255, 255, 0.72);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -494,7 +494,7 @@ html[data-mode="dark"] .tl-polaroid-frame {
     cursor: pointer;
     transform-origin: 50% 0%;
     transform: perspective(900px) rotateX(0deg);
-    transition: transform 0.36s var(--spring), box-shadow 0.3s ease, border-color 0.22s ease;
+    transition: transform 0.36s var(--spring), box-shadow 0.3s ease, border-color 0.22s ease, background-color 0.22s ease;
 }
 
 /* Realistic Curved Paper Bottom-Corner Shadows (Sticky Note Lift Effect) */
@@ -523,8 +523,8 @@ html[data-mode="dark"] .tl-polaroid-frame {
 }
 
 html[data-mode="dark"] .nt-washi-card {
-    background: rgba(24, 31, 48, 0.90);
-    border-color: rgba(255, 255, 255, 0.16);
+    background-color: var(--nt-paper-bg-dark, rgba(24, 31, 48, 0.90));
+    border-color: var(--nt-paper-border-dark, rgba(255, 255, 255, 0.16));
     box-shadow:
         0 14px 28px -12px rgba(0, 0, 0, 0.48),
         inset 0 1px 0 rgba(255, 255, 255, 0.14);
@@ -540,7 +540,7 @@ html[data-mode="dark"] .nt-washi-card::after {
         animation: ntPaperFlutter 0.68s var(--smooth) forwards;
         box-shadow:
             0 20px 36px -14px rgba(15, 23, 42, 0.24),
-            inset 0 1px 0 rgba(255, 255, 255, 0.98);
+            inset 0 1px 0 rgba(255, 255, 255, 0.85);
     }
     .nt-washi-card:hover::before {
         transform: rotate(-5.5deg) translateY(7px);
@@ -566,48 +566,92 @@ html[data-mode="dark"] .nt-washi-card::after {
     padding: 1.15rem 0.9rem 0.82rem;
 }
 
-/* 4 Stationery Paper Textures for Washi Notes */
-.nt-washi-card.nt-paper-cream {
-    background: linear-gradient(160deg, #fffdf5 0%, #fef7e4 100%);
-    border-color: rgba(245, 224, 178, 0.85);
+/* 8 Curated Pastel Stationery Paper Colors (Light + Dark Mode Tuned) */
+.nt-pcol-white {
+    --nt-paper-bg: rgba(255, 255, 255, 0.92);
+    --nt-paper-border: rgba(255, 255, 255, 0.94);
+    --nt-paper-bg-dark: rgba(24, 31, 48, 0.90);
+    --nt-paper-border-dark: rgba(255, 255, 255, 0.16);
 }
 
-html[data-mode="dark"] .nt-washi-card.nt-paper-cream {
-    background: linear-gradient(160deg, rgba(46, 40, 32, 0.94) 0%, rgba(36, 31, 26, 0.94) 100%);
-    border-color: rgba(245, 224, 178, 0.22);
+.nt-pcol-cream,
+.nt-paper-cream {
+    --nt-paper-bg: #fef7e4;
+    --nt-paper-border: rgba(245, 218, 165, 0.90);
+    --nt-paper-bg-dark: rgba(54, 44, 32, 0.94);
+    --nt-paper-border-dark: rgba(245, 218, 165, 0.28);
 }
 
+.nt-pcol-canary {
+    --nt-paper-bg: #fef9c3;
+    --nt-paper-border: rgba(250, 204, 21, 0.55);
+    --nt-paper-bg-dark: rgba(62, 52, 22, 0.94);
+    --nt-paper-border-dark: rgba(250, 204, 21, 0.34);
+}
+
+.nt-pcol-blush {
+    --nt-paper-bg: #fce7f3;
+    --nt-paper-border: rgba(244, 114, 182, 0.45);
+    --nt-paper-bg-dark: rgba(66, 28, 48, 0.94);
+    --nt-paper-border-dark: rgba(244, 114, 182, 0.34);
+}
+
+.nt-pcol-mint {
+    --nt-paper-bg: #dcfce7;
+    --nt-paper-border: rgba(52, 211, 153, 0.45);
+    --nt-paper-bg-dark: rgba(20, 54, 44, 0.94);
+    --nt-paper-border-dark: rgba(52, 211, 153, 0.34);
+}
+
+.nt-pcol-sky {
+    --nt-paper-bg: #e0f2fe;
+    --nt-paper-border: rgba(56, 189, 248, 0.45);
+    --nt-paper-bg-dark: rgba(20, 44, 68, 0.94);
+    --nt-paper-border-dark: rgba(56, 189, 248, 0.34);
+}
+
+.nt-pcol-lavender {
+    --nt-paper-bg: #ede9fe;
+    --nt-paper-border: rgba(167, 139, 250, 0.48);
+    --nt-paper-bg-dark: rgba(44, 30, 74, 0.94);
+    --nt-paper-border-dark: rgba(167, 139, 250, 0.34);
+}
+
+.nt-pcol-peach {
+    --nt-paper-bg: #ffedd5;
+    --nt-paper-border: rgba(251, 146, 60, 0.45);
+    --nt-paper-bg-dark: rgba(68, 38, 24, 0.94);
+    --nt-paper-border-dark: rgba(251, 146, 60, 0.34);
+}
+
+/* Stationery Textures Layered Cleanly Over Any Paper Color */
 .nt-washi-card.nt-paper-ruled {
-    background-color: rgba(255, 255, 255, 0.95);
     background-image: repeating-linear-gradient(
         to bottom,
         transparent 0px,
         transparent 22px,
-        rgba(99, 102, 241, 0.11) 22px,
-        rgba(99, 102, 241, 0.11) 23px
+        rgba(99, 102, 241, 0.13) 22px,
+        rgba(99, 102, 241, 0.13) 23px
     );
 }
 
 html[data-mode="dark"] .nt-washi-card.nt-paper-ruled {
-    background-color: rgba(24, 31, 48, 0.92);
     background-image: repeating-linear-gradient(
         to bottom,
         transparent 0px,
         transparent 22px,
-        rgba(148, 163, 184, 0.14) 22px,
-        rgba(148, 163, 184, 0.14) 23px
+        rgba(255, 255, 255, 0.11) 22px,
+        rgba(255, 255, 255, 0.11) 23px
     );
 }
 
 .nt-washi-card.nt-paper-dots {
-    background-color: rgba(255, 255, 255, 0.95);
-    background-image: radial-gradient(rgba(100, 116, 139, 0.22) 1.1px, transparent 1.1px);
+    background-image: radial-gradient(rgba(71, 85, 105, 0.24) 1.1px, transparent 1.1px);
     background-size: 14px 14px;
 }
 
 html[data-mode="dark"] .nt-washi-card.nt-paper-dots {
-    background-color: rgba(24, 31, 48, 0.92);
-    background-image: radial-gradient(rgba(148, 163, 184, 0.24) 1.1px, transparent 1.1px);
+    background-image: radial-gradient(rgba(255, 255, 255, 0.20) 1.1px, transparent 1.1px);
     background-size: 14px 14px;
 }
 
@@ -707,7 +751,71 @@ html[data-mode="dark"] .nt-check-row:hover {
 }
 
 /* ==========================================================================
-   3. NESTKNOT LUMINOUS STUDIO ENGINE (WORK • SCHEDULE • CELEBRATIONS • NOTES)
+   2C. HOME & HOUSEHOLD CUSTOM BOARD SWITCHER BAR
+   ========================================================================== */
+
+.hm-board-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.hm-board-pills {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.hm-board-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.36rem 0.78rem;
+    border-radius: 9999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: transform 0.22s var(--spring), background-color 0.18s ease, box-shadow 0.2s ease;
+}
+
+html[data-mode="dark"] .hm-board-pill {
+    background: rgba(20, 27, 45, 0.68);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.hm-board-pill:hover {
+    transform: translateY(-1.5px);
+}
+
+.hm-board-pill.is-active {
+    background: var(--accent-gradient);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 6px 16px -6px var(--accent-ring);
+}
+
+.hm-board-pill-count {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 0.05rem 0.38rem;
+    border-radius: 9999px;
+    background: rgba(15, 23, 42, 0.09);
+}
+
+.hm-board-pill.is-active .hm-board-pill-count {
+    background: rgba(255, 255, 255, 0.26);
+    color: #ffffff;
+}
+
+/* ==========================================================================
+   3. NESTKNOT LUMINOUS STUDIO ENGINE (WORK • HOME • CELEBRATIONS • NOTES)
    ========================================================================== */
 
 @keyframes wkBuddyTyping {

@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
 // Zero AI: 100% predictable rules, lookup tables, and user-defined triggers.
-// Rich Celebration Milestones & Alerts • Split School & Work • Deep-Links
+// Rich Celebration Milestones • Home & Vehicle Alerts • Zero "More" Dead Links
 // ============================================================================
 
 import {
@@ -143,11 +143,10 @@ const REMINDER_LEAD_MAP = REMINDER_TYPES.reduce((acc, r) => {
 /**
  * Recomputes all deterministic alerts across tasks, admin reminders,
  * celebrations & birthdays (with exact milestone details), pantry items,
- * school assignments, work deadlines, bills, and home warranties.
+ * school assignments, work deadlines, bills, home warranties & vehicles.
  */
 export function computeAllNotifications() {
     const alerts = [];
-    const todayStr = getTodayISO();
 
     // --- A. Overdue & Due-Soon Tasks ---
     state.tasks.forEach((task) => {
@@ -370,24 +369,43 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- G. Home Warranties & Scheduled Maintenance ---
+    // --- G. Home Warranties, Maintenance, Chores & Vehicle Maintenance ---
+    const migratedExtrasIds = new Set();
     state.homeItems.forEach((item) => {
+        if (item.migratedFromExtrasId) migratedExtrasIds.add(item.migratedFromExtrasId);
         if (item.completed) return;
-        const targetDate = item.warrantyExpiry || item.dueDate;
+        const targetDate = item.recordType === "appliance" ? item.warrantyExpiry : item.dueDate;
         if (!targetDate) return;
         const daysLeft = getDaysFromToday(targetDate);
-        const lead = item.recordType === "appliance" ? 30 : 3;
+        const lead = item.recordType === "appliance"
+            ? 30
+            : item.recordType === "vehicle"
+                ? 14
+                : item.recordType === "maintenance"
+                    ? 7
+                    : 3;
         if (daysLeft === null || daysLeft > lead) return;
+
+        const isVehicle = item.recordType === "vehicle";
+        const baseTitle = item.title || item.name || "Home Item";
+        const title = isVehicle && item.vehicleName ? `${item.vehicleName}: ${baseTitle}` : baseTitle;
+        const icon = item.recordType === "appliance"
+            ? "📦"
+            : isVehicle
+                ? "🚗"
+                : item.recordType === "maintenance"
+                    ? "🔧"
+                    : "🏡";
 
         alerts.push({
             id: `home_${item.id}`,
-            title: item.title || item.name || "Home Item",
+            title,
             message: item.recordType === "appliance"
                 ? (daysLeft < 0 ? "Warranty expired" : `Warranty expires in ${daysLeft} day(s)`)
                 : (daysLeft < 0 ? `Overdue by ${Math.abs(daysLeft)} day(s)` : daysLeft === 0 ? "Scheduled for TODAY" : `Due in ${daysLeft} day(s)`),
-            icon: item.recordType === "appliance" ? "📦" : "🏡",
-            category: "Household",
-            severity: daysLeft <= 1 ? "urgent" : "soon",
+            icon,
+            category: isVehicle ? "Vehicle Maintenance" : "Household",
+            severity: daysLeft <= (isVehicle ? 2 : 1) ? "urgent" : "soon",
             daysLeft,
             targetView: "household",
             targetSubtab: item.recordType || "",
@@ -398,29 +416,32 @@ export function computeAllNotifications() {
         });
     });
 
-    // --- H. Pet Vet / Vehicle Service Dates / Events in Extras ---
+    // --- H. Pet Vet & Un-migrated Legacy Vehicle Service Dates in Extras ---
     state.extras.forEach((ext) => {
         if (!ext.dueDate || ext.completed) return;
-        if (!["pet_care", "vehicle", "event"].includes(ext.moduleType)) return;
+        if (!["pet_care", "vehicle"].includes(ext.moduleType)) return;
+        if (ext.moduleType === "vehicle" && migratedExtrasIds.has(ext.id)) return;
         const daysLeft = getDaysFromToday(ext.dueDate);
         if (daysLeft === null || daysLeft > 14) return;
-        if (ext.dueDate < todayStr && ext.moduleType === "event") return;
 
-        const iconMap = { pet_care: "🐾", vehicle: "🚗", event: "🎉" };
         const isPet = ext.moduleType === "pet_care";
+        const title = !isPet && ext.vehicleName
+            ? `${ext.vehicleName}: ${ext.title || "Vehicle Service"}`
+            : (ext.title || "Upcoming Care");
+
         alerts.push({
             id: `ext_${ext.id}`,
-            title: ext.title || "Upcoming Event",
+            title,
             message: daysLeft === 0 ? "Scheduled TODAY" : daysLeft < 0 ? `Overdue by ${Math.abs(daysLeft)} day(s)` : `In ${daysLeft} day(s)`,
-            icon: iconMap[ext.moduleType] || "🧩",
-            category: ext.moduleType.replace("_", " "),
+            icon: isPet ? "🐾" : "🚗",
+            category: isPet ? "Pet Care" : "Vehicle Maintenance",
             severity: daysLeft <= 2 ? "urgent" : "soon",
             daysLeft,
-            targetView: isPet ? "pet-care" : "more",
-            targetSubtab: ext.moduleType,
+            targetView: isPet ? "pet-care" : "household",
+            targetSubtab: isPet ? "pet_care" : "vehicle",
             targetItemId: ext.id,
             targetDate: ext.dueDate,
-            targetKind: ext.moduleType,
+            targetKind: isPet ? "pet_care" : "home",
             profileId: ext.profileId || "all"
         });
     });
@@ -914,16 +935,22 @@ export function runUniversalSearch(rawQuery) {
         });
     });
 
+    const migratedExtrasIds = new Set();
     state.homeItems.forEach((h) => {
-        pushIfMatch(`${h.title || h.name} ${h.recordType} ${h.notes || ""}`, {
-            title: h.title || h.name,
-            subtitle: `Home • ${h.recordType || "Item"}`,
-            icon: "🏡",
+        if (h.migratedFromExtrasId) migratedExtrasIds.add(h.migratedFromExtrasId);
+        const isVehicle = h.recordType === "vehicle";
+        pushIfMatch(`${h.title || h.name} ${h.vehicleName || ""} ${h.mileage || ""} ${h.room || ""} ${h.vendor || ""} ${h.brand || ""} ${h.model || ""} ${h.recordType} ${h.notes || ""}`, {
+            title: isVehicle && h.vehicleName ? `${h.vehicleName}: ${h.title || "Service"}` : (h.title || h.name),
+            subtitle: isVehicle
+                ? `Vehicle • ${h.dueDate ? "Due " + h.dueDate : (h.mileage ? h.mileage + " mi" : "Maintenance")}`
+                : `Home • ${h.recordType || "Item"}${h.room ? " • " + h.room : ""}`,
+            icon: isVehicle ? "🚗" : "🏡",
             view: "household",
             subtab: h.recordType || "",
             itemId: h.id,
+            date: h.dueDate || h.warrantyExpiry || "",
             kind: "home",
-            badge: "Home"
+            badge: isVehicle ? "Vehicle" : "Home"
         });
     });
 
@@ -970,18 +997,23 @@ export function runUniversalSearch(rawQuery) {
     state.extras.forEach((ex) => {
         const isPet = ex.moduleType === "pet_care";
         const isTime = ex.moduleType === "time_tracker";
+        const isLegacyVehicle = ex.moduleType === "vehicle" && !migratedExtrasIds.has(ex.id);
+        if (!isPet && !isTime && !isLegacyVehicle) return;
+
         pushIfMatch(`${ex.title || ""} ${ex.client || ""} ${ex.category || ""} ${ex.location || ""} ${ex.vehicleName || ""} ${ex.notes || ""} ${ex.moduleType || ""}`, {
-            title: ex.title,
+            title: isLegacyVehicle && ex.vehicleName ? `${ex.vehicleName}: ${ex.title || "Service"}` : ex.title,
             subtitle: isTime
                 ? `Time Log • ${ex.category || "Work"}${ex.client ? " • " + ex.client : ""}${ex.dueDate ? " • " + ex.dueDate : ""}`
-                : `${isPet ? "Pet Care" : "More"} • ${(ex.moduleType || "").replace("_", " ")}`,
-            icon: isTime ? "⏱️" : isPet ? "🐾" : "🧩",
-            view: isTime ? "work" : isPet ? "pet-care" : "more",
-            subtab: ex.moduleType || "",
+                : isPet
+                    ? `Pet Care • ${ex.category || "Log"}`
+                    : `Vehicle • ${ex.dueDate ? "Due " + ex.dueDate : "Maintenance"}`,
+            icon: isTime ? "⏱️" : isPet ? "🐾" : "🚗",
+            view: isTime ? "work" : isPet ? "pet-care" : "household",
+            subtab: isTime ? "time_tracker" : isPet ? "pet_care" : "vehicle",
             itemId: ex.id,
             date: ex.dueDate || "",
-            kind: ex.moduleType || "extra",
-            badge: isTime ? "Work Time" : isPet ? "Pet Care" : "More"
+            kind: isLegacyVehicle ? "home" : (ex.moduleType || "extra"),
+            badge: isTime ? "Work Time" : isPet ? "Pet Care" : "Vehicle"
         });
     });
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v58";
+const CACHE_NAME = "nestknot-shell-v59";
 
 const CORE_ASSETS = [
     "./",
@@ -15,7 +15,7 @@ const CORE_ASSETS = [
     "./assets/timeline/picnic.png",
     "./assets/timeline/wedding.png",
     "./assets/timeline/pet.png",
-    "./assets/timeline/milestone.png"
+    "./assets/timeline/milestone.png",
     "./css/style.css",
     "./css/style-detail.css",
     "./css/style-studios.css",
@@ -35,7 +35,7 @@ const CORE_ASSETS = [
     "./js/modules/dashboard/dashboard-detail.js",
     "./js/modules/dashboard/dashboard-creator.js",
     "./js/modules/planner.js",
-    "./js/modules/celebrations.js"
+    "./js/modules/celebrations.js",
     "./js/modules/people.js",
     "./js/modules/meals.js",
     "./js/modules/health.js",
@@ -45,8 +45,11 @@ const CORE_ASSETS = [
     "./js/modules/work/work-creator.js",
     "./js/modules/work/work-studios.js",
     "./js/modules/money.js",
+    "./js/modules/home-manager.js",
+    "./js/modules/notes-goals/notes-goals.js",
+    "./js/modules/notes-goals/notes-goals-detail.js",
+    "./js/modules/notes-goals/notes-goals-creator.js",
     "./js/modules/pet-care.js",
-    "./js/modules/more-modules.js",
     "./js/modules/baby-care/baby-care.js",
     "./js/modules/baby-care/baby-care-detail.js",
     "./js/modules/baby-care/baby-care-creator.js",

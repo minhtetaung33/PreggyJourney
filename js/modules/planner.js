@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
-// Live Home & Household Sync (Chores, Maint, Projects, Warranties, Utilities)
+// Live Home & Vehicle Sync (Chores, Maint, Vehicles, Projects, Warranties, Utils)
 // 1-Week Realistic Celebration Visibility • 7 Anniversary Subtypes
 // Semester-Bounded Classes • Private & Team Work Sync • Hourly Timeline
 // ============================================================================
@@ -166,12 +166,35 @@ function getCelebrationsForISO(isoStr) {
 }
 
 // ============================================================================
-// HOME & HOUSEHOLD LIVE-MIRRORING HELPERS (CHORES, MAINT, PROJECTS, ETC.)
+// HOME & VEHICLE LIVE-MIRRORING HELPERS (CHORES, MAINT, VEHICLES, PROJECTS)
 // ============================================================================
 
 function getScopedHomeItemsForPlanner() {
     const activePid = state.activeProfileId;
-    return (state.homeItems || []).filter((item) => {
+    const primary = Array.isArray(state.homeItems) ? state.homeItems : [];
+    const migratedExtrasIds = new Set(primary.map((i) => i.migratedFromExtrasId).filter(Boolean));
+
+    const legacyVehicles = (state.extras || [])
+        .filter((e) => e && e.moduleType === "vehicle" && !migratedExtrasIds.has(e.id))
+        .map((e) => ({
+            id: `legacy_veh_${e.id}`,
+            _legacyExtrasId: e.id,
+            recordType: "vehicle",
+            title: e.title || "Vehicle Service",
+            vehicleName: e.vehicleName || "",
+            mileage: e.mileage || "",
+            startDate: e.startDate || "",
+            dueDate: e.dueDate || "",
+            cost: Number(e.price) || 0,
+            vendor: e.location || "",
+            room: "Garage",
+            frequency: "once",
+            assignedTo: e.profileId || "all",
+            completed: Boolean(e.completed),
+            notes: e.notes || ""
+        }));
+
+    return [...primary, ...legacyVehicles].filter((item) => {
         if (!item) return false;
         if (activePid && activePid !== "all") {
             if (item.assignedTo && item.assignedTo !== "all" && item.assignedTo !== activePid) {
@@ -184,6 +207,17 @@ function getScopedHomeItemsForPlanner() {
 
 function getHomeMirrorMeta(item) {
     const type = item?.recordType || "chore";
+    if (type === "vehicle") {
+        return {
+            typeLabel: "Vehicle Maintenance",
+            icon: "🚗",
+            color: "#ec4899",
+            kwIcon: "household",
+            subtab: "vehicle",
+            canCheck: true,
+            dateField: "dueDate"
+        };
+    }
     if (type === "maintenance") {
         return {
             typeLabel: "Maintenance",
@@ -251,7 +285,10 @@ function buildMirroredHomeEntry(item) {
 
     let displayTitle = baseTitle;
     let cellTitle = `${meta.icon} ${baseTitle}`;
-    if (item.recordType === "appliance") {
+    if (item.recordType === "vehicle") {
+        displayTitle = item.vehicleName ? `${item.vehicleName}: ${baseTitle}` : baseTitle;
+        cellTitle = `🚗 ${displayTitle}`;
+    } else if (item.recordType === "appliance") {
         displayTitle = `Warranty Ends: ${baseTitle}`;
         cellTitle = `🛡️ Warranty: ${baseTitle}`;
     } else if (item.recordType === "utility") {
@@ -263,6 +300,7 @@ function buildMirroredHomeEntry(item) {
     return {
         id: `home_${item.id}`,
         homeId: item.id,
+        legacyExtrasId: item._legacyExtrasId || "",
         kind: "home",
         recordType: item.recordType || "chore",
         meta,
@@ -286,7 +324,7 @@ function getMirroredHomeItemsForDay(isoStr) {
     const target = isoStr.slice(0, 10);
     const list = [];
     getScopedHomeItemsForPlanner().forEach((item) => {
-        if (!["chore", "maintenance", "project", "appliance", "utility"].includes(item.recordType)) return;
+        if (!["chore", "maintenance", "project", "vehicle", "appliance", "utility"].includes(item.recordType)) return;
         const entry = buildMirroredHomeEntry(item);
         if (entry && entry.date === target) {
             list.push(entry);
@@ -823,7 +861,7 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 }
 
 // ============================================================================
-// VIEW 1: MY DAY (TASKS + SCHOOL/WORK + HOME SYNC + PHASE-AWARE BANNERS)
+// VIEW 1: MY DAY (TASKS + SCHOOL/WORK + HOME/VEHICLE SYNC + CELEBRATIONS)
 // ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
@@ -1226,7 +1264,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     ${visibleMirroredHome.length > 0 ? `
                         <div class="space-y-2 pb-2 border-b app-border">
                             <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text flex items-center justify-between">
-                                <span>🏡 Synced from Home &amp; Household</span>
+                                <span>🏡 Synced from Home &amp; Vehicles</span>
                                 <span>${visibleMirroredHome.length}</span>
                             </p>
                             ${visibleMirroredHome.map((h) => renderMirroredHomeCard(h)).join("")}
@@ -1293,6 +1331,7 @@ function renderMirroredHomeCard(entry) {
                             type="checkbox"
                             class="app-checkbox mt-0.5 home-mirror-toggle-cb flex-shrink-0"
                             data-home-id="${escapeHtml(entry.homeId)}"
+                            data-legacy-extras-id="${escapeHtml(entry.legacyExtrasId || "")}"
                             ${entry.completed ? "checked" : ""}
                         >
                     ` : `
@@ -1305,13 +1344,14 @@ function renderMirroredHomeCard(entry) {
                         </p>
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${meta.icon} ${escapeHtml(meta.typeLabel)}</span>
-                            ${raw.room ? `<span class="text-[10px] font-semibold px-2 py-0.2 rounded-full subtle-card">🏠 ${escapeHtml(raw.room)}</span>` : ""}
+                            ${raw.recordType === "vehicle" && raw.mileage ? `<span class="text-[10px] font-semibold px-2 py-0.2 rounded-full subtle-card">🛣️ ${escapeHtml(raw.mileage)} mi</span>` : ""}
+                            ${raw.room && raw.recordType !== "vehicle" ? `<span class="text-[10px] font-semibold px-2 py-0.2 rounded-full subtle-card">🏠 ${escapeHtml(raw.room)}</span>` : ""}
                             ${raw.frequency && raw.frequency !== "once" ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">🔁 ${escapeHtml(raw.frequency)}</span>` : ""}
                             ${entry.checkTotal > 0 ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">☑️ ${entry.checkDone}/${entry.checkTotal}</span>` : ""}
                             ${raw.recordType === "project" && entry.checkTotal === 0 && Number(raw.progress) > 0 ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">📊 ${Number(raw.progress)}%</span>` : ""}
                             ${Number(raw.budget) > 0 ? `<span class="text-[10px] font-mono font-bold px-2 py-0.2 rounded-full subtle-card">💰 ${formatCurrency(raw.budget)}</span>` : ""}
                             ${Number(raw.cost) > 0 && raw.recordType !== "utility" ? `<span class="text-[10px] font-mono font-bold px-2 py-0.2 rounded-full subtle-card">💵 ${formatCurrency(raw.cost)}</span>` : ""}
-                            ${raw.vendor ? `<span class="text-[10px] font-semibold muted-text truncate">👷 ${escapeHtml(raw.vendor)}</span>` : ""}
+                            ${raw.vendor ? `<span class="text-[10px] font-semibold muted-text truncate">${raw.recordType === "vehicle" ? "🔧" : "👷"} ${escapeHtml(raw.vendor)}</span>` : ""}
                             ${assignee ? renderMiniPersonPill(assignee) : ""}
                         </div>
                     </div>
@@ -1723,7 +1763,6 @@ function renderCalendarDetailCard(ev) {
         `;
     }
 
-    // Rich Cover-Synced & Phase-Aware Celebration Card
     if (ev.isCelebration && ev.celebration) {
         const cel = ev.celebration;
         const summary = ev.summary || getCelebrationSummaryForYear(cel);
@@ -1772,7 +1811,6 @@ function renderCalendarDetailCard(ev) {
                     ` : ""}
 
                     ${cel.venue ? `<p class="text-xs">${renderLocationLinkHtml(cel.venue)}</p>` : ""}
-
                     ${cel.customMessage ? `<p class="text-xs italic secondary-text">"${escapeHtml(cel.customMessage)}"</p>` : ""}
 
                     <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t app-border">
@@ -1793,7 +1831,13 @@ function renderCalendarDetailCard(ev) {
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-start gap-2.5 min-w-0 flex-1">
                         ${ev.canCheck ? `
-                            <input type="checkbox" class="app-checkbox mt-0.5 home-mirror-toggle-cb flex-shrink-0" data-home-id="${escapeHtml(ev.homeId)}" ${ev.completed ? "checked" : ""}>
+                            <input
+                                type="checkbox"
+                                class="app-checkbox mt-0.5 home-mirror-toggle-cb flex-shrink-0"
+                                data-home-id="${escapeHtml(ev.homeId)}"
+                                data-legacy-extras-id="${escapeHtml(ev.legacyExtrasId || "")}"
+                                ${ev.completed ? "checked" : ""}
+                            >
                         ` : `
                             <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
                         `}
@@ -1801,13 +1845,15 @@ function renderCalendarDetailCard(ev) {
                             <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
                             <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${meta.icon} ${escapeHtml(meta.typeLabel)}</span>
-                                ${raw.room ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full subtle-card">🏠 ${escapeHtml(raw.room)}</span>` : ""}
+                                ${raw.recordType === "vehicle" && raw.mileage ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full subtle-card">🛣️ ${escapeHtml(raw.mileage)} mi</span>` : ""}
+                                ${raw.recordType === "vehicle" && raw.startDate ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full subtle-card">🗓️ Start ${escapeHtml(formatDateShort(raw.startDate))}</span>` : ""}
+                                ${raw.room && raw.recordType !== "vehicle" ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full subtle-card">🏠 ${escapeHtml(raw.room)}</span>` : ""}
                                 ${raw.frequency && raw.frequency !== "once" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(raw.frequency)}</span>` : ""}
                                 ${ev.checkTotal > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">☑️ ${ev.checkDone}/${ev.checkTotal}</span>` : ""}
                                 ${raw.recordType === "project" && ev.checkTotal === 0 && Number(raw.progress) > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">📊 ${Number(raw.progress)}%</span>` : ""}
                                 ${Number(raw.budget) > 0 ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">💰 ${formatCurrency(raw.budget)}</span>` : ""}
                                 ${Number(raw.cost) > 0 && raw.recordType !== "utility" ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">💵 ${formatCurrency(raw.cost)}</span>` : ""}
-                                ${raw.vendor ? `<span class="text-[10px] font-semibold muted-text">👷 ${escapeHtml(raw.vendor)}</span>` : ""}
+                                ${raw.vendor ? `<span class="text-[10px] font-semibold muted-text">${raw.recordType === "vehicle" ? "🔧" : "👷"} ${escapeHtml(raw.vendor)}</span>` : ""}
                                 ${raw.brand || raw.model ? `<span class="text-[10px] font-semibold muted-text">${escapeHtml([raw.brand, raw.model].filter(Boolean).join(" • "))}</span>` : ""}
                                 ${assignee ? renderMiniPersonPill(assignee) : ""}
                             </div>
@@ -2121,7 +2167,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Schedule, Celebrations &amp; Important Dates</p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Celebrations</h1>
-                        <p class="text-sm muted-text mt-0.5">Synced with Home chores, maintenance, warranties, classes, work projects, anniversaries, birthdays &amp; renewals.</p>
+                        <p class="text-sm muted-text mt-0.5">Synced with Home chores, vehicle &amp; home maintenance, warranties, classes, work projects, anniversaries &amp; renewals.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -2231,9 +2277,9 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
         });
     });
 
-    // Live-Mirror Home & Household Items (Chores, Maintenance, Projects, Warranties, Utilities)
+    // Live-Mirror Home & Vehicle Items (Chores, Maintenance, Vehicles, Projects, Warranties, Utilities)
     getScopedHomeItemsForPlanner().forEach((item) => {
-        if (!["chore", "maintenance", "project", "appliance", "utility"].includes(item.recordType)) return;
+        if (!["chore", "maintenance", "project", "vehicle", "appliance", "utility"].includes(item.recordType)) return;
         const entry = buildMirroredHomeEntry(item);
         if (entry) {
             add(entry.date, entry);
@@ -2507,7 +2553,7 @@ function renderWeekCalendarView() {
                 <button type="button" id="cal-prev-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev Week</button>
                 <div class="text-center">
                     <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
-                    <p class="text-[11px] muted-text">Drag tasks across days • Home chores, maintenance, classes, shifts &amp; celebrations auto-populate</p>
+                    <p class="text-[11px] muted-text">Drag tasks across days • Home chores, vehicles, maintenance, classes &amp; celebrations auto-populate</p>
                 </div>
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
@@ -2571,7 +2617,7 @@ function renderWeekCalendarView() {
                                                 ` : ""}
                                             </div>
                                             ${celSub ? `<p class="text-[9.5px] font-semibold secondary-text truncate mt-0.5">${escapeHtml(celSub)}</p>` : ""}
-                                            ${ev.kind === "home" && ev.raw?.room ? `<p class="text-[9.5px] muted-text truncate mt-0.5">🏠 ${escapeHtml(ev.raw.room)}</p>` : ""}
+                                            ${ev.kind === "home" && ev.raw?.recordType === "vehicle" && ev.raw?.mileage ? `<p class="text-[9.5px] muted-text truncate mt-0.5">🛣️ ${escapeHtml(ev.raw.mileage)} mi</p>` : (ev.kind === "home" && ev.raw?.room ? `<p class="text-[9.5px] muted-text truncate mt-0.5">🏠 ${escapeHtml(ev.raw.room)}</p>` : "")}
                                             ${ev.isAppointment && ev.apptType ? `<p class="text-[10px] font-bold muted-text truncate mt-0.5">${escapeHtml(ev.apptType)}</p>` : ""}
                                             ${timeRange ? `<p class="text-[10px] muted-text mt-0.5 truncate">${escapeHtml(timeRange)}</p>` : ""}
                                         </div>
@@ -2893,15 +2939,27 @@ function bindCalendarEvents(container, navigate) {
 }
 
 function bindSharedTaskActions(container, navigate) {
-    // 1-Tap Completion for Live-Mirrored Home & Household Items
+    // 1-Tap Completion for Live-Mirrored Home & Vehicle Items
     container.querySelectorAll(".home-mirror-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const homeId = cb.dataset.homeId;
-            const item = (state.homeItems || []).find((h) => h.id === homeId);
-            if (!item || !state.householdId) return;
+            const legacyExtrasId = cb.dataset.legacyExtrasId || "";
+            if (!state.householdId) return;
 
             const isDone = cb.checked;
             const rect = e.target.getBoundingClientRect();
+
+            if (legacyExtrasId) {
+                await updateDoc(householdDocRef(state.householdId, "extras", legacyExtrasId), {
+                    completed: isDone,
+                    updatedAt: serverTimestamp()
+                });
+                if (isDone) createSparkleAnimation(rect.left + 10, rect.top + 10);
+                return;
+            }
+
+            const item = (state.homeItems || []).find((h) => h.id === homeId);
+            if (!item) return;
 
             if (item.recordType === "chore") {
                 const nextCount = isDone
@@ -2938,7 +2996,7 @@ function bindSharedTaskActions(container, navigate) {
                 return;
             }
 
-            if (item.recordType === "maintenance") {
+            if (item.recordType === "maintenance" || item.recordType === "vehicle") {
                 if (isDone && item.frequency && item.frequency !== "once") {
                     const nextDue = advanceByFrequency(item.dueDate, item.frequency);
                     await updateDoc(householdDocRef(state.householdId, "home", item.id), {
@@ -2948,7 +3006,7 @@ function bindSharedTaskActions(container, navigate) {
                         completed: false,
                         updatedAt: serverTimestamp()
                     });
-                    showToast(`Logged! Next ${item.frequency} maintenance due ${formatDateShort(nextDue)}.`, "success");
+                    showToast(`Logged! Next ${item.frequency} service due ${formatDateShort(nextDue)}.`, "success");
                 } else {
                     await updateDoc(householdDocRef(state.householdId, "home", item.id), {
                         completed: isDone,
@@ -2956,6 +3014,7 @@ function bindSharedTaskActions(container, navigate) {
                         lastCompletedAt: isDone ? getTodayISO() : (item.lastCompletedAt || null),
                         updatedAt: serverTimestamp()
                     });
+                    if (isDone) showToast(`Completed "${item.title}"! ✨`, "success");
                 }
                 if (isDone) createSparkleAnimation(rect.left + 10, rect.top + 10);
                 return;

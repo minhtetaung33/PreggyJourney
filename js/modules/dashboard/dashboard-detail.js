@@ -1,6 +1,6 @@
 // ============================================================================
 // NestKnot — Home Dashboard Visuals, Hero, Weather & Category Bento Cards
-// Cover-Synced Celebrations Hero & Spotlight Card • 16 Work Cover Accents
+// Home & Vehicle Watch Sync • 3D Diorama Polaroids • Cover-Synced Celebrations
 // Exports: renderHeroSection, renderTopMetricsSection, renderWidgetShell,
 //          renderWeatherCardContent, renderSevenDayForecastStrip,
 //          renderKawaiiLocationPinIcon, renderScrapbookInnerMarkup,
@@ -2342,7 +2342,10 @@ function renderSchoolSpotlightWidget({ todayISO }) {
 // ============================================================================
 
 function renderHomeVehicleWatchWidget(todayISO) {
-    const chores = (state.homeItems || [])
+    const homeItems = state.homeItems || [];
+    const migratedExtrasIds = new Set(homeItems.map((h) => h.migratedFromExtrasId).filter(Boolean));
+
+    const chores = homeItems
         .filter((h) => h.recordType === "chore" && !h.completed)
         .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"))
         .slice(0, 4);
@@ -2353,28 +2356,56 @@ function renderHomeVehicleWatchWidget(todayISO) {
             title: r.title || "Maintenance",
             date: r.date || "",
             daysLeft: getDaysFromToday(r.date),
-            icon: r.type === "vehicle" ? "🚗" : "🔧"
+            icon: r.type === "vehicle" ? "🚗" : "🔧",
+            view: "calendar",
+            subtab: "reminders"
         }));
 
-    const homeMaint = (state.homeItems || [])
+    const homeVehicles = homeItems
+        .filter((h) => h.recordType === "vehicle" && !h.completed)
+        .map((v) => ({
+            title: v.vehicleName ? `${v.vehicleName}: ${v.title || "Service"}` : (v.title || "Vehicle Service"),
+            date: v.dueDate || "",
+            daysLeft: getDaysFromToday(v.dueDate),
+            icon: "🚗",
+            view: "household",
+            subtab: "vehicle"
+        }));
+
+    const homeMaint = homeItems
         .filter((h) => h.recordType === "maintenance" && !h.completed)
         .map((h) => ({
             title: h.title || h.name || "Home Maintenance",
             date: h.nextDue || h.dueDate || "",
             daysLeft: getDaysFromToday(h.nextDue || h.dueDate),
-            icon: "🔧"
+            icon: "🔧",
+            view: "household",
+            subtab: "maintenance"
         }));
 
-    const vehicleExtras = (state.extras || [])
-        .filter((e) => e.recordType === "vehicle" || e.moduleType === "vehicle")
+    const homeProjectsDue = homeItems
+        .filter((h) => h.recordType === "project" && !h.completed && h.dueDate)
+        .map((p) => ({
+            title: p.title || "Home Project",
+            date: p.dueDate,
+            daysLeft: getDaysFromToday(p.dueDate),
+            icon: "🏡",
+            view: "household",
+            subtab: "project"
+        }));
+
+    const legacyVehicleExtras = (state.extras || [])
+        .filter((e) => !e.completed && (e.recordType === "vehicle" || e.moduleType === "vehicle") && !migratedExtrasIds.has(e.id))
         .map((v) => ({
-            title: v.nextService || v.service || v.title || v.name || "Vehicle Check",
+            title: v.vehicleName ? `${v.vehicleName}: ${v.title || "Service"}` : (v.nextService || v.service || v.title || v.name || "Vehicle Check"),
             date: v.nextServiceDate || v.dueDate || v.registrationDue || "",
             daysLeft: getDaysFromToday(v.nextServiceDate || v.dueDate || v.registrationDue),
-            icon: "🚗"
+            icon: "🚗",
+            view: "household",
+            subtab: "vehicle"
         }));
 
-    const maintList = [...vehicleExtras, ...vehicleReminders, ...homeMaint]
+    const maintList = [...homeVehicles, ...legacyVehicleExtras, ...homeMaint, ...homeProjectsDue, ...vehicleReminders]
         .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999))
         .slice(0, 4);
 
@@ -2422,10 +2453,15 @@ function renderHomeVehicleWatchWidget(todayISO) {
                                         ? "Today"
                                         : `${m.daysLeft}d`;
                             return `
-                                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/45 dark:bg-black/20 text-xs">
+                                <button
+                                    type="button"
+                                    data-dash-nav="${escapeHtml(m.view)}"
+                                    data-dash-subtab="${escapeHtml(m.subtab)}"
+                                    class="w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/45 dark:bg-black/20 hover:brightness-105 transition-all text-xs cursor-pointer"
+                                >
                                     <span class="font-bold truncate">${m.icon} ${escapeHtml(m.title)}</span>
                                     <span class="text-[10px] font-extrabold px-2 py-0.2 rounded-full flex-shrink-0 ${urgent ? "bg-rose-500/20 text-rose-500" : "app-pill"}">${escapeHtml(tag)}</span>
-                                </div>
+                                </button>
                             `;
                         }).join("")}
                     </div>
@@ -2598,6 +2634,18 @@ function renderPetCarePassWidget(todayISO) {
 // SIGNATURE CARD 8: LIVE ROTATING 2 MEMORIES + 2 PINNED NOTES SCRAPBOOK
 // ============================================================================
 
+const VALID_DASH_NOTE_COLORS = new Set(["pink", "teal", "yellow", "lavender", "sky"]);
+
+function resolveDashTimelineArtPath(mem) {
+    const raw = String(mem?.artKind || mem?.category || "cozy").toLowerCase().trim();
+    if (["wedding", "engagement", "dating", "anniversary"].includes(raw)) return "./assets/timeline/wedding.png";
+    if (["home", "garden"].includes(raw)) return "./assets/timeline/garden.png";
+    if (["pet", "pet_gotcha"].includes(raw)) return "./assets/timeline/pet.png";
+    if (["goal", "work", "school", "graduation", "milestone", "achievement"].includes(raw)) return "./assets/timeline/milestone.png";
+    if (["cozy", "beach", "birthday", "travel", "picnic"].includes(raw)) return `./assets/timeline/${raw}.png`;
+    return "./assets/timeline/cozy.png";
+}
+
 export function renderScrapbookInnerMarkup({ animateSwap = false } = {}) {
     const { memories, notes } = getScrapbookPools();
     const shownMemories = pickRotatingPair(memories, dashStore.memoryRotateOffset);
@@ -2617,23 +2665,28 @@ export function renderScrapbookInnerMarkup({ animateSwap = false } = {}) {
                         ${memories.length > 2 ? `<span>${(dashStore.memoryRotateOffset % memories.length) + 1}–${((dashStore.memoryRotateOffset + 1) % memories.length) + 1} / ${memories.length}</span>` : ""}
                     </div>
                     <div class="grid grid-cols-2 gap-2.5">
-                        ${shownMemories.map((mem, idx) => `
-                            <button type="button" data-dash-nav="notes" class="polaroid-memory-card ${idx === 0 ? "is-tilt-left" : "is-tilt-right"} text-left cursor-pointer">
-                                <div class="polaroid-photo-frame">
-                                    ${mem.photoUrl
-                                        ? `<img src="${escapeHtml(mem.photoUrl)}" alt="" class="w-full h-full object-cover">`
-                                        : `<div class="w-full h-full flex flex-col items-center justify-center gap-1" style="background: ${idx === 0
-                                            ? "linear-gradient(135deg, rgba(244,114,182,0.28), rgba(139,92,246,0.26), rgba(56,189,248,0.22))"
-                                            : "linear-gradient(135deg, rgba(251,191,36,0.28), rgba(244,114,182,0.24), rgba(16,185,129,0.20))"};">
-                                            <span class="text-xl">${escapeHtml(mem.icon || (idx === 0 ? "✨" : "💛"))}</span>
-                                            <span class="text-[9px] font-extrabold uppercase tracking-wider opacity-85">${escapeHtml(mem.category || "Memory")}</span>
-                                           </div>`
-                                    }
-                                </div>
-                                <p class="font-display text-[11.5px] font-extrabold truncate mt-1.5">${escapeHtml(mem.title || "Cozy Memory")}</p>
-                                <p class="text-[9.5px] muted-text truncate">${mem.date ? escapeHtml(formatDateShort(mem.date)) : "Life Timeline"}</p>
-                            </button>
-                        `).join("")}
+                        ${shownMemories.map((mem, idx) => {
+                            const thumbUrl = mem.imageUrl || mem.photoUrl || "";
+                            const dioramaSrc = thumbUrl ? "" : resolveDashTimelineArtPath(mem);
+                            return `
+                                <button type="button" data-dash-nav="notes" class="polaroid-memory-card ${idx === 0 ? "is-tilt-left" : "is-tilt-right"} text-left cursor-pointer">
+                                    <div class="polaroid-photo-frame relative overflow-hidden">
+                                        ${thumbUrl
+                                            ? `<img src="${escapeHtml(thumbUrl)}" alt="" class="w-full h-full object-cover">`
+                                            : `<div class="w-full h-full flex flex-col items-center justify-center gap-1" style="background: ${idx === 0
+                                                ? "linear-gradient(135deg, rgba(244,114,182,0.28), rgba(139,92,246,0.26), rgba(56,189,248,0.22))"
+                                                : "linear-gradient(135deg, rgba(251,191,36,0.28), rgba(244,114,182,0.24), rgba(16,185,129,0.20))"};">
+                                                <span class="text-xl">${escapeHtml(mem.icon || (idx === 0 ? "✨" : "💛"))}</span>
+                                                <span class="text-[9px] font-extrabold uppercase tracking-wider opacity-85">${escapeHtml(mem.category || "Memory")}</span>
+                                               </div>
+                                               <img src="${escapeHtml(dioramaSrc)}" alt="" class="absolute inset-0 w-full h-full object-cover" loading="lazy" onerror="this.remove()">`
+                                        }
+                                    </div>
+                                    <p class="font-display text-[11.5px] font-extrabold truncate mt-1.5">${escapeHtml(mem.title || "Cozy Memory")}</p>
+                                    <p class="text-[9.5px] muted-text truncate">${mem.date ? escapeHtml(formatDateShort(mem.date)) : "Life Timeline"}</p>
+                                </button>
+                            `;
+                        }).join("")}
                         ${shownMemories.length === 1 ? `
                             <button type="button" data-dash-nav="notes" class="polaroid-memory-card is-tilt-right border-dashed text-center flex flex-col items-center justify-center gap-1.5 cursor-pointer opacity-80 hover:opacity-100">
                                 <span class="text-xl">➕</span>
@@ -2654,12 +2707,18 @@ export function renderScrapbookInnerMarkup({ animateSwap = false } = {}) {
                     <div class="grid grid-cols-2 gap-2.5">
                         ${shownNotes.map((note, idx) => {
                             const fallbackColor = idx === 0 ? "lavender" : "pink";
-                            const colorCls = note.color ? `note-color-${note.color}` : `note-color-${fallbackColor}`;
+                            const rawCol = String(note.color || "").trim();
+                            const isStd = VALID_DASH_NOTE_COLORS.has(rawCol);
+                            const colorCls = isStd ? `note-color-${rawCol}` : `note-color-${fallbackColor}`;
+                            const customBorder = !isStd && /^#[0-9a-f]{6}$/i.test(rawCol) ? `border-left-color:${rawCol};` : "";
+                            const checklistPreview = Array.isArray(note.checklist) && note.checklist.length > 0
+                                ? note.checklist.slice(0, 2).map((c) => `${c.done ? "✓" : "○"} ${c.title}`).join(" • ")
+                                : "";
                             return `
-                                <button type="button" data-dash-nav="notes" class="polaroid-note-card note-card ${colorCls} ${idx === 0 ? "is-tilt-right" : "is-tilt-left"} text-left cursor-pointer">
+                                <button type="button" data-dash-nav="notes" class="polaroid-note-card note-card ${colorCls} ${idx === 0 ? "is-tilt-right" : "is-tilt-left"} text-left cursor-pointer" style="${customBorder}">
                                     <span class="text-[9.5px] font-extrabold uppercase tracking-wider muted-text">${note.pinned ? "📌 Pinned" : "💌 Note"}</span>
                                     <p class="font-display text-xs font-extrabold mt-0.5 line-clamp-1">${escapeHtml(note.title || "Quick Note")}</p>
-                                    <p class="text-[10.5px] secondary-text mt-1 line-clamp-2 leading-snug">${escapeHtml(note.content || note.body || "")}</p>
+                                    <p class="text-[10.5px] secondary-text mt-1 line-clamp-2 leading-snug">${escapeHtml(checklistPreview || note.content || note.body || "")}</p>
                                 </button>
                             `;
                         }).join("")}
@@ -3190,7 +3249,7 @@ function renderEventsWidget() {
                                         <p class="text-[10.5px] muted-text truncate">${escapeHtml(cel.milestone.badge)} • ${escapeHtml(formatDateShort(cel.effectiveDate))}</p>
                                     </div>
                                 </div>
-                                <span class="text-[10.5px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill flex-shrink-0">
                                     ${cel.isToday ? "Today!" : `${cel.daysLeft}d`}
                                 </span>
                             </button>
