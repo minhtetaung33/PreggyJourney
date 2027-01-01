@@ -1,8 +1,8 @@
 // ============================================================================
-// NestKnot — Notes, Scrapbook Studio, Journal, Vault, Life Timeline & Goals
+// NestKnot — Notes, Family History Scrapbook, Journal, Vault & Goals
 // Exports: renderNotes(container, navigate), renderGoals(container, navigate)
-// Twine Clothesline Polaroid Timeline • Washi-Tape Notes w/ Live Checklists
-// 14 Studio Backdrops • Auto-Synced Celebrations & 7 Anniversary Subtypes
+// Endless Twine Clothesline • Origin Family Milestones • Year Divider Tags
+// Washi-Tape Notes w/ Live Checklists • 14 Studio Backdrops • Drag Scroll
 // ============================================================================
 
 import {
@@ -60,14 +60,13 @@ import {
 import {
     getAllCelebrations,
     getCelebrationIcon,
-    getCelebrationSummaryForYear,
     getAnniversarySubtypeMeta,
     openCelebrationStudioModal,
     openCelebrationEditorModal
 } from "./celebrations.js";
 
-// --- Local UI State: Notes & Scrapbook Timeline ---
-let activeNotesTab = "studio"; // 'studio' | 'timeline' | 'journal' | 'vault'
+// --- Local UI State: Notes & Family History Timeline ---
+let activeNotesTab = "studio";    // 'studio' | 'journal' | 'vault'
 let noteNotebookFilter = "all";
 let noteSearchTerm = "";
 let revealedVaultIds = new Set();
@@ -80,7 +79,7 @@ let notesCardDensity = "rich";    // 'rich' | 'compact'
 let notesBackdrop = "cotton_candy";
 
 // --- Local UI State: Goals & Habits ---
-let activeGoalsTab = "habits"; // 'habits' | 'goals'
+let activeGoalsTab = "habits";    // 'habits' | 'goals'
 let goalCategoryFilter = "all";
 let showCompletedGoals = true;
 let showAllGoalsTabs = false;
@@ -158,24 +157,6 @@ function resolveHabitKwIcon(rawIcon) {
     return "sparkles";
 }
 
-function getTimelineKwIcon(catId) {
-    const map = {
-        memory:      "sparkles",
-        birthday:    "people",
-        milestone:   "goals",
-        travel:      "env",
-        school:      "school",
-        work:        "work",
-        health:      "health",
-        family:      "family",
-        home:        "home",
-        goal:        "goals",
-        anniversary: "health",
-        pet:         "sparkles"
-    };
-    return map[catId] || "sparkles";
-}
-
 function safeHref(url) {
     const raw = String(url || "").trim();
     if (!raw) return "";
@@ -203,6 +184,17 @@ function formatPolaroidShortDate(iso) {
     const dt = new Date(`${iso.slice(0, 10)}T00:00:00`);
     if (Number.isNaN(dt.getTime())) return iso.slice(0, 10);
     return dt.toLocaleDateString(undefined, { month: "short", day: "2-digit" });
+}
+
+function computeYearsSince(iso) {
+    if (!iso || iso.length < 10) return 0;
+    const dt = new Date(`${iso.slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(dt.getTime())) return 0;
+    const now = new Date();
+    let yrs = now.getFullYear() - dt.getFullYear();
+    const hadAnniv = (now.getMonth() > dt.getMonth()) || (now.getMonth() === dt.getMonth() && now.getDate() >= dt.getDate());
+    if (!hadAnniv) yrs -= 1;
+    return Math.max(0, yrs);
 }
 
 function getCurrentActor() {
@@ -446,17 +438,45 @@ function resolvePolaroidArtKind(ev) {
 }
 
 // ============================================================================
-// COMBINED LIFE TIMELINE BUILDER (MEMORIES + CELEBRATIONS + GOALS + TRIPS)
+// FAMILY HISTORY TIMELINE BUILDER (REAL ORIGIN YEARS: BIRTHS • WEDDINGS • ETC.)
 // ============================================================================
 
-function buildCombinedTimelineEvents() {
+function formatOriginAnniversaryTitle(cel, sub) {
+    const raw = String(cel.title || "").trim();
+    const names = (cel.honorees || []).map((p) => p.name).filter(Boolean).join(" & ");
+
+    if (sub.id === "wedding") {
+        if (/^our\s+wedding\s+anniversary$/i.test(raw) || /^wedding\s+anniversary$/i.test(raw)) {
+            return names ? `${names} Married` : "Wedding Day";
+        }
+        return raw;
+    }
+    if (sub.id === "engagement" && /^engagement\s+anniversary$/i.test(raw)) {
+        return names ? `${names} Engaged` : "Engagement Day";
+    }
+    if (sub.id === "pet_gotcha" && /^gotcha\s+day$/i.test(raw)) {
+        return names ? `${names}'s Gotcha Day` : "Pet Gotcha Day";
+    }
+    return raw || sub.label;
+}
+
+function buildFamilyHistoryTimelineEvents() {
     const events = [];
     const savedMemoryKeys = new Set();
+    const allCels = getAllCelebrations({ respectProfileFilter: false });
+    const celByProfileBirthday = new Map();
 
-    // 1. Manual Life Timeline Memories
+    allCels.forEach((c) => {
+        if (c.type === "birthday" && c.linkedProfileId) {
+            celByProfileBirthday.set(c.linkedProfileId, c);
+        }
+    });
+
+    // 1. Manual Life Timeline Memories (Exact Lived Dates)
     (state.timeline || []).forEach((ev) => {
-        if (ev.celebrationKey && ev.date) {
-            savedMemoryKeys.add(`${ev.celebrationKey}_${String(ev.date).slice(0, 4)}`);
+        const dt = String(ev.date || getTodayISO()).slice(0, 10);
+        if (ev.celebrationKey && dt) {
+            savedMemoryKeys.add(`${ev.celebrationKey}_${dt}`);
         }
         const subMeta = ev.category === "anniversary" && ev.anniversarySubtype
             ? getAnniversarySubtypeMeta(ev.anniversarySubtype)
@@ -468,7 +488,7 @@ function buildCombinedTimelineEvents() {
             category: ev.category || "memory",
             anniversarySubtype: ev.anniversarySubtype || "",
             badgeLabel: subMeta ? `${subMeta.icon} ${subMeta.shortLabel}` : getTimelineCategoryMeta(ev.category).label,
-            date: ev.date || getTodayISO(),
+            date: dt,
             profileId: ev.profileId || "all",
             description: ev.description || "",
             imageUrl: ev.imageUrl || "",
@@ -478,42 +498,109 @@ function buildCombinedTimelineEvents() {
         });
     });
 
-    // 2. Synced Celebrations & All 7 Anniversary Subtypes + Birthdays
-    getAllCelebrations({ respectProfileFilter: false }).forEach((cel) => {
-        const effDate = String(cel.effectiveDate || cel.date || "").slice(0, 10);
-        if (!effDate) return;
-        const yr = effDate.slice(0, 4);
-        if (savedMemoryKeys.has(`${cel.celebrationKey}_${yr}`)) return;
-
-        const summary = cel.summary || getCelebrationSummaryForYear(cel);
-        const icon = getCelebrationIcon(cel);
-        const catForFilter = cel.type === "anniversary" && cel.anniversarySubtype === "pet_gotcha"
-            ? "pet"
-            : cel.type === "anniversary" && cel.anniversarySubtype === "home"
-                ? "home"
-                : cel.type === "anniversary" && cel.anniversarySubtype === "work"
-                    ? "work"
-                    : (cel.type || "milestone");
+    // 2. Real Family Birth Origins (e.g., 1956 • Dad Born, 2025 • Baby Born)
+    (state.profiles || []).forEach((p) => {
+        if (!p.dob || String(p.dob).length < 10) return;
+        const dobISO = String(p.dob).slice(0, 10);
+        const birthYear = dobISO.slice(0, 4);
+        const ageYrs = computeYearsSince(dobISO);
+        const isPet = p.relationship === "pet" || (p.lifeStages || []).includes("pet");
+        const linkedBdayCel = celByProfileBirthday.get(p.id) || null;
 
         events.push({
-            id: `auto_cel_${cel.celebrationKey}_${yr}`,
+            id: `auto_dob_${p.id}`,
+            source: "family_birth",
+            celebration: linkedBdayCel,
+            title: `${p.name} Born`,
+            category: isPet ? "pet" : "birthday",
+            anniversarySubtype: "",
+            badgeLabel: isPet ? `🐾 Born ${birthYear}` : `🎂 Born ${birthYear}`,
+            date: dobISO,
+            profileId: p.id,
+            description: `${p.name} was born on ${formatDateShort(dobISO)}${ageYrs > 0 ? ` (${ageYrs} ${ageYrs === 1 ? "year" : "years"} ago)` : ""}.`,
+            imageUrl: p.photoUrl || "",
+            pinColor: isPet ? "wood" : "lavender",
+            raw: p
+        });
+    });
+
+    // 3. Real Celebration & Anniversary Origins (e.g., Jan 2024 • Min & Aki Married)
+    allCels.forEach((cel) => {
+        // Profile birthdays are already anchored at their true birth year above
+        if (cel.source === "profile_birthday" || (cel.type === "birthday" && cel.linkedProfileId)) return;
+
+        const originISO = String(cel.originDate || cel.date || "").slice(0, 10);
+        if (!originISO || originISO.length < 10) return;
+        if (savedMemoryKeys.has(`${cel.celebrationKey}_${originISO}`)) return;
+
+        const yrsSince = computeYearsSince(originISO);
+        const originYr = originISO.slice(0, 4);
+
+        if (cel.type === "anniversary") {
+            const sub = getAnniversarySubtypeMeta(cel);
+            const title = formatOriginAnniversaryTitle(cel, sub);
+            const originVerb = sub.id === "wedding"
+                ? "Married"
+                : sub.id === "engagement"
+                    ? "Engaged"
+                    : sub.id === "dating"
+                        ? "Together Since"
+                        : sub.id === "home"
+                            ? "Moved In"
+                            : sub.id === "work"
+                                ? "Career Start"
+                                : sub.id === "pet_gotcha"
+                                    ? "Gotcha Day"
+                                    : "Origin";
+
+            const catForFilter = sub.id === "pet_gotcha"
+                ? "pet"
+                : sub.id === "home"
+                    ? "home"
+                    : sub.id === "work"
+                        ? "work"
+                        : "anniversary";
+
+            events.push({
+                id: `auto_origin_${cel.celebrationKey}`,
+                source: "celebration",
+                celebrationKey: cel.celebrationKey,
+                celebration: cel,
+                title,
+                category: catForFilter,
+                anniversarySubtype: sub.id,
+                badgeLabel: `${sub.icon} ${originVerb} ${originYr}`,
+                date: originISO,
+                profileId: cel.honoreeIds?.[0] || cel.profileId || "all",
+                description: cel.customMessage
+                    || `${sub.label} began on ${formatDateShort(originISO)}${yrsSince > 0 ? ` (${yrsSince} ${yrsSince === 1 ? "year" : "years"} ago)` : ""}.`,
+                imageUrl: "",
+                pinColor: sub.id === "home" ? "mint" : sub.id === "work" ? "sky" : sub.id === "pet_gotcha" ? "wood" : "pink",
+                raw: cel
+            });
+            return;
+        }
+
+        const icon = getCelebrationIcon(cel);
+        events.push({
+            id: `auto_origin_${cel.celebrationKey}`,
             source: "celebration",
             celebrationKey: cel.celebrationKey,
             celebration: cel,
-            title: summary.richTitle,
-            category: cel.type === "anniversary" ? "anniversary" : catForFilter,
-            anniversarySubtype: cel.anniversarySubtype || "",
-            badgeLabel: summary.milestone.badge,
-            date: effDate,
+            title: cel.type === "birthday" ? `${String(cel.title || "").replace(/('s)?\s*birthday$/i, "").trim() || cel.title} Born` : cel.title,
+            category: cel.type || "milestone",
+            anniversarySubtype: "",
+            badgeLabel: cel.type === "birthday" ? `🎂 Born ${originYr}` : `${icon} ${originYr}`,
+            date: originISO,
             profileId: cel.honoreeIds?.[0] || cel.profileId || "all",
-            description: cel.customMessage || summary.detailLine || `${icon} ${summary.milestone.subline}`,
+            description: cel.customMessage || `${formatDateShort(originISO)}${cel.venue ? ` • 📍 ${cel.venue}` : ""}`,
             imageUrl: "",
-            pinColor: cel.type === "anniversary" ? "pink" : cel.type === "birthday" ? "lavender" : "yellow",
+            pinColor: cel.type === "birthday" ? "lavender" : "yellow",
             raw: cel
         });
     });
 
-    // 3. Completed Goals
+    // 4. Completed Goals
     (state.goals || []).forEach((g) => {
         if (g.completed && g.completedAt) {
             events.push({
@@ -532,7 +619,7 @@ function buildCombinedTimelineEvents() {
         }
     });
 
-    // 4. Trips from Extras
+    // 5. Trips from Extras
     (state.extras || []).forEach((ex) => {
         if (ex.moduleType === "travel" && ex.dueDate) {
             events.push({
@@ -602,7 +689,7 @@ function openNotesBackdropModal(currentBackdrop, onSaved = null) {
 }
 
 // ============================================================================
-// VIEW 1: NOTES, SCRAPBOOK CLOTHESLINE STUDIO, JOURNAL & VAULT
+// VIEW 1: NOTES, FAMILY HISTORY SCRAPBOOK, JOURNAL & VAULT (3 CLEAN TABS)
 // ============================================================================
 
 export function renderNotes(container, navigate) {
@@ -622,7 +709,7 @@ export function renderNotes(container, navigate) {
     const journalEntries = allNotes.filter((n) => !n.isVault && ["journal", "gratitude"].includes(n.noteType));
     const vaultItems = allNotes.filter((n) => n.isVault);
     const canUseVault = canViewModule("vault");
-    const combinedTimeline = buildCombinedTimelineEvents();
+    const combinedTimeline = buildFamilyHistoryTimelineEvents();
 
     const deepLink = consumePendingDeepLink("notes");
     if (deepLink) {
@@ -643,12 +730,16 @@ export function renderNotes(container, navigate) {
                     noteNotebookFilter = "all";
                     noteSearchTerm = "";
                 }
-            } else if (["studio", "timeline", "journal", "vault"].includes(deepLink.subtab)) {
+            } else if (["studio", "journal", "vault"].includes(deepLink.subtab)) {
                 activeNotesTab = deepLink.subtab;
             }
-        } else if (["studio", "timeline", "journal", "vault"].includes(deepLink.subtab)) {
+        } else if (["studio", "journal", "vault"].includes(deepLink.subtab)) {
             activeNotesTab = deepLink.subtab;
         }
+    }
+
+    if (!["studio", "journal", "vault"].includes(activeNotesTab)) {
+        activeNotesTab = "studio";
     }
 
     const backdrop = getBoardBackdropMeta(notesBackdrop);
@@ -664,10 +755,10 @@ export function renderNotes(container, navigate) {
                     </div>
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-violet-600 dark:text-violet-400">
-                            Clothesline Memories, Washi-Tape Notes, Journal &amp; Vault
+                            Family History Clothesline, Washi-Tape Notes, Journal &amp; Vault
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Notes &amp; Life Timeline</h1>
-                        <p class="text-sm muted-text mt-0.5">Pin life memories, anniversaries, trips &amp; milestones on your twine clothesline and organize daily checklists with washi-tape notes.</p>
+                        <p class="text-sm muted-text mt-0.5">Your family story across the decades—births, marriages, anniversaries, trips &amp; memories clipped onto an endless clothesline above your quick notes.</p>
                     </div>
                 </div>
 
@@ -686,16 +777,12 @@ export function renderNotes(container, navigate) {
                 </div>
             </section>
 
-            <!-- SUBTABS -->
+            <!-- 3 CLEAN SUBTABS -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
                 <div class="subtab-bar">
                     <button type="button" data-notes-tab="studio" class="subtab-btn inline-flex items-center gap-1.5 ${activeNotesTab === "studio" ? "active font-bold" : ""}">
                         <span>✨</span>
                         <span>Scrapbook Studio (${combinedTimeline.length + regularNotes.length})</span>
-                    </button>
-                    <button type="button" data-notes-tab="timeline" class="subtab-btn inline-flex items-center gap-1.5 ${activeNotesTab === "timeline" ? "active" : ""}">
-                        ${renderKawaiiIcon("clock", { size: "xs", animate: false })}
-                        <span>Vertical List (${combinedTimeline.length})</span>
                     </button>
                     <button type="button" data-notes-tab="journal" class="subtab-btn inline-flex items-center gap-1.5 ${activeNotesTab === "journal" ? "active" : ""}">
                         ${renderKawaiiIcon("health", { size: "xs", animate: false })}
@@ -712,11 +799,9 @@ export function renderNotes(container, navigate) {
             <div>
                 ${activeNotesTab === "studio"
                     ? renderScrapbookStudioTab(combinedTimeline, regularNotes, backdrop, deepLink?.itemId || "")
-                    : activeNotesTab === "timeline"
-                        ? renderUniversalTimelineTab(combinedTimeline, deepLink?.itemId || "")
-                        : activeNotesTab === "journal"
-                            ? renderJournalGratitudeTab(journalEntries)
-                            : renderVaultTab(vaultItems, canUseVault)
+                    : activeNotesTab === "journal"
+                        ? renderJournalGratitudeTab(journalEntries)
+                        : renderVaultTab(vaultItems, canUseVault)
                 }
             </div>
         </div>
@@ -737,23 +822,35 @@ export function renderNotes(container, navigate) {
 }
 
 // ============================================================================
-// SUBTAB 1: SCRAPBOOK STUDIO (TWINE CLOTHESLINE POLAROIDS + WASHI-TAPE NOTES)
+// SUBTAB 1: SCRAPBOOK STUDIO (ENDLESS CLOTHESLINE TIMELINE + WASHI-TAPE NOTES)
 // ============================================================================
 
 function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId = "") {
     const isRich = notesCardDensity !== "compact";
     const allProfiles = state.profiles || [];
-    const years = Array.from(new Set(allEvents.map((e) => String(e.date || "").slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))).sort();
 
     const effectivePerson = state.activeProfileId !== "all" && timelinePersonFilter === "all"
         ? state.activeProfileId
         : timelinePersonFilter;
 
-    const filteredEvents = allEvents
+    const personAndCatEvents = allEvents.filter((ev) => {
+        if (highlightId && ev.id === highlightId) return true;
+        if (effectivePerson !== "all" && ev.profileId !== effectivePerson && ev.profileId !== "all") return false;
+        if (timelineCatFilter !== "all" && ev.category !== timelineCatFilter) return false;
+        return true;
+    });
+
+    const years = Array.from(new Set(
+        personAndCatEvents.map((e) => String(e.date || "").slice(0, 4)).filter((y) => /^\d{4}$/.test(y))
+    )).sort((a, b) => timelineSortOrder === "oldest" ? a.localeCompare(b) : b.localeCompare(a));
+
+    if (timelineYearFilter !== "all" && !years.includes(timelineYearFilter)) {
+        timelineYearFilter = "all";
+    }
+
+    const filteredEvents = personAndCatEvents
         .filter((ev) => {
             if (highlightId && ev.id === highlightId) return true;
-            if (effectivePerson !== "all" && ev.profileId !== effectivePerson && ev.profileId !== "all") return false;
-            if (timelineCatFilter !== "all" && ev.category !== timelineCatFilter) return false;
             if (timelineYearFilter !== "all" && !String(ev.date || "").startsWith(timelineYearFilter)) return false;
             return true;
         })
@@ -761,6 +858,13 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
             ? (a.date || "").localeCompare(b.date || "")
             : (b.date || "").localeCompare(a.date || "")
         );
+
+    // Pre-count items per year so Year Divider Tags show accurate counts
+    const countByYear = {};
+    filteredEvents.forEach((ev) => {
+        const yr = String(ev.date || "").slice(0, 4);
+        if (/^\d{4}$/.test(yr)) countByYear[yr] = (countByYear[yr] || 0) + 1;
+    });
 
     const q = noteSearchTerm.trim().toLowerCase();
     const filteredNotes = regularNotes.filter((n) => {
@@ -772,27 +876,92 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
         return true;
     });
 
-    const tilts = ["-3.2deg", "1.6deg", "-0.6deg", "-2.4deg", "2.8deg", "-1.8deg"];
-    const sags = ["4px", "11px", "15px", "14px", "10px", "4px"];
+    const tilts = ["-3deg", "1.6deg", "-0.8deg", "-2.4deg", "2.6deg", "-1.6deg"];
+    const sags = ["3px", "7px", "4px", "8px", "5px", "3px"];
     const tapeRots = ["-2deg", "1.8deg", "-1.2deg", "2.2deg"];
+
+    // Build Endless Clothesline Items with Hanging Year Divider Tags
+    let lastShownYear = "";
+    const showYearMarkers = timelineYearFilter === "all" && Object.keys(countByYear).length > 1;
+    const trackItemsHtml = filteredEvents.map((ev, idx) => {
+        const yr = String(ev.date || "").slice(0, 4);
+        let markerHtml = "";
+        if (showYearMarkers && /^\d{4}$/.test(yr) && yr !== lastShownYear) {
+            lastShownYear = yr;
+            const cnt = countByYear[yr] || 1;
+            markerHtml = `
+                <div class="tl-year-marker" data-year-anchor="${yr}">
+                    <div class="tl-year-tag">
+                        <span class="tl-year-tag-num">${yr}</span>
+                        <span class="tl-year-tag-sub">${cnt} ${cnt === 1 ? "moment" : "moments"}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        const pinCls = resolvePolaroidPinClass(ev, idx);
+        const tilt = tilts[idx % tilts.length];
+        const sag = sags[idx % sags.length];
+        const shortDt = formatPolaroidShortDate(ev.date);
+        const artKind = resolvePolaroidArtKind(ev);
+        const person = getProfileById(ev.profileId);
+        const isCel = ev.source === "celebration" || ev.source === "family_birth";
+
+        return `
+            ${markerHtml}
+            <div
+                data-tl-card="${escapeHtml(ev.id)}"
+                class="tl-polaroid-item ${!isRich ? "is-compact" : ""}"
+                style="--rope-sag: ${sag};"
+            >
+                <span class="tl-clothespin ${pinCls}" style="--pin-tilt: ${idx % 2 === 0 ? "-3deg" : "3deg"};" aria-hidden="true"></span>
+                <button
+                    type="button"
+                    data-tl-open-id="${escapeHtml(ev.id)}"
+                    class="tl-polaroid-card ${isCel ? "is-celebration-pol" : ""}"
+                    style="--pol-tilt: ${tilt};"
+                    title="${escapeHtml(ev.title)} — ${escapeHtml(formatDateShort(ev.date))}"
+                >
+                    <div class="tl-polaroid-frame">
+                        ${ev.imageUrl
+                            ? `<img src="${escapeHtml(ev.imageUrl)}" alt="" loading="lazy" draggable="false">`
+                            : renderPolaroidKawaiiArt(artKind)}
+                        <span class="tl-polaroid-badge">${escapeHtml(yr || "Now")}</span>
+                    </div>
+
+                    <div class="mt-2 space-y-1 px-0.5">
+                        <p class="text-[11.5px] font-extrabold leading-snug truncate">
+                            ${escapeHtml(shortDt)} • ${escapeHtml(ev.title)}
+                        </p>
+                        ${isRich ? `
+                            <div class="flex items-center justify-between gap-1 text-[9.5px] font-bold muted-text">
+                                <span class="truncate">${escapeHtml(ev.badgeLabel || getTimelineCategoryMeta(ev.category).label)}</span>
+                                ${person ? renderAnimatedAvatar(person.avatar, { size: "xs", photoUrl: person.photoUrl || "", name: person.name, interactive: false, className: "!w-4 !h-4 flex-shrink-0" }) : ""}
+                            </div>
+                        ` : ""}
+                    </div>
+                </button>
+            </div>
+        `;
+    }).join("");
 
     return `
         <div class="wk-board-canvas wk-bd-${escapeHtml(backdrop.id)} space-y-6">
 
             <!-- STUDIO TOP BAR: YEARS • CATEGORY • CHIBI FILTER • SORT • DENSITY • BACKDROP -->
             <div class="flex flex-wrap items-center justify-between gap-2.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                    <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-full surface-card !rounded-full">
-                        <button type="button" data-tl-year-pill="all" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer ${timelineYearFilter === "all" ? "btn-primary" : "muted-text hover:text-current"}">All</button>
-                        ${years.slice(-6).map((yr) => `
-                            <button type="button" data-tl-year-pill="${yr}" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${timelineYearFilter === yr ? "btn-primary" : "muted-text hover:text-current"}">${yr}</button>
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <div class="inline-flex items-center gap-1 p-1 rounded-full surface-card !rounded-full max-w-full overflow-x-auto">
+                        <button type="button" data-tl-year-pill="all" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer flex-shrink-0 ${timelineYearFilter === "all" ? "btn-primary" : "muted-text hover:text-current"}">All</button>
+                        ${years.map((yr) => `
+                            <button type="button" data-tl-year-pill="${yr}" class="px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer flex-shrink-0 ${timelineYearFilter === yr ? "btn-primary" : "muted-text hover:text-current"}">${yr}</button>
                         `).join("")}
                     </div>
 
                     <select id="tl-cat-filter" class="app-input px-3 py-1.5 rounded-full text-[11px] font-semibold">
                         <option value="all" ${timelineCatFilter === "all" ? "selected" : ""}>✨ All Moments</option>
                         <option value="anniversary" ${timelineCatFilter === "anniversary" ? "selected" : ""}>💍 Anniversaries</option>
-                        <option value="birthday" ${timelineCatFilter === "birthday" ? "selected" : ""}>🎂 Birthdays</option>
+                        <option value="birthday" ${timelineCatFilter === "birthday" ? "selected" : ""}>🎂 Family Births</option>
                         ${TIMELINE_CATEGORIES.filter((c) => !["anniversary", "birthday"].includes(c.id)).map((c) => `
                             <option value="${c.id}" ${timelineCatFilter === c.id ? "selected" : ""}>${c.icon || "✨"} ${escapeHtml(c.label)}</option>
                         `).join("")}
@@ -801,7 +970,7 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
 
                 <div class="flex flex-wrap items-center gap-2">
                     ${allProfiles.length > 0 ? `
-                        <div class="flex flex-wrap items-center gap-1" title="Filter timeline memories by family member">
+                        <div class="flex flex-wrap items-center gap-1" title="Filter family timeline by person">
                             ${allProfiles.slice(0, 6).map((p) => {
                                 const active = timelinePersonFilter === p.id;
                                 return `
@@ -813,9 +982,9 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                         </div>
                     ` : ""}
 
-                    <select id="tl-sort-select" class="app-input px-3 py-1.5 rounded-full text-[11px] font-bold">
+                    <select id="tl-sort-select" class="app-input px-3 py-1.5 rounded-full text-[11px] font-bold" title="Newest first shows recent moments on the left; Oldest first reads your family history chronologically">
                         <option value="newest" ${timelineSortOrder === "newest" ? "selected" : ""}>⇅ Newest first</option>
-                        <option value="oldest" ${timelineSortOrder === "oldest" ? "selected" : ""}>⇅ Oldest first</option>
+                        <option value="oldest" ${timelineSortOrder === "oldest" ? "selected" : ""}>⇅ Oldest first (Story)</option>
                     </select>
 
                     <div class="subtle-card p-1 rounded-full inline-flex items-center gap-1">
@@ -827,86 +996,23 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                 </div>
             </div>
 
-            <!-- TOP STAGE: TWINE CLOTHESLINE POLAROID TIMELINE -->
+            <!-- TOP STAGE: ENDLESS TWINE CLOTHESLINE FAMILY TIMELINE (SWIPE / DRAG / WHEEL) -->
             <section class="tl-clothesline-stage">
-                <!-- Curved Twine Rope with Wooden End Pegs -->
-                <svg class="tl-rope-svg" viewBox="0 0 1200 48" preserveAspectRatio="none" aria-hidden="true">
-                    <defs>
-                        <linearGradient id="nkTwineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stop-color="#b08968"/>
-                            <stop offset="50%" stop-color="#ddb892"/>
-                            <stop offset="100%" stop-color="#b08968"/>
-                        </linearGradient>
-                    </defs>
-                    <path d="M 16 12 Q 600 44 1184 12" fill="none" stroke="rgba(15,23,42,0.16)" stroke-width="5" stroke-linecap="round" transform="translate(0, 3)"/>
-                    <path d="M 16 12 Q 600 44 1184 12" fill="none" stroke="url(#nkTwineGrad)" stroke-width="3.6" stroke-linecap="round"/>
-                    <path d="M 16 12 Q 600 44 1184 12" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="1.2" stroke-dasharray="6 8" stroke-linecap="round"/>
-                    <circle cx="16" cy="12" r="7" fill="#c99768" stroke="#8d633b" stroke-width="2"/>
-                    <circle cx="1184" cy="12" r="7" fill="#c99768" stroke="#8d633b" stroke-width="2"/>
-                </svg>
-
-                ${filteredEvents.length > 0 ? `
-                    <button type="button" id="tl-carousel-prev" class="tl-carousel-nav-btn is-prev" aria-label="Scroll timeline left">‹</button>
-                    <button type="button" id="tl-carousel-next" class="tl-carousel-nav-btn is-next" aria-label="Scroll timeline right">›</button>
-                ` : ""}
-
                 ${filteredEvents.length === 0 ? `
-                    <div class="surface-card rounded-3xl p-8 text-center space-y-2.5 mt-6 mx-2">
+                    <div class="surface-card rounded-3xl p-8 text-center space-y-2.5 mx-1">
                         <div class="text-4xl">📸</div>
-                        <h3 class="font-display font-extrabold text-base">Hang your first Polaroid memory!</h3>
-                        <p class="text-xs muted-text max-w-md mx-auto">Add a family highlight, wedding/dating/home/pet anniversary, trip, or milestone and watch your twine clothesline come to life.</p>
+                        <h3 class="font-display font-extrabold text-base">Hang your first Family Timeline Polaroid!</h3>
+                        <p class="text-xs muted-text max-w-md mx-auto">Add family birth dates in People, wedding/dating/home/pet anniversaries in Celebrations, or pin any favorite life memory right here.</p>
                         <div class="flex flex-wrap justify-center gap-2 pt-1">
                             <button type="button" id="tl-empty-add-mem" class="btn-primary px-4 py-2 rounded-full text-xs font-bold">+ Pin a Memory</button>
                             <button type="button" id="tl-empty-add-cel" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold">💍 Add Anniversary</button>
                         </div>
                     </div>
                 ` : `
-                    <div id="tl-clothesline-track" class="tl-clothesline-viewport">
-                        ${filteredEvents.map((ev, idx) => {
-                            const pinCls = resolvePolaroidPinClass(ev, idx);
-                            const tilt = tilts[idx % tilts.length];
-                            const sag = sags[idx % sags.length];
-                            const shortDt = formatPolaroidShortDate(ev.date);
-                            const artKind = resolvePolaroidArtKind(ev);
-                            const person = getProfileById(ev.profileId);
-                            const isCel = ev.source === "celebration";
-
-                            return `
-                                <div
-                                    data-tl-card="${escapeHtml(ev.id)}"
-                                    class="tl-polaroid-item ${!isRich ? "is-compact" : ""}"
-                                    style="--rope-sag: ${sag};"
-                                >
-                                    <span class="tl-clothespin ${pinCls}" style="--pin-tilt: ${idx % 2 === 0 ? "-3deg" : "3deg"};" aria-hidden="true"></span>
-                                    <button
-                                        type="button"
-                                        data-tl-open-id="${escapeHtml(ev.id)}"
-                                        class="tl-polaroid-card ${isCel ? "is-celebration-pol" : ""}"
-                                        style="--pol-tilt: ${tilt};"
-                                        title="${escapeHtml(ev.title)} — ${escapeHtml(formatDateShort(ev.date))}"
-                                    >
-                                        <div class="tl-polaroid-frame">
-                                            ${ev.imageUrl
-                                                ? `<img src="${escapeHtml(ev.imageUrl)}" alt="" loading="lazy">`
-                                                : renderPolaroidKawaiiArt(artKind)}
-                                            <span class="tl-polaroid-badge">${escapeHtml(String(ev.date || "").slice(0, 4) || "Now")}</span>
-                                        </div>
-
-                                        <div class="mt-2 space-y-1 px-0.5">
-                                            <p class="text-[11.5px] font-extrabold leading-snug truncate">
-                                                ${escapeHtml(shortDt)} • ${escapeHtml(ev.title)}
-                                            </p>
-                                            ${isRich ? `
-                                                <div class="flex items-center justify-between gap-1 text-[9.5px] font-bold muted-text">
-                                                    <span class="truncate">${escapeHtml(ev.badgeLabel || getTimelineCategoryMeta(ev.category).label)}</span>
-                                                    ${person ? renderAnimatedAvatar(person.avatar, { size: "xs", photoUrl: person.photoUrl || "", name: person.name, interactive: false, className: "!w-4 !h-4 flex-shrink-0" }) : ""}
-                                                </div>
-                                            ` : ""}
-                                        </div>
-                                    </button>
-                                </div>
-                            `;
-                        }).join("")}
+                    <div id="tl-clothesline-viewport" class="tl-clothesline-viewport" title="Drag, swipe, or scroll horizontally through your family timeline">
+                        <div class="tl-clothesline-track">
+                            ${trackItemsHtml}
+                        </div>
                     </div>
                 `}
             </section>
@@ -1000,96 +1106,7 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
 }
 
 // ============================================================================
-// SUBTAB 2: VERTICAL TIMELINE LIST VIEW (CLASSIC SEARCHABLE LIST)
-// ============================================================================
-
-function renderUniversalTimelineTab(allEvents, highlightId = "") {
-    const years = Array.from(new Set(allEvents.map((e) => String(e.date || "").slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))).sort().reverse();
-
-    const effectivePerson = state.activeProfileId !== "all" && timelinePersonFilter === "all"
-        ? state.activeProfileId
-        : timelinePersonFilter;
-
-    const filtered = allEvents
-        .filter((ev) => {
-            if (highlightId && ev.id === highlightId) return true;
-            if (effectivePerson !== "all" && ev.profileId !== effectivePerson && ev.profileId !== "all") return false;
-            if (timelineCatFilter !== "all" && ev.category !== timelineCatFilter) return false;
-            if (timelineYearFilter !== "all" && !String(ev.date || "").startsWith(timelineYearFilter)) return false;
-            return true;
-        })
-        .sort((a, b) => timelineSortOrder === "oldest"
-            ? (a.date || "").localeCompare(b.date || "")
-            : (b.date || "").localeCompare(a.date || "")
-        );
-
-    return `
-        <div class="space-y-5">
-            <div class="surface-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap gap-2">
-                    <select id="tl-person-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
-                        ${renderProfileSelectOptions(effectivePerson, true)}
-                    </select>
-                    <select id="tl-cat-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
-                        <option value="all" ${timelineCatFilter === "all" ? "selected" : ""}>All Categories</option>
-                        ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}" ${timelineCatFilter === c.id ? "selected" : ""}>${c.label}</option>`).join("")}
-                    </select>
-                    <select id="tl-year-filter" class="app-input px-3 py-1.5 rounded-full text-xs font-semibold">
-                        <option value="all" ${timelineYearFilter === "all" ? "selected" : ""}>All Years</option>
-                        ${years.map((y) => `<option value="${y}" ${timelineYearFilter === y ? "selected" : ""}>${y}</option>`).join("")}
-                    </select>
-                </div>
-                <button type="button" id="tl-add-btn" class="btn-primary px-4 py-2 rounded-full text-xs">+ Add Life Milestone</button>
-            </div>
-
-            ${filtered.length === 0 ? `
-                <div class="surface-card rounded-3xl p-10 text-center space-y-2">
-                    <div class="flex justify-center">${renderKawaiiIcon("clock", { size: "xl" })}</div>
-                    <h3 class="font-display font-bold text-lg">No timeline events match these filters</h3>
-                    <p class="text-xs muted-text">Record graduations, trips, first steps, anniversaries, work milestones, and family memories.</p>
-                </div>
-            ` : `
-                <div class="timeline-rail space-y-4">
-                    ${filtered.map((ev) => {
-                        const person = getProfileById(ev.profileId);
-                        return `
-                            <article data-tl-card="${escapeHtml(ev.id)}" class="timeline-node surface-card rounded-2xl p-4 space-y-2">
-                                <div class="flex flex-wrap items-center justify-between gap-2">
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full app-pill inline-flex items-center gap-1">
-                                            ${renderKawaiiIcon(getTimelineKwIcon(ev.category), { size: "xs", animate: false })}
-                                            <span>${escapeHtml(ev.badgeLabel || getTimelineCategoryMeta(ev.category).label)}</span>
-                                        </span>
-                                        <span class="text-xs font-bold muted-text">${escapeHtml(formatDateShort(ev.date))}</span>
-                                        ${person ? `<span class="text-xs font-semibold subtle-card pl-1 pr-2.5 py-0.5 rounded-full">${renderMiniPerson(person)}</span>` : ""}
-                                    </div>
-                                    ${ev.source === "timeline" ? `
-                                        <div class="flex items-center gap-1">
-                                            <button type="button" class="tl-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-tl-id="${escapeHtml(ev.id)}" title="Edit milestone">
-                                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                            </button>
-                                            <button type="button" class="tl-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-tl-id="${escapeHtml(ev.id)}" title="Delete milestone">
-                                                ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
-                                            </button>
-                                        </div>
-                                    ` : ev.source === "celebration" ? `
-                                        <button type="button" data-tl-open-id="${escapeHtml(ev.id)}" class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold">✨ Open Studio →</button>
-                                    ` : `<span class="text-[10px] font-semibold muted-text">Auto-synced</span>`}
-                                </div>
-                                <h3 class="font-display font-bold text-base">${escapeHtml(ev.title)}</h3>
-                                ${ev.description ? `<p class="text-xs secondary-text whitespace-pre-wrap">${escapeHtml(ev.description)}</p>` : ""}
-                                ${ev.imageUrl ? `<img src="${escapeHtml(ev.imageUrl)}" alt="Memory photo" class="w-full max-h-56 object-cover rounded-xl mt-2">` : ""}
-                            </article>
-                        `;
-                    }).join("")}
-                </div>
-            `}
-        </div>
-    `;
-}
-
-// ============================================================================
-// SUBTAB 3: PERSONAL JOURNAL & DAILY GRATITUDE
+// SUBTAB 2: PERSONAL JOURNAL & DAILY GRATITUDE
 // ============================================================================
 
 function renderJournalGratitudeTab(entries) {
@@ -1161,7 +1178,7 @@ function renderJournalGratitudeTab(entries) {
 }
 
 // ============================================================================
-// SUBTAB 4: DIGITAL DOCUMENT STORAGE & IMPORTANT INFO VAULT
+// SUBTAB 3: DIGITAL DOCUMENT STORAGE & IMPORTANT INFO VAULT
 // ============================================================================
 
 function renderVaultTab(vaultItems, canUseVault) {
@@ -1282,7 +1299,6 @@ function openMemoryStudioModal(evObj, onSaved = null) {
 
         bodyEl.innerHTML = `
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <!-- Left Column (7 cols): Polaroid Preview & Inline Details -->
                 <div class="lg:col-span-7 space-y-4">
                     <div class="rounded-2xl overflow-hidden border app-border bg-white/80 dark:bg-slate-900/60">
                         <div class="w-full h-52 overflow-hidden">
@@ -1330,15 +1346,18 @@ function openMemoryStudioModal(evObj, onSaved = null) {
                             </div>
                         </form>
                     ` : `
-                        <div class="subtle-card p-4 rounded-2xl space-y-2">
+                        <div class="subtle-card p-4 rounded-2xl space-y-2.5">
                             <h3 class="font-display font-extrabold text-lg">${escapeHtml(liveMem.title)}</h3>
                             ${liveMem.description ? `<p class="text-xs secondary-text whitespace-pre-wrap leading-relaxed">${escapeHtml(liveMem.description)}</p>` : ""}
-                            <p class="text-[11px] muted-text pt-1">Auto-synced to your Clothesline Timeline.</p>
+                            ${liveMem.source === "family_birth" && liveMem.celebration ? `
+                                <div class="pt-1">
+                                    <button type="button" id="ms-open-bday-studio" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">✨ Open Birthday Studio →</button>
+                                </div>
+                            ` : `<p class="text-[11px] muted-text pt-1">Auto-synced to your Family History Timeline.</p>`}
                         </div>
                     `}
                 </div>
 
-                <!-- Right Column (5 cols): Family Reflections -->
                 <div class="lg:col-span-5 lg:border-l app-border lg:pl-5 space-y-3">
                     <h4 class="font-display font-extrabold text-sm">💌 Family Reflections (${liveMem.reflections.length})</h4>
                     ${isEditable ? `
@@ -1353,7 +1372,7 @@ function openMemoryStudioModal(evObj, onSaved = null) {
                     <div class="space-y-2.5 max-h-[340px] overflow-y-auto custom-scroll pr-1">
                         ${liveMem.reflections.length === 0 ? `
                             <p class="text-xs muted-text text-center py-6 subtle-card rounded-2xl">
-                                ${isEditable ? "Share a short note or funny memory from this moment!" : "Save a manual Memory to collect family reflections."}
+                                ${isEditable ? "Share a short note or funny memory from this moment!" : "Pin a manual Memory Polaroid to collect family reflections."}
                             </p>
                         ` : liveMem.reflections.map((r) => `
                             <div class="flex items-start gap-2.5 text-xs">
@@ -1371,6 +1390,11 @@ function openMemoryStudioModal(evObj, onSaved = null) {
                 </div>
             </div>
         `;
+
+        bodyEl.querySelector("#ms-open-bday-studio")?.addEventListener("click", () => {
+            closeModal();
+            setTimeout(() => openCelebrationStudioModal(liveMem.celebration, { onSaved }), 220);
+        });
 
         bodyEl.querySelectorAll("[data-ms-pin]").forEach((btn) => {
             btn.addEventListener("click", async () => {
@@ -1431,7 +1455,7 @@ function openMemoryStudioModal(evObj, onSaved = null) {
         });
     };
 
-    openModal("📸 Memory Studio", `<div id="ms-modal-root"></div>`, {
+    openModal("📸 Family Memory Studio", `<div id="ms-modal-root"></div>`, {
         maxWidth: "max-w-4xl",
         onMount: (bodyEl) => renderStudio(bodyEl)
     });
@@ -1724,6 +1748,73 @@ function openTimelineModal(existing = null) {
     });
 }
 
+// ============================================================================
+// SMOOTH DESKTOP DRAG & HORIZONTAL WHEEL SCROLLING FOR CLOTHESLINE TIMELINE
+// ============================================================================
+
+function bindClotheslineNaturalScroll(viewport) {
+    if (!viewport) return;
+
+    let isPointerDown = false;
+    let isDragging = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let suppressClickUntil = 0;
+
+    viewport.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+        isPointerDown = true;
+        isDragging = false;
+        startX = e.pageX;
+        startScrollLeft = viewport.scrollLeft;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+        if (!isPointerDown) return;
+        const dx = e.pageX - startX;
+        if (!isDragging && Math.abs(dx) > 6) {
+            isDragging = true;
+            viewport.classList.add("is-dragging");
+        }
+        if (isDragging) {
+            e.preventDefault();
+            viewport.scrollLeft = startScrollLeft - dx * 1.15;
+        }
+    });
+
+    const stopDrag = () => {
+        if (isDragging) {
+            suppressClickUntil = Date.now() + 260;
+        }
+        isPointerDown = false;
+        isDragging = false;
+        viewport.classList.remove("is-dragging");
+    };
+
+    window.addEventListener("mouseup", stopDrag);
+    viewport.addEventListener("mouseleave", stopDrag);
+
+    viewport.addEventListener("click", (e) => {
+        if (Date.now() < suppressClickUntil) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    // Convert vertical wheel over clothesline into smooth horizontal scroll on desktop
+    viewport.addEventListener("wheel", (e) => {
+        if (viewport.scrollWidth <= viewport.clientWidth + 4) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            const atLeft = viewport.scrollLeft <= 0 && e.deltaY < 0;
+            const atRight = viewport.scrollLeft + viewport.clientWidth >= viewport.scrollWidth - 2 && e.deltaY > 0;
+            if (!atLeft && !atRight) {
+                e.preventDefault();
+                viewport.scrollLeft += e.deltaY;
+            }
+        }
+    }, { passive: false });
+}
+
 function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUseVault) {
     const rerenderNotes = () => renderNotes(container, navigate);
 
@@ -1731,7 +1822,6 @@ function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUse
     container.querySelector("#washi-new-note-btn")?.addEventListener("click", () => openNoteEditorModal(null, { isVault: false }));
     container.querySelector("#notes-add-milestone-btn")?.addEventListener("click", () => openTimelineModal(null));
     container.querySelector("#tl-empty-add-mem")?.addEventListener("click", () => openTimelineModal(null));
-    container.querySelector("#tl-add-btn")?.addEventListener("click", () => openTimelineModal(null));
     container.querySelector("#vault-add-btn")?.addEventListener("click", () => openNoteEditorModal(null, { isVault: true }));
 
     const openNewAnniv = () => openCelebrationEditorModal(null, { onSaved: rerenderNotes });
@@ -1757,14 +1847,8 @@ function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUse
         });
     });
 
-    // Clothesline Carousel Prev / Next Arrows
-    const track = container.querySelector("#tl-clothesline-track");
-    container.querySelector("#tl-carousel-prev")?.addEventListener("click", () => {
-        track?.scrollBy({ left: -240, behavior: "smooth" });
-    });
-    container.querySelector("#tl-carousel-next")?.addEventListener("click", () => {
-        track?.scrollBy({ left: 240, behavior: "smooth" });
-    });
+    // Endless Clothesline Drag + Wheel Scrolling (No Arrows Needed)
+    bindClotheslineNaturalScroll(container.querySelector("#tl-clothesline-viewport"));
 
     // Timeline Filters & Sort
     container.querySelectorAll("[data-tl-year-pill]").forEach((btn) => {
@@ -1784,16 +1868,8 @@ function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUse
         timelineSortOrder = e.target.value || "newest";
         rerenderNotes();
     });
-    container.querySelector("#tl-person-filter")?.addEventListener("change", (e) => {
-        timelinePersonFilter = e.target.value;
-        rerenderNotes();
-    });
     container.querySelector("#tl-cat-filter")?.addEventListener("change", (e) => {
         timelineCatFilter = e.target.value;
-        rerenderNotes();
-    });
-    container.querySelector("#tl-year-filter")?.addEventListener("change", (e) => {
-        timelineYearFilter = e.target.value;
         rerenderNotes();
     });
 
@@ -1976,26 +2052,6 @@ function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUse
             } catch (_) {
                 showToast("Could not access clipboard.", "warning");
             }
-        });
-    });
-
-    container.querySelectorAll(".tl-edit-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            const ev = state.timeline.find((x) => x.id === btn.dataset.tlId);
-            if (ev) openTimelineModal(ev);
-        });
-    });
-
-    container.querySelectorAll(".tl-del-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const ev = state.timeline.find((x) => x.id === btn.dataset.tlId);
-            const ok = await confirmDeleteModal({
-                title: "Delete milestone?",
-                itemName: ev?.title || "Timeline milestone"
-            });
-            if (!ok || !state.householdId) return;
-            await deleteDoc(householdDocRef(state.householdId, "timeline", btn.dataset.tlId));
-            showToast("Timeline entry removed.", "info");
         });
     });
 }

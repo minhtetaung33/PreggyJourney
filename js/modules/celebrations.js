@@ -1811,7 +1811,7 @@ export function renderCelebrationsTab() {
                 </div>
             </div>
 
-            <!-- 4. LUMINOUS CELEBRATION CARDS GRID -->
+            <!-- 4. LUMINOUS CELEBRATION CARDS GRID (TAP ANY CARD TO OPEN STUDIO) -->
             ${filtered.length === 0 ? `
                 <div class="surface-card rounded-3xl p-10 text-center space-y-2.5">
                     <div class="text-5xl">✨</div>
@@ -1849,12 +1849,15 @@ export function renderCelebrationsTab() {
                             ? `--card-tint-bg:${cover.tintLight}; --card-tint-bg-dark:${cover.tintDark}; --card-tint-border:${cover.border};`
                             : "";
                         const showMicroBar = prepTotal > 0 || phase.isToday;
+                        const hasQuickAction = phase.showFestiveIcon || phase.isMemory;
+                        const hasMetaStats = Boolean(prepTotal > 0 || hasSecret || cel.wishes.length > 0 || linksCount > 0 || memoriesCount > 0);
 
                         return `
                             <article
                                 data-cel-card="${escapeHtml(cel.celebrationKey)}"
                                 class="wk-project-card rounded-2xl overflow-hidden flex flex-col justify-between !cursor-pointer ${cover.mode === "full" ? "is-full-tint" : ""} ${!isRich ? "is-compact" : ""} ${phase.isToday ? "cel-today-glow" : ""}"
                                 style="${fullTintStyle}"
+                                title="Click to open Celebration Studio"
                             >
                                 <div class="wk-card-cover-banner ${isRich ? cover.patternCls : ""}" style="background:${escapeHtml(cover.css)}; ${cover.mode === "full" ? "height: 8px;" : ""}"></div>
 
@@ -1910,21 +1913,24 @@ export function renderCelebrationsTab() {
                                         ` : ""}
                                     ` : ""}
 
-                                    <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 text-[10.5px] font-bold muted-text mt-auto">
-                                        <div class="flex flex-wrap items-center gap-1.5">
-                                            ${prepTotal > 0 ? `<span class="px-1.5 py-0.2 rounded-md ${prepDone === prepTotal ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : ""}">☑️ ${prepDone}/${prepTotal}</span>` : ""}
-                                            ${hasSecret ? `<span class="text-violet-600 dark:text-violet-300" title="Secret Surprise saved privately">🔒 Secret</span>` : ""}
-                                            ${cel.wishes.length > 0 ? `<span>💌 ${cel.wishes.length}</span>` : ""}
-                                            ${linksCount > 0 ? `<span>🔗 ${linksCount}</span>` : ""}
-                                            ${memoriesCount > 0 ? `<span>📸 ${memoriesCount}</span>` : ""}
-                                        </div>
+                                    ${(hasMetaStats || hasQuickAction) ? `
+                                        <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 text-[10.5px] font-bold muted-text mt-auto">
+                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                ${prepTotal > 0 ? `<span class="px-1.5 py-0.2 rounded-md ${prepDone === prepTotal ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : ""}">☑️ ${prepDone}/${prepTotal}</span>` : ""}
+                                                ${hasSecret ? `<span class="text-violet-600 dark:text-violet-300" title="Secret Surprise saved privately">🔒 Secret</span>` : ""}
+                                                ${cel.wishes.length > 0 ? `<span>💌 ${cel.wishes.length}</span>` : ""}
+                                                ${linksCount > 0 ? `<span>🔗 ${linksCount}</span>` : ""}
+                                                ${memoriesCount > 0 ? `<span>📸 ${memoriesCount}</span>` : ""}
+                                            </div>
 
-                                        <div class="flex items-center gap-1 ml-auto">
-                                            ${phase.showFestiveIcon ? `<button type="button" data-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold" title="Launch Celebration FX">🎉</button>` : ""}
-                                            ${phase.isMemory ? `<button type="button" data-cel-open-memory="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold">📸 Memory</button>` : ""}
-                                            <button type="button" data-cel-open="${escapeHtml(cel.celebrationKey)}" class="btn-primary px-2.5 py-0.5 rounded-full text-[10.5px] font-bold">Open →</button>
+                                            ${hasQuickAction ? `
+                                                <div class="flex items-center gap-1 ml-auto">
+                                                    ${phase.showFestiveIcon ? `<button type="button" data-cel-celebrate="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold" title="Launch Celebration FX">🎉</button>` : ""}
+                                                    ${phase.isMemory ? `<button type="button" data-cel-open-memory="${escapeHtml(cel.celebrationKey)}" class="btn-secondary px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold">📸 Memory</button>` : ""}
+                                                </div>
+                                            ` : ""}
                                         </div>
-                                    </div>
+                                    ` : ""}
                                 </div>
 
                                 ${showMicroBar ? `
