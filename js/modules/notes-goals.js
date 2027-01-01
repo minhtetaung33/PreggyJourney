@@ -1,8 +1,8 @@
 // ============================================================================
-// NestKnot — Notes, Family History Scrapbook, Journal, Vault & Goals
+// NestKnot — Notes, 3D/4D Family History Scrapbook, Journal, Vault & Goals
 // Exports: renderNotes(container, navigate), renderGoals(container, navigate)
-// Endless Twine Clothesline • Origin Family Milestones • Year Divider Tags
-// Washi-Tape Notes w/ Live Checklists • 14 Studio Backdrops • Drag Scroll
+// Auto-Loads ./assets/timeline/*.png|jpg|jpeg|webp w/ Instant SVG Fallback
+// 2-Col Memory & Note Studios • Auto-Compressed Photos • 3D/4D Card Physics
 // ============================================================================
 
 import {
@@ -52,9 +52,14 @@ import {
 import { resolveGoalsTrackers } from "../life-stage.js";
 
 import {
+    COLOR_SWATCHES,
     BOARD_BACKDROPS,
+    CARD_COVER_PRESETS,
+    CARD_COVER_PATTERNS,
     normalizeBackdropId,
-    getBoardBackdropMeta
+    getBoardBackdropMeta,
+    resolveCardCoverVisual,
+    safeHref
 } from "./work/work.js";
 
 import {
@@ -77,12 +82,17 @@ let timelineYearFilter = "all";
 let timelineSortOrder = "newest"; // 'newest' | 'oldest'
 let notesCardDensity = "rich";    // 'rich' | 'compact'
 let notesBackdrop = "cotton_candy";
+let clotheslineScrollCleanup = null;
 
 // --- Local UI State: Goals & Habits ---
 let activeGoalsTab = "habits";    // 'habits' | 'goals'
 let goalCategoryFilter = "all";
 let showCompletedGoals = true;
 let showAllGoalsTabs = false;
+
+const TIMELINE_ART_BASE_PATH = "./assets/timeline";
+const TIMELINE_ART_EXTENSIONS = ["png", "jpg", "jpeg", "webp"];
+const resolvedTimelineArtCache = new Map();
 
 const NOTE_COLORS = [
     { id: "pink",     label: "Blush Pink", dot: "#ec4899", tapeCls: "nt-tape-pink"     },
@@ -92,6 +102,27 @@ const NOTE_COLORS = [
     { id: "lavender", label: "Lavender",   dot: "#8b5cf6", tapeCls: "nt-tape-lavender" }
 ];
 
+const TAPE_PATTERNS = [
+    { id: "solid",   label: "Solid",   cls: "" },
+    { id: "stripes", label: "Stripes", cls: "nt-tape-pat-stripes" },
+    { id: "dots",    label: "Dots",    cls: "nt-tape-pat-dots" },
+    { id: "sparkle", label: "Gloss",   cls: "nt-tape-pat-sparkle" }
+];
+
+const PAPER_STYLES = [
+    { id: "clean", label: "Frosted",  cls: "" },
+    { id: "cream", label: "Cream",    cls: "nt-paper-cream" },
+    { id: "ruled", label: "Ruled",    cls: "nt-paper-ruled" },
+    { id: "dots",  label: "Dot Grid", cls: "nt-paper-dots" }
+];
+
+const POLAROID_FRAME_STYLES = [
+    { id: "classic",  label: "Classic White" },
+    { id: "vintage",  label: "Vintage Cream" },
+    { id: "pastel",   label: "Pastel Glass"  },
+    { id: "luminous", label: "Luminous Glow" }
+];
+
 const CLOTHESPIN_COLORS = [
     { id: "wood",     label: "Wood",     cls: "tl-pin-wood",     dot: "#d4a373" },
     { id: "pink",     label: "Blush",    cls: "tl-pin-pink",     dot: "#f48fb1" },
@@ -99,6 +130,27 @@ const CLOTHESPIN_COLORS = [
     { id: "lavender", label: "Lavender", cls: "tl-pin-lavender", dot: "#a78bfa" },
     { id: "yellow",   label: "Honey",    cls: "tl-pin-yellow",   dot: "#f5c249" },
     { id: "sky",      label: "Sky",      cls: "tl-pin-sky",      dot: "#60a5fa" }
+];
+
+const POLAROID_ART_GALLERY = [
+    { id: "cozy",      label: "Cozy Morning",  icon: "☕" },
+    { id: "beach",     label: "Beach Escape",  icon: "🏖️" },
+    { id: "garden",    label: "Green Thumb",   icon: "🪴" },
+    { id: "birthday",  label: "Birthday Cake", icon: "🎂" },
+    { id: "travel",    label: "Weekend Trip",  icon: "✈️" },
+    { id: "picnic",    label: "Summer Picnic", icon: "🧺" },
+    { id: "wedding",   label: "Love & Rings",  icon: "💍" },
+    { id: "pet",       label: "Pet Playtime",  icon: "🐾" },
+    { id: "milestone", label: "Big Milestone", icon: "🏆" }
+];
+
+const DEFAULT_NOTES_LABELS = [
+    { id: "nt_lbl_fav",      label: "FAVORITE",  color: "#ec4899" },
+    { id: "nt_lbl_family",   label: "FAMILY",    color: "#8b5cf6" },
+    { id: "nt_lbl_trip",     label: "TRIP",      color: "#0ea5e9" },
+    { id: "nt_lbl_routine",  label: "ROUTINE",   color: "#10b981" },
+    { id: "nt_lbl_idea",     label: "IDEA",      color: "#f59e0b" },
+    { id: "nt_lbl_memories", label: "KEEPSAKE",  color: "#f43f5e" }
 ];
 
 const NOTEBOOKS = ["General", "Family", "Morning", "Grocery", "Ideas", "Work", "School", "Health", "Recipes", "Home"];
@@ -157,13 +209,6 @@ function resolveHabitKwIcon(rawIcon) {
     return "sparkles";
 }
 
-function safeHref(url) {
-    const raw = String(url || "").trim();
-    if (!raw) return "";
-    if (/^https?:\/\//i.test(raw)) return raw;
-    return `https://${raw}`;
-}
-
 function renderMiniPerson(person) {
     if (!person) return "";
     return `
@@ -210,12 +255,126 @@ function getCurrentActor() {
     };
 }
 
+function getNotesLabelsCatalog() {
+    const raw = state.userPrefs?.notesLabelsCatalog;
+    if (Array.isArray(raw) && raw.length > 0) {
+        return raw
+            .filter((lb) => lb && lb.id && lb.label)
+            .map((lb) => ({ id: String(lb.id), label: String(lb.label), color: String(lb.color || "#8b5cf6") }));
+    }
+    return DEFAULT_NOTES_LABELS.map((lb) => ({ ...lb }));
+}
+
+async function saveNotesLabelsCatalog(nextLabels) {
+    const clean = (Array.isArray(nextLabels) ? nextLabels : [])
+        .filter((lb) => lb && lb.id && String(lb.label || "").trim())
+        .map((lb) => ({
+            id: String(lb.id),
+            label: String(lb.label).trim(),
+            color: String(lb.color || "#8b5cf6")
+        }));
+    await saveUserPrefs({ notesLabelsCatalog: clean });
+}
+
+function normalizeItemLinks(raw) {
+    if (Array.isArray(raw?.links)) {
+        return raw.links
+            .filter((lk) => lk && lk.url)
+            .map((lk, idx) => ({
+                id: String(lk.id || `nlk_${idx}`),
+                title: String(lk.title || lk.url),
+                url: String(lk.url)
+            }));
+    }
+    return [];
+}
+
+/**
+ * Compresses an uploaded image file from iPhone / PC into a compact JPEG Data URL
+ * (~25–55 KB) so Polaroids and Notes load instantaneously and work offline.
+ */
+function compressImageFileToDataUrl(file, maxDim = 540, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+        if (!file) { reject(new Error("No file selected.")); return; }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("Could not read image file."));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error("Unsupported image format."));
+            img.onload = () => {
+                const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement("canvas");
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext("2d");
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve(canvas.toDataURL("image/jpeg", quality));
+            };
+            img.src = String(reader.result || "");
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
 // ============================================================================
-// CUSTOM KAWAII POLAROID ARTWORK SVGs (WHEN NO PHOTO URL IS ATTACHED)
+// CUSTOM ./assets/timeline/ 3D DIORAMA LOADER + 9 BUILT-IN SVG FALLBACKS
 // ============================================================================
 
-function renderPolaroidKawaiiArt(artKind = "cozy") {
-    switch (artKind) {
+function normalizeTimelineArtKey(artKind = "cozy") {
+    const key = String(artKind || "cozy").toLowerCase().trim();
+    if (["wedding", "engagement", "dating"].includes(key)) return "wedding";
+    if (["home", "garden"].includes(key)) return "garden";
+    if (["pet", "pet_gotcha"].includes(key)) return "pet";
+    if (["goal", "work", "school", "graduation", "milestone"].includes(key)) return "milestone";
+    if (["cozy", "beach", "birthday", "travel", "picnic"].includes(key)) return key;
+    return "cozy";
+}
+
+function renderPolaroidFallbackSVG(artKey = "cozy") {
+    switch (artKey) {
+        case "beach":
+            return `
+                <svg viewBox="0 0 180 150" class="w-full h-full block" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="polBeachSky" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#bae6fd"/><stop offset="100%" stop-color="#e0f2fe"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="180" height="72" fill="url(#polBeachSky)"/>
+                    <path d="M24 28 C18 28 16 20 22 18 C25 12 36 12 39 18 C45 18 46 28 38 28 Z" fill="#ffffff" opacity="0.9"/>
+                    <path d="M128 24 C122 24 120 17 126 15 C129 10 138 10 141 15 C147 15 148 24 140 24 Z" fill="#ffffff" opacity="0.88"/>
+                    <rect y="64" width="180" height="30" fill="#38bdf8"/>
+                    <path d="M0 90 Q30 82 60 90 T120 90 T180 90 L180 100 L0 100 Z" fill="#e0f2fe"/>
+                    <rect y="94" width="180" height="56" fill="#fef3c7"/>
+                    <ellipse cx="66" cy="112" rx="40" ry="16" fill="#fcd34d" stroke="#d97706" stroke-width="2"/>
+                    <path d="M44 106 C46 86 86 86 88 106 Z" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+                    <path d="M44 103 Q66 111 88 103" fill="none" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round"/>
+                    <path d="M124 118 C118 110 130 104 134 114 C138 118 128 124 124 118 Z" fill="#fda4af" stroke="#e11d48" stroke-width="1.5"/>
+                    <path d="M142 126 C136 117 154 115 154 126 C154 132 142 132 142 126 Z" fill="#fbcfe8" stroke="#db2777" stroke-width="1.5"/>
+                    <circle cx="108" cy="128" r="5" fill="#fb923c" opacity="0.8"/>
+                </svg>
+            `;
+        case "picnic":
+            return `
+                <svg viewBox="0 0 180 150" class="w-full h-full block" aria-hidden="true">
+                    <rect width="180" height="62" fill="#e0f2fe"/>
+                    <circle cx="30" cy="24" r="14" fill="#fde047"/>
+                    <path d="M0 58 Q50 42 100 56 T180 54 L180 150 L0 150 Z" fill="#bbf7d0"/>
+                    <polygon points="18,144 58,92 162,100 134,148" fill="#ffffff" stroke="#fca5a5" stroke-width="2"/>
+                    <path d="M42 114 L148 122 M30 130 L142 138 M72 94 L50 144 M104 96 L84 146 M136 98 L116 147" stroke="#f87171" stroke-width="4" opacity="0.45"/>
+                    <path d="M62 74 C62 46 118 46 118 74" fill="none" stroke="#b45309" stroke-width="4.5" stroke-linecap="round"/>
+                    <path d="M54 74 L126 74 L118 112 L62 112 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2" stroke-linejoin="round"/>
+                    <line x1="60" y1="86" x2="122" y2="86" stroke="#92400e" stroke-width="1.5" opacity="0.55"/>
+                    <line x1="62" y1="98" x2="120" y2="98" stroke="#92400e" stroke-width="1.5" opacity="0.55"/>
+                    <circle cx="76" cy="68" r="9" fill="#ef4444"/><circle cx="94" cy="66" r="10" fill="#fde047"/><circle cx="110" cy="70" r="8" fill="#fb923c"/>
+                    <path d="M110 124 Q124 108 138 124 Z" fill="#fb7185" stroke="#16a34a" stroke-width="3.5" stroke-linejoin="round"/>
+                    <circle cx="120" cy="120" r="1.4" fill="#1e293b"/><circle cx="127" cy="120" r="1.4" fill="#1e293b"/>
+                </svg>
+            `;
         case "birthday":
             return `
                 <svg viewBox="0 0 180 150" class="w-full h-full block" aria-hidden="true">
@@ -237,8 +396,6 @@ function renderPolaroidKawaiiArt(artKind = "cozy") {
                 </svg>
             `;
         case "wedding":
-        case "engagement":
-        case "dating":
             return `
                 <svg viewBox="0 0 180 150" class="w-full h-full block" aria-hidden="true">
                     <defs>
@@ -275,7 +432,6 @@ function renderPolaroidKawaiiArt(artKind = "cozy") {
                     </g>
                 </svg>
             `;
-        case "home":
         case "garden":
             return `
                 <svg viewBox="0 0 180 150" class="w-full h-full block" aria-hidden="true">
@@ -291,7 +447,6 @@ function renderPolaroidKawaiiArt(artKind = "cozy") {
                 </svg>
             `;
         case "pet":
-        case "pet_gotcha":
             return `
                 <svg viewBox="0 0 180 150" class="w-full h-full block" aria-hidden="true">
                     <rect width="180" height="150" fill="#fff7ed"/>
@@ -303,10 +458,6 @@ function renderPolaroidKawaiiArt(artKind = "cozy") {
                     <path d="M90 107 C90 107 79 99 79 93 C79 89.5 81.8 87 85 87 C87.2 87 89 88.4 90 90.2 C91 88.4 92.8 87 95 87 C98.2 87 101 89.5 101 93 C101 99 90 107 90 107 Z" fill="#ffffff"/>
                 </svg>
             `;
-        case "goal":
-        case "work":
-        case "school":
-        case "graduation":
         case "milestone":
             return `
                 <svg viewBox="0 0 180 150" class="w-full h-full block" aria-hidden="true">
@@ -341,8 +492,72 @@ function renderPolaroidKawaiiArt(artKind = "cozy") {
     }
 }
 
+function renderPolaroidKawaiiArt(artKind = "cozy") {
+    const key = normalizeTimelineArtKey(artKind);
+    const cached = resolvedTimelineArtCache.get(key);
+
+    if (cached === null) {
+        return renderPolaroidFallbackSVG(key);
+    }
+
+    if (typeof cached === "string") {
+        return `<img src="${escapeHtml(cached)}" alt="" class="w-full h-full object-cover block" loading="lazy" decoding="async" draggable="false">`;
+    }
+
+    return `
+        <div class="relative w-full h-full overflow-hidden">
+            ${renderPolaroidFallbackSVG(key)}
+            <img
+                data-tl-art-key="${escapeHtml(key)}"
+                data-ext-idx="0"
+                src="${TIMELINE_ART_BASE_PATH}/${escapeHtml(key)}.${TIMELINE_ART_EXTENSIONS[0]}"
+                alt=""
+                class="absolute inset-0 w-full h-full object-cover block"
+                style="opacity: 0; transition: opacity 0.25s ease, transform 0.45s var(--smooth);"
+                loading="lazy"
+                decoding="async"
+                draggable="false"
+            >
+        </div>
+    `;
+}
+
+function bindTimelineArtImages(rootEl) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll("img[data-tl-art-key]").forEach((img) => {
+        if (img.dataset.artBound === "1") return;
+        img.dataset.artBound = "1";
+
+        const key = img.dataset.tlArtKey || "cozy";
+
+        const markReady = () => {
+            resolvedTimelineArtCache.set(key, img.getAttribute("src") || `${TIMELINE_ART_BASE_PATH}/${key}.png`);
+            img.style.opacity = "1";
+        };
+
+        const handleError = () => {
+            const nextIdx = (Number(img.dataset.extIdx) || 0) + 1;
+            if (nextIdx < TIMELINE_ART_EXTENSIONS.length) {
+                img.dataset.extIdx = String(nextIdx);
+                img.src = `${TIMELINE_ART_BASE_PATH}/${key}.${TIMELINE_ART_EXTENSIONS[nextIdx]}`;
+            } else {
+                resolvedTimelineArtCache.set(key, null);
+                img.remove();
+            }
+        };
+
+        img.addEventListener("load", markReady);
+        img.addEventListener("error", handleError);
+
+        if (img.complete) {
+            if (img.naturalWidth > 0) markReady();
+            else handleError();
+        }
+    });
+}
+
 // ============================================================================
-// STORAGE, CHECKLIST & STREAK HELPERS
+// STORAGE, VISUAL DESIGN, CHECKLIST & STREAK HELPERS
 // ============================================================================
 
 function getNoteColRef(isPrivate) {
@@ -425,16 +640,77 @@ function resolvePolaroidPinClass(ev, idx) {
 }
 
 function resolvePolaroidArtKind(ev) {
+    if (ev.artKind && POLAROID_ART_GALLERY.some((a) => a.id === ev.artKind)) {
+        return ev.artKind;
+    }
     if (ev.category === "anniversary") {
         const sub = getAnniversarySubtypeMeta(ev.anniversarySubtype || ev);
-        return sub.timelineArt || "wedding";
+        return normalizeTimelineArtKey(sub.timelineArt || "wedding");
     }
     if (ev.category === "birthday") return "birthday";
     if (ev.category === "travel") return "travel";
-    if (ev.category === "home") return "home";
+    if (ev.category === "home") return "garden";
     if (ev.category === "pet") return "pet";
-    if (["goal", "work", "school", "milestone", "graduation"].includes(ev.category)) return ev.category;
+    if (["goal", "work", "school", "milestone", "graduation"].includes(ev.category)) return "milestone";
     return "cozy";
+}
+
+function resolvePolaroidFrameProps(ev) {
+    const styleId = String(ev?.frameStyle || "classic");
+    const coverVisual = resolveCardCoverVisual({
+        coverColor: ev?.coverColor || (styleId === "luminous" ? "sakura_sunset" : "cotton_candy"),
+        coverPattern: ev?.coverPattern || "none",
+        coverMode: "full"
+    });
+    const patCls = coverVisual?.patternCls || "";
+
+    if (styleId === "vintage") {
+        return { cls: `tl-frame-vintage ${patCls}`, style: "" };
+    }
+    if (styleId === "pastel" && coverVisual) {
+        return {
+            cls: `tl-frame-pastel ${patCls}`,
+            style: `--pol-frame-tint:${coverVisual.tintLight}; --pol-frame-tint-dark:${coverVisual.tintDark}; --pol-frame-border:${coverVisual.border};`
+        };
+    }
+    if (styleId === "luminous" && coverVisual) {
+        return {
+            cls: `tl-frame-luminous ${patCls}`,
+            style: `--pol-frame-bg:${coverVisual.css};`
+        };
+    }
+    return { cls: patCls, style: "" };
+}
+
+function resolveWashiTapeProps(note, fallbackIdx = 0) {
+    const rawColor = String(note?.color || "").trim();
+    const std = NOTE_COLORS.find((c) => c.id === rawColor);
+    const patObj = TAPE_PATTERNS.find((p) => p.id === (note?.tapePattern || "solid")) || TAPE_PATTERNS[0];
+    const paperObj = PAPER_STYLES.find((p) => p.id === (note?.paperStyle || "clean")) || PAPER_STYLES[0];
+
+    if (std) {
+        return {
+            cardCls: `${std.tapeCls} ${paperObj.cls}`,
+            cardStyle: "",
+            tapePatCls: patObj.cls,
+            accentHex: std.dot
+        };
+    }
+    if (/^#[0-9a-f]{6}$/i.test(rawColor)) {
+        return {
+            cardCls: paperObj.cls,
+            cardStyle: `--tape-bg:${rawColor}b8; --tape-dot:${rawColor};`,
+            tapePatCls: patObj.cls,
+            accentHex: rawColor
+        };
+    }
+    const def = NOTE_COLORS[fallbackIdx % NOTE_COLORS.length];
+    return {
+        cardCls: `${def.tapeCls} ${paperObj.cls}`,
+        cardStyle: "",
+        tapePatCls: patObj.cls,
+        accentHex: def.dot
+    };
 }
 
 // ============================================================================
@@ -472,7 +748,7 @@ function buildFamilyHistoryTimelineEvents() {
         }
     });
 
-    // 1. Manual Life Timeline Memories (Exact Lived Dates)
+    // 1. Manual Life Timeline Memories
     (state.timeline || []).forEach((ev) => {
         const dt = String(ev.date || getTodayISO()).slice(0, 10);
         if (ev.celebrationKey && dt) {
@@ -492,13 +768,19 @@ function buildFamilyHistoryTimelineEvents() {
             profileId: ev.profileId || "all",
             description: ev.description || "",
             imageUrl: ev.imageUrl || "",
+            artKind: ev.artKind || "",
             pinColor: ev.pinColor || "",
+            frameStyle: ev.frameStyle || "classic",
+            coverColor: ev.coverColor || "",
+            coverPattern: ev.coverPattern || "none",
+            labels: Array.isArray(ev.labels) ? [...ev.labels] : [],
+            links: normalizeItemLinks(ev),
             reflections: Array.isArray(ev.reflections) ? ev.reflections : [],
             raw: ev
         });
     });
 
-    // 2. Real Family Birth Origins (e.g., 1956 • Dad Born, 2025 • Baby Born)
+    // 2. Real Family Birth Origins (e.g., 1956 • Dad Born)
     (state.profiles || []).forEach((p) => {
         if (!p.dob || String(p.dob).length < 10) return;
         const dobISO = String(p.dob).slice(0, 10);
@@ -519,14 +801,19 @@ function buildFamilyHistoryTimelineEvents() {
             profileId: p.id,
             description: `${p.name} was born on ${formatDateShort(dobISO)}${ageYrs > 0 ? ` (${ageYrs} ${ageYrs === 1 ? "year" : "years"} ago)` : ""}.`,
             imageUrl: p.photoUrl || "",
+            artKind: isPet ? "pet" : "birthday",
             pinColor: isPet ? "wood" : "lavender",
+            frameStyle: "classic",
+            coverColor: "",
+            coverPattern: "none",
+            labels: [],
+            links: [],
             raw: p
         });
     });
 
     // 3. Real Celebration & Anniversary Origins (e.g., Jan 2024 • Min & Aki Married)
     allCels.forEach((cel) => {
-        // Profile birthdays are already anchored at their true birth year above
         if (cel.source === "profile_birthday" || (cel.type === "birthday" && cel.linkedProfileId)) return;
 
         const originISO = String(cel.originDate || cel.date || "").slice(0, 10);
@@ -575,7 +862,13 @@ function buildFamilyHistoryTimelineEvents() {
                 description: cel.customMessage
                     || `${sub.label} began on ${formatDateShort(originISO)}${yrsSince > 0 ? ` (${yrsSince} ${yrsSince === 1 ? "year" : "years"} ago)` : ""}.`,
                 imageUrl: "",
+                artKind: normalizeTimelineArtKey(sub.timelineArt || "wedding"),
                 pinColor: sub.id === "home" ? "mint" : sub.id === "work" ? "sky" : sub.id === "pet_gotcha" ? "wood" : "pink",
+                frameStyle: cel.coverMode === "full" ? "pastel" : "classic",
+                coverColor: cel.coverColor || "",
+                coverPattern: cel.coverPattern || "none",
+                labels: [],
+                links: [],
                 raw: cel
             });
             return;
@@ -595,7 +888,13 @@ function buildFamilyHistoryTimelineEvents() {
             profileId: cel.honoreeIds?.[0] || cel.profileId || "all",
             description: cel.customMessage || `${formatDateShort(originISO)}${cel.venue ? ` • 📍 ${cel.venue}` : ""}`,
             imageUrl: "",
+            artKind: cel.type === "birthday" ? "birthday" : "milestone",
             pinColor: cel.type === "birthday" ? "lavender" : "yellow",
+            frameStyle: "classic",
+            coverColor: cel.coverColor || "",
+            coverPattern: cel.coverPattern || "none",
+            labels: [],
+            links: [],
             raw: cel
         });
     });
@@ -613,7 +912,13 @@ function buildFamilyHistoryTimelineEvents() {
                 profileId: g.profileId || "all",
                 description: g.category ? `Completed ${g.category} goal` : "Goal achieved!",
                 imageUrl: "",
+                artKind: "milestone",
                 pinColor: "mint",
+                frameStyle: "classic",
+                coverColor: "",
+                coverPattern: "none",
+                labels: [],
+                links: [],
                 raw: g
             });
         }
@@ -632,7 +937,13 @@ function buildFamilyHistoryTimelineEvents() {
                 profileId: ex.profileId || "all",
                 description: ex.location ? `📍 ${ex.location}` : (ex.notes || ""),
                 imageUrl: ex.imageUrl || "",
+                artKind: "travel",
                 pinColor: "yellow",
+                frameStyle: "classic",
+                coverColor: "",
+                coverPattern: "none",
+                labels: [],
+                links: [],
                 raw: ex
             });
         }
@@ -694,6 +1005,11 @@ function openNotesBackdropModal(currentBackdrop, onSaved = null) {
 
 export function renderNotes(container, navigate) {
     if (!container) return;
+
+    if (typeof clotheslineScrollCleanup === "function") {
+        clotheslineScrollCleanup();
+        clotheslineScrollCleanup = null;
+    }
 
     if (state.userPrefs?.notesCardDensity === "compact" || state.userPrefs?.notesCardDensity === "rich") {
         notesCardDensity = state.userPrefs.notesCardDensity;
@@ -758,7 +1074,7 @@ export function renderNotes(container, navigate) {
                             Family History Clothesline, Washi-Tape Notes, Journal &amp; Vault
                         </p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Notes &amp; Life Timeline</h1>
-                        <p class="text-sm muted-text mt-0.5">Your family story across the decades—births, marriages, anniversaries, trips &amp; memories clipped onto an endless clothesline above your quick notes.</p>
+                        <p class="text-sm muted-text mt-0.5">Your family story across the decades—births, marriages, anniversaries, trips &amp; memories clipped onto an endless clothesline above your sticky notes.</p>
                     </div>
                 </div>
 
@@ -828,6 +1144,7 @@ export function renderNotes(container, navigate) {
 function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId = "") {
     const isRich = notesCardDensity !== "compact";
     const allProfiles = state.profiles || [];
+    const labelCatalog = getNotesLabelsCatalog();
 
     const effectivePerson = state.activeProfileId !== "all" && timelinePersonFilter === "all"
         ? state.activeProfileId
@@ -859,7 +1176,6 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
             : (b.date || "").localeCompare(a.date || "")
         );
 
-    // Pre-count items per year so Year Divider Tags show accurate counts
     const countByYear = {};
     filteredEvents.forEach((ev) => {
         const yr = String(ev.date || "").slice(0, 4);
@@ -880,7 +1196,6 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
     const sags = ["3px", "7px", "4px", "8px", "5px", "3px"];
     const tapeRots = ["-2deg", "1.8deg", "-1.2deg", "2.2deg"];
 
-    // Build Endless Clothesline Items with Hanging Year Divider Tags
     let lastShownYear = "";
     const showYearMarkers = timelineYearFilter === "all" && Object.keys(countByYear).length > 1;
     const trackItemsHtml = filteredEvents.map((ev, idx) => {
@@ -900,26 +1215,31 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
         }
 
         const pinCls = resolvePolaroidPinClass(ev, idx);
+        const frameProps = resolvePolaroidFrameProps(ev);
         const tilt = tilts[idx % tilts.length];
         const sag = sags[idx % sags.length];
+        const breezeDur = `${(4.6 + (idx % 4) * 0.65).toFixed(1)}s`;
+        const breezeDelay = `${(-(idx * 0.7)).toFixed(1)}s`;
+        const breezeDeg = idx % 2 === 0 ? "0.85deg" : "-0.85deg";
         const shortDt = formatPolaroidShortDate(ev.date);
         const artKind = resolvePolaroidArtKind(ev);
         const person = getProfileById(ev.profileId);
         const isCel = ev.source === "celebration" || ev.source === "family_birth";
+        const itemLabels = (ev.labels || []).map((id) => labelCatalog.find((x) => x.id === id)).filter(Boolean);
 
         return `
             ${markerHtml}
             <div
                 data-tl-card="${escapeHtml(ev.id)}"
                 class="tl-polaroid-item ${!isRich ? "is-compact" : ""}"
-                style="--rope-sag: ${sag};"
+                style="--rope-sag: ${sag}; --breeze-dur: ${breezeDur}; --breeze-delay: ${breezeDelay}; --breeze-deg: ${breezeDeg};"
             >
                 <span class="tl-clothespin ${pinCls}" style="--pin-tilt: ${idx % 2 === 0 ? "-3deg" : "3deg"};" aria-hidden="true"></span>
                 <button
                     type="button"
                     data-tl-open-id="${escapeHtml(ev.id)}"
-                    class="tl-polaroid-card ${isCel ? "is-celebration-pol" : ""}"
-                    style="--pol-tilt: ${tilt};"
+                    class="tl-polaroid-card ${frameProps.cls} ${isCel ? "is-celebration-pol" : ""}"
+                    style="--pol-tilt: ${tilt}; ${frameProps.style}"
                     title="${escapeHtml(ev.title)} — ${escapeHtml(formatDateShort(ev.date))}"
                 >
                     <div class="tl-polaroid-frame">
@@ -934,6 +1254,11 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                             ${escapeHtml(shortDt)} • ${escapeHtml(ev.title)}
                         </p>
                         ${isRich ? `
+                            ${itemLabels.length > 0 ? `
+                                <div class="flex flex-wrap gap-1 pt-0.5">
+                                    ${itemLabels.slice(0, 2).map((lb) => `<span class="wk-label-pill !text-[8px] !px-1.5 !py-0.2" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>`).join("")}
+                                </div>
+                            ` : ""}
                             <div class="flex items-center justify-between gap-1 text-[9.5px] font-bold muted-text">
                                 <span class="truncate">${escapeHtml(ev.badgeLabel || getTimelineCategoryMeta(ev.category).label)}</span>
                                 ${person ? renderAnimatedAvatar(person.avatar, { size: "xs", photoUrl: person.photoUrl || "", name: person.name, interactive: false, className: "!w-4 !h-4 flex-shrink-0" }) : ""}
@@ -996,7 +1321,7 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                 </div>
             </div>
 
-            <!-- TOP STAGE: ENDLESS TWINE CLOTHESLINE FAMILY TIMELINE (SWIPE / DRAG / WHEEL) -->
+            <!-- TOP STAGE: ENDLESS TWINE CLOTHESLINE FAMILY TIMELINE -->
             <section class="tl-clothesline-stage">
                 ${filteredEvents.length === 0 ? `
                     <div class="surface-card rounded-3xl p-8 text-center space-y-2.5 mx-1">
@@ -1009,7 +1334,7 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                         </div>
                     </div>
                 ` : `
-                    <div id="tl-clothesline-viewport" class="tl-clothesline-viewport" title="Drag, swipe, or scroll horizontally through your family timeline">
+                    <div id="tl-clothesline-viewport" class="tl-clothesline-viewport" title="Swipe, drag, or scroll horizontally through your family timeline">
                         <div class="tl-clothesline-track">
                             ${trackItemsHtml}
                         </div>
@@ -1017,7 +1342,7 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                 `}
             </section>
 
-            <!-- BOTTOM STAGE: WASHI-TAPE QUICK NOTES & REMINDERS -->
+            <!-- BOTTOM STAGE: STICKY-NOTE WASHI-TAPE QUICK NOTES & REMINDERS -->
             <section class="space-y-3.5 pt-2 border-t app-border">
                 <div class="flex flex-wrap items-center justify-between gap-2.5">
                     <div class="flex flex-wrap items-center gap-2.5">
@@ -1042,19 +1367,22 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                 ` : `
                     <div class="nt-washi-grid">
                         ${filteredNotes.map((n, idx) => {
-                            const colMeta = NOTE_COLORS.find((c) => c.id === n.color) || NOTE_COLORS[idx % NOTE_COLORS.length];
+                            const washi = resolveWashiTapeProps(n, idx);
                             const checklist = getNoteChecklistItems(n);
                             const isPriv = n._storage === "private" || n.isPrivate;
                             const tapeRot = tapeRots[idx % tapeRots.length];
                             const canEdit = canEditOrDeleteNote(n);
+                            const noteLabels = (n.labels || []).map((id) => labelCatalog.find((x) => x.id === id)).filter(Boolean);
 
                             return `
                                 <article
                                     data-note-card="${escapeHtml(n.id)}"
                                     data-open-note-id="${escapeHtml(n.id)}"
-                                    class="nt-washi-card ${colMeta.tapeCls} ${!isRich ? "is-compact" : ""}"
+                                    class="nt-washi-card ${washi.cardCls} ${!isRich ? "is-compact" : ""}"
+                                    style="${washi.cardStyle}"
+                                    title="Click to open Note Studio"
                                 >
-                                    <span class="nt-washi-tape" style="--tape-rot: ${tapeRot};" aria-hidden="true"></span>
+                                    <span class="nt-washi-tape ${washi.tapePatCls}" style="--tape-rot: ${tapeRot};" aria-hidden="true"></span>
 
                                     <div class="space-y-2">
                                         <div class="flex items-start justify-between gap-1.5">
@@ -1063,6 +1391,12 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                                             </h3>
                                             ${isPriv ? `<span class="text-[10px] muted-text flex-shrink-0" title="Private">🔒</span>` : ""}
                                         </div>
+
+                                        ${noteLabels.length > 0 && isRich ? `
+                                            <div class="flex flex-wrap gap-1">
+                                                ${noteLabels.slice(0, 3).map((lb) => `<span class="wk-label-pill !text-[8.5px] !px-1.5 !py-0.2" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</span>`).join("")}
+                                            </div>
+                                        ` : ""}
 
                                         ${n.imageUrl && isRich ? `<img src="${escapeHtml(n.imageUrl)}" alt="" class="w-full h-24 object-cover rounded-xl">` : ""}
 
@@ -1086,9 +1420,6 @@ function renderScrapbookStudioTab(allEvents, regularNotes, backdrop, highlightId
                                         ${canEdit ? `
                                             <div class="flex items-center gap-0.5 flex-shrink-0">
                                                 <button type="button" class="note-pin-btn icon-btn w-6 h-6 rounded-full text-[10px] flex items-center justify-center ${n.pinned ? "text-amber-500" : ""}" data-note-id="${escapeHtml(n.id)}" title="${n.pinned ? "Unpin from top & Home" : "Pin to top & Home"}">📌</button>
-                                                <button type="button" class="note-edit-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(n.id)}" title="Edit note">
-                                                    ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                                </button>
                                                 <button type="button" class="note-del-btn icon-btn w-6 h-6 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(n.id)}" title="Delete note">
                                                     ${renderKawaiiIcon("delete", { size: "xs", animate: false })}
                                                 </button>
@@ -1227,7 +1558,7 @@ function renderVaultTab(vaultItems, canUseVault) {
                                     </div>
                                     ${canEditOrDeleteNote(v) ? `
                                         <div class="flex items-center gap-1 flex-shrink-0">
-                                            <button type="button" class="note-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(v.id)}" title="Edit vault record">
+                                            <button type="button" class="vault-edit-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(v.id)}" title="Edit vault record">
                                                 ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                             </button>
                                             <button type="button" class="note-del-btn icon-btn w-7 h-7 rounded-full flex items-center justify-center" data-note-id="${escapeHtml(v.id)}" title="Delete vault record">
@@ -1260,6 +1591,64 @@ function renderVaultTab(vaultItems, canUseVault) {
 }
 
 // ============================================================================
+// SHARED LABELS DRAWER RENDERER (USED BY BOTH MEMORY & NOTE STUDIOS)
+// ============================================================================
+
+function renderStudioLabelsDrawer({ allLabels, activeIds, editingLabelId, editingLabelColor, newLabelColor }) {
+    const safeEditHex = /^#[0-9a-f]{6}$/i.test(editingLabelColor) ? editingLabelColor : "#6366f1";
+    const safeNewHex = /^#[0-9a-f]{6}$/i.test(newLabelColor) ? newLabelColor : "#ec4899";
+
+    return `
+        <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-extrabold">🏷️ Labels (20 Colors + Custom Wheel)</span>
+                <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
+            </div>
+            <div class="space-y-1.5 max-h-48 overflow-y-auto custom-scroll pr-0.5">
+                ${allLabels.map((lb) => {
+                    const on = activeIds.includes(lb.id);
+                    if (editingLabelId === lb.id) {
+                        return `
+                            <div class="p-2.5 rounded-xl bg-white/60 dark:bg-black/30 border border-teal-400/50 space-y-2">
+                                <div class="flex gap-1.5">
+                                    <input id="st-edit-lbl-name" value="${escapeHtml(lb.label)}" class="app-input flex-1 px-2.5 py-1 rounded-lg text-xs font-bold">
+                                    <button type="button" id="st-edit-lbl-save" class="btn-primary px-3 py-1 rounded-lg text-[11px] font-bold">Save</button>
+                                    <button type="button" id="st-edit-lbl-cancel" class="btn-secondary px-2 py-1 rounded-lg text-[11px]">✕</button>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    ${COLOR_SWATCHES.map((hex) => `<button type="button" data-st-edit-lbl-color="${hex}" class="w-4 h-4 rounded-full border ${editingLabelColor === hex ? "ring-2 ring-teal-400 scale-110" : "border-white/50"}" style="background:${hex};"></button>`).join("")}
+                                    <label class="wk-color-wheel-wrap"><input type="color" id="st-edit-lbl-wheel" value="${escapeHtml(safeEditHex)}"><span>Custom</span></label>
+                                </div>
+                            </div>
+                        `;
+                    }
+                    return `
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" data-st-toggle-label="${escapeHtml(lb.id)}" class="flex-1 text-left px-3 py-1.5 rounded-xl text-xs font-extrabold text-white flex items-center justify-between cursor-pointer ${on ? "ring-2 ring-white/90" : "opacity-80 hover:opacity-100"}" style="background:${escapeHtml(lb.color)};">
+                                <span>${escapeHtml(lb.label)}</span>
+                                <span>${on ? "✓" : ""}</span>
+                            </button>
+                            <button type="button" class="st-start-edit-lbl icon-btn w-7 h-7 rounded-lg flex items-center justify-center" data-lbl-id="${escapeHtml(lb.id)}" title="Edit label">${renderKawaiiIcon("edit", { size: "xs", animate: false })}</button>
+                            <button type="button" class="st-delete-lbl icon-btn w-7 h-7 rounded-lg flex items-center justify-center" data-lbl-id="${escapeHtml(lb.id)}" title="Delete label">${renderKawaiiIcon("delete", { size: "xs", animate: false })}</button>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+            <div class="pt-2 border-t app-border space-y-2">
+                <div class="flex gap-1.5">
+                    <input id="st-new-label-name" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Create new label...">
+                    <button type="button" id="st-create-label-btn" class="btn-primary px-3 py-1.5 rounded-xl text-xs font-bold">+ Create</button>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    ${COLOR_SWATCHES.map((hex) => `<button type="button" data-st-new-lbl-color="${hex}" class="w-4 h-4 rounded-full border ${newLabelColor === hex ? "ring-2 ring-teal-400 scale-110" : "border-white/50"}" style="background:${hex};"></button>`).join("")}
+                    <label class="wk-color-wheel-wrap"><input type="color" id="st-new-lbl-wheel" value="${escapeHtml(safeNewHex)}"><span>Custom</span></label>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// ============================================================================
 // 2-COLUMN MEMORY STUDIO MODAL (CONSISTENT WITH PROJECTS & CELEBRATIONS)
 // ============================================================================
 
@@ -1274,8 +1663,19 @@ function openMemoryStudioModal(evObj, onSaved = null) {
     let liveMem = {
         ...evObj,
         pinColor: evObj.pinColor || "wood",
+        frameStyle: evObj.frameStyle || "classic",
+        coverColor: evObj.coverColor || "",
+        coverPattern: evObj.coverPattern || "none",
+        artKind: resolvePolaroidArtKind(evObj),
+        labels: Array.isArray(evObj.labels) ? [...evObj.labels] : [],
+        links: normalizeItemLinks(evObj),
         reflections: Array.isArray(evObj.reflections) ? evObj.reflections.map((r) => ({ ...r })) : []
     };
+
+    let openPanel = ""; // "" | "design" | "photo" | "details" | "labels" | "link"
+    let editingLabelId = "";
+    let editingLabelColor = "#6366f1";
+    let newLabelColor = "#ec4899";
 
     const persistMem = async () => {
         if (!isEditable || !state.householdId) return;
@@ -1285,8 +1685,14 @@ function openMemoryStudioModal(evObj, onSaved = null) {
             category: liveMem.category,
             profileId: liveMem.profileId,
             imageUrl: liveMem.imageUrl || "",
+            artKind: liveMem.artKind || "",
             description: liveMem.description || "",
             pinColor: liveMem.pinColor || "wood",
+            frameStyle: liveMem.frameStyle || "classic",
+            coverColor: liveMem.coverColor || "",
+            coverPattern: liveMem.coverPattern || "none",
+            labels: liveMem.labels || [],
+            links: liveMem.links || [],
             reflections: liveMem.reflections,
             updatedAt: serverTimestamp()
         });
@@ -1294,57 +1700,212 @@ function openMemoryStudioModal(evObj, onSaved = null) {
     };
 
     const renderStudio = (bodyEl) => {
-        const artKind = resolvePolaroidArtKind(liveMem);
+        const allLabels = getNotesLabelsCatalog();
+        const activeLabels = liveMem.labels.map((id) => allLabels.find((x) => x.id === id)).filter(Boolean);
+        const frameProps = resolvePolaroidFrameProps(liveMem);
         const person = getProfileById(liveMem.profileId);
+        const customHex = /^#[0-9a-f]{6}$/i.test(liveMem.coverColor) ? liveMem.coverColor : "#ec4899";
+        const rerender = () => renderStudio(bodyEl);
 
         bodyEl.innerHTML = `
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <!-- Left Column (7 cols): Live Polaroid Preview + Inline Studio Drawers -->
                 <div class="lg:col-span-7 space-y-4">
-                    <div class="rounded-2xl overflow-hidden border app-border bg-white/80 dark:bg-slate-900/60">
-                        <div class="w-full h-52 overflow-hidden">
+                    <div class="rounded-2xl p-3 border app-border ${frameProps.cls}" style="${frameProps.style}">
+                        <div class="tl-polaroid-frame !aspect-[16/9]">
                             ${liveMem.imageUrl
                                 ? `<img src="${escapeHtml(liveMem.imageUrl)}" alt="" class="w-full h-full object-cover">`
-                                : renderPolaroidKawaiiArt(artKind)}
+                                : renderPolaroidKawaiiArt(liveMem.artKind)}
+                            <span class="tl-polaroid-badge">${escapeHtml(String(liveMem.date || "").slice(0, 4) || "Now")}</span>
                         </div>
-                        <div class="p-3.5 flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full app-pill">${escapeHtml(liveMem.badgeLabel || getTimelineCategoryMeta(liveMem.category).label)}</span>
-                                <span class="text-xs font-bold muted-text ml-2">📅 ${escapeHtml(formatDateShort(liveMem.date))}</span>
+                        <div class="pt-3 flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/10 dark:bg-white/15">${escapeHtml(liveMem.badgeLabel || getTimelineCategoryMeta(liveMem.category).label)}</span>
+                                <span class="text-xs font-bold opacity-85">📅 ${escapeHtml(formatDateShort(liveMem.date))}</span>
                             </div>
                             ${person ? renderMiniPerson(person) : ""}
                         </div>
                     </div>
 
                     ${isEditable ? `
-                        <form id="ms-edit-form" class="subtle-card p-3.5 rounded-2xl space-y-2.5">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-extrabold">📋 Edit Memory Details</span>
-                                <button type="button" id="ms-del-btn" class="text-[11px] font-bold text-rose-500 hover:underline cursor-pointer">🗑 Delete</button>
+                        <div class="flex items-center gap-2">
+                            <input id="ms-title-inp" value="${escapeHtml(liveMem.title || "")}" class="font-display text-lg sm:text-xl font-extrabold bg-transparent border border-transparent focus:border-teal-400/60 focus:bg-white/40 dark:focus:bg-black/25 rounded-xl px-2 py-1 flex-1 min-w-0 outline-none" placeholder="Memory title...">
+                            <button type="button" id="ms-del-btn" class="btn-danger px-2.5 py-1.5 rounded-full text-[11px] font-bold flex-shrink-0" title="Delete memory">🗑</button>
+                        </div>
+
+                        <!-- Studio Quick-Action Strip -->
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" data-ms-panel="design" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "design" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🎨 Frame &amp; Pin</button>
+                            <button type="button" data-ms-panel="photo" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "photo" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🖼️ Photo / Art</button>
+                            <button type="button" data-ms-panel="details" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "details" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">📋 Story &amp; Date</button>
+                            <button type="button" data-ms-panel="labels" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "labels" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🏷️ Labels</button>
+                            <button type="button" data-ms-panel="link" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "link" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🔗 URL Link</button>
+                        </div>
+
+                        ${activeLabels.length > 0 ? `
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                ${activeLabels.map((lb) => `<button type="button" data-ms-panel="labels" class="wk-label-pill !text-[10px] !py-0.5 !px-2.5 cursor-pointer" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</button>`).join("")}
                             </div>
-                            <input name="title" required value="${escapeHtml(liveMem.title || "")}" class="app-input w-full px-3 py-2 rounded-xl text-sm font-bold">
-                            <div class="grid grid-cols-2 gap-2">
-                                <select name="category" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
-                                    ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}" ${liveMem.category === c.id ? "selected" : ""}>${escapeHtml(c.label)}</option>`).join("")}
-                                </select>
-                                <input type="date" name="date" required value="${escapeHtml(liveMem.date || getTodayISO())}" class="app-input px-2.5 py-1.5 rounded-xl text-xs">
+                        ` : ""}
+
+                        <!-- DRAWER: FRAME STYLE, COVER GRADIENT/WHEEL, PATTERNS & CLOTHESPIN -->
+                        ${openPanel === "design" ? `
+                            <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-extrabold">🎨 Polaroid Frame &amp; Clothespin Studio</span>
+                                    <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
+                                </div>
+
+                                <div class="space-y-1">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Polaroid Frame Style</p>
+                                    <div class="flex flex-wrap gap-1.5">
+                                        ${POLAROID_FRAME_STYLES.map((fs) => `
+                                            <button type="button" data-ms-frame="${fs.id}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${liveMem.frameStyle === fs.id ? "btn-primary" : "btn-secondary"}">${escapeHtml(fs.label)}</button>
+                                        `).join("")}
+                                    </div>
+                                </div>
+
+                                <div class="space-y-1">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Clothespin Color</p>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        ${CLOTHESPIN_COLORS.map((p) => `
+                                            <button type="button" data-ms-pin="${p.id}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${liveMem.pinColor === p.id ? "btn-primary" : "btn-secondary"}">
+                                                <span class="w-3 h-3 rounded-full border border-white/60" style="background:${p.dot};"></span>
+                                                <span>${p.label}</span>
+                                            </button>
+                                        `).join("")}
+                                    </div>
+                                </div>
+
+                                ${(liveMem.frameStyle === "pastel" || liveMem.frameStyle === "luminous") ? `
+                                    <div class="space-y-1.5 pt-2 border-t app-border">
+                                        <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">16 Luminous Gradients &amp; Custom Color Wheel</p>
+                                        <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                                            ${CARD_COVER_PRESETS.map((cp) => `
+                                                <button type="button" data-ms-cover="${cp.id}" title="${escapeHtml(cp.label)}" class="h-7 rounded-xl border-2 cursor-pointer ${liveMem.coverColor === cp.id ? "border-white ring-2 ring-teal-400 scale-105" : "border-white/40"}" style="background:${cp.css};"></button>
+                                            `).join("")}
+                                        </div>
+                                        <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                                            ${COLOR_SWATCHES.map((hex) => `
+                                                <button type="button" data-ms-cover="${hex}" class="w-4 h-4 rounded-full border cursor-pointer ${liveMem.coverColor === hex ? "ring-2 ring-teal-400 scale-110" : "border-white/50"}" style="background:${hex};"></button>
+                                            `).join("")}
+                                            <label class="wk-color-wheel-wrap"><input type="color" id="ms-custom-cover" value="${escapeHtml(customHex)}"><span>Custom</span></label>
+                                        </div>
+                                    </div>
+                                ` : ""}
+
+                                <div class="space-y-1 pt-2 border-t app-border">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">8 Frame Pattern Overlays</p>
+                                    <div class="flex flex-wrap gap-1">
+                                        ${CARD_COVER_PATTERNS.map((pat) => `
+                                            <button type="button" data-ms-pattern="${pat.id}" class="px-2 py-1 rounded-full text-[10px] font-bold cursor-pointer ${liveMem.coverPattern === pat.id ? "btn-primary" : "btn-secondary"}">${escapeHtml(pat.label)}</button>
+                                        `).join("")}
+                                    </div>
+                                </div>
                             </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <select name="profileId" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                        ` : ""}
+
+                        <!-- DRAWER: PHOTO UPLOAD, URL OR 9-SCENE 3D DIORAMA ART GALLERY -->
+                        ${openPanel === "photo" ? `
+                            <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-extrabold">🖼️ Polaroid Photo or 3D Diorama Scene</span>
+                                    <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <label class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
+                                        <span>📷 Choose Photo (Phone / PC)</span>
+                                        <input type="file" id="ms-photo-upload" accept="image/*" class="hidden">
+                                    </label>
+                                    ${liveMem.imageUrl ? `<button type="button" id="ms-clear-photo" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Use Diorama Scene</button>` : ""}
+                                </div>
+
+                                <form id="ms-photo-url-form" class="flex gap-1.5">
+                                    <input name="imageUrl" type="text" value="${escapeHtml(liveMem.imageUrl.startsWith("data:") ? "" : liveMem.imageUrl)}" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Or paste image URL (https://...) or ./assets/timeline/...">
+                                    <button type="submit" class="btn-secondary px-3.5 py-1.5 rounded-xl text-xs font-bold">Apply</button>
+                                </form>
+
+                                <div class="space-y-1.5 pt-1 border-t app-border">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">9 Storybook 3D Diorama Scenes (1-Click)</p>
+                                    <div class="grid grid-cols-3 gap-1.5">
+                                        ${POLAROID_ART_GALLERY.map((art) => {
+                                            const on = !liveMem.imageUrl && liveMem.artKind === art.id;
+                                            return `
+                                                <button type="button" data-ms-art="${art.id}" class="p-1.5 rounded-xl border text-left transition-all cursor-pointer ${on ? "ring-2 ring-teal-400 border-transparent bg-teal-500/10" : "subtle-card hover:brightness-105"}">
+                                                    <div class="h-14 rounded-lg overflow-hidden mb-1">${renderPolaroidKawaiiArt(art.id)}</div>
+                                                    <span class="text-[10px] font-bold block truncate">${art.icon} ${escapeHtml(art.label)}</span>
+                                                </button>
+                                            `;
+                                        }).join("")}
+                                    </div>
+                                </div>
+                            </div>
+                        ` : ""}
+
+                        <!-- DRAWER: STORY, CATEGORY, DATE & PERSON -->
+                        ${openPanel === "details" ? `
+                            <form id="ms-edit-form" class="subtle-card p-3.5 rounded-2xl space-y-2.5 border border-teal-400/45">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-extrabold">📋 Edit Story, Date &amp; Person</span>
+                                    <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <select name="category" class="app-input px-2.5 py-1.5 rounded-xl text-xs font-semibold">
+                                        ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}" ${liveMem.category === c.id ? "selected" : ""}>${escapeHtml(c.label)}</option>`).join("")}
+                                    </select>
+                                    <input type="date" name="date" required value="${escapeHtml(liveMem.date || getTodayISO())}" class="app-input px-2.5 py-1.5 rounded-xl text-xs">
+                                </div>
+                                <select name="profileId" class="app-input w-full px-2.5 py-1.5 rounded-xl text-xs font-semibold">
                                     ${renderProfileSelectOptions(liveMem.profileId || "all", true)}
                                 </select>
-                                <input type="url" name="imageUrl" value="${escapeHtml(liveMem.imageUrl || "")}" class="app-input px-2.5 py-1.5 rounded-xl text-xs" placeholder="Photo URL (optional)">
-                            </div>
-                            <textarea name="description" rows="3" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Tell the story behind this memory...">${escapeHtml(liveMem.description || "")}</textarea>
-                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <div class="flex items-center gap-1.5">
-                                    <span class="text-[10px] font-extrabold uppercase muted-text">Clothespin:</span>
-                                    ${CLOTHESPIN_COLORS.map((p) => `
-                                        <button type="button" data-ms-pin="${p.id}" class="w-5 h-5 rounded-full border-2 cursor-pointer ${liveMem.pinColor === p.id ? "ring-2 ring-teal-400 scale-110 border-white" : "border-white/50"}" style="background:${p.dot};" title="${p.label}"></button>
-                                    `).join("")}
+                                <textarea name="description" rows="3" class="app-input w-full px-3 py-2 rounded-xl text-xs" placeholder="Tell the story behind this memory...">${escapeHtml(liveMem.description || "")}</textarea>
+                                <div class="flex justify-end gap-2">
+                                    <button type="button" data-st-close-panel class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold">Cancel</button>
+                                    <button type="submit" class="btn-primary px-4 py-1 rounded-full text-[11px] font-bold">Save Story</button>
                                 </div>
-                                <button type="submit" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">Save Changes</button>
+                            </form>
+                        ` : ""}
+
+                        <!-- DRAWER: LABELS -->
+                        ${openPanel === "labels" ? renderStudioLabelsDrawer({ allLabels, activeIds: liveMem.labels, editingLabelId, editingLabelColor, newLabelColor }) : ""}
+
+                        <!-- DRAWER: ATTACH LINK -->
+                        ${openPanel === "link" ? `
+                            <form id="ms-add-link-form" class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/45">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-xs font-extrabold">🔗 Attach Link (Google Photos Album, Video, Map)</span>
+                                    <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
+                                </div>
+                                <input name="url" type="url" required class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="https://...">
+                                <div class="flex gap-2">
+                                    <input name="title" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Display label (optional)">
+                                    <button type="submit" class="btn-primary px-4 py-1.5 rounded-xl text-xs font-bold">Add Link</button>
+                                </div>
+                            </form>
+                        ` : ""}
+
+                        ${liveMem.description ? `
+                            <div class="subtle-card p-3.5 rounded-2xl space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] font-extrabold uppercase tracking-wider muted-text">📖 Memory Story</span>
+                                    <button type="button" data-ms-panel="details" class="text-[10.5px] font-bold text-teal-600 dark:text-teal-300 hover:underline cursor-pointer">Edit</button>
+                                </div>
+                                <p class="text-xs secondary-text whitespace-pre-wrap leading-relaxed">${escapeHtml(liveMem.description)}</p>
                             </div>
-                        </form>
+                        ` : ""}
+
+                        ${liveMem.links.length > 0 ? `
+                            <div class="space-y-1.5">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🔗 Links (${liveMem.links.length})</p>
+                                ${liveMem.links.map((lk) => `
+                                    <div class="subtle-card px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs">
+                                        <a href="${escapeHtml(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer" class="font-bold hover:underline truncate flex-1">🔗 ${escapeHtml(lk.title || lk.url)} ↗</a>
+                                        <button type="button" class="ms-rm-link icon-btn w-6 h-6 rounded-full text-xs text-rose-500" data-link-id="${escapeHtml(lk.id)}">✕</button>
+                                    </div>
+                                `).join("")}
+                            </div>
+                        ` : ""}
                     ` : `
                         <div class="subtle-card p-4 rounded-2xl space-y-2.5">
                             <h3 class="font-display font-extrabold text-lg">${escapeHtml(liveMem.title)}</h3>
@@ -1358,6 +1919,7 @@ function openMemoryStudioModal(evObj, onSaved = null) {
                     `}
                 </div>
 
+                <!-- Right Column (5 cols): Family Reflections -->
                 <div class="lg:col-span-5 lg:border-l app-border lg:pl-5 space-y-3">
                     <h4 class="font-display font-extrabold text-sm">💌 Family Reflections (${liveMem.reflections.length})</h4>
                     ${isEditable ? `
@@ -1369,7 +1931,7 @@ function openMemoryStudioModal(evObj, onSaved = null) {
                         </form>
                     ` : ""}
 
-                    <div class="space-y-2.5 max-h-[340px] overflow-y-auto custom-scroll pr-1">
+                    <div class="space-y-2.5 max-h-[360px] overflow-y-auto custom-scroll pr-1">
                         ${liveMem.reflections.length === 0 ? `
                             <p class="text-xs muted-text text-center py-6 subtle-card rounded-2xl">
                                 ${isEditable ? "Share a short note or funny memory from this moment!" : "Pin a manual Memory Polaroid to collect family reflections."}
@@ -1391,31 +1953,201 @@ function openMemoryStudioModal(evObj, onSaved = null) {
             </div>
         `;
 
+        bindTimelineArtImages(bodyEl);
+
+        bodyEl.querySelectorAll("[data-ms-panel]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const target = btn.dataset.msPanel;
+                openPanel = openPanel === target ? "" : target;
+                editingLabelId = "";
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-st-close-panel]").forEach((btn) => {
+            btn.addEventListener("click", () => { openPanel = ""; editingLabelId = ""; rerender(); });
+        });
+
         bodyEl.querySelector("#ms-open-bday-studio")?.addEventListener("click", () => {
             closeModal();
             setTimeout(() => openCelebrationStudioModal(liveMem.celebration, { onSaved }), 220);
         });
 
+        const titleInp = bodyEl.querySelector("#ms-title-inp");
+        const saveTitle = async () => {
+            const nextT = String(titleInp?.value || "").trim();
+            if (!nextT || nextT === liveMem.title) return;
+            liveMem.title = nextT;
+            await persistMem();
+            showToast("Title updated!", "success");
+            rerender();
+        };
+        titleInp?.addEventListener("blur", saveTitle);
+        titleInp?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); titleInp.blur(); } });
+
+        bodyEl.querySelectorAll("[data-ms-frame]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveMem.frameStyle = btn.dataset.msFrame || "classic";
+                await persistMem();
+                rerender();
+            });
+        });
         bodyEl.querySelectorAll("[data-ms-pin]").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 liveMem.pinColor = btn.dataset.msPin || "wood";
                 await persistMem();
-                renderStudio(bodyEl);
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-ms-cover]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveMem.coverColor = btn.dataset.msCover || "";
+                await persistMem();
+                rerender();
+            });
+        });
+        bodyEl.querySelector("#ms-custom-cover")?.addEventListener("change", async (e) => {
+            liveMem.coverColor = String(e.target.value || "").trim();
+            await persistMem();
+            rerender();
+        });
+        bodyEl.querySelectorAll("[data-ms-pattern]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveMem.coverPattern = btn.dataset.msPattern || "none";
+                await persistMem();
+                rerender();
+            });
+        });
+
+        bodyEl.querySelector("#ms-photo-upload")?.addEventListener("change", async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                const compressed = await compressImageFileToDataUrl(file);
+                liveMem.imageUrl = compressed;
+                await persistMem();
+                showToast("Photo added to Polaroid! 📷", "success");
+                rerender();
+            } catch (err) {
+                showToast(err.message || "Could not load photo.", "error");
+            }
+        });
+        bodyEl.querySelector("#ms-clear-photo")?.addEventListener("click", async () => {
+            liveMem.imageUrl = "";
+            await persistMem();
+            rerender();
+        });
+        bodyEl.querySelector("#ms-photo-url-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const url = String(new FormData(e.target).get("imageUrl") || "").trim();
+            liveMem.imageUrl = url;
+            await persistMem();
+            showToast(url ? "Photo applied!" : "Cleared photo.", "success");
+            rerender();
+        });
+        bodyEl.querySelectorAll("[data-ms-art]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveMem.imageUrl = "";
+                liveMem.artKind = btn.dataset.msArt || "cozy";
+                await persistMem();
+                rerender();
             });
         });
 
         bodyEl.querySelector("#ms-edit-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
-            liveMem.title = String(fd.get("title") || "").trim();
             liveMem.category = String(fd.get("category") || "memory");
             liveMem.date = String(fd.get("date") || liveMem.date);
             liveMem.profileId = String(fd.get("profileId") || "all");
-            liveMem.imageUrl = String(fd.get("imageUrl") || "").trim();
             liveMem.description = String(fd.get("description") || "").trim();
+            openPanel = "";
             await persistMem();
-            showToast("Memory updated!", "success");
-            renderStudio(bodyEl);
+            showToast("Memory story saved!", "success");
+            rerender();
+        });
+
+        bodyEl.querySelectorAll("[data-st-toggle-label]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const id = btn.dataset.stToggleLabel;
+                liveMem.labels = liveMem.labels.includes(id)
+                    ? liveMem.labels.filter((x) => x !== id)
+                    : [...liveMem.labels, id];
+                await persistMem();
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll(".st-start-edit-lbl").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const found = allLabels.find((x) => x.id === btn.dataset.lblId);
+                if (!found) return;
+                editingLabelId = found.id;
+                editingLabelColor = found.color;
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-st-edit-lbl-color]").forEach((btn) => {
+            btn.addEventListener("click", () => { editingLabelColor = btn.dataset.stEditLblColor; rerender(); });
+        });
+        bodyEl.querySelector("#st-edit-lbl-wheel")?.addEventListener("change", (e) => {
+            editingLabelColor = e.target.value || editingLabelColor;
+            rerender();
+        });
+        bodyEl.querySelector("#st-edit-lbl-cancel")?.addEventListener("click", () => { editingLabelId = ""; rerender(); });
+        bodyEl.querySelector("#st-edit-lbl-save")?.addEventListener("click", async () => {
+            const nextName = String(bodyEl.querySelector("#st-edit-lbl-name")?.value || "").trim();
+            if (!nextName) return;
+            await saveNotesLabelsCatalog(allLabels.map((lb) => lb.id === editingLabelId ? { ...lb, label: nextName, color: editingLabelColor } : lb));
+            editingLabelId = "";
+            rerender();
+        });
+        bodyEl.querySelectorAll(".st-delete-lbl").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const target = allLabels.find((x) => x.id === btn.dataset.lblId);
+                if (!target) return;
+                const ok = await confirmDeleteModal({ title: "Delete this label?", itemName: target.label });
+                if (!ok) return;
+                await saveNotesLabelsCatalog(allLabels.filter((x) => x.id !== target.id));
+                if (liveMem.labels.includes(target.id)) {
+                    liveMem.labels = liveMem.labels.filter((x) => x !== target.id);
+                    await persistMem();
+                }
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-st-new-lbl-color]").forEach((btn) => {
+            btn.addEventListener("click", () => { newLabelColor = btn.dataset.stNewLblColor; rerender(); });
+        });
+        bodyEl.querySelector("#st-new-lbl-wheel")?.addEventListener("change", (e) => {
+            newLabelColor = e.target.value || newLabelColor;
+            rerender();
+        });
+        bodyEl.querySelector("#st-create-label-btn")?.addEventListener("click", async () => {
+            const name = String(bodyEl.querySelector("#st-new-label-name")?.value || "").trim();
+            if (!name) return;
+            const newLbl = { id: `nt_lbl_${Date.now().toString(36)}`, label: name, color: newLabelColor };
+            await saveNotesLabelsCatalog([...allLabels, newLbl]);
+            liveMem.labels.push(newLbl.id);
+            await persistMem();
+            rerender();
+        });
+
+        bodyEl.querySelector("#ms-add-link-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const url = String(fd.get("url") || "").trim();
+            if (!url) return;
+            const title = String(fd.get("title") || "").trim() || url;
+            liveMem.links.unshift({ id: `mlk_${Date.now().toString(36)}`, title, url });
+            openPanel = "";
+            await persistMem();
+            rerender();
+        });
+        bodyEl.querySelectorAll(".ms-rm-link").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveMem.links = liveMem.links.filter((lk) => lk.id !== btn.dataset.linkId);
+                await persistMem();
+                rerender();
+            });
         });
 
         bodyEl.querySelector("#ms-del-btn")?.addEventListener("click", async () => {
@@ -1443,14 +2175,13 @@ function openMemoryStudioModal(evObj, onSaved = null) {
             });
             await persistMem();
             showToast("Reflection added! 💌", "success");
-            renderStudio(bodyEl);
+            rerender();
         });
-
         bodyEl.querySelectorAll(".ms-refl-del").forEach((btn) => {
             btn.addEventListener("click", async () => {
                 liveMem.reflections = liveMem.reflections.filter((r) => r.id !== btn.dataset.reflId);
                 await persistMem();
-                renderStudio(bodyEl);
+                rerender();
             });
         });
     };
@@ -1462,10 +2193,516 @@ function openMemoryStudioModal(evObj, onSaved = null) {
 }
 
 // ============================================================================
-// NOTES, JOURNAL, VAULT & TIMELINE CREATE / EDIT MODALS
+// 2-COLUMN WASHI-TAPE NOTE STUDIO (INLINE EDITING — CONSISTENT WITH PROJECTS)
+// ============================================================================
+
+function openNoteStudioModal(noteObj, onSaved = null) {
+    if (!noteObj) return;
+    const canEdit = canEditOrDeleteNote(noteObj);
+
+    let liveNote = {
+        ...noteObj,
+        title: String(noteObj.title || ""),
+        content: String(noteObj.content || ""),
+        notebook: String(noteObj.notebook || "General"),
+        color: String(noteObj.color || "pink"),
+        tapePattern: String(noteObj.tapePattern || "solid"),
+        paperStyle: String(noteObj.paperStyle || "clean"),
+        pinned: Boolean(noteObj.pinned),
+        imageUrl: String(noteObj.imageUrl || ""),
+        checklist: getNoteChecklistItems(noteObj),
+        labels: Array.isArray(noteObj.labels) ? [...noteObj.labels] : [],
+        links: normalizeItemLinks(noteObj)
+    };
+
+    let openPanel = ""; // "" | "design" | "labels" | "photo" | "link"
+    let editingLabelId = "";
+    let editingLabelColor = "#6366f1";
+    let newLabelColor = "#ec4899";
+
+    const persistNote = async () => {
+        if (!canEdit) return;
+        await updateDoc(getNoteDocRef(noteObj), {
+            title: liveNote.title,
+            content: liveNote.content,
+            notebook: liveNote.notebook,
+            color: liveNote.color,
+            tapePattern: liveNote.tapePattern,
+            paperStyle: liveNote.paperStyle,
+            pinned: liveNote.pinned,
+            imageUrl: liveNote.imageUrl,
+            checklist: liveNote.checklist,
+            labels: liveNote.labels,
+            links: liveNote.links,
+            updatedAt: serverTimestamp()
+        });
+        if (typeof onSaved === "function") onSaved();
+    };
+
+    const renderStudio = (bodyEl) => {
+        const allLabels = getNotesLabelsCatalog();
+        const activeLabels = liveNote.labels.map((id) => allLabels.find((x) => x.id === id)).filter(Boolean);
+        const washi = resolveWashiTapeProps(liveNote, 0);
+        const isPriv = noteObj._storage === "private" || noteObj.isPrivate;
+        const clTotal = liveNote.checklist.length;
+        const clDone = liveNote.checklist.filter((x) => x.done).length;
+        const clPct = clTotal > 0 ? Math.round((clDone / clTotal) * 100) : 0;
+        const customTapeHex = /^#[0-9a-f]{6}$/i.test(liveNote.color) ? liveNote.color : washi.accentHex;
+        const rerender = () => renderStudio(bodyEl);
+
+        bodyEl.innerHTML = `
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <!-- Left Column (7 cols): Inline Editor & Studio Drawers -->
+                <div class="lg:col-span-7 space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        ${canEdit ? `
+                            <input id="ns-title-inp" value="${escapeHtml(liveNote.title)}" class="font-display text-lg sm:text-xl font-extrabold bg-transparent border border-transparent focus:border-teal-400/60 focus:bg-white/40 dark:focus:bg-black/25 rounded-xl px-2 py-1 flex-1 min-w-0 outline-none" placeholder="Note title...">
+                        ` : `<h3 class="font-display text-lg sm:text-xl font-extrabold px-1 flex-1">${escapeHtml(liveNote.title)}</h3>`}
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            ${canEdit ? `
+                                <button type="button" id="ns-pin-btn" class="px-2.5 py-1.5 rounded-full text-xs font-bold cursor-pointer ${liveNote.pinned ? "btn-primary" : "btn-secondary"}" title="Pin to top & Home Scrapbook">📌 ${liveNote.pinned ? "Pinned" : "Pin"}</button>
+                                <button type="button" id="ns-del-btn" class="btn-danger px-2.5 py-1.5 rounded-full text-xs font-bold" title="Delete note">🗑</button>
+                            ` : ""}
+                        </div>
+                    </div>
+
+                    ${canEdit ? `
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" data-ns-panel="design" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "design" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🎨 Tape &amp; Paper</button>
+                            <button type="button" data-ns-panel="labels" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "labels" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🏷️ Labels</button>
+                            <button type="button" data-ns-panel="photo" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "photo" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🖼️ Photo</button>
+                            <button type="button" data-ns-panel="link" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${openPanel === "link" ? "btn-primary border-transparent" : "subtle-card hover:brightness-105"}">🔗 URL Link</button>
+                            <span class="text-[10.5px] font-bold px-2.5 py-1 rounded-full subtle-card muted-text ml-auto">${isPriv ? "🔒 Private" : "🏡 Shared"}</span>
+                        </div>
+                    ` : ""}
+
+                    ${activeLabels.length > 0 ? `
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            ${activeLabels.map((lb) => `<button type="button" data-ns-panel="labels" class="wk-label-pill !text-[10px] !py-0.5 !px-2.5 cursor-pointer" style="background:${escapeHtml(lb.color)};">${escapeHtml(lb.label)}</button>`).join("")}
+                        </div>
+                    ` : ""}
+
+                    ${openPanel === "design" && canEdit ? `
+                        <div class="subtle-card p-3.5 rounded-2xl space-y-3 border border-teal-400/45">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold">🎨 Washi Tape &amp; Stationery Paper Studio</span>
+                                <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
+                            </div>
+
+                            <div class="space-y-1.5">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Washi Tape Color &amp; Custom Wheel</p>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    ${NOTE_COLORS.map((c) => `
+                                        <button type="button" data-ns-color="${c.id}" class="w-6 h-6 rounded-full border-2 cursor-pointer ${liveNote.color === c.id ? "ring-2 ring-teal-400 scale-110 border-white" : "border-white/50"}" style="background:${c.dot};" title="${c.label}"></button>
+                                    `).join("")}
+                                    ${COLOR_SWATCHES.slice(0, 10).map((hex) => `
+                                        <button type="button" data-ns-color="${hex}" class="w-5 h-5 rounded-full border cursor-pointer ${liveNote.color === hex ? "ring-2 ring-teal-400 scale-110" : "border-white/50"}" style="background:${hex};"></button>
+                                    `).join("")}
+                                    <label class="wk-color-wheel-wrap"><input type="color" id="ns-custom-tape" value="${escapeHtml(customTapeHex)}"><span>Custom</span></label>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t app-border">
+                                <div class="space-y-1">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Washi Tape Pattern</p>
+                                    <div class="flex flex-wrap gap-1">
+                                        ${TAPE_PATTERNS.map((tp) => `
+                                            <button type="button" data-ns-tpat="${tp.id}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${liveNote.tapePattern === tp.id ? "btn-primary" : "btn-secondary"}">${escapeHtml(tp.label)}</button>
+                                        `).join("")}
+                                    </div>
+                                </div>
+                                <div class="space-y-1">
+                                    <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Paper Texture</p>
+                                    <div class="flex flex-wrap gap-1">
+                                        ${PAPER_STYLES.map((ps) => `
+                                            <button type="button" data-ns-paper="${ps.id}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold cursor-pointer ${liveNote.paperStyle === ps.id ? "btn-primary" : "btn-secondary"}">${escapeHtml(ps.label)}</button>
+                                        `).join("")}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="pt-2 border-t app-border flex items-center gap-2">
+                                <label class="text-[10.5px] font-bold muted-text">Notebook:</label>
+                                <select id="ns-notebook-sel" class="app-input px-3 py-1 rounded-xl text-xs font-semibold flex-1">
+                                    ${NOTEBOOKS.map((nb) => `<option value="${escapeHtml(nb)}" ${liveNote.notebook === nb ? "selected" : ""}>${escapeHtml(nb)}</option>`).join("")}
+                                </select>
+                            </div>
+                        </div>
+                    ` : ""}
+
+                    ${openPanel === "labels" && canEdit ? renderStudioLabelsDrawer({ allLabels, activeIds: liveNote.labels, editingLabelId, editingLabelColor, newLabelColor }) : ""}
+
+                    ${openPanel === "photo" && canEdit ? `
+                        <div class="subtle-card p-3.5 rounded-2xl space-y-2.5 border border-teal-400/45">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold">🖼️ Attach Photo to Note</span>
+                                <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">Done ✕</button>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <label class="btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
+                                    <span>📷 Choose Photo</span>
+                                    <input type="file" id="ns-photo-upload" accept="image/*" class="hidden">
+                                </label>
+                                ${liveNote.imageUrl ? `<button type="button" id="ns-clear-photo" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Remove Photo</button>` : ""}
+                            </div>
+                            <form id="ns-photo-url-form" class="flex gap-1.5">
+                                <input name="imageUrl" type="text" value="${escapeHtml(liveNote.imageUrl.startsWith("data:") ? "" : liveNote.imageUrl)}" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Or paste image URL (https://...) or path">
+                                <button type="submit" class="btn-secondary px-3.5 py-1.5 rounded-xl text-xs font-bold">Apply</button>
+                            </form>
+                        </div>
+                    ` : ""}
+
+                    ${openPanel === "link" && canEdit ? `
+                        <form id="ns-add-link-form" class="subtle-card p-3.5 rounded-2xl space-y-2 border border-teal-400/45">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold">🔗 Attach Reference Link</span>
+                                <button type="button" data-st-close-panel class="text-xs muted-text font-bold cursor-pointer">✕</button>
+                            </div>
+                            <input name="url" type="url" required class="app-input w-full px-3 py-1.5 rounded-xl text-xs" placeholder="https://...">
+                            <div class="flex gap-2">
+                                <input name="title" class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Display label (optional)">
+                                <button type="submit" class="btn-primary px-4 py-1.5 rounded-xl text-xs font-bold">Add Link</button>
+                            </div>
+                        </form>
+                    ` : ""}
+
+                    <!-- Inline Checklist Studio -->
+                    <div class="subtle-card p-3.5 rounded-2xl space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h4 class="font-display font-extrabold text-xs sm:text-sm">☑️ Checklist (${clDone}/${clTotal})</h4>
+                            ${clTotal > 0 ? `<span class="text-[10.5px] font-mono font-extrabold muted-text">${clPct}%</span>` : ""}
+                        </div>
+                        ${clTotal > 0 ? `
+                            <div class="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                <div class="h-full rounded-full wk-cl-shimmer-bar ${clPct === 100 ? "is-complete" : ""}" style="width:${clPct}%;"></div>
+                            </div>
+                            <div class="space-y-1.5">
+                                ${liveNote.checklist.map((ci) => `
+                                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/55 dark:bg-black/20 text-xs">
+                                        <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+                                            <input type="checkbox" class="app-checkbox ns-cl-cb !w-4 !h-4 flex-shrink-0" data-cl-id="${escapeHtml(ci.id)}" ${ci.done ? "checked" : ""} ${canEdit ? "" : "disabled"}>
+                                            <span class="break-words ${ci.done ? "line-through muted-text" : "font-semibold"}">${escapeHtml(ci.title)}</span>
+                                        </label>
+                                        ${canEdit ? `<button type="button" class="ns-cl-rm text-xs muted-text hover:text-rose-500 px-1 cursor-pointer" data-cl-id="${escapeHtml(ci.id)}">✕</button>` : ""}
+                                    </div>
+                                `).join("")}
+                            </div>
+                        ` : `<p class="text-xs muted-text">Add checkable items below—they also show right on your sticky note card.</p>`}
+                        ${canEdit ? `
+                            <form id="ns-cl-add-form" class="flex gap-1.5 pt-1">
+                                <input name="title" required class="app-input flex-1 px-3 py-1.5 rounded-xl text-xs" placeholder="Add checklist item...">
+                                <button type="submit" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold">Add</button>
+                            </form>
+                        ` : ""}
+                    </div>
+
+                    <!-- Note Body Text -->
+                    <form id="ns-body-form" class="space-y-2">
+                        <label class="block text-[10.5px] font-extrabold uppercase tracking-wider muted-text">📝 Note Content</label>
+                        <textarea id="ns-content-inp" rows="4" ${canEdit ? "" : "readonly"} class="app-input w-full px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed" placeholder="Write freeform thoughts, recipes, brainstorms, or reminders...">${escapeHtml(liveNote.content)}</textarea>
+                        ${canEdit ? `
+                            <div class="flex justify-end">
+                                <button type="submit" class="btn-primary px-4 py-1.5 rounded-full text-xs font-bold">Save Text</button>
+                            </div>
+                        ` : ""}
+                    </form>
+
+                    ${liveNote.links.length > 0 ? `
+                        <div class="space-y-1.5">
+                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🔗 Links (${liveNote.links.length})</p>
+                            ${liveNote.links.map((lk) => `
+                                <div class="subtle-card px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs">
+                                    <a href="${escapeHtml(safeHref(lk.url))}" target="_blank" rel="noopener noreferrer" class="font-bold hover:underline truncate flex-1">🔗 ${escapeHtml(lk.title || lk.url)} ↗</a>
+                                    ${canEdit ? `<button type="button" class="ns-rm-link icon-btn w-6 h-6 rounded-full text-xs text-rose-500" data-link-id="${escapeHtml(lk.id)}">✕</button>` : ""}
+                                </div>
+                            `).join("")}
+                        </div>
+                    ` : ""}
+                </div>
+
+                <!-- Right Column (5 cols): Live Sticky-Note Preview & Quick Actions -->
+                <div class="lg:col-span-5 lg:border-l app-border lg:pl-5 space-y-4">
+                    <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">✨ Live Sticky-Note Preview</p>
+
+                    <div class="pt-3 px-1">
+                        <div class="nt-washi-card !cursor-default ${washi.cardCls}" style="${washi.cardStyle}">
+                            <span class="nt-washi-tape ${washi.tapePatCls}" style="--tape-rot: -1.5deg;" aria-hidden="true"></span>
+                            <div class="space-y-2">
+                                <h4 class="font-display font-extrabold text-sm leading-snug break-words">
+                                    ${liveNote.pinned ? "📌 " : ""}${escapeHtml(liveNote.title || "Quick Note")}
+                                </h4>
+                                ${liveNote.imageUrl ? `<img src="${escapeHtml(liveNote.imageUrl)}" alt="" class="w-full h-28 object-cover rounded-xl">` : ""}
+                                ${liveNote.checklist.length > 0 ? `
+                                    <div class="space-y-1">
+                                        ${liveNote.checklist.slice(0, 6).map((ci) => `
+                                            <div class="nt-check-row !cursor-default ${ci.done ? "is-done" : ""}">
+                                                <span class="nt-check-dot">${ci.done ? "✓" : ""}</span>
+                                                <span class="nt-check-text break-words flex-1">${escapeHtml(ci.title)}</span>
+                                            </div>
+                                        `).join("")}
+                                    </div>
+                                ` : `
+                                    <p class="text-xs secondary-text whitespace-pre-wrap line-clamp-5 leading-relaxed">${escapeHtml(liveNote.content || "Your sticky note text appears here...")}</p>
+                                `}
+                            </div>
+                            <div class="flex items-center justify-between pt-2 border-t app-border text-[10px] font-bold muted-text">
+                                <span>${escapeHtml(liveNote.notebook)}</span>
+                                <span>${isPriv ? "🔒 Private" : "🏡 Shared"}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" id="ns-copy-btn" class="btn-secondary flex-1 py-2 rounded-full text-xs font-bold">📋 Copy Text</button>
+                        <button type="button" id="ns-close-btn" class="btn-primary flex-1 py-2 rounded-full text-xs font-bold">Done</button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        bodyEl.querySelectorAll("[data-ns-panel]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const target = btn.dataset.nsPanel;
+                openPanel = openPanel === target ? "" : target;
+                editingLabelId = "";
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-st-close-panel]").forEach((btn) => {
+            btn.addEventListener("click", () => { openPanel = ""; editingLabelId = ""; rerender(); });
+        });
+
+        const titleInp = bodyEl.querySelector("#ns-title-inp");
+        const saveTitle = async () => {
+            const nextT = String(titleInp?.value || "").trim();
+            if (!nextT || nextT === liveNote.title) return;
+            liveNote.title = nextT;
+            await persistNote();
+            showToast("Title updated!", "success");
+            rerender();
+        };
+        titleInp?.addEventListener("blur", saveTitle);
+        titleInp?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); titleInp.blur(); } });
+
+        bodyEl.querySelector("#ns-pin-btn")?.addEventListener("click", async () => {
+            liveNote.pinned = !liveNote.pinned;
+            await persistNote();
+            showToast(liveNote.pinned ? "📌 Pinned to top & Home!" : "Unpinned note.", "info");
+            rerender();
+        });
+
+        bodyEl.querySelector("#ns-del-btn")?.addEventListener("click", async () => {
+            const ok = await confirmDeleteModal({ title: "Delete note?", itemName: liveNote.title || "Note" });
+            if (!ok) return;
+            await deleteDoc(getNoteDocRef(noteObj));
+            closeModal();
+            showToast("Note deleted.", "info");
+            if (typeof onSaved === "function") onSaved();
+        });
+
+        bodyEl.querySelectorAll("[data-ns-color]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveNote.color = btn.dataset.nsColor || "pink";
+                await persistNote();
+                rerender();
+            });
+        });
+        bodyEl.querySelector("#ns-custom-tape")?.addEventListener("change", async (e) => {
+            liveNote.color = String(e.target.value || "").trim();
+            await persistNote();
+            rerender();
+        });
+        bodyEl.querySelectorAll("[data-ns-tpat]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveNote.tapePattern = btn.dataset.nsTpat || "solid";
+                await persistNote();
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-ns-paper]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveNote.paperStyle = btn.dataset.nsPaper || "clean";
+                await persistNote();
+                rerender();
+            });
+        });
+        bodyEl.querySelector("#ns-notebook-sel")?.addEventListener("change", async (e) => {
+            liveNote.notebook = e.target.value || "General";
+            await persistNote();
+            rerender();
+        });
+
+        bodyEl.querySelectorAll("[data-st-toggle-label]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const id = btn.dataset.stToggleLabel;
+                liveNote.labels = liveNote.labels.includes(id)
+                    ? liveNote.labels.filter((x) => x !== id)
+                    : [...liveNote.labels, id];
+                await persistNote();
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll(".st-start-edit-lbl").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const found = allLabels.find((x) => x.id === btn.dataset.lblId);
+                if (!found) return;
+                editingLabelId = found.id;
+                editingLabelColor = found.color;
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-st-edit-lbl-color]").forEach((btn) => {
+            btn.addEventListener("click", () => { editingLabelColor = btn.dataset.stEditLblColor; rerender(); });
+        });
+        bodyEl.querySelector("#st-edit-lbl-wheel")?.addEventListener("change", (e) => {
+            editingLabelColor = e.target.value || editingLabelColor;
+            rerender();
+        });
+        bodyEl.querySelector("#st-edit-lbl-cancel")?.addEventListener("click", () => { editingLabelId = ""; rerender(); });
+        bodyEl.querySelector("#st-edit-lbl-save")?.addEventListener("click", async () => {
+            const nextName = String(bodyEl.querySelector("#st-edit-lbl-name")?.value || "").trim();
+            if (!nextName) return;
+            await saveNotesLabelsCatalog(allLabels.map((lb) => lb.id === editingLabelId ? { ...lb, label: nextName, color: editingLabelColor } : lb));
+            editingLabelId = "";
+            rerender();
+        });
+        bodyEl.querySelectorAll(".st-delete-lbl").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                const target = allLabels.find((x) => x.id === btn.dataset.lblId);
+                if (!target) return;
+                const ok = await confirmDeleteModal({ title: "Delete this label?", itemName: target.label });
+                if (!ok) return;
+                await saveNotesLabelsCatalog(allLabels.filter((x) => x.id !== target.id));
+                if (liveNote.labels.includes(target.id)) {
+                    liveNote.labels = liveNote.labels.filter((x) => x !== target.id);
+                    await persistNote();
+                }
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll("[data-st-new-lbl-color]").forEach((btn) => {
+            btn.addEventListener("click", () => { newLabelColor = btn.dataset.stNewLblColor; rerender(); });
+        });
+        bodyEl.querySelector("#st-new-lbl-wheel")?.addEventListener("change", (e) => {
+            newLabelColor = e.target.value || newLabelColor;
+            rerender();
+        });
+        bodyEl.querySelector("#st-create-label-btn")?.addEventListener("click", async () => {
+            const name = String(bodyEl.querySelector("#st-new-label-name")?.value || "").trim();
+            if (!name) return;
+            const newLbl = { id: `nt_lbl_${Date.now().toString(36)}`, label: name, color: newLabelColor };
+            await saveNotesLabelsCatalog([...allLabels, newLbl]);
+            liveNote.labels.push(newLbl.id);
+            await persistNote();
+            rerender();
+        });
+
+        bodyEl.querySelector("#ns-photo-upload")?.addEventListener("change", async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+                liveNote.imageUrl = await compressImageFileToDataUrl(file);
+                await persistNote();
+                showToast("Photo added to note! 📷", "success");
+                rerender();
+            } catch (err) {
+                showToast(err.message || "Could not load photo.", "error");
+            }
+        });
+        bodyEl.querySelector("#ns-clear-photo")?.addEventListener("click", async () => {
+            liveNote.imageUrl = "";
+            await persistNote();
+            rerender();
+        });
+        bodyEl.querySelector("#ns-photo-url-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            liveNote.imageUrl = String(new FormData(e.target).get("imageUrl") || "").trim();
+            await persistNote();
+            rerender();
+        });
+
+        bodyEl.querySelector("#ns-add-link-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const url = String(fd.get("url") || "").trim();
+            if (!url) return;
+            const title = String(fd.get("title") || "").trim() || url;
+            liveNote.links.unshift({ id: `nlk_${Date.now().toString(36)}`, title, url });
+            openPanel = "";
+            await persistNote();
+            rerender();
+        });
+        bodyEl.querySelectorAll(".ns-rm-link").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveNote.links = liveNote.links.filter((lk) => lk.id !== btn.dataset.linkId);
+                await persistNote();
+                rerender();
+            });
+        });
+
+        bodyEl.querySelector("#ns-cl-add-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const title = String(new FormData(e.target).get("title") || "").trim();
+            if (!title) return;
+            liveNote.checklist.push({ id: `nc_${Date.now().toString(36)}`, title, done: false });
+            await persistNote();
+            rerender();
+        });
+        bodyEl.querySelectorAll(".ns-cl-cb").forEach((cb) => {
+            cb.addEventListener("change", async (e) => {
+                const item = liveNote.checklist.find((x) => x.id === cb.dataset.clId);
+                if (!item) return;
+                item.done = cb.checked;
+                if (item.done) createSparkleAnimation(e.target.getBoundingClientRect().left + 8, e.target.getBoundingClientRect().top + 8);
+                await persistNote();
+                rerender();
+            });
+        });
+        bodyEl.querySelectorAll(".ns-cl-rm").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+                liveNote.checklist = liveNote.checklist.filter((x) => x.id !== btn.dataset.clId);
+                await persistNote();
+                rerender();
+            });
+        });
+
+        bodyEl.querySelector("#ns-body-form")?.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            liveNote.content = String(bodyEl.querySelector("#ns-content-inp")?.value || "").trim();
+            await persistNote();
+            showToast("Note saved!", "success");
+            rerender();
+        });
+
+        bodyEl.querySelector("#ns-copy-btn")?.addEventListener("click", async () => {
+            const clText = liveNote.checklist.map((c) => `${c.done ? "[x]" : "[ ]"} ${c.title}`).join("\n");
+            const fullText = [liveNote.title, clText, liveNote.content].filter(Boolean).join("\n\n");
+            try {
+                await navigator.clipboard.writeText(fullText);
+                showToast("Copied note to clipboard! 📋", "success");
+            } catch (_) {
+                showToast("Could not access clipboard.", "warning");
+            }
+        });
+        bodyEl.querySelector("#ns-close-btn")?.addEventListener("click", closeModal);
+    };
+
+    openModal("📝 Sticky-Note Studio", `<div id="ns-modal-root"></div>`, {
+        maxWidth: "max-w-4xl",
+        onMount: (bodyEl) => renderStudio(bodyEl)
+    });
+}
+
+// ============================================================================
+// CREATE MODALS: NEW NOTE / VAULT, JOURNAL EDIT & NEW POLAROID MEMORY
 // ============================================================================
 
 function openNoteEditorModal(existing = null, { isVault = false } = {}) {
+    if (existing && !isVault) {
+        openNoteStudioModal(existing);
+        return;
+    }
+
     const isEdit = Boolean(existing);
     const n = existing || {
         title: "",
@@ -1474,17 +2711,21 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
         pinned: false,
         notebook: isVault ? "IDs & Policies" : "General",
         color: "pink",
+        tapePattern: "solid",
+        paperStyle: "clean",
         imageUrl: "",
         docUrl: "",
         isPrivate: isVault ? true : false,
         isVault
     };
     let pickedColor = n.color || "pink";
+    let pickedPaper = n.paperStyle || "clean";
+    let uploadedPhotoDataUrl = "";
     const existingChecklist = getNoteChecklistItems(n);
     const checklistLines = existingChecklist.map((c) => c.title).join("\n");
 
     openModal(
-        isEdit ? (isVault ? "Edit Vault Record" : "Edit Washi-Tape Note") : (isVault ? "Add Vault Document / Secret" : "New Washi-Tape Note"),
+        isEdit ? "Edit Vault Record" : (isVault ? "Add Vault Document / Secret" : "New Washi-Tape Note"),
         `
         <form id="note-editor-form" class="space-y-3.5">
             <input name="title" required value="${escapeHtml(n.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="${isVault ? "e.g., Passport Info, Insurance Policy #, Home Wi-Fi" : "e.g., Morning Routine ☀️, Creative Brainstorm 💡, Grocery List"}">
@@ -1498,14 +2739,23 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">${isVault ? "Document Link (Optional)" : "Image URL (Optional)"}</label>
-                    <input type="url" name="${isVault ? "docUrl" : "imageUrl"}" value="${escapeHtml(isVault ? (n.docUrl || "") : (n.imageUrl || ""))}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="https://...">
+                    <label class="block text-xs font-semibold muted-text mb-1">${isVault ? "Document Link (Optional)" : "Photo / Image (Optional)"}</label>
+                    ${isVault ? `
+                        <input type="url" name="docUrl" value="${escapeHtml(n.docUrl || "")}" class="app-input w-full px-3 py-2 rounded-2xl text-xs" placeholder="https://...">
+                    ` : `
+                        <div class="flex gap-1.5">
+                            <input type="text" name="imageUrl" value="${escapeHtml(n.imageUrl || "")}" class="app-input flex-1 min-w-0 px-2.5 py-2 rounded-2xl text-xs" placeholder="URL or 📷">
+                            <label class="btn-secondary px-2.5 py-2 rounded-2xl text-xs font-bold cursor-pointer flex-shrink-0" title="Upload photo from phone/PC">
+                                📷<input type="file" id="new-note-photo-file" accept="image/*" class="hidden">
+                            </label>
+                        </div>
+                    `}
                 </div>
             </div>
 
             ${!isVault ? `
                 <div>
-                    <label class="block text-xs font-semibold muted-text mb-1">Interactive Checklist Lines (Optional — one item per line, checkable on card)</label>
+                    <label class="block text-xs font-semibold muted-text mb-1">Interactive Checklist Lines (Optional — one per line)</label>
                     <textarea name="checklistLines" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Water plants&#10;15-min stretch&#10;Brew matcha tea">${escapeHtml(checklistLines)}</textarea>
                 </div>
             ` : ""}
@@ -1525,11 +2775,16 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
                             `).join("")}
                         </div>
                     </div>
-                    <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
-                        <input type="checkbox" name="pinned" class="app-checkbox !w-4 !h-4" ${n.pinned ? "checked" : ""}>
-                        <span>📌 Pin to top &amp; Home</span>
-                    </label>
+                    <div class="flex items-center gap-1">
+                        ${PAPER_STYLES.map((ps) => `
+                            <button type="button" data-npaper="${ps.id}" class="px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${pickedPaper === ps.id ? "btn-primary" : "btn-secondary"}">${escapeHtml(ps.label)}</button>
+                        `).join("")}
+                    </div>
                 </div>
+                <label class="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                    <input type="checkbox" name="pinned" class="app-checkbox !w-4 !h-4" ${n.pinned ? "checked" : ""}>
+                    <span>📌 Pin to top &amp; Home Scrapbook</span>
+                </label>
             ` : ""}
 
             ${!isEdit ? `
@@ -1548,6 +2803,16 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
         {
             onMount: (bodyEl) => {
                 bodyEl.querySelector("#note-modal-cancel")?.addEventListener("click", closeModal);
+                bodyEl.querySelector("#new-note-photo-file")?.addEventListener("change", async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                        uploadedPhotoDataUrl = await compressImageFileToDataUrl(file);
+                        showToast("Photo attached! 📷", "success");
+                    } catch (err) {
+                        showToast(err.message || "Could not load photo.", "error");
+                    }
+                });
                 bodyEl.querySelectorAll("#note-color-picker button").forEach((btn) => {
                     btn.addEventListener("click", () => {
                         pickedColor = btn.dataset.ncol;
@@ -1556,11 +2821,18 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
                         });
                     });
                 });
+                bodyEl.querySelectorAll("[data-npaper]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        pickedPaper = btn.dataset.npaper || "clean";
+                        bodyEl.querySelectorAll("[data-npaper]").forEach((b) => {
+                            b.className = `px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${b.dataset.npaper === pickedPaper ? "btn-primary" : "btn-secondary"}`;
+                        });
+                    });
+                });
 
                 bodyEl.querySelector("#note-editor-form")?.addEventListener("submit", async (e) => {
                     e.preventDefault();
                     const fd = new FormData(e.target);
-                    const doneMap = new Map(existingChecklist.map((c) => [c.title, c.done]));
                     const rawLines = String(fd.get("checklistLines") || "")
                         .split("\n")
                         .map((s) => s.trim())
@@ -1569,7 +2841,7 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
                     const checklist = rawLines.map((line, i) => ({
                         id: `nc_${ts}_${i}`,
                         title: line,
-                        done: Boolean(doneMap.get(line))
+                        done: false
                     }));
 
                     const contentVal = String(fd.get("content") || "").trim();
@@ -1585,15 +2857,19 @@ function openNoteEditorModal(existing = null, { isVault = false } = {}) {
                         pinned: isVault ? false : (fd.get("pinned") === "on"),
                         notebook: fd.get("notebook") || "General",
                         color: pickedColor,
-                        imageUrl: (fd.get("imageUrl") || "").trim(),
+                        tapePattern: "solid",
+                        paperStyle: pickedPaper,
+                        imageUrl: uploadedPhotoDataUrl || (fd.get("imageUrl") || "").trim(),
                         docUrl: (fd.get("docUrl") || "").trim(),
+                        labels: [],
+                        links: [],
                         updatedAt: serverTimestamp()
                     };
 
                     try {
                         if (isEdit) {
                             await updateDoc(getNoteDocRef(n), payload);
-                            showToast(isVault ? "Vault record updated!" : "Note updated!", "success");
+                            showToast("Vault record updated!", "success");
                         } else {
                             const isPriv = fd.get("isPrivate") === "on";
                             if (isVault && !isPriv && !isAdultOrCaregiver()) {
@@ -1663,48 +2939,85 @@ function openJournalEditorModal(existing) {
 }
 
 function openTimelineModal(existing = null) {
-    const isEdit = Boolean(existing);
-    const ev = existing || {
-        title: "",
-        category: "memory",
-        date: getTodayISO(),
-        profileId: state.activeProfileId || "all",
-        imageUrl: "",
-        description: "",
-        pinColor: "wood"
-    };
-    let pickedPin = ev.pinColor || "wood";
+    if (existing) {
+        openMemoryStudioModal(existing);
+        return;
+    }
 
-    openModal(isEdit ? "Edit Life Timeline Memory" : "📸 Pin a Polaroid Memory to Clothesline", `
+    let pickedPin = "wood";
+    let pickedArt = "cozy";
+    let uploadedPhotoDataUrl = "";
+
+    openModal("📸 Pin a Polaroid Memory to Clothesline", `
         <form id="tl-add-form" class="space-y-3.5">
-            <input name="title" required value="${escapeHtml(ev.title || "")}" class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="e.g., Cozy Mornings, Beach Escape, Bought Our First Home">
+            <input name="title" required class="app-input w-full px-3.5 py-2.5 rounded-2xl text-sm font-bold" placeholder="e.g., Cozy Mornings, Beach Escape, Bought Our First Home">
             <div class="grid grid-cols-2 gap-3">
                 <select name="category" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}" ${(ev.category || "memory") === c.id ? "selected" : ""}>${c.label}</option>`).join("")}
+                    ${TIMELINE_CATEGORIES.map((c) => `<option value="${c.id}">${escapeHtml(c.label)}</option>`).join("")}
                 </select>
-                <input type="date" name="date" value="${escapeHtml(ev.date || getTodayISO())}" required class="app-input px-3 py-2 rounded-2xl text-xs">
+                <input type="date" name="date" value="${getTodayISO()}" required class="app-input px-3 py-2 rounded-2xl text-xs">
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <select name="profileId" class="app-input px-3 py-2 rounded-2xl text-xs font-semibold">
-                    ${renderProfileSelectOptions(ev.profileId || "all", true)}
+                    ${renderProfileSelectOptions(state.activeProfileId || "all", true)}
                 </select>
-                <input type="url" name="imageUrl" value="${escapeHtml(ev.imageUrl || "")}" class="app-input px-3 py-2 rounded-2xl text-xs" placeholder="Photo URL (optional)">
+                <div class="flex gap-1.5">
+                    <input type="text" name="imageUrl" class="app-input flex-1 min-w-0 px-2.5 py-2 rounded-2xl text-xs" placeholder="Photo URL or 📷">
+                    <label class="btn-secondary px-2.5 py-2 rounded-2xl text-xs font-bold cursor-pointer flex-shrink-0" title="Choose photo from iPhone / PC">
+                        📷<input type="file" id="tl-new-photo-file" accept="image/*" class="hidden">
+                    </label>
+                </div>
             </div>
+
+            <div class="space-y-1.5">
+                <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text">3D Diorama Scene (Used if no photo uploaded)</p>
+                <div class="grid grid-cols-3 gap-1.5">
+                    ${POLAROID_ART_GALLERY.map((art) => `
+                        <button type="button" data-tl-art-pick="${art.id}" class="p-1.5 rounded-xl border text-left transition-all cursor-pointer ${pickedArt === art.id ? "ring-2 ring-teal-400 border-transparent bg-teal-500/10" : "subtle-card hover:brightness-105"}">
+                            <div class="h-14 rounded-lg overflow-hidden mb-1">${renderPolaroidKawaiiArt(art.id)}</div>
+                            <span class="text-[10px] font-bold block truncate">${art.icon} ${escapeHtml(art.label)}</span>
+                        </button>
+                    `).join("")}
+                </div>
+            </div>
+
             <div class="flex items-center gap-2">
                 <span class="text-xs font-semibold muted-text">Clothespin:</span>
                 ${CLOTHESPIN_COLORS.map((p) => `
                     <button type="button" data-tl-pin-pick="${p.id}" class="w-5 h-5 rounded-full border-2 cursor-pointer ${pickedPin === p.id ? "ring-2 ring-teal-400 scale-110 border-white" : "border-white/50"}" style="background:${p.dot};" title="${p.label}"></button>
                 `).join("")}
             </div>
-            <textarea name="description" rows="3" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Story, details, or reflection for your family history...">${escapeHtml(ev.description || "")}</textarea>
+
+            <textarea name="description" rows="2" class="app-input w-full px-3.5 py-2 rounded-2xl text-xs" placeholder="Story, details, or reflection for your family history..."></textarea>
             <div class="flex gap-2.5 pt-1">
                 <button type="button" id="tl-modal-cancel" class="btn-secondary flex-1 py-2.5 rounded-full text-sm font-semibold">Cancel</button>
-                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">${isEdit ? "Save Changes" : "📸 Pin to Clothesline"}</button>
+                <button type="submit" class="btn-primary flex-1 py-2.5 rounded-full text-sm">📸 Pin to Clothesline</button>
             </div>
         </form>
     `, {
+        maxWidth: "max-w-lg",
         onMount: (bodyEl) => {
+            bindTimelineArtImages(bodyEl);
             bodyEl.querySelector("#tl-modal-cancel")?.addEventListener("click", closeModal);
+            bodyEl.querySelector("#tl-new-photo-file")?.addEventListener("change", async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                    uploadedPhotoDataUrl = await compressImageFileToDataUrl(file);
+                    showToast("Photo attached! 📷", "success");
+                } catch (err) {
+                    showToast(err.message || "Could not load photo.", "error");
+                }
+            });
+            bodyEl.querySelectorAll("[data-tl-art-pick]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    pickedArt = btn.dataset.tlArtPick || "cozy";
+                    bodyEl.querySelectorAll("[data-tl-art-pick]").forEach((b) => {
+                        const on = b.dataset.tlArtPick === pickedArt;
+                        b.className = `p-1.5 rounded-xl border text-left transition-all cursor-pointer ${on ? "ring-2 ring-teal-400 border-transparent bg-teal-500/10" : "subtle-card hover:brightness-105"}`;
+                    });
+                });
+            });
             bodyEl.querySelectorAll("[data-tl-pin-pick]").forEach((btn) => {
                 btn.addEventListener("click", () => {
                     pickedPin = btn.dataset.tlPinPick || "wood";
@@ -1719,29 +3032,26 @@ function openTimelineModal(existing = null) {
             bodyEl.querySelector("#tl-add-form")?.addEventListener("submit", async (e) => {
                 e.preventDefault();
                 const fd = new FormData(e.target);
-                const payload = {
-                    title: fd.get("title").trim(),
+                await addDoc(householdCol(state.householdId, "timeline"), {
+                    title: String(fd.get("title") || "").trim(),
                     category: fd.get("category") || "memory",
                     date: fd.get("date") || getTodayISO(),
                     profileId: fd.get("profileId") || "all",
-                    imageUrl: (fd.get("imageUrl") || "").trim(),
+                    imageUrl: uploadedPhotoDataUrl || (fd.get("imageUrl") || "").trim(),
+                    artKind: pickedArt,
                     description: (fd.get("description") || "").trim(),
                     pinColor: pickedPin,
-                    updatedAt: serverTimestamp()
-                };
-                if (isEdit) {
-                    await updateDoc(householdDocRef(state.householdId, "timeline", ev.id), payload);
-                    showToast("Timeline memory updated!", "success");
-                } else {
-                    await addDoc(householdCol(state.householdId, "timeline"), {
-                        ...payload,
-                        reflections: [],
-                        isPrivate: false,
-                        createdBy: state.userId,
-                        createdAt: serverTimestamp()
-                    });
-                    showToast("Pinned Polaroid to your Clothesline Timeline! 📸", "success");
-                }
+                    frameStyle: "classic",
+                    coverColor: "",
+                    coverPattern: "none",
+                    labels: [],
+                    links: [],
+                    reflections: [],
+                    isPrivate: false,
+                    createdBy: state.userId,
+                    createdAt: serverTimestamp()
+                });
+                showToast("Pinned Polaroid to your Clothesline Timeline! 📸", "success");
                 closeModal();
             });
         }
@@ -1749,7 +3059,7 @@ function openTimelineModal(existing = null) {
 }
 
 // ============================================================================
-// SMOOTH DESKTOP DRAG & HORIZONTAL WHEEL SCROLLING FOR CLOTHESLINE TIMELINE
+// SMOOTH DESKTOP DRAG / WHEEL SCROLL & 3D/4D PENDULUM + STICKY-NOTE PHYSICS
 // ============================================================================
 
 function bindClotheslineNaturalScroll(viewport) {
@@ -1761,15 +3071,15 @@ function bindClotheslineNaturalScroll(viewport) {
     let startScrollLeft = 0;
     let suppressClickUntil = 0;
 
-    viewport.addEventListener("mousedown", (e) => {
+    const onMouseDown = (e) => {
         if (e.button !== 0) return;
         isPointerDown = true;
         isDragging = false;
         startX = e.pageX;
         startScrollLeft = viewport.scrollLeft;
-    });
+    };
 
-    window.addEventListener("mousemove", (e) => {
+    const onMouseMove = (e) => {
         if (!isPointerDown) return;
         const dx = e.pageX - startX;
         if (!isDragging && Math.abs(dx) > 6) {
@@ -1780,7 +3090,7 @@ function bindClotheslineNaturalScroll(viewport) {
             e.preventDefault();
             viewport.scrollLeft = startScrollLeft - dx * 1.15;
         }
-    });
+    };
 
     const stopDrag = () => {
         if (isDragging) {
@@ -1791,6 +3101,8 @@ function bindClotheslineNaturalScroll(viewport) {
         viewport.classList.remove("is-dragging");
     };
 
+    viewport.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", stopDrag);
     viewport.addEventListener("mouseleave", stopDrag);
 
@@ -1801,7 +3113,6 @@ function bindClotheslineNaturalScroll(viewport) {
         }
     }, true);
 
-    // Convert vertical wheel over clothesline into smooth horizontal scroll on desktop
     viewport.addEventListener("wheel", (e) => {
         if (viewport.scrollWidth <= viewport.clientWidth + 4) return;
         if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
@@ -1813,10 +3124,94 @@ function bindClotheslineNaturalScroll(viewport) {
             }
         }
     }, { passive: false });
+
+    clotheslineScrollCleanup = () => {
+        window.removeEventListener("mousemove", onMouseMove);
+        window.removeEventListener("mouseup", stopDrag);
+    };
+}
+
+function bindScrapbook3DPhysics(container) {
+    if (!container) return;
+    if (!window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+
+    // 1. Hanging Polaroid: Directional Brush Swing + Live 4D Specular Tilt
+    container.querySelectorAll(".tl-polaroid-card").forEach((card) => {
+        let tiltDelayTimer = null;
+
+        card.addEventListener("pointerenter", (e) => {
+            const rect = card.getBoundingClientRect();
+            const enteredFromLeft = (e.clientX - rect.left) < rect.width / 2;
+            card.style.setProperty("--swing-dir", enteredFromLeft ? "1" : "-1");
+            clearTimeout(tiltDelayTimer);
+            tiltDelayTimer = setTimeout(() => {
+                if (card.matches(":hover")) card.classList.add("is-tilting");
+            }, 340);
+        });
+
+        card.addEventListener("pointermove", (e) => {
+            const rect = card.getBoundingClientRect();
+            const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+            const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+            const rx = ((0.5 - py) * 11).toFixed(2);
+            const ry = ((px - 0.5) * 13).toFixed(2);
+            const sx = ((0.5 - px) * 16).toFixed(1);
+            const sy = (22 + (0.5 - py) * 10).toFixed(1);
+
+            card.style.setProperty("--pol-rx", `${rx}deg`);
+            card.style.setProperty("--pol-ry", `${ry}deg`);
+            card.style.setProperty("--pol-sx", `${sx}px`);
+            card.style.setProperty("--pol-sy", `${sy}px`);
+            card.style.setProperty("--pol-gx", `${Math.round(px * 100)}%`);
+            card.style.setProperty("--pol-gy", `${Math.round(py * 100)}%`);
+        });
+
+        card.addEventListener("pointerleave", () => {
+            clearTimeout(tiltDelayTimer);
+            card.classList.remove("is-tilting");
+            card.style.removeProperty("--pol-rx");
+            card.style.removeProperty("--pol-ry");
+            card.style.removeProperty("--pol-sx");
+            card.style.removeProperty("--pol-sy");
+        });
+    });
+
+    // 2. Washi-Tape Sticky Notes: Top-Anchored Paper Lift & Angle Tilt
+    container.querySelectorAll(".nt-washi-card").forEach((card) => {
+        let liftTimer = null;
+
+        card.addEventListener("pointerenter", () => {
+            clearTimeout(liftTimer);
+            liftTimer = setTimeout(() => {
+                if (card.matches(":hover")) card.classList.add("is-tilting");
+            }, 260);
+        });
+
+        card.addEventListener("pointermove", (e) => {
+            if (!card.classList.contains("is-tilting")) return;
+            const rect = card.getBoundingClientRect();
+            const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+            const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+            const rx = (2.5 + py * 6.5).toFixed(2);
+            const ry = ((px - 0.5) * 7.5).toFixed(2);
+            card.style.setProperty("--nt-rx", `${rx}deg`);
+            card.style.setProperty("--nt-ry", `${ry}deg`);
+        });
+
+        card.addEventListener("pointerleave", () => {
+            clearTimeout(liftTimer);
+            card.classList.remove("is-tilting");
+            card.style.removeProperty("--nt-rx");
+            card.style.removeProperty("--nt-ry");
+        });
+    });
 }
 
 function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUseVault) {
     const rerenderNotes = () => renderNotes(container, navigate);
+
+    bindTimelineArtImages(container);
 
     container.querySelector("#notes-new-btn")?.addEventListener("click", () => openNoteEditorModal(null, { isVault: false }));
     container.querySelector("#washi-new-note-btn")?.addEventListener("click", () => openNoteEditorModal(null, { isVault: false }));
@@ -1847,8 +3242,9 @@ function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUse
         });
     });
 
-    // Endless Clothesline Drag + Wheel Scrolling (No Arrows Needed)
+    // Endless Clothesline Drag/Wheel Scrolling & Desktop 3D/4D Physics
     bindClotheslineNaturalScroll(container.querySelector("#tl-clothesline-viewport"));
+    bindScrapbook3DPhysics(container);
 
     // Timeline Filters & Sort
     container.querySelectorAll("[data-tl-year-pill]").forEach((btn) => {
@@ -1873,7 +3269,7 @@ function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUse
         rerenderNotes();
     });
 
-    // Open Polaroid Memory Studio or Celebration Studio
+    // Open 2-Column Polaroid Memory Studio or Celebration Studio
     container.querySelectorAll("[data-tl-open-id]").forEach((btn) => {
         btn.addEventListener("click", () => {
             const ev = combinedTimeline.find((x) => x.id === btn.dataset.tlOpenId);
@@ -1941,53 +3337,20 @@ function bindNotesEvents(container, navigate, allNotes, combinedTimeline, canUse
         });
     });
 
-    // Open Note Viewer / Quick Edit
+    // Click Any Washi-Tape Note Card -> Open 2-Column Sticky-Note Studio Directly
     container.querySelectorAll("[data-open-note-id]").forEach((card) => {
         card.addEventListener("click", (e) => {
             if (e.target.closest("button, [data-note-cl-toggle]")) return;
             const n = allNotes.find((x) => x.id === card.dataset.openNoteId);
-            if (!n) return;
-            const cl = getNoteChecklistItems(n);
-            openModal(n.title || "Note", `
-                <div class="space-y-4">
-                    ${n.imageUrl ? `<img src="${escapeHtml(n.imageUrl)}" class="w-full max-h-64 object-cover rounded-2xl">` : ""}
-                    <p class="text-xs muted-text">${escapeHtml(n.notebook || "General")} • ${n.isPrivate ? "🔒 Private" : "Shared"}${n.pinned ? " • 📌 Pinned" : ""}</p>
-                    ${cl.length > 0 ? `
-                        <div class="subtle-card p-3.5 rounded-2xl space-y-1.5">
-                            ${cl.map((ci) => `
-                                <div class="flex items-center gap-2 text-xs ${ci.done ? "line-through muted-text" : "font-semibold"}">
-                                    <span>${ci.done ? "☑️" : "⬜"}</span>
-                                    <span>${escapeHtml(ci.title)}</span>
-                                </div>
-                            `).join("")}
-                        </div>
-                    ` : ""}
-                    ${n.content ? `<p class="text-sm secondary-text whitespace-pre-wrap leading-relaxed">${escapeHtml(n.content)}</p>` : ""}
-                    ${canEditOrDeleteNote(n) ? `
-                        <div class="pt-2 border-t app-border flex justify-end">
-                            <button type="button" id="viewer-edit-note-btn" class="btn-secondary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5">
-                                ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
-                                <span>Edit Note</span>
-                            </button>
-                        </div>
-                    ` : ""}
-                </div>
-            `, {
-                onMount: (bodyEl) => {
-                    bodyEl.querySelector("#viewer-edit-note-btn")?.addEventListener("click", () => {
-                        closeModal();
-                        setTimeout(() => openNoteEditorModal(n, { isVault: Boolean(n.isVault) }), 250);
-                    });
-                }
-            });
+            if (n) openNoteStudioModal(n, rerenderNotes);
         });
     });
 
-    container.querySelectorAll(".note-edit-btn").forEach((btn) => {
+    container.querySelectorAll(".vault-edit-btn").forEach((btn) => {
         btn.addEventListener("click", (e) => {
             e.stopPropagation();
             const n = allNotes.find((x) => x.id === btn.dataset.noteId);
-            if (n) openNoteEditorModal(n, { isVault: Boolean(n.isVault) });
+            if (n) openNoteEditorModal(n, { isVault: true });
         });
     });
 

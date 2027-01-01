@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v56";
+const CACHE_NAME = "nestknot-shell-v57";
 
 const CORE_ASSETS = [
     "./",
@@ -7,6 +7,15 @@ const CORE_ASSETS = [
     "./assets/logo-192.png",
     "./assets/logo-512.png",
     "./assets/nestvaca-logo.png",
+    "./assets/timeline/cozy.png",
+    "./assets/timeline/beach.png",
+    "./assets/timeline/garden.png",
+    "./assets/timeline/birthday.png",
+    "./assets/timeline/travel.png",
+    "./assets/timeline/picnic.png",
+    "./assets/timeline/wedding.png",
+    "./assets/timeline/pet.png",
+    "./assets/timeline/milestone.png"
     "./css/style.css",
     "./css/style-detail.css",
     "./css/style-studios.css",
