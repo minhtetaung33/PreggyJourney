@@ -1,6 +1,7 @@
 // ============================================================================
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
+// Live Home & Household Sync (Chores, Maint, Projects, Warranties, Utilities)
 // 1-Week Realistic Celebration Visibility • 7 Anniversary Subtypes
 // Semester-Bounded Classes • Private & Team Work Sync • Hourly Timeline
 // ============================================================================
@@ -94,6 +95,8 @@ import {
     openCelebrationEditorModal
 } from "./celebrations.js";
 
+import { advanceByFrequency } from "./home-manager.js";
+
 let myDayDateISO = getTodayISO();
 let myDayCategoryFilter = "all";
 let myDayPriorityFilter = "all";
@@ -160,6 +163,136 @@ function getCelebrationsForISO(isoStr) {
         }
         return String(c.originDate || c.date || "").slice(0, 10) === target;
     });
+}
+
+// ============================================================================
+// HOME & HOUSEHOLD LIVE-MIRRORING HELPERS (CHORES, MAINT, PROJECTS, ETC.)
+// ============================================================================
+
+function getScopedHomeItemsForPlanner() {
+    const activePid = state.activeProfileId;
+    return (state.homeItems || []).filter((item) => {
+        if (!item) return false;
+        if (activePid && activePid !== "all") {
+            if (item.assignedTo && item.assignedTo !== "all" && item.assignedTo !== activePid) {
+                return false;
+            }
+        }
+        return true;
+    });
+}
+
+function getHomeMirrorMeta(item) {
+    const type = item?.recordType || "chore";
+    if (type === "maintenance") {
+        return {
+            typeLabel: "Maintenance",
+            icon: "🔧",
+            color: "#ea580c",
+            kwIcon: "customize",
+            subtab: "maintenance",
+            canCheck: true,
+            dateField: "dueDate"
+        };
+    }
+    if (type === "project") {
+        return {
+            typeLabel: "Home Project",
+            icon: "🏡",
+            color: "#0ea5e9",
+            kwIcon: "home",
+            subtab: "project",
+            canCheck: true,
+            dateField: "dueDate"
+        };
+    }
+    if (type === "appliance") {
+        return {
+            typeLabel: "Warranty Expiry",
+            icon: "🛡️",
+            color: "#8b5cf6",
+            kwIcon: "home",
+            subtab: "appliance",
+            canCheck: false,
+            dateField: "warrantyExpiry"
+        };
+    }
+    if (type === "utility") {
+        return {
+            typeLabel: "Utility Bill",
+            icon: "⚡",
+            color: "#f59e0b",
+            kwIcon: "money",
+            subtab: "utility",
+            canCheck: false,
+            dateField: "dueDate"
+        };
+    }
+    return {
+        typeLabel: "Chore",
+        icon: "🧹",
+        color: "#14b8a6",
+        kwIcon: "household",
+        subtab: "chore",
+        canCheck: true,
+        dateField: "dueDate"
+    };
+}
+
+function buildMirroredHomeEntry(item) {
+    const meta = getHomeMirrorMeta(item);
+    const rawDate = String(item[meta.dateField] || "").slice(0, 10);
+    if (!rawDate || rawDate.length < 10) return null;
+
+    const cl = Array.isArray(item.checklist) ? item.checklist : [];
+    const checkTotal = cl.length;
+    const checkDone = cl.filter((c) => c && c.done).length;
+    const baseTitle = String(item.title || item.name || meta.typeLabel).trim();
+
+    let displayTitle = baseTitle;
+    let cellTitle = `${meta.icon} ${baseTitle}`;
+    if (item.recordType === "appliance") {
+        displayTitle = `Warranty Ends: ${baseTitle}`;
+        cellTitle = `🛡️ Warranty: ${baseTitle}`;
+    } else if (item.recordType === "utility") {
+        const costStr = Number(item.cost) > 0 ? ` (${formatCurrency(item.cost)})` : "";
+        displayTitle = `Utility Due: ${baseTitle}${costStr}`;
+        cellTitle = `⚡ ${baseTitle}${costStr}`;
+    }
+
+    return {
+        id: `home_${item.id}`,
+        homeId: item.id,
+        kind: "home",
+        recordType: item.recordType || "chore",
+        meta,
+        title: displayTitle,
+        cellTitle,
+        date: rawDate,
+        time: "",
+        endTime: "",
+        color: meta.color,
+        kwIcon: meta.kwIcon,
+        canCheck: meta.canCheck,
+        completed: Boolean(item.completed),
+        checkTotal,
+        checkDone,
+        raw: item
+    };
+}
+
+function getMirroredHomeItemsForDay(isoStr) {
+    if (!isoStr || isoStr.length < 10) return [];
+    const target = isoStr.slice(0, 10);
+    const list = [];
+    getScopedHomeItemsForPlanner().forEach((item) => {
+        if (!["chore", "maintenance", "project", "appliance", "utility"].includes(item.recordType)) return;
+        const entry = buildMirroredHomeEntry(item);
+        if (entry && entry.date === target) {
+            list.push(entry);
+        }
+    });
+    return list.sort((a, b) => Number(a.completed) - Number(b.completed));
 }
 
 // ============================================================================
@@ -377,6 +510,7 @@ function getCategoryGradient(color = "#8b5cf6", direction = "90deg") {
         "#14b8a6": ["#14b8a6", "#38bdf8"],
         "#ef4444": ["#fb7185", "#f43f5e"],
         "#f97316": ["#f97316", "#fbbf24"],
+        "#ea580c": ["#ea580c", "#fb923c"],
         "#0d9488": ["#0d9488", "#34d399"],
         "#f59e0b": ["#f59e0b", "#fb7185"],
         "#84cc16": ["#84cc16", "#22c55e"]
@@ -689,7 +823,7 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 }
 
 // ============================================================================
-// VIEW 1: MY DAY (TASKS + LIVE-MIRRORED CLASSES, WORK & PHASE-AWARE BANNERS)
+// VIEW 1: MY DAY (TASKS + SCHOOL/WORK + HOME SYNC + PHASE-AWARE BANNERS)
 // ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
@@ -719,10 +853,13 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const celLabelCatalog = getCelebrationLabelsCatalog();
 
     const mirroredSW = getMirroredSchoolWorkForDay(myDayDateISO);
+    const mirroredHomeAll = getMirroredHomeItemsForDay(myDayDateISO);
+    const completableHomeAll = mirroredHomeAll.filter((h) => h.canCheck);
 
     const completedCount = dayTasksAll.filter((t) => t.completed).length
-        + mirroredSW.dueItems.filter((i) => i.completed).length;
-    const totalCount = dayTasksAll.length + mirroredSW.dueItems.length;
+        + mirroredSW.dueItems.filter((i) => i.completed).length
+        + completableHomeAll.filter((h) => h.completed).length;
+    const totalCount = dayTasksAll.length + mirroredSW.dueItems.length + completableHomeAll.length;
     const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
     const visibleDayTasks = dayTasksAll.filter((t) => {
@@ -745,6 +882,12 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
 
     const visibleMirroredUntimedSched = mirroredSW.untimedSchedule.filter((m) => {
         if (myDayCategoryFilter !== "all" && m.category !== myDayCategoryFilter) return false;
+        return true;
+    });
+
+    const visibleMirroredHome = mirroredHomeAll.filter((h) => {
+        if (!myDayShowCompleted && h.canCheck && h.completed) return false;
+        if (myDayCategoryFilter !== "all" && myDayCategoryFilter !== "Home") return false;
         return true;
     });
 
@@ -1059,7 +1202,7 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                             ${renderKawaiiIcon("goals", { size: "sm", animate: false })}
                             <span>Tasks &amp; Routines</span>
                         </h2>
-                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${unscheduledTasks.length + visibleMirroredDue.length} items</span>
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full subtle-card">${unscheduledTasks.length + visibleMirroredDue.length + visibleMirroredHome.length} items</span>
                     </div>
 
                     <div class="grid grid-cols-2 gap-2">
@@ -1079,6 +1222,16 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                         <input type="checkbox" id="myday-show-completed" class="app-checkbox" ${myDayShowCompleted ? "checked" : ""}>
                         <span>Show completed items</span>
                     </label>
+
+                    ${visibleMirroredHome.length > 0 ? `
+                        <div class="space-y-2 pb-2 border-b app-border">
+                            <p class="text-[10.5px] font-extrabold uppercase tracking-wider muted-text flex items-center justify-between">
+                                <span>🏡 Synced from Home &amp; Household</span>
+                                <span>${visibleMirroredHome.length}</span>
+                            </p>
+                            ${visibleMirroredHome.map((h) => renderMirroredHomeCard(h)).join("")}
+                        </div>
+                    ` : ""}
 
                     ${(visibleMirroredDue.length > 0 || visibleMirroredUntimedSched.length > 0) ? `
                         <div class="space-y-2 pb-2 border-b app-border">
@@ -1113,12 +1266,67 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
             const targetEl = container.querySelector(`#hourly-timeline [data-task-card="${safeId}"]`)
                 || container.querySelector(`#unscheduled-dropzone [data-task-card="${safeId}"]`)
                 || container.querySelector(`[data-task-card="${safeId}"]`)
-                || container.querySelector(`[data-sw-card="${safeId}"]`);
+                || container.querySelector(`[data-sw-card="${safeId}"]`)
+                || container.querySelector(`[data-home-mirror-card="${safeId}"]`);
             if (targetEl) {
                 highlightTargetElement(targetEl);
             }
         });
     }
+}
+
+function renderMirroredHomeCard(entry) {
+    const raw = entry.raw || {};
+    const meta = entry.meta || getHomeMirrorMeta(raw);
+    const assignee = getProfileById(raw.assignedTo);
+
+    return `
+        <div
+            data-home-mirror-card="${escapeHtml(entry.homeId)}"
+            class="subtle-card p-3 space-y-1.5 ${entry.completed ? "opacity-65" : ""}"
+            style="border-left: 4px solid ${entry.completed ? "#10b981" : meta.color};"
+        >
+            <div class="flex items-start justify-between gap-2">
+                <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                    ${entry.canCheck ? `
+                        <input
+                            type="checkbox"
+                            class="app-checkbox mt-0.5 home-mirror-toggle-cb flex-shrink-0"
+                            data-home-id="${escapeHtml(entry.homeId)}"
+                            ${entry.completed ? "checked" : ""}
+                        >
+                    ` : `
+                        <span class="mt-0.5 flex-shrink-0 text-sm">${meta.icon}</span>
+                    `}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="text-xs sm:text-sm font-extrabold break-words flex items-center gap-1.5 ${entry.completed ? "line-through opacity-75" : ""}">
+                            ${renderKawaiiIcon(meta.kwIcon, { size: "xs", animate: false })}
+                            <span>${escapeHtml(entry.title)}</span>
+                        </p>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full app-pill">${meta.icon} ${escapeHtml(meta.typeLabel)}</span>
+                            ${raw.room ? `<span class="text-[10px] font-semibold px-2 py-0.2 rounded-full subtle-card">🏠 ${escapeHtml(raw.room)}</span>` : ""}
+                            ${raw.frequency && raw.frequency !== "once" ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">🔁 ${escapeHtml(raw.frequency)}</span>` : ""}
+                            ${entry.checkTotal > 0 ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">☑️ ${entry.checkDone}/${entry.checkTotal}</span>` : ""}
+                            ${raw.recordType === "project" && entry.checkTotal === 0 && Number(raw.progress) > 0 ? `<span class="text-[10px] font-bold px-2 py-0.2 rounded-full subtle-card">📊 ${Number(raw.progress)}%</span>` : ""}
+                            ${Number(raw.budget) > 0 ? `<span class="text-[10px] font-mono font-bold px-2 py-0.2 rounded-full subtle-card">💰 ${formatCurrency(raw.budget)}</span>` : ""}
+                            ${Number(raw.cost) > 0 && raw.recordType !== "utility" ? `<span class="text-[10px] font-mono font-bold px-2 py-0.2 rounded-full subtle-card">💵 ${formatCurrency(raw.cost)}</span>` : ""}
+                            ${raw.vendor ? `<span class="text-[10px] font-semibold muted-text truncate">👷 ${escapeHtml(raw.vendor)}</span>` : ""}
+                            ${assignee ? renderMiniPersonPill(assignee) : ""}
+                        </div>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    data-home-jump-subtab="${escapeHtml(meta.subtab)}"
+                    data-home-jump-id="${escapeHtml(entry.homeId)}"
+                    class="btn-secondary px-2.5 py-1 rounded-full text-[10px] font-bold flex-shrink-0"
+                >
+                    Home →
+                </button>
+            </div>
+        </div>
+    `;
 }
 
 function renderMirroredTimelineCard(item, isViewingToday = false) {
@@ -1577,6 +1785,48 @@ function renderCalendarDetailCard(ev) {
         `;
     }
 
+    if (ev.kind === "home") {
+        const meta = ev.meta || getHomeMirrorMeta(raw);
+        const assignee = getProfileById(raw.assignedTo);
+        return `
+            <article data-cal-item-id="${escapeHtml(ev.id)}" data-home-mirror-card="${escapeHtml(ev.homeId)}" class="subtle-card p-3.5 space-y-2 ${ev.completed ? "opacity-75" : ""}" style="border-left: 4px solid ${ev.completed ? "#10b981" : ev.color};">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        ${ev.canCheck ? `
+                            <input type="checkbox" class="app-checkbox mt-0.5 home-mirror-toggle-cb flex-shrink-0" data-home-id="${escapeHtml(ev.homeId)}" ${ev.completed ? "checked" : ""}>
+                        ` : `
+                            <span class="mt-0.5 flex-shrink-0">${renderKawaiiIcon(ev.kwIcon, { size: "sm", animate: false })}</span>
+                        `}
+                        <div class="min-w-0 flex-1 space-y-1.5">
+                            <p class="text-sm font-extrabold break-words ${ev.completed ? "line-through opacity-70" : ""}">${escapeHtml(ev.title)}</p>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">${meta.icon} ${escapeHtml(meta.typeLabel)}</span>
+                                ${raw.room ? `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full subtle-card">🏠 ${escapeHtml(raw.room)}</span>` : ""}
+                                ${raw.frequency && raw.frequency !== "once" ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">🔁 ${escapeHtml(raw.frequency)}</span>` : ""}
+                                ${ev.checkTotal > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">☑️ ${ev.checkDone}/${ev.checkTotal}</span>` : ""}
+                                ${raw.recordType === "project" && ev.checkTotal === 0 && Number(raw.progress) > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">📊 ${Number(raw.progress)}%</span>` : ""}
+                                ${Number(raw.budget) > 0 ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">💰 ${formatCurrency(raw.budget)}</span>` : ""}
+                                ${Number(raw.cost) > 0 && raw.recordType !== "utility" ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">💵 ${formatCurrency(raw.cost)}</span>` : ""}
+                                ${raw.vendor ? `<span class="text-[10px] font-semibold muted-text">👷 ${escapeHtml(raw.vendor)}</span>` : ""}
+                                ${raw.brand || raw.model ? `<span class="text-[10px] font-semibold muted-text">${escapeHtml([raw.brand, raw.model].filter(Boolean).join(" • "))}</span>` : ""}
+                                ${assignee ? renderMiniPersonPill(assignee) : ""}
+                            </div>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        data-home-jump-subtab="${escapeHtml(meta.subtab)}"
+                        data-home-jump-id="${escapeHtml(ev.homeId)}"
+                        class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold flex-shrink-0"
+                    >
+                        Home →
+                    </button>
+                </div>
+                ${renderTaskNotesBox(raw.notes)}
+            </article>
+        `;
+    }
+
     if (ev.kind === "reminder") {
         const meta = getReminderMeta(raw.type);
         return `
@@ -1871,7 +2121,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                     <div class="min-w-0">
                         <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Schedule, Celebrations &amp; Important Dates</p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Celebrations</h1>
-                        <p class="text-sm muted-text mt-0.5">Synced with semester classes, project dates, work shifts, anniversaries, birthdays, appointments &amp; renewals.</p>
+                        <p class="text-sm muted-text mt-0.5">Synced with Home chores, maintenance, warranties, classes, work projects, anniversaries, birthdays &amp; renewals.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -1944,6 +2194,7 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                 || container.querySelector(`[data-cel-card="prof_bday_${safeId}"]`)
                 || container.querySelector(`[data-rem-card="${safeId}"]`)
                 || container.querySelector(`[data-cal-item-id="${safeId}"]`)
+                || container.querySelector(`[data-home-mirror-card="${safeId}"]`)
                 || container.querySelector(`[data-week-task-id="${safeId}"]`);
             if (targetEl) {
                 highlightTargetElement(targetEl);
@@ -1978,6 +2229,15 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
             completed: !!t.completed,
             raw: t
         });
+    });
+
+    // Live-Mirror Home & Household Items (Chores, Maintenance, Projects, Warranties, Utilities)
+    getScopedHomeItemsForPlanner().forEach((item) => {
+        if (!["chore", "maintenance", "project", "appliance", "utility"].includes(item.recordType)) return;
+        const entry = buildMirroredHomeEntry(item);
+        if (entry) {
+            add(entry.date, entry);
+        }
     });
 
     filterByActiveProfile(state.reminders).forEach((r) => {
@@ -2247,7 +2507,7 @@ function renderWeekCalendarView() {
                 <button type="button" id="cal-prev-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev Week</button>
                 <div class="text-center">
                     <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
-                    <p class="text-[11px] muted-text">Drag tasks across days • Active semester classes, shifts &amp; celebrations auto-populate</p>
+                    <p class="text-[11px] muted-text">Drag tasks across days • Home chores, maintenance, classes, shifts &amp; celebrations auto-populate</p>
                 </div>
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
@@ -2278,7 +2538,7 @@ function renderWeekCalendarView() {
                                         >
                                             <div class="flex items-start justify-between gap-1">
                                                 <p class="font-bold break-words flex items-start gap-1 min-w-0">
-                                                    ${ev.isCelebration ? "" : renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
+                                                    ${(ev.isCelebration || ev.kind === "home") ? "" : renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
                                                     <span class="truncate">${escapeHtml(ev.cellTitle || ev.title)}</span>
                                                 </p>
                                                 ${ev.kind === "task" ? `
@@ -2287,6 +2547,14 @@ function renderWeekCalendarView() {
                                                     </button>
                                                 ` : ev.isCelebration ? `
                                                     <button type="button" data-cal-cel-studio="${escapeHtml(ev.celebrationKey)}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0" title="Open Celebration Studio">${ev.phase?.showFestiveIcon ? "🎉" : "✨"}</button>
+                                                ` : ev.kind === "home" ? `
+                                                    <button
+                                                        type="button"
+                                                        data-home-jump-subtab="${escapeHtml(ev.meta?.subtab || "chore")}"
+                                                        data-home-jump-id="${escapeHtml(ev.homeId)}"
+                                                        class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0"
+                                                        title="Open in Home & Household"
+                                                    >↗</button>
                                                 ` : ev.kind === "reminder" ? `
                                                     <button type="button" class="edit-rem-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-rem-id="${escapeHtml(ev.id)}" title="Edit">
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
@@ -2303,6 +2571,7 @@ function renderWeekCalendarView() {
                                                 ` : ""}
                                             </div>
                                             ${celSub ? `<p class="text-[9.5px] font-semibold secondary-text truncate mt-0.5">${escapeHtml(celSub)}</p>` : ""}
+                                            ${ev.kind === "home" && ev.raw?.room ? `<p class="text-[9.5px] muted-text truncate mt-0.5">🏠 ${escapeHtml(ev.raw.room)}</p>` : ""}
                                             ${ev.isAppointment && ev.apptType ? `<p class="text-[10px] font-bold muted-text truncate mt-0.5">${escapeHtml(ev.apptType)}</p>` : ""}
                                             ${timeRange ? `<p class="text-[10px] muted-text mt-0.5 truncate">${escapeHtml(timeRange)}</p>` : ""}
                                         </div>
@@ -2624,6 +2893,104 @@ function bindCalendarEvents(container, navigate) {
 }
 
 function bindSharedTaskActions(container, navigate) {
+    // 1-Tap Completion for Live-Mirrored Home & Household Items
+    container.querySelectorAll(".home-mirror-toggle-cb").forEach((cb) => {
+        cb.addEventListener("change", async (e) => {
+            const homeId = cb.dataset.homeId;
+            const item = (state.homeItems || []).find((h) => h.id === homeId);
+            if (!item || !state.householdId) return;
+
+            const isDone = cb.checked;
+            const rect = e.target.getBoundingClientRect();
+
+            if (item.recordType === "chore") {
+                const nextCount = isDone
+                    ? (Number(item.completionCount) || 0) + 1
+                    : Math.max(0, (Number(item.completionCount) || 1) - 1);
+
+                if (isDone && item.frequency && item.frequency !== "once") {
+                    const nextDue = advanceByFrequency(item.dueDate, item.frequency);
+                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+                        dueDate: nextDue,
+                        completionCount: nextCount,
+                        lastCompletedAt: new Date().toISOString(),
+                        completed: false,
+                        updatedAt: serverTimestamp()
+                    });
+                    showToast(`Nice work! "${item.title}" rescheduled for ${formatDateShort(nextDue)}.`, "success");
+                } else {
+                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+                        completed: isDone,
+                        completionCount: nextCount,
+                        lastCompletedAt: isDone ? new Date().toISOString() : null,
+                        updatedAt: serverTimestamp()
+                    });
+                }
+
+                if (isDone) {
+                    createSparkleAnimation(rect.left + 10, rect.top + 10);
+                    await evaluateCustomRules("chore_completed", {
+                        title: item.title,
+                        category: item.room || "Cleaning",
+                        profileId: item.assignedTo || "all"
+                    }, showToast);
+                }
+                return;
+            }
+
+            if (item.recordType === "maintenance") {
+                if (isDone && item.frequency && item.frequency !== "once") {
+                    const nextDue = advanceByFrequency(item.dueDate, item.frequency);
+                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+                        dueDate: nextDue,
+                        lastCompletedAt: getTodayISO(),
+                        status: "planned",
+                        completed: false,
+                        updatedAt: serverTimestamp()
+                    });
+                    showToast(`Logged! Next ${item.frequency} maintenance due ${formatDateShort(nextDue)}.`, "success");
+                } else {
+                    await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+                        completed: isDone,
+                        status: isDone ? "done" : "in_progress",
+                        lastCompletedAt: isDone ? getTodayISO() : (item.lastCompletedAt || null),
+                        updatedAt: serverTimestamp()
+                    });
+                }
+                if (isDone) createSparkleAnimation(rect.left + 10, rect.top + 10);
+                return;
+            }
+
+            if (item.recordType === "project") {
+                await updateDoc(householdDocRef(state.householdId, "home", item.id), {
+                    completed: isDone,
+                    status: isDone ? "done" : "in_progress",
+                    progress: isDone ? 100 : (Number(item.progress) >= 100 ? 50 : (Number(item.progress) || 0)),
+                    updatedAt: serverTimestamp()
+                });
+                if (isDone) {
+                    createSparkleAnimation(rect.left + 10, rect.top + 10);
+                    showToast(`Completed home project "${item.title}"!`, "success");
+                }
+            }
+        });
+    });
+
+    // Direct Deep-Link Jump to Home & Household
+    container.querySelectorAll("[data-home-jump-id]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (typeof navigate !== "function") return;
+            setPendingDeepLink({
+                view: "household",
+                subtab: btn.dataset.homeJumpSubtab || "chore",
+                itemId: btn.dataset.homeJumpId || "",
+                kind: "home"
+            });
+            navigate("household");
+        });
+    });
+
     container.querySelectorAll(".sw-mirror-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
             const swId = cb.dataset.swId;
