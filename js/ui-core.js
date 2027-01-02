@@ -1,14 +1,15 @@
 // ============================================================================
 // NestKnot — Spatial Core UI Shell, Cute Yes/No Delete Modal & Quick Add
 // Animated NestKnot Family Logo • Dual Suite Switcher (NestKnot + NestVaca)
-// Pinned Pure-Orb Rail • Saved Custom Backdrops • Exact Deep-Link Navigation
-// Celebrations & Home/Car Quick Add • Private-by-Default Work Quick Add
+// Two-Way NestVaca Bridge (Deep-Links, Profiles Sync, Timeline & Money Handoffs)
+// Pinned Pure-Orb Rail • Saved Custom Backdrops • Celebrations & Home/Car Add
 // ============================================================================
 
 import {
     householdCol,
     householdDocRef,
     privateCol,
+    privateDocRef,
     addDoc,
     updateDoc,
     deleteDoc,
@@ -35,7 +36,9 @@ import {
     setActiveProfile,
     setPendingDeepLink,
     saveUserPrefs,
+    syncNestVacaFromIframe,
     isAdmin,
+    canEditModule,
     canSwitchWorkspace,
     getLinkedProfileForUser,
     getPersonalWorkProfileId,
@@ -43,6 +46,10 @@ import {
     escapeHtml,
     getProfileById
 } from "./state.js";
+
+import {
+    buildNestVacaFamilyPayload
+} from "./nestvaca-bridge.js";
 
 import {
     joinHouseholdByCode,
@@ -89,6 +96,7 @@ let mascotQuipIndex = 0;
 let nestvacaQuipIndex = 0;
 let spatialPointerInitialized = false;
 let networkMonitorInitialized = false;
+let nestvacaBridgeListenerInitialized = false;
 let isWindowMinimized = false;
 let activeConfirmResolve = null;
 
@@ -98,6 +106,7 @@ let nestvacaIframeMounted = false;
 let nestvacaIframeReady = false;
 let nestvacaSyncedHouseholdId = null;
 let nestvacaLoadFallbackTimer = null;
+let pendingNestVacaDeepLink = null;
 
 const NESTKNOT_QUIPS = [
     "Welcome home to NestKnot! 💛",
@@ -249,6 +258,7 @@ export function initUICore(onNavigate) {
     hydrateKawaiiIcons(document);
 
     setupAppSuiteSwitcher();
+    setupNestVacaBridgeMessages();
     setupSidebarAndNav();
     setupTopbarControls();
     setupSpatialWindowBar();
@@ -267,6 +277,9 @@ export function initUICore(onNavigate) {
         if (["profiles", "activeProfileId", "household", "reset"].includes(changedKey)) {
             syncProfileDropdown();
             syncUserAvatarBadge();
+            if (changedKey === "profiles") {
+                postFamilyProfilesToNestVaca();
+            }
         }
         if (["household", "reset"].includes(changedKey)) {
             syncHouseholdHeader();
@@ -301,6 +314,10 @@ export function initUICore(onNavigate) {
 
 function goToView(viewId) {
     if (!viewId) return;
+    if (viewId === "nestvaca") {
+        setActiveAppSuite("nestvaca");
+        return;
+    }
     if (activeAppSuite !== "nestknot") {
         setActiveAppSuite("nestknot", { silent: true });
     }
@@ -312,7 +329,7 @@ function goToView(viewId) {
 }
 
 // ============================================================================
-// 1B. DUAL COMPANY LOGO APP SWITCHER (NESTKNOT <-> NESTVACA)
+// 1B. DUAL COMPANY LOGO APP SWITCHER & TWO-WAY NESTVACA BRIDGE
 // ============================================================================
 
 function sanitizeHouseholdParam(rawId) {
@@ -326,21 +343,63 @@ function buildNestVacaUrl(householdId) {
         : "./nestvaca/index.html";
 }
 
-function postHouseholdToNestVaca(householdId) {
+function postMessageToNestVaca(payload) {
     const iframe = document.getElementById("nestvaca-iframe");
-    if (!iframe?.contentWindow) return;
-    const cleanHh = sanitizeHouseholdParam(householdId);
+    if (!iframe?.contentWindow || !payload) return false;
     try {
         const targetOrigin = window.location.origin && window.location.origin !== "null"
             ? window.location.origin
             : "*";
-        iframe.contentWindow.postMessage(
-            { type: "NESTKNOT_SET_HOUSEHOLD", householdId: cleanHh },
-            targetOrigin
-        );
-        nestvacaSyncedHouseholdId = cleanHh;
+        iframe.contentWindow.postMessage(payload, targetOrigin);
+        return true;
     } catch (err) {
-        console.warn("NestVaca household postMessage skipped:", err);
+        console.warn("NestVaca postMessage skipped:", err);
+        return false;
+    }
+}
+
+function postHouseholdToNestVaca(householdId) {
+    const cleanHh = sanitizeHouseholdParam(householdId);
+    if (postMessageToNestVaca({ type: "NESTKNOT_SET_HOUSEHOLD", householdId: cleanHh })) {
+        nestvacaSyncedHouseholdId = cleanHh;
+    }
+}
+
+function postFamilyProfilesToNestVaca() {
+    if (!nestvacaIframeMounted || !nestvacaIframeReady) return;
+    const profilesPayload = buildNestVacaFamilyPayload(state.profiles || []);
+    postMessageToNestVaca({
+        type: "NESTKNOT_FAMILY_PROFILES",
+        profiles: profilesPayload
+    });
+}
+
+function flushPendingNestVacaDeepLink() {
+    if (!pendingNestVacaDeepLink || !nestvacaIframeReady) return;
+    const link = pendingNestVacaDeepLink;
+    pendingNestVacaDeepLink = null;
+    postMessageToNestVaca({
+        type: "NESTKNOT_DEEP_LINK",
+        deepLink: link
+    });
+}
+
+/**
+ * Opens NestVaca and jumps straight to a specific Trip, Tab, Day, Stop,
+ * Booki reservation, Budget tab, or Checklist filter.
+ */
+export function openNestVacaDeepLink(deepLink = {}) {
+    const cleanLink = deepLink && typeof deepLink === "object" ? { ...deepLink } : {};
+    setActiveAppSuite("nestvaca", { silent: true });
+
+    if (nestvacaIframeReady) {
+        postFamilyProfilesToNestVaca();
+        postMessageToNestVaca({
+            type: "NESTKNOT_DEEP_LINK",
+            deepLink: cleanLink
+        });
+    } else {
+        pendingNestVacaDeepLink = cleanLink;
     }
 }
 
@@ -364,8 +423,11 @@ function mountOrSyncNestVacaIframe() {
         return;
     }
 
-    if (nestvacaIframeReady && currentHh !== nestvacaSyncedHouseholdId) {
-        postHouseholdToNestVaca(currentHh);
+    if (nestvacaIframeReady) {
+        if (currentHh !== nestvacaSyncedHouseholdId) {
+            postHouseholdToNestVaca(currentHh);
+        }
+        postFamilyProfilesToNestVaca();
     }
 }
 
@@ -390,6 +452,7 @@ function resetNestVacaStage() {
     nestvacaIframeMounted = false;
     nestvacaIframeReady = false;
     nestvacaSyncedHouseholdId = null;
+    pendingNestVacaDeepLink = null;
 }
 
 export function setActiveAppSuite(suiteId, { silent = false } = {}) {
@@ -425,6 +488,162 @@ export function setActiveAppSuite(suiteId, { silent = false } = {}) {
     }
 
     closeMobileSidebar();
+}
+
+async function handleNestVacaParentAction(actionType, data = {}) {
+    const reply = (ok, message) => {
+        postMessageToNestVaca({
+            type: "NESTKNOT_ACTION_RESULT",
+            actionType,
+            ok,
+            message
+        });
+    };
+
+    if (!state.householdId || !state.userId) {
+        reply(false, "Sign in to NestKnot first to save to your household.");
+        return;
+    }
+
+    try {
+        if (actionType === "save_trip_to_timeline") {
+            const tripId = String(data.tripId || "").trim();
+            const title = String(data.title || "Family Trip").trim();
+            const date = String(data.date || getTodayISO()).slice(0, 10);
+            const description = String(data.description || "").trim();
+            const imageUrl = String(data.imageUrl || "").trim();
+
+            const existing = tripId
+                ? (state.timeline || []).find((ev) => ev.nestvacaTripId === tripId)
+                : null;
+
+            if (existing) {
+                await updateDoc(householdDocRef(state.householdId, "timeline", existing.id), {
+                    title,
+                    date,
+                    description,
+                    imageUrl: imageUrl || existing.imageUrl || "",
+                    updatedAt: serverTimestamp()
+                });
+                reply(true, `Updated "${title}" on NestKnot Life Timeline! 📸`);
+            } else {
+                await addDoc(householdCol(state.householdId, "timeline"), {
+                    title,
+                    category: "travel",
+                    date,
+                    profileId: "all",
+                    imageUrl,
+                    artKind: "travel",
+                    description,
+                    pinColor: "yellow",
+                    frameStyle: "classic",
+                    coverColor: "",
+                    coverPattern: "none",
+                    labels: [],
+                    checklist: [],
+                    links: [],
+                    reflections: [],
+                    nestvacaTripId: tripId,
+                    isPrivate: false,
+                    createdBy: state.userId,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+                reply(true, `Saved "${title}" to NestKnot Life Timeline! 📸`);
+            }
+            return;
+        }
+
+        if (actionType === "log_trip_to_money") {
+            if (!canEditModule("finance")) {
+                reply(false, "Household finance editing is restricted for your role.");
+                return;
+            }
+            const amount = Math.round((Number(data.amount) || 0) * 100) / 100;
+            if (amount <= 0) {
+                reply(false, "Add an estimated or final trip cost before logging to Money.");
+                return;
+            }
+
+            const tripId = String(data.tripId || "").trim();
+            const title = String(data.title || "NestVaca Trip").trim();
+            const date = String(data.date || getTodayISO()).slice(0, 10);
+            const notes = String(data.notes || "").trim();
+
+            const existing = tripId
+                ? (state.finance || []).find((f) => f.recordType === "expense" && f.nestvacaTripId === tripId)
+                : null;
+
+            if (existing) {
+                const targetRef = existing._storage === "private"
+                    ? privateDocRef(state.userId, "finance", existing.id)
+                    : householdDocRef(state.householdId, "finance", existing.id);
+                await updateDoc(targetRef, {
+                    title,
+                    amount,
+                    date,
+                    notes,
+                    updatedAt: serverTimestamp()
+                });
+                reply(true, `Updated "${title}" ($${amount.toFixed(2)}) in NestKnot Money! 💰`);
+            } else {
+                await addDoc(householdCol(state.householdId, "finance"), {
+                    recordType: "expense",
+                    title,
+                    amount,
+                    category: "Entertainment & Travel",
+                    date,
+                    scope: "household",
+                    profileId: "all",
+                    notes,
+                    nestvacaTripId: tripId,
+                    ownerUid: state.userId,
+                    createdBy: state.userId,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp()
+                });
+                reply(true, `Logged "${title}" ($${amount.toFixed(2)}) to NestKnot Money! 💰`);
+            }
+            return;
+        }
+    } catch (err) {
+        console.error("NestVaca handoff action error:", err);
+        reply(false, "Could not sync to NestKnot right now. Please try again.");
+    }
+}
+
+function setupNestVacaBridgeMessages() {
+    if (nestvacaBridgeListenerInitialized) return;
+    nestvacaBridgeListenerInitialized = true;
+
+    window.addEventListener("message", (event) => {
+        if (event.origin && event.origin !== "null" && event.origin !== window.location.origin) {
+            return;
+        }
+        const iframe = document.getElementById("nestvaca-iframe");
+        if (iframe?.contentWindow && event.source && event.source !== iframe.contentWindow) {
+            return;
+        }
+        const msg = event.data;
+        if (!msg || typeof msg !== "object") return;
+
+        if (msg.type === "NESTVACA_READY") {
+            clearTimeout(nestvacaLoadFallbackTimer);
+            document.getElementById("nestvaca-loading-overlay")?.classList.add("hidden");
+            nestvacaIframeReady = true;
+
+            const latestHh = sanitizeHouseholdParam(state.householdId);
+            if (latestHh !== nestvacaSyncedHouseholdId) {
+                postHouseholdToNestVaca(latestHh);
+            }
+            postFamilyProfilesToNestVaca();
+            flushPendingNestVacaDeepLink();
+        } else if (msg.type === "NESTVACA_STATE_SYNC" && msg.payload) {
+            syncNestVacaFromIframe(msg.payload);
+        } else if (msg.type === "NESTVACA_ACTION" && msg.actionType) {
+            handleNestVacaParentAction(msg.actionType, msg.data || {});
+        }
+    });
 }
 
 function triggerSuiteLogoJump(orbEl) {
@@ -479,6 +698,8 @@ function setupAppSuiteSwitcher() {
         if (latestHh !== nestvacaSyncedHouseholdId) {
             postHouseholdToNestVaca(latestHh);
         }
+        postFamilyProfilesToNestVaca();
+        flushPendingNestVacaDeepLink();
     });
 }
 
@@ -1031,14 +1252,25 @@ function syncAppearanceIcon() {
 }
 
 // ============================================================================
-// 6. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL + DEEP LINKS)
+// 6. UNIVERSAL SEARCH (DESKTOP POPOVER + CTRL+K + MOBILE MODAL + NESTVACA JUMPS)
 // ============================================================================
 
 function setupUniversalSearch() {
     const input = document.getElementById("universal-search-input");
     const resultsBox = document.getElementById("universal-search-results");
 
-    const resolveSearchDeepLink = (item) => {
+    const navigateSearchPick = (item) => {
+        if (item.view === "nestvaca") {
+            openNestVacaDeepLink(
+                item.nestvacaDeepLink || {
+                    tripId: item.itemId || "",
+                    tab: item.subtab || "dashboard",
+                    date: item.date || ""
+                }
+            );
+            return;
+        }
+
         let view = item.view;
         let subtab = item.subtab || "";
         if (view === "more") {
@@ -1056,19 +1288,20 @@ function setupUniversalSearch() {
                 subtab = "celebrations";
             }
         }
-        return {
+        setPendingDeepLink({
             view,
             subtab,
             itemId: item.itemId || "",
             date: item.date || "",
             kind: item.kind || ""
-        };
+        });
+        goToView(view);
     };
 
     const renderResultsInto = (container, queryText, onPick) => {
         const results = runUniversalSearch(queryText);
         if (!queryText || queryText.trim().length < 2) {
-            container.innerHTML = `<p class="text-xs muted-text text-center py-4">Type at least 2 characters to search across your entire spatial hub.</p>`;
+            container.innerHTML = `<p class="text-xs muted-text text-center py-4">Type at least 2 characters to search across NestKnot &amp; NestVaca.</p>`;
             return;
         }
         if (results.length === 0) {
@@ -1077,7 +1310,11 @@ function setupUniversalSearch() {
         }
         container.innerHTML = results.map((r, idx) => `
             <button type="button" data-search-idx="${idx}" class="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-white/20 transition-colors">
-                <span class="flex-shrink-0">${renderKawaiiIcon(r.view === "more" ? "household" : (r.view || "sparkles"), { size: "sm", animate: false })}</span>
+                <span class="flex-shrink-0">
+                    ${r.view === "nestvaca"
+                        ? `<span class="w-6 h-6 inline-flex items-center justify-center text-base leading-none">${escapeHtml(r.icon || "✈️")}</span>`
+                        : renderKawaiiIcon(r.view === "more" ? "household" : (r.view || "sparkles"), { size: "sm", animate: false })}
+                </span>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-semibold truncate">${escapeHtml(r.title)}</p>
                     <p class="text-xs muted-text truncate">${escapeHtml(r.subtitle || "")}</p>
@@ -1104,9 +1341,7 @@ function setupUniversalSearch() {
             renderResultsInto(resultsBox, val, (item) => {
                 resultsBox.classList.add("hidden");
                 input.value = "";
-                const resolved = resolveSearchDeepLink(item);
-                setPendingDeepLink(resolved);
-                goToView(resolved.view);
+                navigateSearchPick(item);
             });
             resultsBox.classList.remove("hidden");
         });
@@ -1126,7 +1361,7 @@ function setupUniversalSearch() {
             if (input && window.innerWidth >= 640) {
                 input.focus();
             } else {
-                openMobileSearchModal(renderResultsInto, resolveSearchDeepLink);
+                openMobileSearchModal(renderResultsInto, navigateSearchPick);
             }
         }
         if (e.key === "Escape") {
@@ -1145,16 +1380,16 @@ function setupUniversalSearch() {
     });
 
     document.getElementById("mobile-search-btn")?.addEventListener("click", () => {
-        openMobileSearchModal(renderResultsInto, resolveSearchDeepLink);
+        openMobileSearchModal(renderResultsInto, navigateSearchPick);
     });
 }
 
-function openMobileSearchModal(renderResultsInto, resolveSearchDeepLink) {
+function openMobileSearchModal(renderResultsInto, navigateSearchPick) {
     openModal("🔍 Universal Search", `
         <div class="space-y-3">
-            <input type="search" id="mobile-search-input" class="app-input w-full px-4 py-2.5 rounded-full text-sm" placeholder="Search tasks, people, recipes, bills, notes..." autofocus>
+            <input type="search" id="mobile-search-input" class="app-input w-full px-4 py-2.5 rounded-full text-sm" placeholder="Search tasks, trips, people, recipes, bills, notes..." autofocus>
             <div id="mobile-search-list" class="max-h-80 overflow-y-auto custom-scroll space-y-1">
-                <p class="text-xs muted-text text-center py-4">Type at least 2 characters to search across all modules.</p>
+                <p class="text-xs muted-text text-center py-4">Type at least 2 characters to search across NestKnot &amp; NestVaca.</p>
             </div>
         </div>
     `, {
@@ -1165,9 +1400,7 @@ function openMobileSearchModal(renderResultsInto, resolveSearchDeepLink) {
             inp?.addEventListener("input", () => {
                 renderResultsInto(list, inp.value, (item) => {
                     closeModal();
-                    const resolved = resolveSearchDeepLink(item);
-                    setPendingDeepLink(resolved);
-                    goToView(resolved.view);
+                    navigateSearchPick(item);
                 });
             });
         }
@@ -2454,7 +2687,7 @@ function renderLifeInboxBody() {
 }
 
 // ============================================================================
-// 11. NOTIFICATION CENTER DRAWER (EXACT ITEM DEEP-LINK NAVIGATION)
+// 11. NOTIFICATION CENTER DRAWER (EXACT ITEM & NESTVACA DEEP-LINK NAVIGATION)
 // ============================================================================
 
 function syncNotificationBadge() {
@@ -2509,10 +2742,15 @@ function renderNotificationsBody() {
                 const badgeClass = alert.severity === "urgent"
                     ? "bg-rose-500/20 text-rose-500 dark:text-rose-300 border-rose-500/35"
                     : "bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/35";
+                const isVaca = alert.targetView === "nestvaca";
                 const iconView = alert.targetView === "more" ? "household" : (alert.targetView || "bell");
                 return `
                     <div class="subtle-card gaze-target p-3.5 flex items-start gap-3 cursor-pointer" data-alert-view="${escapeHtml(alert.targetView)}" data-alert-id="${escapeHtml(alert.id)}">
-                        <span class="flex-shrink-0 mt-0.5">${renderKawaiiIcon(iconView, { size: "sm", animate: false })}</span>
+                        <span class="flex-shrink-0 mt-0.5">
+                            ${isVaca
+                                ? `<span class="w-6 h-6 inline-flex items-center justify-center text-base leading-none">${escapeHtml(alert.icon || "✈️")}</span>`
+                                : renderKawaiiIcon(iconView, { size: "sm", animate: false })}
+                        </span>
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(alert.category)}</span>
@@ -2540,6 +2778,18 @@ function renderNotificationsBody() {
             const alertObj = state.notifications.find((n) => n.id === alertId);
             let targetView = alertObj?.targetView || card.dataset.alertView || "home";
             let targetSubtab = alertObj?.targetSubtab || "";
+
+            if (targetView === "nestvaca") {
+                closeDrawer();
+                openNestVacaDeepLink(
+                    alertObj?.nestvacaDeepLink || {
+                        tripId: alertObj?.targetItemId || "",
+                        tab: targetSubtab || "dashboard",
+                        date: alertObj?.targetDate || ""
+                    }
+                );
+                return;
+            }
 
             if (targetView === "more") {
                 if (targetSubtab === "vehicle") {

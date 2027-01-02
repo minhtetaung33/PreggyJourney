@@ -63,6 +63,7 @@ const ALERT_TRIGGER_KEYS = new Set([
     "finance",
     "homeItems",
     "extras",
+    "trips",
     "listenersReady"
 ]);
 
@@ -75,9 +76,9 @@ const NAV_VISIBILITY_TRIGGER_KEYS = new Set([
 ]);
 
 const VIEW_DEPENDENCIES = {
-    "home":      new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "pantry", "groceries", "schoolWork", "finance", "homeItems", "notes", "timeline", "goals", "habits", "inbox", "extras", "notifications"]),
-    "my-day":    new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "schoolWork", "homeItems", "extras"]),
-    "calendar":  new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork", "homeItems", "extras", "timeline"]),
+    "home":      new Set(["all", "listenersReady", "household", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "pantry", "groceries", "schoolWork", "finance", "homeItems", "notes", "timeline", "goals", "habits", "inbox", "extras", "trips", "notifications"]),
+    "my-day":    new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "mealPlans", "healthLogs", "schoolWork", "homeItems", "extras", "trips"]),
+    "calendar":  new Set(["all", "listenersReady", "userPrefs", "activeProfileId", "profiles", "tasks", "reminders", "schoolWork", "homeItems", "extras", "timeline", "trips"]),
     "people":    new Set(["all", "listenersReady", "household", "activeProfileId", "profiles"]),
     "baby-care": new Set(["all", "listenersReady", "activeProfileId", "profiles", "healthLogs", "pantry", "mealPlans", "recipes"]),
     "pet-care":  new Set(["all", "listenersReady", "activeProfileId", "profiles", "extras", "tasks", "reminders", "healthLogs"]),

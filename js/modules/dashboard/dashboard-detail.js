@@ -1,10 +1,11 @@
 // ============================================================================
 // NestKnot — Home Dashboard Visuals, Hero, Weather & Category Bento Cards
-// Home & Vehicle Watch Sync • 3D Diorama Polaroids • Cover-Synced Celebrations
+// Live NestVaca Hero Pill & Bento Card • Home & Vehicle Watch • 3D Polaroids
 // Exports: renderHeroSection, renderTopMetricsSection, renderWidgetShell,
 //          renderWeatherCardContent, renderSevenDayForecastStrip,
 //          renderKawaiiLocationPinIcon, renderScrapbookInnerMarkup,
-//          renderWorkLiveInnerMarkup, renderSchoolSpotlightInnerMarkup
+//          renderWorkLiveInnerMarkup, renderSchoolSpotlightInnerMarkup,
+//          renderVacationsInnerMarkup
 // ============================================================================
 
 import {
@@ -32,6 +33,11 @@ import {
 import {
     getOverdueTasks
 } from "../../rules-engine.js";
+
+import {
+    getActiveVacationForDate,
+    getUpcomingTrips
+} from "../../nestvaca-bridge.js";
 
 import {
     renderAnimatedAvatar,
@@ -112,14 +118,21 @@ export function renderHeroSection({
     displayName,
     timeStr,
     shortDateStr,
+    todayISO = getTodayISO(),
     now
 }) {
     const todayCels = getTodayCelebrations();
     const soonCel = todayCels.length === 0
         ? getAllCelebrations({ respectProfileFilter: true }).find((c) => c.daysLeft !== null && c.daysLeft > 0 && c.daysLeft <= 7) || null
         : null;
+
+    const activeVaca = getActiveVacationForDate(state.trips || [], todayISO);
+    const soonVaca = !activeVaca
+        ? getUpcomingTrips(state.trips || [], todayISO).find((t) => !t.isPast && t.daysUntilStart !== null && t.daysUntilStart > 0 && t.daysUntilStart <= 14) || null
+        : null;
+
     const hasTopControls = Boolean(
-        todayCels.length > 0 || soonCel || activeNap.running || heroCelebrations.length > 0 || overdueCount > 0 || alertCount > 0
+        activeVaca || soonVaca || todayCels.length > 0 || soonCel || activeNap.running || heroCelebrations.length > 0 || overdueCount > 0 || alertCount > 0
     );
 
     return `
@@ -212,6 +225,35 @@ export function renderHeroSection({
 
                 ${hasTopControls ? `
                     <div class="hero-top-controls flex-wrap justify-end">
+                        ${activeVaca ? `
+                            <button
+                                type="button"
+                                data-dash-vaca-open="1"
+                                data-vaca-trip-id="${escapeHtml(activeVaca.trip.id)}"
+                                data-vaca-tab="schedule"
+                                data-vaca-day-id="${escapeHtml(activeVaca.day?.id || "")}"
+                                data-vaca-date="${escapeHtml(todayISO)}"
+                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white text-[11px] font-extrabold shadow-lg hover:scale-105 transition-transform cursor-pointer whitespace-nowrap border border-white/55"
+                                style="background: linear-gradient(135deg, #f97316, #0ea5e9);"
+                                title="Open today's itinerary in NestVaca"
+                            >
+                                <span>✈️</span>
+                                <span>On Vacation: Day ${activeVaca.dayNumber}/${activeVaca.totalDays}${activeVaca.day?.location ? ` • ${escapeHtml(activeVaca.day.location.split(",")[0])}` : ""}</span>
+                            </button>
+                        ` : soonVaca ? `
+                            <button
+                                type="button"
+                                data-dash-vaca-open="1"
+                                data-vaca-trip-id="${escapeHtml(soonVaca.id)}"
+                                data-vaca-tab="dashboard"
+                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white text-[11px] font-extrabold shadow-sm hover:scale-105 transition-transform cursor-pointer whitespace-nowrap border border-white/40"
+                                style="background: linear-gradient(135deg, rgba(249,115,22,0.92), rgba(14,165,233,0.92));"
+                                title="Open ${escapeHtml(soonVaca.title)} in NestVaca"
+                            >
+                                <span>🌴</span>
+                                <span>${soonVaca.daysUntilStart === 1 ? "Tomorrow" : `${soonVaca.daysUntilStart}d`} • ${escapeHtml(soonVaca.title)}</span>
+                            </button>
+                        ` : ""}
                         ${todayCels.slice(0, 1).map((cel) => {
                             const celCover = cel.cover || resolveCelebrationCoverVisual(cel);
                             return `
@@ -1101,7 +1143,7 @@ export function renderWidgetShell(widgetCfg, ctx) {
     const kwIcon = WIDGET_KW_ICON[widgetCfg.id] || "sparkles";
 
     let contentHtml = "";
-    let actionLink = { label: "Open →", view: "home", subtab: "" };
+    let actionLink = { label: "Open →", view: "home", subtab: "", vacaOpen: false };
     let customTitle = def.title;
     let customIconHtml = `
         <span class="w-8 h-8 rounded-full subtle-card inline-flex items-center justify-center flex-shrink-0">
@@ -1113,6 +1155,16 @@ export function renderWidgetShell(widgetCfg, ctx) {
         case "budget":
             contentHtml = renderMoneyWalletDeckWidget(ctx);
             actionLink = { label: "Money →", view: "money" };
+            break;
+        case "vacations":
+            contentHtml = renderVacationsBentoWidget(ctx.todayISO);
+            actionLink = { label: "NestVaca ✈️ →", vacaOpen: true };
+            customTitle = "NestVaca Trips";
+            customIconHtml = `
+                <span class="w-8 h-8 rounded-full overflow-hidden subtle-card inline-flex items-center justify-center flex-shrink-0 border border-orange-400/35">
+                    <img src="./assets/nestvaca-logo.png" alt="NestVaca" class="w-full h-full object-cover" onerror="this.replaceWith(document.createTextNode('✈️'))">
+                </span>
+            `;
             break;
         case "baby_studio": {
             if (!ctx.babyProfile) return "";
@@ -1209,9 +1261,11 @@ export function renderWidgetShell(widgetCfg, ctx) {
                     </h2>
                     <div class="flex items-center gap-2 flex-shrink-0">
                         ${ctx.isLayoutLocked ? "" : `<span class="dash-drag-grip text-[11px] muted-text opacity-50 select-none" title="Press &amp; hold to drag card">⋮⋮</span>`}
-                        ${actionLink.drawer
-                            ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
-                            : `<button type="button" data-dash-nav="${actionLink.view}" ${actionLink.subtab ? `data-dash-subtab="${escapeHtml(actionLink.subtab)}"` : ""} class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
+                        ${actionLink.vacaOpen
+                            ? `<button type="button" data-dash-vaca-open="1" data-vaca-tab="dashboard" class="text-xs font-bold accent-gradient-text hover:underline cursor-pointer">${actionLink.label}</button>`
+                            : actionLink.drawer
+                                ? `<button type="button" data-dash-drawer="${actionLink.drawer}" class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
+                                : `<button type="button" data-dash-nav="${actionLink.view}" ${actionLink.subtab ? `data-dash-subtab="${escapeHtml(actionLink.subtab)}"` : ""} class="text-xs font-bold accent-gradient-text hover:underline">${actionLink.label}</button>`
                         }
                     </div>
                 </div>
@@ -1220,6 +1274,195 @@ export function renderWidgetShell(widgetCfg, ctx) {
                 </div>
             </div>
         </article>
+    `;
+}
+
+// ============================================================================
+// SIGNATURE CARD 0: NESTVACA TRIPS — LIVE VACATION COUNTDOWN & QUICK LAUNCH
+// ============================================================================
+
+export function renderVacationsInnerMarkup(todayISO = getTodayISO(), { animateSwap = false } = {}) {
+    const upcoming = getUpcomingTrips(state.trips || [], todayISO);
+    const wishlistTrips = (state.trips || [])
+        .filter((t) => t && t.stage === "wishlist")
+        .map((t) => ({ ...t, daysUntilStart: null, daysUntilEnd: null, isHappeningNow: false, isPast: false }));
+    const pool = upcoming.length > 0 ? upcoming : wishlistTrips;
+    const swapCls = animateSwap ? "nk-live-swap-in" : "";
+
+    if (pool.length === 0) {
+        return `
+            <div class="subtle-card p-5 text-center space-y-2.5 ${swapCls}">
+                <div class="w-12 h-12 rounded-2xl overflow-hidden mx-auto border border-orange-400/35 shadow-sm">
+                    <img src="./assets/nestvaca-logo.png" alt="NestVaca" class="w-full h-full object-cover" onerror="this.replaceWith(document.createTextNode('✈️'))">
+                </div>
+                <p class="font-display font-bold text-sm">Plan your next family adventure</p>
+                <p class="text-xs muted-text">Trips you plan in NestVaca sync automatically here, on Calendar, My Day &amp; Alerts.</p>
+                <button type="button" data-dash-vaca-open="1" data-vaca-tab="dashboard" class="btn-primary px-4 py-1.5 rounded-full text-xs font-extrabold cursor-pointer">
+                    Open NestVaca ✈️
+                </button>
+            </div>
+        `;
+    }
+
+    const featured = (dashStore.activeVacaTripId && pool.find((t) => t.id === dashStore.activeVacaTripId))
+        || pool[0];
+    dashStore.activeVacaTripId = featured.id;
+
+    const activeDayObj = featured.isHappeningNow
+        ? (featured.days || []).find((d) => d.isoDate === todayISO) || featured.days?.[0]
+        : featured.days?.[0];
+
+    const countdownText = featured.isHappeningNow
+        ? `✈️ Day ${activeDayObj?.dayNumber || 1}/${featured.totalDays}`
+        : featured.daysUntilStart === 1
+            ? "🌴 Tomorrow!"
+            : featured.daysUntilStart !== null && featured.daysUntilStart > 1
+                ? `In ${featured.daysUntilStart}d`
+                : featured.isPast
+                    ? "Completed"
+                    : featured.tripLength;
+
+    const dateSpan = featured.startDate
+        ? (featured.endDate && featured.endDate !== featured.startDate
+            ? `${formatDateShort(featured.startDate).split(",")[0]} – ${formatDateShort(featured.endDate)}`
+            : formatDateShort(featured.startDate))
+        : featured.tripLength;
+
+    const readyPct = featured.readiness?.percent || 0;
+    const stopsDone = featured.stopsSummary?.completed || 0;
+    const stopsTotal = featured.stopsSummary?.total || 0;
+    const bookiOk = featured.bookingsSummary?.confirmed || 0;
+    const bookiTotal = featured.bookingsSummary?.total || 0;
+    const budgetEst = featured.budgetSummary?.estimatedTotal || 0;
+    const budgetFin = featured.budgetSummary?.finalTotal || 0;
+    const hasFin = Boolean(featured.budgetSummary?.hasAnyFinal);
+    const lockPrefix = featured.locked ? "🔒 " : "";
+
+    return `
+        <div class="space-y-3 ${swapCls}">
+            ${pool.length > 1 ? `
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    ${pool.slice(0, 5).map((t) => {
+                        const isSel = t.id === featured.id;
+                        return `
+                            <button
+                                type="button"
+                                data-dash-vaca-pick="${escapeHtml(t.id)}"
+                                class="px-2.5 py-1 rounded-full text-[10.5px] font-bold whitespace-nowrap transition-all cursor-pointer ${isSel ? "btn-primary" : "subtle-card muted-text hover:text-current"}"
+                            >
+                                ${t.isHappeningNow ? "✈️ " : ""}${escapeHtml(t.title.length > 22 ? `${t.title.slice(0, 20)}…` : t.title)}
+                            </button>
+                        `;
+                    }).join("")}
+                </div>
+            ` : ""}
+
+            <!-- Destination Spotlight Banner -->
+            <div
+                role="button"
+                tabindex="0"
+                data-dash-vaca-open="1"
+                data-vaca-trip-id="${escapeHtml(featured.id)}"
+                data-vaca-tab="${featured.isHappeningNow ? "schedule" : "dashboard"}"
+                data-vaca-day-id="${escapeHtml(activeDayObj?.id || "")}"
+                class="relative rounded-2xl overflow-hidden text-white min-h-[124px] p-3.5 flex flex-col justify-between shadow-md cursor-pointer group border border-white/25"
+                style="background: #0f172a;"
+            >
+                <img
+                    src="${escapeHtml(featured.coverPhoto)}"
+                    alt="${escapeHtml(featured.location || featured.title)}"
+                    class="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 pointer-events-none"
+                    loading="lazy"
+                >
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/45 to-slate-950/30 pointer-events-none"></div>
+
+                <div class="relative z-10 flex items-center justify-between gap-2">
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-black/45 border border-white/25 backdrop-blur-md">
+                        <span>${escapeHtml(featured.stageMeta?.icon || "✈️")}</span>
+                        <span>${escapeHtml(featured.stageMeta?.label || "Trip")}</span>
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold ${featured.isHappeningNow ? "bg-white text-slate-900" : "bg-black/45 border border-white/25 backdrop-blur-md"}">
+                        ${escapeHtml(countdownText)}
+                    </span>
+                </div>
+
+                <div class="relative z-10 pt-4 space-y-0.5">
+                    <p class="font-display font-extrabold text-sm sm:text-base leading-tight truncate drop-shadow-sm">${escapeHtml(featured.title)}</p>
+                    <p class="text-[11px] text-white/85 font-semibold truncate">
+                        ${featured.location ? `📍 ${escapeHtml(featured.location)} • ` : ""}📅 ${escapeHtml(dateSpan)}
+                    </p>
+                </div>
+            </div>
+
+            <!-- 3 Readiness Stats Strip -->
+            <div class="grid grid-cols-3 gap-2">
+                <button
+                    type="button"
+                    data-dash-vaca-open="1"
+                    data-vaca-trip-id="${escapeHtml(featured.id)}"
+                    data-vaca-tab="checklist"
+                    class="subtle-card p-2.5 rounded-xl text-left hover:brightness-105 transition-all cursor-pointer"
+                >
+                    <p class="text-[9.5px] font-extrabold uppercase tracking-wider muted-text">🧳 Packing</p>
+                    <p class="font-display text-sm font-extrabold mt-0.5">${readyPct}%</p>
+                    <p class="text-[10px] muted-text truncate">${featured.readiness?.done || 0}/${featured.readiness?.total || 0} ready</p>
+                </button>
+
+                <button
+                    type="button"
+                    data-dash-vaca-open="1"
+                    data-vaca-trip-id="${escapeHtml(featured.id)}"
+                    data-vaca-tab="schedule"
+                    class="subtle-card p-2.5 rounded-xl text-left hover:brightness-105 transition-all cursor-pointer"
+                >
+                    <p class="text-[9.5px] font-extrabold uppercase tracking-wider muted-text">📍 Stops</p>
+                    <p class="font-display text-sm font-extrabold mt-0.5">${stopsDone}/${stopsTotal}</p>
+                    <p class="text-[10px] muted-text truncate">${featured.totalDays} day${featured.totalDays === 1 ? "" : "s"}</p>
+                </button>
+
+                <button
+                    type="button"
+                    data-dash-vaca-open="1"
+                    data-vaca-trip-id="${escapeHtml(featured.id)}"
+                    data-vaca-tab="${featured.locked ? "dashboard" : "booki"}"
+                    class="subtle-card p-2.5 rounded-xl text-left hover:brightness-105 transition-all cursor-pointer"
+                >
+                    <p class="text-[9.5px] font-extrabold uppercase tracking-wider muted-text">${featured.locked ? "🔒 Private" : "🎟️ Booki"}</p>
+                    <p class="font-display text-sm font-extrabold mt-0.5 truncate">${featured.locked ? "Locked" : `${bookiOk}/${bookiTotal} ok`}</p>
+                    <p class="text-[10px] muted-text truncate">${featured.locked ? "PIN protected" : (hasFin ? `${formatCurrency(budgetFin)} spent` : `${formatCurrency(budgetEst)} est.`)}</p>
+                </button>
+            </div>
+
+            <!-- 1-Tap Deep-Link Pills Straight into NestVaca Tabs -->
+            <div class="flex flex-wrap items-center gap-1.5">
+                ${[
+                    { tab: "schedule",  icon: "📅", label: "Schedule" },
+                    { tab: "mapify",    icon: "🗺️", label: "Mapify" },
+                    { tab: "booki",     icon: "🎟️", label: "Booki" },
+                    { tab: "budget",    icon: "💰", label: "Budget" },
+                    { tab: "checklist", icon: "🧳", label: "Pack" }
+                ].map((item) => `
+                    <button
+                        type="button"
+                        data-dash-vaca-open="1"
+                        data-vaca-trip-id="${escapeHtml(featured.id)}"
+                        data-vaca-tab="${item.tab}"
+                        class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                        <span>${item.icon}</span>
+                        <span>${lockPrefix}${item.label}</span>
+                    </button>
+                `).join("")}
+            </div>
+        </div>
+    `;
+}
+
+function renderVacationsBentoWidget(todayISO) {
+    return `
+        <div id="dash-vacations-stage">
+            ${renderVacationsInnerMarkup(todayISO, { animateSwap: false })}
+        </div>
     `;
 }
 
@@ -2881,20 +3124,27 @@ function renderRemindersWidget() {
     }
     return `
         <div class="space-y-2">
-            ${alerts.map((a) => `
-                <button
-                    type="button"
-                    data-dash-nav="${escapeHtml(a.targetView || "calendar")}"
-                    data-dash-alert-id="${escapeHtml(a.id)}"
-                    class="subtle-card gaze-target w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-all cursor-pointer"
-                >
-                    <span class="flex-shrink-0">${renderKawaiiIcon(a.targetView || "bell", { size: "sm", animate: false })}</span>
-                    <div class="flex-1 min-w-0">
-                        <p class="text-xs font-bold truncate">${escapeHtml(a.title)}</p>
-                        <p class="text-[11px] ${a.severity === "urgent" ? "text-rose-500 font-semibold" : "muted-text"} truncate">${escapeHtml(a.message)}</p>
-                    </div>
-                </button>
-            `).join("")}
+            ${alerts.map((a) => {
+                const isVaca = a.targetView === "nestvaca";
+                return `
+                    <button
+                        type="button"
+                        data-dash-nav="${escapeHtml(a.targetView || "calendar")}"
+                        data-dash-alert-id="${escapeHtml(a.id)}"
+                        class="subtle-card gaze-target w-full text-left px-3.5 py-2.5 flex items-center gap-2.5 transition-all cursor-pointer"
+                    >
+                        <span class="flex-shrink-0">
+                            ${isVaca
+                                ? `<span class="w-6 h-6 inline-flex items-center justify-center text-base leading-none">${escapeHtml(a.icon || "✈️")}</span>`
+                                : renderKawaiiIcon(a.targetView || "bell", { size: "sm", animate: false })}
+                        </span>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-xs font-bold truncate">${escapeHtml(a.title)}</p>
+                            <p class="text-[11px] ${a.severity === "urgent" ? "text-rose-500 font-semibold" : "muted-text"} truncate">${escapeHtml(a.message)}</p>
+                        </div>
+                    </button>
+                `;
+            }).join("")}
         </div>
     `;
 }

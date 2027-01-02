@@ -19,6 +19,8 @@ import {
   formatIsoDateParts,
   inferIsoDateFromDay,
   sortTripDaysByDate,
+  isEmbeddedInNestKnot,
+  requestNestKnotAction,
   showToast,
   openModal,
   closeModal,
@@ -43,6 +45,7 @@ import {
 } from './trip-weather.js';
 
 import {
+  getCardPhotoUrl,
   updateBackdropForDay,
   prefetchCardPhotoForDay,
   prefetchAllCardPhotos,
@@ -135,6 +138,57 @@ function suggestNextIsoDate(days = []) {
   const m = String(nextDt.getMonth() + 1).padStart(2, '0');
   const d = String(nextDt.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+/**
+ * Build a Clean NestKnot Life Timeline Memory Payload from Any NestVaca Trip
+ */
+function buildTripTimelinePayload(trip) {
+  const days = Array.isArray(trip?.days) ? trip.days : [];
+  const dated = days
+    .map((d) => d?.isoDate || inferIsoDateFromDay(d))
+    .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))
+    .sort();
+
+  const resDate = (trip?.reservations || [])
+    .map((r) => String(r?.startDate || '').trim())
+    .find((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso));
+
+  const today = new Date();
+  const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const startDate = dated[0] || resDate || todayISO;
+  const endDate = dated[dated.length - 1] || startDate;
+
+  const destinations = Array.from(
+    new Set(days.map((d) => String(d?.location || '').trim()).filter(Boolean))
+  );
+  const totalStops = days.reduce((sum, d) => sum + ((d?.events || []).length), 0);
+  const stats = getBudgetAnalytics(trip);
+  const hasFinal = stats.itemsWithFinalCount > 0;
+  const spendText = hasFinal
+    ? formatMoney(stats.finTotalHome, stats.homeCur)
+    : (stats.estTotalHome > 0 ? `${formatMoney(stats.estTotalHome, stats.homeCur)} est.` : '');
+
+  const summaryParts = [];
+  if (trip?.meta?.subtitle) summaryParts.push(trip.meta.subtitle.trim());
+  if (destinations.length > 0) summaryParts.push(`Destinations: ${destinations.join(' → ')}`);
+  if (startDate && endDate && endDate !== startDate) {
+    summaryParts.push(`Dates: ${startDate} to ${endDate}`);
+  }
+  const metaLine = [
+    trip?.meta?.tripLength || `${days.length} day${days.length === 1 ? '' : 's'}`,
+    totalStops > 0 ? `${totalStops} stops` : '',
+    spendText ? `Trip spend: ${spendText}` : ''
+  ].filter(Boolean).join(' • ');
+  if (metaLine) summaryParts.push(metaLine);
+
+  return {
+    tripId: trip.id,
+    title: String(trip?.meta?.title || 'Family Vacation').trim(),
+    date: startDate,
+    imageUrl: days[0] ? getCardPhotoUrl(days[0]) : '',
+    description: summaryParts.join('\n')
+  };
 }
 
 /**
@@ -343,9 +397,11 @@ export function openHeroModal(mode = 'edit') {
 /**
  * Previous & Saved Trips Switcher Modal
  * - Animated 8-Stage Dropdown right next to each Trip Title
+ * - 1-Click "📸 Save to Life Timeline" Handoff When Running Inside NestKnot
  */
 export function openTripsModal() {
   const locked = isAppCurrentlyLocked();
+  const inNestKnot = isEmbeddedInNestKnot();
 
   const tripCardsHtml = appStore.trips.map((trip, idx) => {
     const isCurrent = trip.id === appStore.activeTripId;
@@ -357,6 +413,7 @@ export function openTripsModal() {
     const dayCount = trip.days?.length || 0;
     const firstLoc = trip.days?.[0]?.location || 'Custom Trip';
     const isCancelled = stageKey === 'cancelled';
+    const isCompleted = stageKey === 'completed';
 
     const menuOptionsHtml = TRIP_STAGE_ORDER.map((optKey) => {
       const meta = TRIP_STAGE_META[optKey];
@@ -426,6 +483,21 @@ export function openTripsModal() {
               <span class="px-2 py-0.5 rounded-lg bg-black/30 border border-white/10 text-orange-200 tabular-nums">${esc(estFmt)} est.</span>
               <span class="px-2 py-0.5 rounded-lg ${hasAnyFinal ? 'bg-sky-500/15 border border-sky-400/35 text-sky-200 font-semibold' : 'bg-black/30 border border-white/10 text-white/55'} tabular-nums">${esc(finFmt)} final</span>
               ${stats.tripCur ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-400/30 text-indigo-200 text-[10px] font-bold">${esc(stats.homeCur)}→${esc(stats.tripCur)}</span>` : ''}
+              ${inNestKnot && !locked && !isCancelled ? `
+                <button
+                  type="button"
+                  data-trip-save-timeline="${esc(trip.id)}"
+                  title="Save this trip as a travel memory on NestKnot's Life Timeline"
+                  class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border text-[10px] font-bold transition-all cursor-pointer ${
+                    isCompleted
+                      ? 'bg-emerald-500/22 hover:bg-emerald-500/38 border-emerald-400/50 text-emerald-100 shadow-sm'
+                      : 'bg-white/[0.06] hover:bg-sky-500/25 border-white/15 hover:border-sky-400/45 text-white/80 hover:text-white'
+                  }"
+                >
+                  <span>📸</span>
+                  <span>${isCompleted ? 'Save Memory to Timeline' : 'Save to Timeline'}</span>
+                </button>
+              ` : ''}
             </div>
           </div>
 
@@ -534,8 +606,30 @@ export function openTripsModal() {
         plannerHooks.renderDashboard();
       }
       scheduleCloudSave();
-      showToast(`"${targetTrip.meta?.title || 'Trip'}" set to ${stageMeta.label}`);
+      showToast(
+        nextStage === 'completed' && isEmbeddedInNestKnot()
+          ? `"${targetTrip.meta?.title || 'Trip'}" completed! Tap 📸 Save Memory to Timeline`
+          : `"${targetTrip.meta?.title || 'Trip'}" set to ${stageMeta.label}`
+      );
       openTripsModal();
+    });
+  });
+
+  // 1-Click Save Trip Memory to NestKnot Life Timeline
+  document.querySelectorAll('[data-trip-save-timeline]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const tripId = btn.dataset.tripSaveTimeline;
+      const targetTrip = appStore.trips.find((t) => t.id === tripId);
+      if (!targetTrip) return;
+
+      plannerHooks.requireUnlock(() => {
+        const payload = buildTripTimelinePayload(targetTrip);
+        requestNestKnotAction('save_trip_to_timeline', payload);
+      }, {
+        title: 'Unlock to Save Memory',
+        reason: 'Enter your PIN or Password to save this trip to NestKnot Life Timeline.'
+      });
     });
   });
 
@@ -546,10 +640,14 @@ export function openTripsModal() {
     }
   });
 
-  // Trip Card Selection (Ignores Stage Dropdown & Delete Button Clicks)
+  // Trip Card Selection (Ignores Stage Dropdown, Save Timeline & Delete Button Clicks)
   document.querySelectorAll('[data-trip-select]').forEach((card) => {
     card.addEventListener('click', (e) => {
-      if (e.target.closest('[data-trip-delete]') || e.target.closest('[data-stage-dropdown]')) return;
+      if (
+        e.target.closest('[data-trip-delete]') ||
+        e.target.closest('[data-stage-dropdown]') ||
+        e.target.closest('[data-trip-save-timeline]')
+      ) return;
       const id = card.dataset.tripSelect;
       closeModal();
       if (id !== appStore.activeTripId) {

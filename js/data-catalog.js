@@ -1290,6 +1290,7 @@ export const BABY_MILESTONES_TEMPLATE = [
 
 export const DASHBOARD_WIDGETS = [
     { id: "budget",         title: "Money Wallet Deck",                  icon: "💳", defaultSize: "standard", styleTag: "Wallet Deck",   desc: "3 frosted glass passes: Safe-to-Spend, Bills & Savings Jars." },
+    { id: "vacations",      title: "NestVaca Trips",                     icon: "✈️", defaultSize: "standard", styleTag: "Live Trips",    desc: "Active & upcoming NestVaca trips, countdowns, packing progress & quick tab jumps." },
     { id: "baby_studio",    title: "Baby & Little Live Care",            icon: "🍼", defaultSize: "standard", styleTag: "3D Carousel",   desc: "Interactive 3D slides for Milk, SweetSpot Naps, Diapers & Stash." },
     { id: "schedule",       title: "Today's Schedule & Timeline",        icon: "🌤️", defaultSize: "standard", styleTag: "Timeline",      desc: "Today's timed activities, appointments & wrap-up shortcuts." },
     { id: "tasks",          title: "Priority & Overdue Tasks",           icon: "🌸", defaultSize: "standard", styleTag: "Checklist",     desc: "Overdue alerts and upcoming high-priority tasks to check off." },
@@ -1315,6 +1316,7 @@ export const DASHBOARD_PRESETS = {
         widgets: [
             { id: "schedule",       visible: true,  size: "standard" },
             { id: "budget",         visible: true,  size: "standard" },
+            { id: "vacations",      visible: true,  size: "standard" },
             { id: "baby_studio",    visible: true,  size: "standard" },
             { id: "health_pulse",   visible: true,  size: "standard" },
             { id: "tasks",          visible: true,  size: "standard" },
@@ -1337,6 +1339,7 @@ export const DASHBOARD_PRESETS = {
         icon: "🧸",
         widgets: [
             { id: "baby_studio",    visible: true,  size: "standard" },
+            { id: "vacations",      visible: true,  size: "standard" },
             { id: "budget",         visible: true,  size: "standard" },
             { id: "family",         visible: true,  size: "standard" },
             { id: "school_pulse",   visible: true,  size: "standard" },
@@ -1368,6 +1371,7 @@ export const DASHBOARD_PRESETS = {
             { id: "memories_notes", visible: true,  size: "compact" },
             { id: "reminders",      visible: true,  size: "compact" },
             { id: "inbox",          visible: true,  size: "compact" },
+            { id: "vacations",      visible: false, size: "standard" },
             { id: "family",         visible: false, size: "standard" },
             { id: "health_pulse",   visible: false, size: "standard" },
             { id: "kitchen_pulse",  visible: false, size: "standard" },
@@ -1390,6 +1394,7 @@ export const DASHBOARD_PRESETS = {
             { id: "reminders",      visible: true,  size: "compact" },
             { id: "memories_notes", visible: true,  size: "compact" },
             { id: "goals",          visible: true,  size: "compact" },
+            { id: "vacations",      visible: false, size: "standard" },
             { id: "school_pulse",   visible: false, size: "standard" },
             { id: "health_pulse",   visible: false, size: "standard" },
             { id: "kitchen_pulse",  visible: false, size: "standard" },
@@ -1406,6 +1411,7 @@ export const DASHBOARD_PRESETS = {
         icon: "🪴",
         widgets: [
             { id: "budget",         visible: true,  size: "standard" },
+            { id: "vacations",      visible: true,  size: "standard" },
             { id: "kitchen_pulse",  visible: true,  size: "standard" },
             { id: "home_vehicle",   visible: true,  size: "standard" },
             { id: "meals",          visible: true,  size: "standard" },

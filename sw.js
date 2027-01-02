@@ -1,4 +1,4 @@
-const CACHE_NAME = "nestknot-shell-v59";
+const CACHE_NAME = "nestknot-shell-v60";
 
 const CORE_ASSETS = [
     "./",
@@ -53,6 +53,7 @@ const CORE_ASSETS = [
     "./js/modules/baby-care/baby-care.js",
     "./js/modules/baby-care/baby-care-detail.js",
     "./js/modules/baby-care/baby-care-creator.js",
+    "./js/nestvaca-bridge.js",
     "./nestvaca/index.html",
     "./nestvaca/style.css",
     "./nestvaca/main.js",

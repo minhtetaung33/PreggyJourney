@@ -1,6 +1,7 @@
 // ============================================================================
 // NestKnot — Reactive Global State Store, Live Sync, Spatial Prefs & Permissions
 // Private-by-Default Work Vault + Team-Scoped workBoards & workItems Sync
+// Live NestVaca Trips Bridge Integration
 // ============================================================================
 
 import {
@@ -17,6 +18,11 @@ import {
     serverTimestamp
 } from "./firebase.js";
 import { DASHBOARD_PRESETS } from "./data-catalog.js";
+import {
+    startNestVacaBridge,
+    stopNestVacaBridge,
+    pushIframeSnapshotToBridge
+} from "./nestvaca-bridge.js";
 
 // --- Default User Preferences (Including visionOS Spatial Settings) ---
 const DEFAULT_PREFS = {
@@ -84,6 +90,12 @@ export const state = {
     rules: [],
     extras: [],              // household extras + strictly private user time_tracker logs
 
+    // Live-Synced NestVaca Vacation Planner Data
+    trips: [],
+    activeTripId: "",
+    nestvacaLocked: false,
+    nestvacaUpdatedAt: 0,
+
     // Computed / Transient UI Data
     notifications: [],
     dismissedNotificationIds: new Set(),
@@ -128,6 +140,10 @@ export function emitStateChange(changedKey = "all") {
             console.error(`State subscriber error on "${changedKey}":`, err);
         }
     });
+}
+
+export function syncNestVacaFromIframe(rawPayload) {
+    return pushIframeSnapshotToBridge(rawPayload);
 }
 
 // ============================================================================
@@ -839,6 +855,15 @@ export function startHouseholdListeners(uid, householdId) {
         mergeExtras();
     }, "privateExtras");
 
+    // 17. Live NestVaca Trips Bridge (Read-Only Secondary Firestore Listener)
+    startNestVacaBridge(householdId, ({ trips, activeTripId, locked, updatedAt }) => {
+        state.trips = Array.isArray(trips) ? trips : [];
+        state.activeTripId = activeTripId || "";
+        state.nestvacaLocked = Boolean(locked);
+        state.nestvacaUpdatedAt = Number(updatedAt) || Date.now();
+        emitStateChange("trips");
+    });
+
     state.listenersReady = true;
     emitStateChange("listenersReady");
 }
@@ -853,6 +878,8 @@ export function stopAllListeners() {
     });
     activeUnsubscribers = [];
     autoSelectedProfileId = null;
+
+    stopNestVacaBridge();
 
     buckets.householdNotes = [];
     buckets.privateNotes = [];
@@ -889,6 +916,10 @@ export function stopAllListeners() {
     state.inbox = [];
     state.rules = [];
     state.extras = [];
+    state.trips = [];
+    state.activeTripId = "";
+    state.nestvacaLocked = false;
+    state.nestvacaUpdatedAt = 0;
     state.notifications = [];
     state.listenersReady = false;
 

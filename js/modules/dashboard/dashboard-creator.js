@@ -1,6 +1,6 @@
 // ============================================================================
 // NestKnot — Home Dashboard Modals, Firestore Actions, Drag-Drop & Live Motion
-// Celebrations Takeover & Studio Wiring • Subtab Deep-Links • Storage-Aware Sync
+// NestVaca Deep-Link & Multi-Trip Switcher • Celebrations Studio • Storage Sync
 // Exports: stopDashTimersAndDrag, maybeFetchWeather, bindHeroImageLoader,
 //          bindDashboardEvents
 // ============================================================================
@@ -42,6 +42,7 @@ import {
     openQuickAddModal,
     openLifeInboxDrawer,
     openNotificationsDrawer,
+    openNestVacaDeepLink,
     showToast,
     createSparkleAnimation
 } from "../../ui-core.js";
@@ -91,7 +92,8 @@ import {
     renderKawaiiLocationPinIcon,
     renderScrapbookInnerMarkup,
     renderWorkLiveInnerMarkup,
-    renderSchoolSpotlightInnerMarkup
+    renderSchoolSpotlightInnerMarkup,
+    renderVacationsInnerMarkup
 } from "./dashboard-detail.js";
 
 let dashNapTickerInterval = null;
@@ -1140,6 +1142,16 @@ function bindNavButtonsInScope(scopeEl, navigate) {
             if (alertId) {
                 const alertObj = (state.notifications || []).find((n) => n.id === alertId);
                 const targetView = alertObj?.targetView || btn.dataset.dashNav || "home";
+                if (targetView === "nestvaca") {
+                    openNestVacaDeepLink(
+                        alertObj?.nestvacaDeepLink || {
+                            tripId: alertObj?.targetItemId || "",
+                            tab: alertObj?.targetSubtab || "dashboard",
+                            date: alertObj?.targetDate || ""
+                        }
+                    );
+                    return;
+                }
                 if (alertObj) {
                     setPendingDeepLink({
                         view: targetView,
@@ -1152,6 +1164,10 @@ function bindNavButtonsInScope(scopeEl, navigate) {
                 navigate(targetView);
                 return;
             }
+            if (btn.dataset.dashNav === "nestvaca") {
+                openNestVacaDeepLink({ tab: btn.dataset.dashSubtab || "dashboard" });
+                return;
+            }
             const subtab = btn.dataset.dashSubtab || "";
             if (subtab) {
                 setPendingDeepLink({
@@ -1160,6 +1176,45 @@ function bindNavButtonsInScope(scopeEl, navigate) {
                 });
             }
             navigate(btn.dataset.dashNav);
+        });
+    });
+}
+
+function bindNestVacaButtonsInScope(scopeEl, todayISO) {
+    if (!scopeEl) return;
+
+    scopeEl.querySelectorAll("[data-dash-vaca-open]").forEach((el) => {
+        const triggerOpen = (e) => {
+            e.stopPropagation();
+            openNestVacaDeepLink({
+                tripId: el.dataset.vacaTripId || dashStore.activeVacaTripId || "",
+                tab: el.dataset.vacaTab || "dashboard",
+                dayId: el.dataset.vacaDayId || "",
+                date: el.dataset.vacaDate || ""
+            });
+        };
+        el.addEventListener("click", triggerOpen);
+        if (el.getAttribute("role") === "button") {
+            el.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    triggerOpen(e);
+                }
+            });
+        }
+    });
+
+    scopeEl.querySelectorAll("[data-dash-vaca-pick]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const nextTripId = btn.dataset.dashVacaPick || "";
+            if (!nextTripId || nextTripId === dashStore.activeVacaTripId) return;
+            dashStore.activeVacaTripId = nextTripId;
+            const stageEl = document.getElementById("dash-vacations-stage");
+            if (stageEl) {
+                stageEl.innerHTML = renderVacationsInnerMarkup(todayISO, { animateSwap: true });
+                bindNestVacaButtonsInScope(stageEl, todayISO);
+            }
         });
     });
 }
@@ -1225,6 +1280,9 @@ export function bindDashboardEvents(container, navigate, { todayISO, weekId, day
         e.stopPropagation();
         openCelebrationEditorModal(null, { onSaved: rerenderDash });
     });
+
+    // 0B. NestVaca Hero Pills & NestVaca Trips Bento Card
+    bindNestVacaButtonsInScope(container, todayISO);
 
     // 1. Lock / Unlock Toggle (Locks BOTH Dashboard cards & Left Sidebar order)
     container.querySelector("#toggle-layout-lock-btn")?.addEventListener("click", async () => {

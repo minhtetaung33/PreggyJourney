@@ -1,7 +1,7 @@
 // ============================================================================
 // NestKnot — Deterministic Rule-Based Automation, Allergy Guard & Alert Engine
 // Zero AI: 100% predictable rules, lookup tables, and user-defined triggers.
-// Rich Celebration Milestones • Home & Vehicle Alerts • Zero "More" Dead Links
+// Rich Celebration Milestones • Home & Vehicle Alerts • Live NestVaca Alerts & Search
 // ============================================================================
 
 import {
@@ -36,6 +36,10 @@ import {
     getAllCelebrations,
     getCelebrationSummaryForYear
 } from "./modules/celebrations.js";
+
+import {
+    getUpcomingTrips
+} from "./nestvaca-bridge.js";
 
 // ============================================================================
 // 0. SHARED SCHOOL VS. WORK CLASSIFICATION HELPER
@@ -74,6 +78,12 @@ export const BUILTIN_RULES_INFO = [
         name: "Birthday, Anniversary & Celebration Watch",
         trigger: "IF a family birthday, anniversary, or special occasion is within 14 days",
         action: "THEN show a rich milestone countdown with gift themes & prep status on Home and Alerts."
+    },
+    {
+        id: "builtin_vacations",
+        name: "NestVaca Trip & Packing Watch",
+        trigger: "IF a NestVaca trip is within 14 days, has pending Booki bookings (7d), or unpacked must-haves (3d)",
+        action: "THEN surface departure alerts & deep-links on Home, Calendar, My Day, and Notifications."
     },
     {
         id: "builtin_bills",
@@ -143,10 +153,11 @@ const REMINDER_LEAD_MAP = REMINDER_TYPES.reduce((acc, r) => {
 /**
  * Recomputes all deterministic alerts across tasks, admin reminders,
  * celebrations & birthdays (with exact milestone details), pantry items,
- * school assignments, work deadlines, bills, home warranties & vehicles.
+ * school assignments, work deadlines, bills, home warranties, vehicles & NestVaca trips.
  */
 export function computeAllNotifications() {
     const alerts = [];
+    const todayISO = getTodayISO();
 
     // --- A. Overdue & Due-Soon Tasks ---
     state.tasks.forEach((task) => {
@@ -444,6 +455,143 @@ export function computeAllNotifications() {
             targetKind: isPet ? "pet_care" : "home",
             profileId: ext.profileId || "all"
         });
+    });
+
+    // --- I. NestVaca Trips, Pending Booki Bookings & Unpacked Must-Have Items ---
+    const upcomingTrips = getUpcomingTrips(state.trips || [], todayISO);
+    upcomingTrips.forEach((trip) => {
+        if (trip.isPast || trip.stage === "completed") return;
+        const dStart = trip.daysUntilStart;
+
+        // 1. Active Vacation or Departure within 14 days
+        if (trip.isHappeningNow) {
+            const matchedDay = (trip.days || []).find((d) => d.isoDate === todayISO);
+            const dayNum = matchedDay ? matchedDay.dayNumber : Math.max(1, Math.abs(dStart || 0) + 1);
+            const locLabel = matchedDay?.location || trip.location || "";
+            alerts.push({
+                id: `vaca_live_${trip.id}_${todayISO}`,
+                title: `✈️ ${trip.title} (Day ${dayNum} of ${trip.totalDays})`,
+                message: locLabel ? `Vacation Day ${dayNum} in ${locLabel} • Tap for today's Schedule` : `Vacation Day ${dayNum} is live!`,
+                icon: "✈️",
+                category: "NestVaca Live",
+                severity: dayNum === 1 ? "urgent" : "soon",
+                daysLeft: 0,
+                targetView: "nestvaca",
+                targetSubtab: "schedule",
+                targetItemId: trip.id,
+                targetDate: todayISO,
+                targetKind: "nestvaca",
+                nestvacaDeepLink: {
+                    tripId: trip.id,
+                    tab: "schedule",
+                    dayId: matchedDay?.id || "",
+                    date: todayISO
+                },
+                profileId: "all"
+            });
+        } else if (dStart !== null && dStart > 0 && dStart <= 14) {
+            const readyPct = trip.readiness?.percent || 0;
+            alerts.push({
+                id: `vaca_dep_${trip.id}`,
+                title: `🌴 ${trip.title}`,
+                message: dStart === 1
+                    ? `Departs TOMORROW (${trip.location || trip.tripLength}) • ${readyPct}% packed`
+                    : `Departs in ${dStart} days (${trip.startDate}) • ${readyPct}% packed`,
+                icon: "✈️",
+                category: "NestVaca Trip",
+                severity: dStart <= 3 ? "urgent" : "soon",
+                daysLeft: dStart,
+                targetView: "nestvaca",
+                targetSubtab: "dashboard",
+                targetItemId: trip.id,
+                targetDate: trip.startDate,
+                targetKind: "nestvaca",
+                nestvacaDeepLink: {
+                    tripId: trip.id,
+                    tab: "dashboard"
+                },
+                profileId: "all"
+            });
+        }
+
+        // 2. Pending Booki Reservations (within 7 days of departure or during trip)
+        const pendingBookings = trip.bookingsSummary?.pendingList || [];
+        if (pendingBookings.length > 0 && (trip.isHappeningNow || (dStart !== null && dStart >= 0 && dStart <= 7))) {
+            const daysVal = trip.isHappeningNow ? 0 : dStart;
+            if (trip.locked || pendingBookings.length > 2) {
+                alerts.push({
+                    id: `vaca_booki_group_${trip.id}`,
+                    title: `${trip.locked ? "🔒 " : "🎟️ "}${pendingBookings.length} pending booking${pendingBookings.length === 1 ? "" : "s"} • ${trip.title}`,
+                    message: trip.locked
+                        ? "Unlock Booki in NestVaca to review pending reservations"
+                        : `Unconfirmed: ${pendingBookings.slice(0, 2).map((r) => r.title).join(", ")}${pendingBookings.length > 2 ? ` +${pendingBookings.length - 2}` : ""}`,
+                    icon: "🎟️",
+                    category: "Booki Pending",
+                    severity: daysVal <= 2 ? "urgent" : "soon",
+                    daysLeft: daysVal,
+                    targetView: "nestvaca",
+                    targetSubtab: "booki",
+                    targetItemId: trip.id,
+                    targetDate: trip.startDate || todayISO,
+                    targetKind: "nestvaca",
+                    nestvacaDeepLink: {
+                        tripId: trip.id,
+                        tab: "booki"
+                    },
+                    profileId: "all"
+                });
+            } else {
+                pendingBookings.forEach((res) => {
+                    alerts.push({
+                        id: `vaca_booki_${trip.id}_${res.id}`,
+                        title: `Pending Booking: ${res.title}`,
+                        message: `${trip.title}${res.checkIn ? ` • ${res.checkIn}` : ""}`,
+                        icon: "🎟️",
+                        category: "Booki Pending",
+                        severity: daysVal <= 2 ? "urgent" : "soon",
+                        daysLeft: daysVal,
+                        targetView: "nestvaca",
+                        targetSubtab: "booki",
+                        targetItemId: res.id,
+                        targetDate: res.startDate || trip.startDate || todayISO,
+                        targetKind: "nestvaca",
+                        nestvacaDeepLink: {
+                            tripId: trip.id,
+                            tab: "booki",
+                            reservationId: res.id
+                        },
+                        profileId: "all"
+                    });
+                });
+            }
+        }
+
+        // 3. Unpacked Must-Have Checklist Items (within 3 days of departure)
+        const priorityLeft = trip.readiness?.priorityLeft || 0;
+        if (priorityLeft > 0 && dStart !== null && dStart >= 0 && dStart <= 3) {
+            alerts.push({
+                id: `vaca_pack_${trip.id}`,
+                title: `🧳 ${priorityLeft} must-have packing item${priorityLeft === 1 ? "" : "s"} left`,
+                message: trip.locked
+                    ? `${trip.title} • Unlock Checklist in NestVaca to finish packing`
+                    : `${trip.title} (${trip.readiness.percent}% ready) • Tap to open Must-Haves`,
+                icon: "🧳",
+                category: "Trip Packing",
+                severity: dStart <= 1 ? "urgent" : "soon",
+                daysLeft: dStart,
+                targetView: "nestvaca",
+                targetSubtab: "checklist",
+                targetItemId: trip.id,
+                targetDate: trip.startDate || todayISO,
+                targetKind: "nestvaca",
+                nestvacaDeepLink: {
+                    tripId: trip.id,
+                    tab: "checklist",
+                    checklistFilter: "priority"
+                },
+                profileId: "all"
+            });
+        }
     });
 
     const visible = alerts
@@ -830,6 +978,106 @@ export function runUniversalSearch(rawQuery) {
             date: cel.effectiveDate || "",
             kind: "celebration",
             badge: ms.badge
+        });
+    });
+
+    // NestVaca Trips, Days, Itinerary Stops, Booki Bookings & Packing Checklist
+    (state.trips || []).forEach((trip) => {
+        const stageLabel = trip.stageMeta?.label || "Trip";
+        pushIfMatch(`${trip.title} ${trip.subtitle} ${trip.location} ${(trip.destinations || []).join(" ")} ${stageLabel}`, {
+            title: trip.title,
+            subtitle: `${stageLabel}${trip.startDate ? ` • ${trip.startDate}` : ""}${trip.location ? ` • ${trip.location}` : ""}`,
+            icon: "✈️",
+            view: "nestvaca",
+            subtab: "dashboard",
+            itemId: trip.id,
+            date: trip.startDate || "",
+            kind: "nestvaca",
+            badge: "NestVaca",
+            nestvacaDeepLink: { tripId: trip.id, tab: "dashboard" }
+        });
+
+        (trip.days || []).forEach((day) => {
+            pushIfMatch(`${day.title} ${day.location} ${day.subtitle} ${day.tag} ${day.shortDate}`, {
+                title: `${day.title} (${trip.title})`,
+                subtitle: `${day.location || "Trip Day"}${day.isoDate ? ` • ${day.isoDate}` : ""}`,
+                icon: "🗺️",
+                view: "nestvaca",
+                subtab: trip.locked ? "dashboard" : "schedule",
+                itemId: day.id,
+                date: day.isoDate || "",
+                kind: "nestvaca",
+                badge: "Trip Day",
+                nestvacaDeepLink: {
+                    tripId: trip.id,
+                    tab: trip.locked ? "dashboard" : "schedule",
+                    dayId: day.id,
+                    date: day.isoDate || ""
+                }
+            });
+
+            if (trip.locked) return;
+
+            (day.events || []).forEach((ev) => {
+                pushIfMatch(`${ev.text} ${ev.location} ${ev.time} ${ev.category}`, {
+                    title: ev.text,
+                    subtitle: `${trip.title} • ${day.shortDay}${ev.time ? ` • ${ev.time}` : ""}${ev.location ? ` • ${ev.location}` : ""}`,
+                    icon: "📍",
+                    view: "nestvaca",
+                    subtab: "schedule",
+                    itemId: ev.id,
+                    date: day.isoDate || "",
+                    kind: "nestvaca",
+                    badge: "Trip Stop",
+                    nestvacaDeepLink: {
+                        tripId: trip.id,
+                        tab: "schedule",
+                        dayId: day.id,
+                        eventId: ev.id
+                    }
+                });
+            });
+        });
+
+        if (trip.locked) return;
+
+        (trip.reservations || []).forEach((res) => {
+            pushIfMatch(`${res.title} ${res.provider} ${res.location} ${res.confirmationNumber} ${res.notes}`, {
+                title: res.title,
+                subtitle: `Booki • ${trip.title}${res.checkIn ? ` • ${res.checkIn}` : ""}`,
+                icon: "🎟️",
+                view: "nestvaca",
+                subtab: "booki",
+                itemId: res.id,
+                date: res.startDate || "",
+                kind: "nestvaca",
+                badge: "Booki",
+                nestvacaDeepLink: {
+                    tripId: trip.id,
+                    tab: "booki",
+                    reservationId: res.id
+                }
+            });
+        });
+
+        (trip.checklists || []).forEach((grp) => {
+            (grp.items || []).forEach((it) => {
+                pushIfMatch(`${it.text} ${grp.title}`, {
+                    title: it.text || grp.title,
+                    subtitle: `Packing • ${trip.title} • ${it.done ? "Packed ✓" : "To Pack"}`,
+                    icon: "🧳",
+                    view: "nestvaca",
+                    subtab: "checklist",
+                    itemId: it.id || "",
+                    date: trip.startDate || "",
+                    kind: "nestvaca",
+                    badge: "Trip Pack",
+                    nestvacaDeepLink: {
+                        tripId: trip.id,
+                        tab: "checklist"
+                    }
+                });
+            });
         });
     });
 

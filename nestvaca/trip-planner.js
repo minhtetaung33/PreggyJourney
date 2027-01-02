@@ -578,6 +578,7 @@ export const plannerHooks = {
   renderBudget: () => {},
   renderReservations: () => {},
   setActiveTab: () => {},
+  handleNestKnotDeepLink: () => {},
   requireUnlock: (fn) => {
     if (typeof fn === 'function') fn();
     return true;
@@ -1559,6 +1560,7 @@ export const appStore = {
   trips: [initialTrip],
   activeTripId: initialTrip.id,
   state: initialTrip,
+  nestknotProfiles: [],           // Family profiles pushed from parent NestKnot shell (for 1-tap Traveler import)
   appLock: null,                  // Optional persisted { enabled, mode: 'pin'|'password', salt, hash, updatedAt }
   isAppUnlocked: false,           // Memory-only: always resets to false on page refresh
   activeTab: 'dashboard',         // 'dashboard' | 'schedule' | 'mapify' | 'booki' | 'budget' | 'checklist'
@@ -1585,6 +1587,103 @@ export const appStore = {
   justCheckedItemId: null,
   justCompletedGroupId: null
 };
+
+/**
+ * ============================================================================
+ * TWO-WAY NESTKNOT PARENT BRIDGE (SAFE NO-OP WHEN OPENED STANDALONE)
+ * ============================================================================
+ */
+let parentSyncTimer = null;
+let pendingNestKnotDeepLink = null;
+let hasSignaledReadyToParent = false;
+
+export function isEmbeddedInNestKnot() {
+  try {
+    return typeof window !== 'undefined' && Boolean(window.parent && window.parent !== window);
+  } catch (_) {
+    return false;
+  }
+}
+
+function getParentTargetOrigin() {
+  try {
+    return window.location.origin && window.location.origin !== 'null'
+      ? window.location.origin
+      : '*';
+  } catch (_) {
+    return '*';
+  }
+}
+
+function postToNestKnotParent(message) {
+  if (!isEmbeddedInNestKnot() || !message) return false;
+  try {
+    window.parent.postMessage(message, getParentTargetOrigin());
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+export function emitStateToNestKnotParent(payloadStr = null, { immediate = false } = {}) {
+  if (!isEmbeddedInNestKnot()) return;
+
+  const dispatch = () => {
+    try {
+      const payload = typeof payloadStr === 'string' && payloadStr.length > 10
+        ? payloadStr
+        : serializeStateForCloud();
+      postToNestKnotParent({
+        type: 'NESTVACA_STATE_SYNC',
+        householdId: activeHouseholdId,
+        payload,
+        updatedAt: Date.now()
+      });
+    } catch (_) {
+      // Ignore serialization error during early boot
+    }
+  };
+
+  if (immediate) {
+    clearTimeout(parentSyncTimer);
+    dispatch();
+    return;
+  }
+
+  clearTimeout(parentSyncTimer);
+  parentSyncTimer = setTimeout(dispatch, 180);
+}
+
+export function requestNestKnotAction(actionType, data = {}) {
+  if (!isEmbeddedInNestKnot()) {
+    showToast('Open NestVaca inside NestKnot to use this action', 'error');
+    return false;
+  }
+  return postToNestKnotParent({
+    type: 'NESTVACA_ACTION',
+    actionType,
+    data
+  });
+}
+
+export function notifyNestKnotReady() {
+  if (!isEmbeddedInNestKnot()) return;
+  hasSignaledReadyToParent = true;
+  postToNestKnotParent({
+    type: 'NESTVACA_READY',
+    householdId: activeHouseholdId
+  });
+  emitStateToNestKnotParent(null, { immediate: true });
+}
+
+export function flushPendingNestKnotDeepLink() {
+  if (!pendingNestKnotDeepLink) return;
+  const link = pendingNestKnotDeepLink;
+  pendingNestKnotDeepLink = null;
+  if (typeof plannerHooks.handleNestKnotDeepLink === 'function') {
+    plannerHooks.handleNestKnotDeepLink(link);
+  }
+}
 
 export function syncActiveTripRef() {
   const found = appStore.trips.find((t) => t.id === appStore.activeTripId);
@@ -1714,6 +1813,8 @@ export function switchToTrip(tripId, silent = false) {
 
   if (!appStore.appLock?.enabled || appStore.isAppUnlocked) {
     scheduleCloudSave();
+  } else {
+    emitStateToNestKnotParent();
   }
 
   plannerHooks.checkAndCelebrateVacation({ resetTripGuard: true });
@@ -1902,6 +2003,7 @@ function refreshUiAfterHydration({ celebrate = false } = {}) {
     plannerHooks.prefetchAllCardPhotos();
     plannerHooks.refreshExchangeRates();
     refreshTripTravelRoutes();
+    emitStateToNestKnotParent();
     if (celebrate) plannerHooks.checkAndCelebrateVacation();
   } catch (uiErr) {
     console.warn('UI refresh after cloud hydration encountered an error:', uiErr);
@@ -1966,7 +2068,11 @@ export async function persistStateNow() {
       updateSyncStatus('Waiting for cloud load...', 'info');
     } else if (cloudSyncState === 'error') {
       updateSyncStatus('Cloud paused · Saved locally', 'error');
-      if (!isBootDefaultState) saveLocalBackup(serializeStateForCloud());
+      if (!isBootDefaultState) {
+        const localStr = serializeStateForCloud();
+        saveLocalBackup(localStr);
+        emitStateToNestKnotParent(localStr);
+      }
     }
     return;
   }
@@ -2017,9 +2123,11 @@ export async function persistStateNow() {
     lastSyncedCloudPayload = nextPayload;
     lastRemoteUpdatedAt = nowTs;
     saveLocalBackup(nextPayload);
+    emitStateToNestKnotParent(nextPayload, { immediate: true });
     updateSyncStatus(activeHouseholdId ? 'Family cloud synced' : 'Cloud synced', 'saved');
   } catch (err) {
     saveLocalBackup(nextPayload);
+    emitStateToNestKnotParent(nextPayload);
     updateSyncStatus('Sync failed · Saved locally', 'error');
   }
 }
@@ -2029,15 +2137,17 @@ export function scheduleCloudSave() {
 
   isBootDefaultState = false;
 
+  const snapStr = serializeStateForCloud();
   if (cloudSyncState === 'ready') {
-    saveLocalBackup(serializeStateForCloud());
+    saveLocalBackup(snapStr);
   }
+  emitStateToNestKnotParent(snapStr);
 
   if (!db || !cloudDocRef || cloudSyncState !== 'ready') {
     if (cloudSyncState === 'loading') {
       updateSyncStatus('Loading cloud first...', 'info');
     } else if (cloudSyncState === 'error') {
-      saveLocalBackup(serializeStateForCloud());
+      saveLocalBackup(snapStr);
       updateSyncStatus('Offline · Saved locally', 'error');
     }
     return;
@@ -2206,15 +2316,33 @@ export async function importTripsFromJsonText(jsonText, { mode = 'merge' } = {})
   }
 }
 
-// Listen for household updates pushed from the parent NestKnot shell
+// Listen for household updates, family profiles, deep-links & action feedback from NestKnot
 if (typeof window !== 'undefined') {
   window.addEventListener('message', (event) => {
     if (event.origin && event.origin !== 'null' && event.origin !== window.location.origin) {
       return;
     }
     const msg = event.data;
-    if (msg && msg.type === 'NESTKNOT_SET_HOUSEHOLD') {
+    if (!msg || typeof msg !== 'object') return;
+
+    if (msg.type === 'NESTKNOT_SET_HOUSEHOLD') {
       switchCloudHousehold(msg.householdId || '');
+    } else if (msg.type === 'NESTKNOT_FAMILY_PROFILES') {
+      appStore.nestknotProfiles = Array.isArray(msg.profiles) ? msg.profiles : [];
+      if (appStore.activeTab === 'budget' && appStore.budgetActiveTab === 'travelers') {
+        plannerHooks.renderBudget();
+      }
+    } else if (msg.type === 'NESTKNOT_DEEP_LINK') {
+      const link = msg.deepLink || msg;
+      if (cloudSyncState === 'loading' || !hasSignaledReadyToParent) {
+        pendingNestKnotDeepLink = link;
+      } else if (typeof plannerHooks.handleNestKnotDeepLink === 'function') {
+        plannerHooks.handleNestKnotDeepLink(link);
+      }
+    } else if (msg.type === 'NESTKNOT_ACTION_RESULT') {
+      if (msg.message) {
+        showToast(msg.message, msg.ok === false ? 'error' : 'success');
+      }
     }
   });
 }
@@ -2288,6 +2416,7 @@ export async function initCloudSync() {
       cloudSyncState = 'ready';
       updateSyncStatus(activeHouseholdId ? 'Family cloud synced' : 'Cloud synced', 'saved');
       refreshUiAfterHydration({ celebrate: true });
+      flushPendingNestKnotDeepLink();
     } else {
       cloudSyncState = 'ready';
       updateSyncStatus(
@@ -2296,6 +2425,8 @@ export async function initCloudSync() {
           : (activeHouseholdId ? 'Family trips ready' : 'Cloud ready'),
         'saved'
       );
+      emitStateToNestKnotParent(null, { immediate: true });
+      flushPendingNestKnotDeepLink();
     }
 
     activeSnapshotUnsub = onSnapshot(
@@ -2353,6 +2484,7 @@ export async function initCloudSync() {
     if (syncTargetId !== activeTripSyncId) return;
     cloudSyncState = 'error';
     updateSyncStatus('Firebase offline · Local only', 'error');
+    flushPendingNestKnotDeepLink();
   }
 }
 

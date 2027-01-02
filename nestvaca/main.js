@@ -4,6 +4,9 @@ import {
   renderStaticIcons,
   refreshTripTravelRoutes,
   initCloudSync,
+  switchToTrip,
+  notifyNestKnotReady,
+  flushPendingNestKnotDeepLink,
   showToast,
   copyTextToClipboard,
   closeModal
@@ -93,7 +96,8 @@ import {
 
 import {
   registerMapifyHooks,
-  invalidateMapifySize
+  invalidateMapifySize,
+  focusEventOnMap
 } from './trip-mapify.js';
 
 import {
@@ -241,6 +245,115 @@ export function setActiveTab(tabKey, { preserveScroll = false, force = false } =
 }
 
 /**
+ * Inbound Deep-Link Handler from Parent NestKnot Shell
+ * Supports jumping straight to a Trip, Tab, Day, Itinerary Stop, Booki Card, Budget Tab, or Checklist Filter
+ */
+export function handleNestKnotDeepLink(link = {}) {
+  if (!link || typeof link !== 'object') return;
+
+  closeModal();
+  closeGlobalSearch();
+
+  // 1. Switch to target trip if requested
+  if (link.tripId && link.tripId !== appStore.activeTripId) {
+    const exists = (appStore.trips || []).some((t) => t.id === link.tripId);
+    if (exists) {
+      switchToTrip(link.tripId, true);
+    }
+  }
+
+  // 2. Focus target day if specified by dayId, isoDate, or dayIndex
+  const days = appStore.state?.days || [];
+  let resolvedDayIdx = -1;
+  if (link.dayId) {
+    resolvedDayIdx = days.findIndex((d) => d.id === link.dayId);
+  }
+  if (resolvedDayIdx < 0 && link.date) {
+    const targetIso = String(link.date).slice(0, 10);
+    resolvedDayIdx = days.findIndex((d) => String(d.isoDate || '').slice(0, 10) === targetIso);
+  }
+  if (resolvedDayIdx < 0 && Number.isInteger(Number(link.dayIndex)) && link.dayIndex >= 0 && link.dayIndex < days.length) {
+    resolvedDayIdx = Number(link.dayIndex);
+  }
+
+  if (resolvedDayIdx >= 0) {
+    appStore.showAllDays = false;
+    syncMapifyScopeButtons();
+    setActiveCarouselIndex(resolvedDayIdx);
+  }
+
+  // 3. Determine destination tab
+  let targetTab = VALID_APP_TABS.includes(link.tab) ? link.tab : 'dashboard';
+  if (!link.tab) {
+    if (link.reservationId) targetTab = 'booki';
+    else if (link.eventId) targetTab = 'schedule';
+    else if (link.budgetTab || link.budgetSourceId) targetTab = 'budget';
+    else if (link.checklistFilter) targetTab = 'checklist';
+  }
+
+  const executeNavigation = () => {
+    const resolvedDayId = link.dayId || days[resolvedDayIdx >= 0 ? resolvedDayIdx : appStore.activeCarouselIndex]?.id || '';
+
+    if (link.reservationId) {
+      setBookiPanelExpanded(true);
+      appStore.vaultTypeFilter = 'all';
+      appStore.vaultStatusFilter = 'all';
+      setActiveTab('booki', { force: true, preserveScroll: true });
+      requestAnimationFrame(() => scrollToReservationCard(link.reservationId));
+      return;
+    }
+
+    if (link.eventId && resolvedDayId) {
+      if (targetTab === 'mapify') {
+        setActiveTab('mapify', { force: true, preserveScroll: true });
+        setTimeout(() => focusEventOnMap(resolvedDayId, link.eventId), 220);
+      } else {
+        setActiveTab('schedule', { force: true, preserveScroll: true });
+        requestAnimationFrame(() => scrollToTimelineEvent(resolvedDayId, link.eventId));
+      }
+      return;
+    }
+
+    if (targetTab === 'budget') {
+      if (['expenses', 'travelers', 'split'].includes(link.budgetTab)) {
+        appStore.budgetActiveTab = link.budgetTab;
+      }
+      setActiveTab('budget', { force: true });
+      if (link.budgetSourceType && link.budgetSourceId) {
+        scrollToBudgetRow(link.budgetSourceType, link.budgetSourceId);
+      } else {
+        renderBudget();
+      }
+      return;
+    }
+
+    if (targetTab === 'checklist') {
+      setChecklistPanelExpanded(true);
+      if (['all', 'todo', 'done', 'priority'].includes(link.checklistFilter)) {
+        appStore.checklistStatusFilter = link.checklistFilter;
+      }
+      setActiveTab('checklist', { force: true });
+      renderChecklist();
+      return;
+    }
+
+    setActiveTab(targetTab, { force: true });
+  };
+
+  if (isTabProtected(targetTab) && isAppCurrentlyLocked()) {
+    const label = TAB_LABELS[targetTab] || targetTab;
+    setActiveTab('dashboard', { force: true, preserveScroll: true });
+    requireUnlock(executeNavigation, {
+      title: `Unlock ${label}`,
+      reason: `Enter your PIN or Password to open ${label} from NestKnot.`
+    });
+    return;
+  }
+
+  executeNavigation();
+}
+
+/**
  * Connect Cross-Module Callbacks (Keeps All Module Imports Strictly One-Way)
  */
 registerPlannerHooks({
@@ -250,6 +363,7 @@ registerPlannerHooks({
   renderBudget,
   renderReservations,
   setActiveTab,
+  handleNestKnotDeepLink,
   requireUnlock,
   updateLockUiIndicators,
   normalizeAppLock,
@@ -647,4 +761,5 @@ setInterval(refreshWeatherDayNightAuto, 60 * 1000);
 setInterval(syncLiveWeatherForActiveDay, 20 * 60 * 1000);
 prefetchAllCardPhotos();
 refreshTripTravelRoutes();
-initCloudSync();
+notifyNestKnotReady();
+initCloudSync().then(() => flushPendingNestKnotDeepLink());

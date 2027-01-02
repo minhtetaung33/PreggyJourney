@@ -72,6 +72,7 @@ export const dashStore = {
     activeWalletPassIdx: 0,       // 0: Safe-to-Spend | 1: Bills & Subs | 2: Savings & Runway
     activeBabyWheelIdx: 0,        // 0: Milk | 1: Sleep & SweetSpot | 2: Diapers | 3: Liquid Gold
     activeWorkSlideIdx: 0,        // 0: Weekly Hours & Breaks | 1: Active Projects | 2: Schedule & Deadlines
+    activeVacaTripId: "",         // Selected trip ID on the NestVaca Trips Bento card
     workSlidePaused: false,
     schoolStageMode: "auto",      // "auto" | "preschool" | "elementary" | "secondary" | "college"
     schoolAutoStageIdx: 0,        // cycles 0..3 across stages when schoolStageMode === "auto"
@@ -133,6 +134,7 @@ const SAVINGS_DEBT_CATEGORIES = new Set([
 
 export const WIDGET_KW_ICON = {
     budget:         "money",
+    vacations:      "calendar",
     baby_studio:    "baby-care",
     schedule:       "my-day",
     tasks:          "my-day",
@@ -575,6 +577,7 @@ export function renderDashboard(container, navigate, { animate = true } = {}) {
                 displayName,
                 timeStr,
                 shortDateStr,
+                todayISO,
                 now
             })}
 

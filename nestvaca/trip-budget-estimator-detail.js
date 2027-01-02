@@ -8,6 +8,9 @@ import {
   getCategoryMeta,
   getStopMapUrl,
   getStopLocationLabel,
+  inferIsoDateFromDay,
+  isEmbeddedInNestKnot,
+  requestNestKnotAction,
   showToast,
   openConfirmDeleteModal,
   scheduleCloudSave
@@ -16,6 +19,7 @@ import {
 import {
   TRAVELER_COLORS,
   TRAVELER_GROUPS,
+  getDefaultTravelerAvatar,
   renderTravelerAvatarHtml,
   isSuggestBannerDismissed,
   dismissSuggestBanner,
@@ -59,6 +63,148 @@ function formatInputNumber(amount, currencyCode, budget) {
   const decimals = getCurrencyMeta(currencyCode, budget).decimals;
   const num = Math.max(0, Number(amount) || 0);
   return num.toFixed(decimals);
+}
+
+/**
+ * ============================================================================
+ * NESTKNOT 1-CLICK HANDOFFS (IMPORT FAMILY TRAVELERS + LOG TRIP TO MONEY)
+ * ============================================================================
+ */
+function isPristineDefaultTraveler(trv) {
+  if (!trv) return false;
+  const defaultNames = new Set(['Traveler 1', 'Traveler 2', 'Adult 1', 'Adult 2', 'Baby']);
+  if (!defaultNames.has(String(trv.name || '').trim())) return false;
+  if (trv.address || trv.dietary || trv.loyalty || trv.notes || trv.docReady) return false;
+  if (trv.estShare !== null && trv.estShare !== undefined && trv.estShare !== '') return false;
+  return true;
+}
+
+function importNestKnotFamilyIntoTrip() {
+  const budget = appStore.state?.budget;
+  if (!budget) return;
+  const family = Array.isArray(appStore.nestknotProfiles) ? appStore.nestknotProfiles : [];
+  if (family.length === 0) {
+    showToast('No NestKnot family profiles found to import', 'error');
+    return;
+  }
+
+  if (!Array.isArray(budget.travelers)) budget.travelers = [];
+
+  // Replace untouched default placeholders cleanly so real family members don't sit beside "Traveler 1"
+  const allArePristineDefaults =
+    budget.travelers.length > 0 && budget.travelers.every(isPristineDefaultTraveler);
+  if (allArePristineDefaults) {
+    budget.travelers = [];
+  }
+
+  const palette = Object.keys(TRAVELER_COLORS);
+  const groupCounts = {
+    adult: budget.travelers.filter((t) => t.group === 'adult').length,
+    kid: budget.travelers.filter((t) => t.group === 'kid').length,
+    infant: budget.travelers.filter((t) => t.group === 'infant').length
+  };
+
+  let added = 0;
+  let updated = 0;
+
+  family.forEach((fp) => {
+    const cleanName = String(fp?.name || '').trim();
+    if (!cleanName) return;
+    const normName = cleanName.toLowerCase();
+
+    const existing = budget.travelers.find(
+      (t) =>
+        (fp.nestknotProfileId && t.nestknotProfileId === fp.nestknotProfileId) ||
+        String(t.name || '').trim().toLowerCase() === normName
+    );
+
+    if (existing) {
+      let changed = false;
+      if (fp.nestknotProfileId && !existing.nestknotProfileId) {
+        existing.nestknotProfileId = fp.nestknotProfileId;
+        changed = true;
+      }
+      if (fp.dietary && !existing.dietary) {
+        existing.dietary = fp.dietary;
+        changed = true;
+      }
+      if (changed) updated++;
+      return;
+    }
+
+    const grp = TRAVELER_GROUPS[fp.group] ? fp.group : 'adult';
+    const grpIdx = groupCounts[grp]++;
+    const color = palette[budget.travelers.length % palette.length];
+
+    budget.travelers.push({
+      id: uid('trv'),
+      nestknotProfileId: fp.nestknotProfileId || '',
+      name: cleanName,
+      group: grp,
+      color,
+      avatar: getDefaultTravelerAvatar(grp, grpIdx),
+      address: '',
+      estShare: null,
+      dietary: String(fp.dietary || '').trim(),
+      gearNeeds: String(fp.gearNeeds || '').trim(),
+      loyalty: '',
+      notes: String(fp.notes || '').trim(),
+      docReady: false
+    });
+    added++;
+  });
+
+  if (added === 0 && updated === 0) {
+    showToast('All NestKnot family members are already in this trip!');
+    return;
+  }
+
+  syncTravelerCountsOnBudget(budget);
+  renderBudget();
+  scheduleCloudSave();
+  showToast(
+    added > 0
+      ? `Imported ${added} family member${added === 1 ? '' : 's'} from NestKnot! 🏡`
+      : `Updated ${updated} traveler profile${updated === 1 ? '' : 's'} from NestKnot!`
+  );
+}
+
+function logActiveTripToNestKnotMoney(analytics) {
+  const trip = appStore.state;
+  if (!trip) return;
+
+  const hasFinal = analytics.itemsWithFinalCount > 0 && analytics.finTotalHome > 0;
+  const amount = hasFinal ? analytics.finTotalHome : analytics.estTotalHome;
+  if (!amount || amount <= 0) {
+    showToast('Add an estimated or final trip cost before logging to Money', 'error');
+    return;
+  }
+
+  const days = Array.isArray(trip.days) ? trip.days : [];
+  const firstDated = days
+    .map((d) => d?.isoDate || inferIsoDateFromDay(d))
+    .filter((iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso))
+    .sort()[0];
+
+  const today = new Date();
+  const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  const destinations = Array.from(
+    new Set(days.map((d) => String(d?.location || '').trim()).filter(Boolean))
+  );
+  const noteParts = [
+    `Logged from NestVaca (${hasFinal ? 'Final Spent' : 'Estimated Total'}${analytics.homeCur && analytics.homeCur !== 'USD' ? ` · ${analytics.homeCur}` : ''})`,
+    destinations.length > 0 ? `Route: ${destinations.join(' → ')}` : '',
+    trip.meta?.tripLength || ''
+  ].filter(Boolean);
+
+  requestNestKnotAction('log_trip_to_money', {
+    tripId: trip.id,
+    title: `Trip: ${trip.meta?.title || 'NestVaca Vacation'}`,
+    amount: Math.round(amount * 100) / 100,
+    date: firstDated || todayISO,
+    notes: noteParts.join(' • ')
+  });
 }
 
 /**
@@ -590,7 +736,7 @@ function renderBudgetTabChrome(analytics) {
 }
 
 /**
- * TAB 1: EXPENSES (Separate Split [All Adults / Individual Adult] + For [Any Traveler e.g. Mylah] + Nested Schedule Stops)
+ * TAB 1: EXPENSES (Separate Split [All Adults / Individual Adult] + For [Any Traveler] + Nested Schedule Stops + Log to NestKnot Money)
  */
 function renderExpensesTab(analytics) {
   const state = appStore.state;
@@ -623,6 +769,23 @@ function renderExpensesTab(analytics) {
       { key: 'schedule', label: 'Schedule', count: scheduleCount }
     ];
 
+    const hasLoggableTotal = (analytics.itemsWithFinalCount > 0 && analytics.finTotalHome > 0) || analytics.estTotalHome > 0;
+    const logBasisLabel = analytics.itemsWithFinalCount > 0 && analytics.finTotalHome > 0
+      ? `Final ${formatMoney(analytics.finTotalHome, homeCur, { compact: true })}`
+      : `Est. ${formatMoney(analytics.estTotalHome, homeCur, { compact: true })}`;
+
+    const logToMoneyBtnHtml = isEmbeddedInNestKnot() && hasLoggableTotal ? `
+      <button
+        type="button"
+        id="budgetLogToNestKnotMoneyBtn"
+        title="Log ${esc(logBasisLabel)} to NestKnot Money under Entertainment & Travel (updates existing entry if already logged)"
+        class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full border border-emerald-400/45 bg-emerald-500/18 hover:bg-emerald-500/32 text-[11px] font-bold text-emerald-100 transition-all cursor-pointer"
+      >
+        <span>💰</span>
+        <span>Log to Money</span>
+      </button>
+    ` : '';
+
     filterBar.innerHTML = pills.map((p) => {
       const active = activeFilter === p.key;
       return `
@@ -639,10 +802,19 @@ function renderExpensesTab(analytics) {
           <span class="text-[10px] opacity-80 tabular-nums">${p.count}</span>
         </button>
       `;
-    }).join('');
+    }).join('') + logToMoneyBtnHtml;
 
     filterBar.querySelectorAll('[data-budget-source-filter]').forEach((btn) => {
       btn.addEventListener('click', () => setBudgetSourceFilter(btn.dataset.budgetSourceFilter));
+    });
+
+    document.getElementById('budgetLogToNestKnotMoneyBtn')?.addEventListener('click', () => {
+      plannerHooks.requireUnlock(() => {
+        logActiveTripToNestKnotMoney(getBudgetAnalytics(appStore.state));
+      }, {
+        title: 'Unlock to Log to Money',
+        reason: 'Enter your PIN or Password before posting this trip total to NestKnot Money.'
+      });
     });
   }
 
@@ -1215,7 +1387,7 @@ function renderExpensesTab(analytics) {
 }
 
 /**
- * TAB 2: TRAVELERS (Cute Avatars + Address + Auto-Rebalancing Adults-Only Est. Share)
+ * TAB 2: TRAVELERS (Cute Avatars + 1-Tap Import NestKnot Family + Address + Auto Est. Share)
  */
 function renderTravelersTab(analytics) {
   const budget = appStore.state.budget;
@@ -1227,6 +1399,7 @@ function renderTravelersTab(analytics) {
 
   const counts = getTravelerCounts(budget);
   const adultSplitById = new Map((analytics.travelerSplits || []).map((s) => [s.traveler.id, s]));
+  const canImportFamily = isEmbeddedInNestKnot() && Array.isArray(appStore.nestknotProfiles) && appStore.nestknotProfiles.length > 0;
 
   if (summaryEl) {
     const shareNoticeText = analytics.customShareOverByHome > 0.01
@@ -1243,11 +1416,16 @@ function renderTravelersTab(analytics) {
         <span id="travelersShareNotice" class="${shareNoticeText ? '' : 'hidden'} px-2.5 py-1 rounded-full bg-black/35 border border-white/12 text-[11px] text-white/70 tabular-nums">${shareNoticeText}</span>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
+        ${canImportFamily ? `
+          <button type="button" id="importNestKnotFamilyBtn" title="Import family members, age groups &amp; allergy/diet notes from NestKnot People" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-gradient-to-r from-orange-500/25 to-sky-500/25 hover:from-orange-500/40 hover:to-sky-500/40 border border-sky-400/45 text-white transition-all cursor-pointer">🏡 Import Family (${appStore.nestknotProfiles.length})</button>
+        ` : ''}
         <button type="button" data-quick-add-trv="adult" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-white/10 hover:bg-sky-500/25 border border-white/15 text-white transition-all cursor-pointer">+ Adult</button>
         <button type="button" data-quick-add-trv="kid" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-white/10 hover:bg-amber-500/25 border border-white/15 text-white transition-all cursor-pointer">+ Kid</button>
         <button type="button" data-quick-add-trv="infant" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-white/10 hover:bg-rose-500/25 border border-white/15 text-white transition-all cursor-pointer">+ Infant</button>
       </div>
     `;
+
+    document.getElementById('importNestKnotFamilyBtn')?.addEventListener('click', importNestKnotFamilyIntoTrip);
 
     summaryEl.querySelectorAll('[data-quick-add-trv]').forEach((btn) => {
       btn.addEventListener('click', () => budgetDetailHooks.openTravelerModal(null, btn.dataset.quickAddTrv));
@@ -1259,9 +1437,15 @@ function renderTravelersTab(analytics) {
     container.innerHTML = `
       <div class="col-span-full rounded-2xl border border-dashed border-white/15 bg-black/25 p-7 text-center space-y-2.5">
         <p class="text-xs sm:text-sm text-white/65">Add each traveler's name, cute avatar, address, age group, dietary notes, and estimated share.</p>
-        <button type="button" id="emptyAddTravelerBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-orange-500 to-sky-500 text-white cursor-pointer">+ Add First Traveler</button>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          ${canImportFamily ? `
+            <button type="button" id="emptyImportFamilyBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white/12 hover:bg-sky-500/30 border border-sky-400/45 text-white cursor-pointer">🏡 Import NestKnot Family</button>
+          ` : ''}
+          <button type="button" id="emptyAddTravelerBtn" class="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-orange-500 to-sky-500 text-white cursor-pointer">+ Add First Traveler</button>
+        </div>
       </div>
     `;
+    document.getElementById('emptyImportFamilyBtn')?.addEventListener('click', importNestKnotFamilyIntoTrip);
     document.getElementById('emptyAddTravelerBtn')?.addEventListener('click', () => {
       budgetDetailHooks.openTravelerModal(null, 'adult');
     });

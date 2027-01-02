@@ -1,8 +1,7 @@
 // ============================================================================
 // NestKnot — My Day & Calendar Planner
 // Exports: renderMyDay, renderCalendar
-// Live Home & Vehicle Sync (Chores, Maint, Vehicles, Projects, Warranties, Utils)
-// 1-Week Realistic Celebration Visibility • 7 Anniversary Subtypes
+// Live NestVaca Trips & Booki Sync • Home & Vehicle Sync • Celebrations Studio
 // Semester-Bounded Classes • Private & Team Work Sync • Hourly Timeline
 // ============================================================================
 
@@ -49,10 +48,17 @@ import {
 } from "../rules-engine.js";
 
 import {
+    getTripDaysForISO,
+    getTripBookingsForISO,
+    parseTripEventTime24h
+} from "../nestvaca-bridge.js";
+
+import {
     openModal,
     closeModal,
     confirmDeleteModal,
     renderProfileSelectOptions,
+    openNestVacaDeepLink,
     showToast,
     createSparkleAnimation
 } from "../ui-core.js";
@@ -101,6 +107,7 @@ let myDayDateISO = getTodayISO();
 let myDayCategoryFilter = "all";
 let myDayPriorityFilter = "all";
 let myDayShowCompleted = true;
+let myDayVacaCollapsed = false;
 
 let calendarMode = "month"; // 'month' | 'week' | 'day' | 'celebrations' | 'reminders'
 let calendarCursorDate = new Date();
@@ -163,6 +170,194 @@ function getCelebrationsForISO(isoStr) {
         }
         return String(c.originDate || c.date || "").slice(0, 10) === target;
     });
+}
+
+// ============================================================================
+// NESTVACA LIVE-MIRRORING HELPERS (MY DAY & CALENDAR)
+// ============================================================================
+
+function formatTripStopTimeLabel(ev) {
+    if (!ev) return "";
+    const parsed = parseTripEventTime24h(ev);
+    if (parsed.start) {
+        return parsed.end ? `${formatTime12h(parsed.start)} – ${formatTime12h(parsed.end)}` : formatTime12h(parsed.start);
+    }
+    return String(ev.time || "").trim();
+}
+
+function renderMyDayNestVacaSection(isoDate, dayTripMatches, dayTripBookings, boxAnim) {
+    if (dayTripMatches.length === 0 && dayTripBookings.length === 0) return "";
+
+    const matchedTripIds = new Set(dayTripMatches.map((m) => m.trip.id));
+    const standaloneBookings = dayTripBookings.filter((b) => !matchedTripIds.has(b.trip.id));
+    const totalStops = dayTripMatches.reduce((sum, m) => sum + (m.trip.locked ? 0 : (m.day.events?.length || 0)), 0);
+    const headingTitle = dayTripMatches.length > 0
+        ? `${dayTripMatches[0].trip.title} • Day ${dayTripMatches[0].dayNumber} of ${dayTripMatches[0].totalDays}`
+        : "NestVaca Bookings Today";
+
+    return `
+        <section class="surface-card ${boxAnim} rounded-3xl overflow-hidden border border-orange-400/35" style="--stagger-i: 1; background: linear-gradient(135deg, rgba(249,115,22,0.10), rgba(14,165,233,0.08));">
+            <div class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <span class="w-10 h-10 rounded-2xl overflow-hidden border border-orange-400/40 shadow-sm flex-shrink-0">
+                        <img src="./assets/nestvaca-logo.png" alt="NestVaca" class="w-full h-full object-cover" onerror="this.replaceWith(document.createTextNode('✈️'))">
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-[10.5px] font-extrabold uppercase tracking-wider text-orange-600 dark:text-orange-300">✈️ NestVaca Vacation Itinerary</p>
+                        <h2 class="font-display font-extrabold text-base sm:text-lg truncate">${escapeHtml(headingTitle)}</h2>
+                        <p class="text-xs muted-text truncate">
+                            ${dayTripMatches[0]?.day?.location ? `📍 ${escapeHtml(dayTripMatches[0].day.location)} • ` : ""}${dayTripMatches[0]?.trip?.locked ? "🔒 Protected by PIN" : `${totalStops} stop${totalStops === 1 ? "" : "s"}${dayTripBookings.length > 0 ? ` • ${dayTripBookings.length} booking${dayTripBookings.length === 1 ? "" : "s"}` : ""}`}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+                    ${dayTripMatches[0] ? `
+                        <button
+                            type="button"
+                            data-planner-vaca-open="1"
+                            data-vaca-trip-id="${escapeHtml(dayTripMatches[0].trip.id)}"
+                            data-vaca-tab="${dayTripMatches[0].trip.locked ? "dashboard" : "schedule"}"
+                            data-vaca-day-id="${escapeHtml(dayTripMatches[0].day.id)}"
+                            data-vaca-date="${escapeHtml(isoDate)}"
+                            class="btn-primary px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+                        >Open in NestVaca →</button>
+                        <button
+                            type="button"
+                            data-planner-vaca-open="1"
+                            data-vaca-trip-id="${escapeHtml(dayTripMatches[0].trip.id)}"
+                            data-vaca-tab="mapify"
+                            data-vaca-day-id="${escapeHtml(dayTripMatches[0].day.id)}"
+                            data-vaca-date="${escapeHtml(isoDate)}"
+                            class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+                        >🗺️ Mapify</button>
+                    ` : ""}
+                    <button
+                        type="button"
+                        id="myday-vaca-toggle"
+                        class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer"
+                        aria-expanded="${myDayVacaCollapsed ? "false" : "true"}"
+                    >${myDayVacaCollapsed ? "Show ▾" : "Hide ▴"}</button>
+                </div>
+            </div>
+
+            ${myDayVacaCollapsed ? "" : `
+                <div class="px-4 sm:px-5 pb-4 sm:pb-5 pt-2 border-t app-border space-y-3.5">
+                    ${dayTripMatches.map(({ trip, day, dayNumber, totalDays }) => {
+                        const bookingsForTripToday = dayTripBookings.filter((b) => b.trip.id === trip.id);
+                        return `
+                            <div class="space-y-2.5">
+                                ${dayTripMatches.length > 1 ? `
+                                    <div class="flex items-center justify-between gap-2">
+                                        <p class="text-xs font-extrabold">✈️ ${escapeHtml(trip.title)} — Day ${dayNumber}/${totalDays}${day.location ? ` (${escapeHtml(day.location)})` : ""}</p>
+                                        <button
+                                            type="button"
+                                            data-planner-vaca-open="1"
+                                            data-vaca-trip-id="${escapeHtml(trip.id)}"
+                                            data-vaca-tab="${trip.locked ? "dashboard" : "schedule"}"
+                                            data-vaca-day-id="${escapeHtml(day.id)}"
+                                            class="text-[11px] font-bold accent-gradient-text hover:underline cursor-pointer"
+                                        >Open Day →</button>
+                                    </div>
+                                ` : ""}
+
+                                ${trip.locked ? `
+                                    <div class="subtle-card p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <span class="muted-text">🔒 Itinerary stops &amp; Booki confirmations are locked by your NestVaca PIN.</span>
+                                        <button
+                                            type="button"
+                                            data-planner-vaca-open="1"
+                                            data-vaca-trip-id="${escapeHtml(trip.id)}"
+                                            data-vaca-tab="schedule"
+                                            data-vaca-day-id="${escapeHtml(day.id)}"
+                                            class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer"
+                                        >Unlock in NestVaca →</button>
+                                    </div>
+                                ` : `
+                                    ${(day.events || []).length === 0 ? `
+                                        <p class="text-xs muted-text subtle-card p-3">No timed stops added for ${escapeHtml(day.title)} yet.</p>
+                                    ` : `
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                            ${(day.events || []).map((ev) => {
+                                                const timeLabel = formatTripStopTimeLabel(ev);
+                                                return `
+                                                    <div class="subtle-card p-3 flex items-start justify-between gap-2 ${ev.completed ? "opacity-65" : ""}" style="border-left: 3.5px solid ${ev.completed ? "#10b981" : ev.isFixed ? "#f59e0b" : "#f97316"};">
+                                                        <div class="min-w-0 flex-1 space-y-1">
+                                                            <div class="flex flex-wrap items-center gap-1.5">
+                                                                ${timeLabel ? `<span class="text-[10px] font-mono font-extrabold px-2 py-0.5 rounded-full app-pill">⏰ ${escapeHtml(timeLabel)}</span>` : ""}
+                                                                ${ev.isFixed ? `<span class="text-[9.5px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-300">🔒 Fixed</span>` : ""}
+                                                                ${ev.completed ? `<span class="text-[9.5px] font-extrabold text-emerald-500">✓ Done</span>` : ""}
+                                                            </div>
+                                                            <p class="text-xs font-bold break-words ${ev.completed ? "line-through" : ""}">${escapeHtml(ev.text)}</p>
+                                                            ${ev.location ? `<p class="text-[11px]">${renderLocationLinkHtml(ev.location)}</p>` : ""}
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            data-planner-vaca-open="1"
+                                                            data-vaca-trip-id="${escapeHtml(trip.id)}"
+                                                            data-vaca-tab="schedule"
+                                                            data-vaca-day-id="${escapeHtml(day.id)}"
+                                                            data-vaca-event-id="${escapeHtml(ev.id)}"
+                                                            class="btn-secondary px-2 py-1 rounded-full text-[10px] font-bold flex-shrink-0 cursor-pointer"
+                                                            title="Jump to stop in NestVaca"
+                                                        >↗</button>
+                                                    </div>
+                                                `;
+                                            }).join("")}
+                                        </div>
+                                    `}
+
+                                    ${bookingsForTripToday.length > 0 ? `
+                                        <div class="space-y-1.5 pt-1">
+                                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🎟️ Booki Reservations Today</p>
+                                            <div class="flex flex-wrap gap-2">
+                                                ${bookingsForTripToday.map(({ booking }) => `
+                                                    <button
+                                                        type="button"
+                                                        data-planner-vaca-open="1"
+                                                        data-vaca-trip-id="${escapeHtml(trip.id)}"
+                                                        data-vaca-tab="booki"
+                                                        data-vaca-reservation-id="${escapeHtml(booking.id)}"
+                                                        class="subtle-card px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-105 cursor-pointer"
+                                                    >
+                                                        <span>${booking.status === "confirmed" ? "✅" : "⏳"}</span>
+                                                        <span class="truncate max-w-[190px]">${escapeHtml(booking.title)}</span>
+                                                        ${booking.startTime ? `<span class="text-[10px] font-mono muted-text">${escapeHtml(formatTime12h(booking.startTime))}</span>` : ""}
+                                                    </button>
+                                                `).join("")}
+                                            </div>
+                                        </div>
+                                    ` : ""}
+                                `}
+                            </div>
+                        `;
+                    }).join("")}
+
+                    ${standaloneBookings.length > 0 ? `
+                        <div class="space-y-1.5">
+                            <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">🎟️ Booki Check-Ins &amp; Departures Today</p>
+                            <div class="flex flex-wrap gap-2">
+                                ${standaloneBookings.map(({ trip, booking }) => `
+                                    <button
+                                        type="button"
+                                        data-planner-vaca-open="1"
+                                        data-vaca-trip-id="${escapeHtml(trip.id)}"
+                                        data-vaca-tab="booki"
+                                        data-vaca-reservation-id="${escapeHtml(trip.locked ? "" : booking.id)}"
+                                        class="subtle-card px-3 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-105 cursor-pointer"
+                                    >
+                                        <span>${trip.locked ? "🔒" : (booking.status === "confirmed" ? "✅" : "⏳")}</span>
+                                        <span>${escapeHtml(trip.locked ? `${trip.title} Booking` : booking.title)}</span>
+                                        ${!trip.locked && booking.startTime ? `<span class="text-[10px] font-mono muted-text">${escapeHtml(formatTime12h(booking.startTime))}</span>` : ""}
+                                    </button>
+                                `).join("")}
+                            </div>
+                        </div>
+                    ` : ""}
+                </div>
+            `}
+        </section>
+    `;
 }
 
 // ============================================================================
@@ -861,7 +1056,7 @@ function renderDayFlowSwimlaneChart(scheduledTasks, isViewingToday) {
 }
 
 // ============================================================================
-// VIEW 1: MY DAY (TASKS + SCHOOL/WORK + HOME/VEHICLE SYNC + CELEBRATIONS)
+// VIEW 1: MY DAY (TASKS + NESTVACA + SCHOOL/WORK + HOME/VEHICLE + CELEBRATIONS)
 // ============================================================================
 
 export function renderMyDay(container, navigate, { animate = true } = {}) {
@@ -889,6 +1084,9 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
     const overdueTasks = getOverdueTasks(state.activeProfileId);
     const dayCelebrations = getCelebrationsForISO(myDayDateISO);
     const celLabelCatalog = getCelebrationLabelsCatalog();
+
+    const dayTripMatches = getTripDaysForISO(state.trips || [], myDayDateISO);
+    const dayTripBookings = getTripBookingsForISO(state.trips || [], myDayDateISO);
 
     const mirroredSW = getMirroredSchoolWorkForDay(myDayDateISO);
     const mirroredHomeAll = getMirroredHomeItemsForDay(myDayDateISO);
@@ -1005,6 +1203,8 @@ export function renderMyDay(container, navigate, { animate = true } = {}) {
                     </button>
                 </div>
             </section>
+
+            ${renderMyDayNestVacaSection(myDayDateISO, dayTripMatches, dayTripBookings, boxAnim)}
 
             ${dayCelebrations.length > 0 ? `
                 <section class="space-y-2.5 ${boxAnim}" style="--stagger-i: 1;">
@@ -1715,6 +1915,122 @@ function renderCalendarDetailCard(ev) {
     const raw = ev.raw || {};
     const person = getProfileById(raw.profileId);
 
+    if (ev.kind === "nestvaca" && ev.trip && ev.day) {
+        const { trip, day } = ev;
+        const dayBookings = (trip.reservations || []).filter((r) => r.startDate === day.isoDate);
+        const stops = Array.isArray(day.events) ? day.events : [];
+
+        return `
+            <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card rounded-2xl overflow-hidden border border-orange-400/45 shadow-sm">
+                <div class="relative h-24 p-3 flex flex-col justify-between text-white" style="background: #0f172a;">
+                    <img src="${escapeHtml(day.coverPhoto || trip.coverPhoto)}" alt="${escapeHtml(day.location || trip.title)}" class="absolute inset-0 w-full h-full object-cover opacity-85 pointer-events-none" loading="lazy">
+                    <div class="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-950/45 to-slate-950/30 pointer-events-none"></div>
+                    <div class="relative z-10 flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-black/45 border border-white/25 backdrop-blur-md">✈️ NestVaca • Day ${day.dayNumber}/${trip.totalDays}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-black/45 border border-white/25 backdrop-blur-md">${escapeHtml(trip.stageMeta?.icon || "")} ${escapeHtml(trip.stageMeta?.label || "Trip")}</span>
+                    </div>
+                    <div class="relative z-10 min-w-0">
+                        <p class="font-display font-extrabold text-sm truncate">${escapeHtml(trip.title)}</p>
+                        <p class="text-[11px] text-white/85 truncate">${day.location ? `📍 ${escapeHtml(day.location)}` : escapeHtml(day.subtitle || day.title)}</p>
+                    </div>
+                </div>
+
+                <div class="p-3.5 space-y-2.5">
+                    ${trip.locked ? `
+                        <p class="text-xs muted-text">🔒 Stops &amp; Booki confirmations are protected by your NestVaca PIN.</p>
+                    ` : `
+                        ${stops.length > 0 ? `
+                            <div class="space-y-1">
+                                <p class="text-[10px] font-extrabold uppercase tracking-wider muted-text">Itinerary Stops (${stops.length})</p>
+                                ${stops.slice(0, 4).map((st) => `
+                                    <button
+                                        type="button"
+                                        data-planner-vaca-open="1"
+                                        data-vaca-trip-id="${escapeHtml(trip.id)}"
+                                        data-vaca-tab="schedule"
+                                        data-vaca-day-id="${escapeHtml(day.id)}"
+                                        data-vaca-event-id="${escapeHtml(st.id)}"
+                                        class="w-full text-left px-2.5 py-1.5 rounded-xl bg-white/45 dark:bg-black/20 hover:brightness-105 text-xs flex items-center justify-between gap-2 cursor-pointer"
+                                    >
+                                        <span class="truncate font-semibold ${st.completed ? "line-through opacity-60" : ""}">${st.isFixed ? "🔒 " : ""}${escapeHtml(st.text)}</span>
+                                        ${st.time ? `<span class="text-[10px] font-mono muted-text flex-shrink-0">${escapeHtml(st.time.split("–")[0].trim())}</span>` : ""}
+                                    </button>
+                                `).join("")}
+                                ${stops.length > 4 ? `<p class="text-[10.5px] muted-text pl-1">+${stops.length - 4} more stop${stops.length - 4 === 1 ? "" : "s"} in NestVaca</p>` : ""}
+                            </div>
+                        ` : `<p class="text-xs muted-text">No stops added for this day yet.</p>`}
+
+                        ${dayBookings.length > 0 ? `
+                            <div class="flex flex-wrap gap-1.5 pt-1">
+                                ${dayBookings.map((bk) => `
+                                    <button
+                                        type="button"
+                                        data-planner-vaca-open="1"
+                                        data-vaca-trip-id="${escapeHtml(trip.id)}"
+                                        data-vaca-tab="booki"
+                                        data-vaca-reservation-id="${escapeHtml(bk.id)}"
+                                        class="px-2.5 py-1 rounded-full subtle-card text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    >
+                                        <span>🎟️</span>
+                                        <span class="truncate max-w-[160px]">${escapeHtml(bk.title)}</span>
+                                    </button>
+                                `).join("")}
+                            </div>
+                        ` : ""}
+                    `}
+
+                    <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t app-border">
+                        <button
+                            type="button"
+                            data-planner-vaca-open="1"
+                            data-vaca-trip-id="${escapeHtml(trip.id)}"
+                            data-vaca-tab="${trip.locked ? "dashboard" : "schedule"}"
+                            data-vaca-day-id="${escapeHtml(day.id)}"
+                            data-vaca-date="${escapeHtml(day.isoDate)}"
+                            class="btn-primary px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer"
+                        >Open Day in NestVaca →</button>
+                        <button
+                            type="button"
+                            data-planner-vaca-open="1"
+                            data-vaca-trip-id="${escapeHtml(trip.id)}"
+                            data-vaca-tab="mapify"
+                            data-vaca-day-id="${escapeHtml(day.id)}"
+                            data-vaca-date="${escapeHtml(day.isoDate)}"
+                            class="btn-secondary px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer"
+                        >🗺️ Mapify</button>
+                    </div>
+                </div>
+            </article>
+        `;
+    }
+
+    if (ev.kind === "nestvaca_booking" && ev.trip && ev.booking) {
+        const { trip, booking } = ev;
+        return `
+            <article data-cal-item-id="${escapeHtml(ev.id)}" class="subtle-card p-3.5 space-y-2" style="border-left: 4px solid #f97316;">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="text-sm font-extrabold break-words">🎟️ ${escapeHtml(booking.title)}</p>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full app-pill">✈️ ${escapeHtml(trip.title)}</span>
+                            ${booking.startTime ? `<span class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full subtle-card">⏰ ${escapeHtml(formatTime12h(booking.startTime))}</span>` : ""}
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full subtle-card">${booking.status === "confirmed" ? "✅ Confirmed" : "⏳ Pending"}</span>
+                        </div>
+                        ${booking.location ? `<p class="text-xs">${renderLocationLinkHtml(booking.location)}</p>` : ""}
+                    </div>
+                    <button
+                        type="button"
+                        data-planner-vaca-open="1"
+                        data-vaca-trip-id="${escapeHtml(trip.id)}"
+                        data-vaca-tab="booki"
+                        data-vaca-reservation-id="${escapeHtml(booking.id)}"
+                        class="btn-secondary px-2.5 py-1 rounded-full text-[10.5px] font-bold flex-shrink-0 cursor-pointer"
+                    >Booki →</button>
+                </div>
+            </article>
+        `;
+    }
+
     if (ev.kind === "task") {
         const prio = PRIORITY_META[raw.priority || "medium"] || PRIORITY_META.medium;
         const isAppt = ev.isAppointment;
@@ -1972,6 +2288,10 @@ function bindMyDayEvents(container, navigate, { mealWeekId, mealDayKey, focusedP
             renderMyDay(container, navigate, { animate: false });
         }
     });
+    container.querySelector("#myday-vaca-toggle")?.addEventListener("click", () => {
+        myDayVacaCollapsed = !myDayVacaCollapsed;
+        renderMyDay(container, navigate, { animate: false });
+    });
     container.querySelector("#myday-add-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: myDayDateISO }));
     container.querySelector("#myday-add-appt-btn")?.addEventListener("click", () => openTaskEditorModal(null, { date: myDayDateISO, category: "Appointment" }));
     container.querySelector("#myday-jump-calendar")?.addEventListener("click", () => navigate("calendar"));
@@ -2165,9 +2485,9 @@ export function renderCalendar(container, navigate, { animate = true } = {}) {
                         ${renderKawaiiIcon("calendar", { size: "lg" })}
                     </div>
                     <div class="min-w-0">
-                        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Schedule, Celebrations &amp; Important Dates</p>
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">Schedule, Trips, Celebrations &amp; Dates</p>
                         <h1 class="font-display text-2xl sm:text-3xl font-extrabold mt-0.5">Calendar &amp; Celebrations</h1>
-                        <p class="text-sm muted-text mt-0.5">Synced with Home chores, vehicle &amp; home maintenance, warranties, classes, work projects, anniversaries &amp; renewals.</p>
+                        <p class="text-sm muted-text mt-0.5">Synced with NestVaca trips, Home chores, vehicles &amp; maintenance, classes, work projects, anniversaries &amp; renewals.</p>
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -2275,6 +2595,56 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
             completed: !!t.completed,
             raw: t
         });
+    });
+
+    // Live-Mirror NestVaca Trips & Standalone Booki Dates
+    (state.trips || []).forEach((trip) => {
+        if (!trip || ["cancelled", "wishlist"].includes(trip.stage)) return;
+        const tripDayDates = new Set();
+
+        (trip.days || []).forEach((day) => {
+            if (!day?.isoDate) return;
+            tripDayDates.add(day.isoDate);
+            const locShort = day.location ? day.location.split(",")[0].trim() : "";
+            add(day.isoDate, {
+                id: `nv_day_${trip.id}_${day.id}`,
+                kind: "nestvaca",
+                isNestVaca: true,
+                trip,
+                day,
+                title: `${trip.title} — Day ${day.dayNumber}/${trip.totalDays}`,
+                cellTitle: `✈️ Day ${day.dayNumber}${locShort ? `: ${locShort}` : ` · ${trip.title}`}`,
+                tooltip: `${trip.title} • Day ${day.dayNumber} of ${trip.totalDays}${day.location ? ` • ${day.location}` : ""}`,
+                time: "",
+                endTime: "",
+                color: "#f97316",
+                kwIcon: "calendar",
+                completed: trip.stage === "completed",
+                raw: day
+            });
+        });
+
+        if (!trip.locked) {
+            (trip.reservations || []).forEach((bk) => {
+                if (!bk?.startDate || tripDayDates.has(bk.startDate)) return;
+                add(bk.startDate, {
+                    id: `nv_bk_${trip.id}_${bk.id}`,
+                    kind: "nestvaca_booking",
+                    isNestVaca: true,
+                    trip,
+                    booking: bk,
+                    title: bk.title,
+                    cellTitle: `🎟️ ${bk.title}`,
+                    tooltip: `Booki • ${trip.title} • ${bk.title}`,
+                    time: bk.startTime || "",
+                    endTime: "",
+                    color: "#f97316",
+                    kwIcon: "calendar",
+                    completed: false,
+                    raw: bk
+                });
+            });
+        }
     });
 
     // Live-Mirror Home & Vehicle Items (Chores, Maintenance, Vehicles, Projects, Warranties, Utilities)
@@ -2419,6 +2789,12 @@ function buildCalendarEventsMap(yearForAnnual, visibleDateISOs = []) {
     return map;
 }
 
+function getCalItemPriority(ev) {
+    if (ev.isCelebration) return 3;
+    if (ev.isNestVaca) return 2;
+    return 0;
+}
+
 function renderMonthCalendarView() {
     const year = calendarCursorDate.getFullYear();
     const month = calendarCursorDate.getMonth();
@@ -2445,17 +2821,19 @@ function renderMonthCalendarView() {
 
     for (let d = 1; d <= lastDay.getDate(); d++) {
         const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-        const items = (eventsMap[iso] || []).sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)));
+        const items = (eventsMap[iso] || []).sort((a, b) => getCalItemPriority(b) - getCalItemPriority(a));
         const isToday = iso === todayISO;
         const isSelected = iso === calendarSelectedISO;
         const hasAnyCel = items.some((ev) => ev.isCelebration);
         const hasSoonCel = items.some((ev) => ev.isCelebration && ev.phase?.showFestiveIcon);
+        const hasNestVaca = items.some((ev) => ev.isNestVaca);
 
         cells.push(`
-            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""} ${hasAnyCel ? "border-pink-400/55" : ""}" data-cal-day="${iso}">
+            <div class="calendar-cell ${isToday ? "is-today" : ""} ${isSelected ? "ring-2 ring-indigo-500" : ""} ${hasAnyCel ? "border-pink-400/55" : hasNestVaca ? "border-orange-400/55" : ""}" data-cal-day="${iso}">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-bold ${isToday ? "px-1.5 py-0.5 rounded-full brand-logo-badge" : ""}">${d}</span>
                     <div class="flex items-center gap-0.5">
+                        ${hasNestVaca ? `<span class="text-[10px]" title="NestVaca Trip">✈️</span>` : ""}
                         ${hasSoonCel ? `<span class="text-[10px]" title="Celebration within 7 days!">🎉</span>` : ""}
                         ${items.length > 0 ? `<span class="text-[10px] font-bold muted-text">${items.length}</span>` : ""}
                     </div>
@@ -2463,7 +2841,7 @@ function renderMonthCalendarView() {
                 <div class="mt-1.5 space-y-1 overflow-hidden">
                     ${items.slice(0, 2).map((ev) => `
                         <div
-                            class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md ${ev.isCelebration ? "bg-pink-500/18 text-pink-700 dark:text-pink-200 font-bold" : "bg-white/70 dark:bg-black/25"} ${ev.completed ? "line-through opacity-55" : ""}"
+                            class="text-[10px] font-semibold truncate px-1.5 py-0.5 rounded-md ${ev.isCelebration ? "bg-pink-500/18 text-pink-700 dark:text-pink-200 font-bold" : ev.isNestVaca ? "bg-orange-500/18 text-orange-700 dark:text-orange-200 font-bold" : "bg-white/70 dark:bg-black/25"} ${ev.completed ? "line-through opacity-55" : ""}"
                             style="border-left: 3px solid ${ev.color};"
                             title="${escapeHtml(ev.tooltip || ev.title)}"
                         >
@@ -2481,7 +2859,7 @@ function renderMonthCalendarView() {
     }
 
     const selectedItems = (eventsMap[calendarSelectedISO] || [])
-        .sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)) || (a.time || "99:99").localeCompare(b.time || "99:99"));
+        .sort((a, b) => getCalItemPriority(b) - getCalItemPriority(a) || (a.time || "99:99").localeCompare(b.time || "99:99"));
 
     return `
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -2553,14 +2931,14 @@ function renderWeekCalendarView() {
                 <button type="button" id="cal-prev-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">← Prev Week</button>
                 <div class="text-center">
                     <h2 class="font-display text-lg font-extrabold">${escapeHtml(weekDays[0].monthShort)} ${weekDays[0].dayNum} – ${escapeHtml(weekDays[6].monthShort)} ${weekDays[6].dayNum}</h2>
-                    <p class="text-[11px] muted-text">Drag tasks across days • Home chores, vehicles, maintenance, classes &amp; celebrations auto-populate</p>
+                    <p class="text-[11px] muted-text">Drag tasks across days • NestVaca trips, Home chores, vehicles, classes &amp; celebrations auto-populate</p>
                 </div>
                 <button type="button" id="cal-next-week" class="btn-secondary px-3 py-1.5 rounded-full text-xs font-bold">Next Week →</button>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-7 gap-2.5">
                 ${weekDays.map((wd) => {
-                    const items = (eventsMap[wd.iso] || []).sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)) || (a.time || "99:99").localeCompare(b.time || "99:99"));
+                    const items = (eventsMap[wd.iso] || []).sort((a, b) => getCalItemPriority(b) - getCalItemPriority(a) || (a.time || "99:99").localeCompare(b.time || "99:99"));
                     const isToday = wd.iso === todayISO;
                     return `
                         <div class="week-drop-col subtle-card p-2.5 min-h-[220px] flex flex-col gap-2 ${isToday ? "ring-2 ring-indigo-500" : ""}" data-week-drop-iso="${wd.iso}">
@@ -2578,19 +2956,40 @@ function renderWeekCalendarView() {
                                     return `
                                         <div
                                             ${ev.kind === "task" ? `draggable="true" data-week-task-id="${escapeHtml(ev.id)}"` : ""}
-                                            class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl ${ev.isCelebration ? "bg-pink-500/15 border-pink-400/45" : "bg-white/80 dark:bg-slate-900/70"} border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}"
+                                            class="${ev.kind === "task" ? "draggable-event" : ""} p-2 rounded-xl ${ev.isCelebration ? "bg-pink-500/15 border-pink-400/45" : ev.isNestVaca ? "bg-orange-500/15 border-orange-400/45" : "bg-white/80 dark:bg-slate-900/70"} border app-border text-xs ${ev.completed ? "opacity-55 line-through" : ""}"
                                             style="border-left: 3px solid ${ev.completed ? "#10b981" : ev.color};"
                                             title="${escapeHtml(ev.tooltip || ev.title)}"
                                         >
                                             <div class="flex items-start justify-between gap-1">
                                                 <p class="font-bold break-words flex items-start gap-1 min-w-0">
-                                                    ${(ev.isCelebration || ev.kind === "home") ? "" : renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
+                                                    ${(ev.isCelebration || ev.isNestVaca || ev.kind === "home") ? "" : renderKawaiiIcon(ev.kwIcon, { size: "xs", animate: false })}
                                                     <span class="truncate">${escapeHtml(ev.cellTitle || ev.title)}</span>
                                                 </p>
                                                 ${ev.kind === "task" ? `
                                                     <button type="button" class="edit-task-btn icon-btn w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" data-task-id="${escapeHtml(ev.id)}" title="Edit">
                                                         ${renderKawaiiIcon("edit", { size: "xs", animate: false })}
                                                     </button>
+                                                ` : ev.kind === "nestvaca" ? `
+                                                    <button
+                                                        type="button"
+                                                        data-planner-vaca-open="1"
+                                                        data-vaca-trip-id="${escapeHtml(ev.trip.id)}"
+                                                        data-vaca-tab="${ev.trip.locked ? "dashboard" : "schedule"}"
+                                                        data-vaca-day-id="${escapeHtml(ev.day.id)}"
+                                                        data-vaca-date="${escapeHtml(ev.day.isoDate)}"
+                                                        class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 cursor-pointer"
+                                                        title="Open Day in NestVaca"
+                                                    >↗</button>
+                                                ` : ev.kind === "nestvaca_booking" ? `
+                                                    <button
+                                                        type="button"
+                                                        data-planner-vaca-open="1"
+                                                        data-vaca-trip-id="${escapeHtml(ev.trip.id)}"
+                                                        data-vaca-tab="booki"
+                                                        data-vaca-reservation-id="${escapeHtml(ev.booking.id)}"
+                                                        class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 cursor-pointer"
+                                                        title="Open Booking in NestVaca"
+                                                    >↗</button>
                                                 ` : ev.isCelebration ? `
                                                     <button type="button" data-cal-cel-studio="${escapeHtml(ev.celebrationKey)}" class="icon-btn w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0" title="Open Celebration Studio">${ev.phase?.showFestiveIcon ? "🎉" : "✨"}</button>
                                                 ` : ev.kind === "home" ? `
@@ -2617,6 +3016,7 @@ function renderWeekCalendarView() {
                                                 ` : ""}
                                             </div>
                                             ${celSub ? `<p class="text-[9.5px] font-semibold secondary-text truncate mt-0.5">${escapeHtml(celSub)}</p>` : ""}
+                                            ${ev.kind === "nestvaca" ? `<p class="text-[9.5px] muted-text truncate mt-0.5">${escapeHtml(ev.trip.title)}${!ev.trip.locked ? ` • ${(ev.day.events || []).length} stops` : ""}</p>` : ""}
                                             ${ev.kind === "home" && ev.raw?.recordType === "vehicle" && ev.raw?.mileage ? `<p class="text-[9.5px] muted-text truncate mt-0.5">🛣️ ${escapeHtml(ev.raw.mileage)} mi</p>` : (ev.kind === "home" && ev.raw?.room ? `<p class="text-[9.5px] muted-text truncate mt-0.5">🏠 ${escapeHtml(ev.raw.room)}</p>` : "")}
                                             ${ev.isAppointment && ev.apptType ? `<p class="text-[10px] font-bold muted-text truncate mt-0.5">${escapeHtml(ev.apptType)}</p>` : ""}
                                             ${timeRange ? `<p class="text-[10px] muted-text mt-0.5 truncate">${escapeHtml(timeRange)}</p>` : ""}
@@ -2635,7 +3035,7 @@ function renderWeekCalendarView() {
 function renderDayAgendaView() {
     const iso = calendarSelectedISO;
     const eventsMap = buildCalendarEventsMap(Number(iso.slice(0, 4)), [iso]);
-    const items = (eventsMap[iso] || []).sort((a, b) => Number(Boolean(b.isCelebration)) - Number(Boolean(a.isCelebration)) || (a.time || "99:99").localeCompare(b.time || "99:99"));
+    const items = (eventsMap[iso] || []).sort((a, b) => getCalItemPriority(b) - getCalItemPriority(a) || (a.time || "99:99").localeCompare(b.time || "99:99"));
 
     return `
         <div class="surface-card rounded-3xl p-5 space-y-4">
@@ -2939,6 +3339,21 @@ function bindCalendarEvents(container, navigate) {
 }
 
 function bindSharedTaskActions(container, navigate) {
+    // 1-Tap Deep-Link Jumps into NestVaca (My Day & Calendar)
+    container.querySelectorAll("[data-planner-vaca-open]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openNestVacaDeepLink({
+                tripId: btn.dataset.vacaTripId || "",
+                tab: btn.dataset.vacaTab || "dashboard",
+                dayId: btn.dataset.vacaDayId || "",
+                eventId: btn.dataset.vacaEventId || "",
+                reservationId: btn.dataset.vacaReservationId || "",
+                date: btn.dataset.vacaDate || ""
+            });
+        });
+    });
+
     // 1-Tap Completion for Live-Mirrored Home & Vehicle Items
     container.querySelectorAll(".home-mirror-toggle-cb").forEach((cb) => {
         cb.addEventListener("change", async (e) => {
